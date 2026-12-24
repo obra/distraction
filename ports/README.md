@@ -20,7 +20,7 @@ These are experimental native builds for firmware developers. Both profiles pass
 The X4 defers Wi-Fi until a network feature is opened. A4 starts it at boot. **Network** accepts an SSID and visible password. Successful association with a new IP lease saves the profile. Tailscale requires time sync, enough free memory and approval via its QR code. The A4 has room for a larger peer table. On the X4, Wi-Fi association alone does not establish a tunnel.
 
 - **Evener** reads a temporary invitation from `evener.invite` at the card root. Compare codes on the Hub and reader before approving, then remove the invitation from the card. Select an existing conversation or pick a directory and model for a new session. Use touch or move the highlight with the directional keys and press OK. The keyboard supports printable ASCII and up to 1,024 bytes per prompt. **Done** opens a paginated review. Read through the end, then explicitly choose **Send reply** or **Start session**. Neither profile needs a microphone.
-- **Edition** uses its own phone approval and credential. Open the paper, browse stories by topic or select sources, feeds and saved posts. **Read & next** marks an article read. On A4, **Sync** offers 16, 32 or 64 MiB of card storage. The X4 has live requests only. The [Edition server instructions](../edition.md) describe the required endpoints.
+- **Edition** uses its own phone approval and credential. Open the paper, browse stories by topic or select sources, feeds and saved posts. Choose **Open topic** in a brief’s menu for the ranked unread stream. **Read & next** marks an article read. On A4, **Sync** offers 16, 32 or 64 MiB of card storage. The X4 has live requests only. The [Edition server instructions](../edition.md) describe the required endpoints.
 - **Receive files** opens Taildrop while this screen is active, subject to available memory, card and network. See [Taildrop](../transfers.md) for the file and sender restrictions.
 
 Credentials in internal flash and book text, articles and invitations on the card are unencrypted. Keep configured images, cards, backups and logs private.
@@ -65,7 +65,7 @@ To include Edition, export `EDITION_NODE` as the Edition machine's Tailscale nod
 
 ## Test on a Mac
 
-After configuration, the host tests use the downloaded cJSON and libsodium sources and macOS CommonCrypto. Run the profiles one at a time. Optionally export `EDITION_SOURCE` for a local [Edition checkout](https://github.com/obra/edition/tree/812da5bbc912cfbdbca6c36bf76b65f43e49b3ce) and `EVENER_SOURCE` for an [Evener checkout](https://github.com/prime-radiant-inc/evener/tree/07973926fff9fc911bf9ab8c4ade9d00f760d920) with its Hub frontend dependencies installed. The service tests require Go and the Hub fixture also needs Node and uv. They use disposable data and a fake model provider.
+After configuration, the host tests use the downloaded cJSON and libsodium sources and macOS CommonCrypto. Run the profiles one at a time. Optionally export `EDITION_SOURCE` for a local [Edition checkout](https://github.com/obra/edition/tree/037148c7505e4ea7ed1927e2ee0cc2fd091b2709) and `EVENER_SOURCE` for an [Evener checkout](https://github.com/prime-radiant-inc/evener/tree/07973926fff9fc911bf9ab8c4ade9d00f760d920) with its Hub frontend dependencies installed. The service tests require Go and the Hub fixture also needs Node and uv. They use disposable data and a fake model provider.
 
 ```sh
 BOARD=x4 sh ports/tests/run.sh

@@ -55,7 +55,8 @@ def status(line):
                      r"book_ms=\d{1,6} hit=[01] card=[01] stack=\d{1,6})\b", line)
     if book:
         return book[1]
-    paper = re.search(r"Evener: (paper=(?:saved|restored|visible) sections=\d{1,3}|news_ms=\d{1,6})\b", line)
+    paper = re.search(r"Evener: (paper=(?:saved|restored|visible) sections=\d{1,3}|news_ms=\d{1,6}|"
+                      r"topic=cached rows=\d{1,2}|topics=\d{1,2} sources=\d{1,4} present=\d{1,4})\b", line)
     if paper:
         return paper[1]
     cache = re.search(r"Evener: ((?:cache=(?:mounted|checkpoint|updated) posts=\d{1,4}|"

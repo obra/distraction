@@ -1,12 +1,12 @@
 # Edition sync on the Plus
 
-The Plus uses Edition’s Google Reader adapter for subscriptions and item IDs. The same device credential works with the native endpoints for the newspaper, resumable text, library identity and conditional reads. See [Edition’s sync protocol](https://github.com/obra/edition/blob/812da5bbc912cfbdbca6c36bf76b65f43e49b3ce/docs/offline-reader.md), [Google Reader API](https://github.com/obra/edition/blob/812da5bbc912cfbdbca6c36bf76b65f43e49b3ce/docs/google-reader.md) and [tested server checkout](edition.md#building-and-testing).
+The Plus uses Edition’s Google Reader adapter for subscriptions and item IDs. The same device credential works with the native endpoints for the newspaper, resumable text, library identity and conditional reads. See [Edition’s sync protocol](https://github.com/obra/edition/blob/037148c7505e4ea7ed1927e2ee0cc2fd091b2709/docs/offline-reader.md), [Google Reader API](https://github.com/obra/edition/blob/037148c7505e4ea7ed1927e2ee0cc2fd091b2709/docs/google-reader.md) and [tested server checkout](edition.md#building-and-testing).
 
 ## On the Plus
 
 1. Insert a microSD card before boot, pair with Edition and tap **Sync** at the top right.
 2. Select 16, 32, 64, 128 or 256 MiB. The first batch on an empty card is up to five posts. Leave the Plus awake to sync.
-3. Choose **Done** to read. **Paper** shows the dated lead and topic briefs. **Stories** groups overviews by topic. Tap an underlined citation or a source headline in a story. For topic briefs tap **Sources**. The side buttons turn pages.
+3. Choose **Done** to read. **Paper** shows the dated lead and topic briefs. **Stories** groups overviews by topic. Tap an underlined citation or a source headline in a story. Tap **Topics**, then the unread count for a ranked stream or **Read brief** for the full brief and its **Sources**. The side buttons turn pages.
 4. Use **Mark read** to finish a source within a story or **Read & next** to advance through a list. Opening, paging and going back leave the read state alone. An open article holds its position through reconnect.
 5. **Sync** shows usage, available posts, queued reads, the last successful sync and **Sync now**. Finish syncing outstanding reads before changing credentials or removing the card.
 
@@ -41,6 +41,7 @@ The live Plus check also showed why offline browsing must remain responsive. On 
 | `GET /api/greader.php/reader/api/0/subscription/list` | Retrieve active subscriptions and folder labels. |
 | `GET /api/greader.php/reader/api/0/stream/items/ids` | Follow continuation tokens for unread, starred and recent IDs. |
 | `GET /api/offline/paper` | Fetch the latest dated paper and verify the library identity and generation before sending pending reads. |
+| `GET /api/offline/topics/{id}` | Fetch the web’s ranked unread items with ordered sources. Use the returned cursor to continue online. |
 | `GET /api/offline/articles/{id}` | Send the content version and UTF-8 byte offset. Resume at the returned offset. Each chunk has at most 10 KiB of text. Revalidate on a version conflict. |
 | `POST /api/offline/revalidate` | Send up to 16 IDs with matching `known_versions` entries. An empty version requests missing text. Validate identity, status, byte length and metadata. Retire missing stories only on an authoritative response. |
 | `POST /api/offline/read` | Send up to 16 explicit decisions with their original read revisions. Keep later unread choices intact. |
@@ -64,11 +65,15 @@ Keep a durable record per explicit action, including library identity, generatio
 
 ## Card and scheduling
 
-[The card store](main/archive.cc) uses a directory under `/sdcard/.edition/` for each pairing. The token and selected quota stay in internal settings. The removable card stores unencrypted text. Two authenticated generations each of the paper, index and read journal protect the most recent complete copy against a torn write. An incomplete text download is hidden until its declared size and version match. Changing the pairing isolates the old directory, including its unsent decisions.
+[The card store](main/archive.cc) uses a directory under `/sdcard/.edition/` for each pairing. The token and selected quota stay in internal settings. The removable card stores unencrypted text. Two authenticated generations each of the paper, topic pages, index and read journal protect the most recent complete copy against a torn write. An incomplete text download is hidden until its declared size and version match. Changing the pairing isolates the old directory, including its unsent decisions.
 
 The quota applies to the current pairing. It reserves space for both copies, a temporary download and directory entries. Body sizes round up to filesystem allocation units. The usage display counts allocated file space. Reducing the limit removes older read posts first and protects unconfirmed reads. A lower setting can fail if those protected files leave too little space. Old pairing directories remain on the card.
 
 The cache selects up to 3,072 posts, with up to 384 KiB of UTF-8 text per source and 2,048 subscriptions. Discovery scans about 2,048 unread IDs, then fills the remaining window with starred and recent IDs. It also revalidates existing entries and favors saved and unread posts, rotating among feeds within each priority. A large subscription can still dominate the server’s initial window.
+
+For each of the first 16 brief positions, sync caches the first ranked page for an active, unmuted topic. Each page holds up to 50 entries and fits in 64 KiB. Later pages are fetched on demand while connected. The card stores the first pages within the selected quota. Each page must match the library, generation and topic ID. Reordering topics cannot redirect a link to another stream.
+
+Clusters can appear in several topics. Their articles share the same files and read decisions. Sync gives saved articles first priority, then sources from ranked topics, then other unread and read items. A ranked entry can be present before its article body has arrived. When you reopen a topic, a cluster disappears from its unread list once all of its sources are known to be read, even with pending uploads.
 
 The newspaper fits in a 64 KiB decoded response. It contains the latest lead, topic briefs in editorial order and a selection of recent story overviews. The server reserves room for stories and skips sections that would exceed the budget. From the latest 32 clusters with overviews, the server selects a story from each topic before taking a second story from the same topic. It assigns each cluster to the published topic shared by the most members. Confidence and then editorial order settle ties. Unmatched clusters appear under **More stories**. Story sources are limited to 32 per cluster. Source credits contain the outlet and title in the same order as the member IDs. A linked article must be a member of this story to open from the text. The reader requests missing citations early in discovery. The Plus can fetch a missing article over the network. Without a connection, availability depends on article size, subscription, quota and sync progress.
 

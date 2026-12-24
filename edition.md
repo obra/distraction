@@ -1,17 +1,22 @@
 # Home and Edition on the Plus
 
-**Server requirement.** The newspaper, article sync and integration tests use [Edition `812da5b`](https://github.com/obra/edition/tree/812da5bbc912cfbdbca6c36bf76b65f43e49b3ce) or a later build with the same [reader API](https://github.com/obra/edition/blob/812da5bbc912cfbdbca6c36bf76b65f43e49b3ce/docs/offline-reader.md) and [Google Reader adapter](https://github.com/obra/edition/blob/812da5bbc912cfbdbca6c36bf76b65f43e49b3ce/docs/google-reader.md). Check the commit in `edition version`. The version number alone does not identify the reader changes. You can build Distraction without configuring an Edition server.
+**Server requirement.** The newspaper, article sync and integration tests use [Edition `037148c`](https://github.com/obra/edition/tree/037148c7505e4ea7ed1927e2ee0cc2fd091b2709) or a later build with the same [reader API](https://github.com/obra/edition/blob/037148c7505e4ea7ed1927e2ee0cc2fd091b2709/docs/offline-reader.md) and [Google Reader adapter](https://github.com/obra/edition/blob/037148c7505e4ea7ed1927e2ee0cc2fd091b2709/docs/google-reader.md). Check the commit in `edition version`. The version number alone does not identify the reader changes. You can build Distraction without configuring an Edition server.
 
 ## Reading
 
 Open **Edition** from Home. On first use tap **Get sign-in code**. On a phone with Tailscale connected, scan the QR, check the Edition site, compare the code, then approve **Metalio Plus**. Use **Cancel** on the reader to stop waiting. Revoke unwanted tokens in Edition.
 
-- **Paper** opens the latest published edition. Turn the page with the side keys or tap **Next**. At the end, continue into the next section or choose **Topics** to jump to a brief.
-- **Stories** groups news by topic. Each headline has up to three lines from the overview and the names of the outlets. Choose a story and tap an underlined citation or a headline below the overview. **Back** returns to your place in the story. **Mark read** marks just that source and returns. With Sync enabled, topic briefs with citations also offer **Sources**.
+- **Paper** opens the latest published edition. Turn the page with the side keys or tap **Next**. At the end, continue into the next section or choose **Topics** to scan three brief previews at a time.
+- **Read brief** opens the full text. Tap the unread count beside a brief or **Open topic** inside it for the web’s ranked unread stream. A story can belong to several topics. A standalone post opens directly. Tap **Topics** to return to the right page of briefs. A brief with no active topic still opens for reading.
+- **Stories** groups the paper’s selection of recent written overviews by topic. Each headline has up to three lines from the overview and the names of the outlets. Choose a story and tap an underlined citation or a headline below the overview. **Back** returns to your place in the story. **Mark read** marks just that source and returns. With Sync enabled, topic briefs with citations also offer **Sources**.
 - **Inbox** combines feeds, newest first. **Unread** narrows the view. **All** includes previously read articles. **Feeds** lists subscriptions with unread counts, grouped by category within unread and caught-up feeds. **Next unread feed** advances to another subscription.
 - Tap a headline to open an article. A grouped story opens its sources. The side buttons turn pages of lists and articles. Article text comes from Edition’s extraction when available, then the feed body.
 - **Save** adds the current article to **Saved**. **Unsave** removes it. Opening, paging and going back leave read status alone. **Read & next** marks just the displayed article read and advances.
 - **Home** keeps your open article during the current boot. Return to **Evener** for sessions and dictation.
+
+![Three written topic briefs and a stream of ranked stories and posts](docs/topics.png)
+
+The unread count comes from Edition at the last paper download. Within a topic, **1-3 of 50+** means that this batch has 50 entries and Edition has more. **More online** marks the end of the local selection. See [how syncing works](edition-offline.md#card-and-scheduling) for the cache limits.
 
 ## Make the paper yours
 
@@ -47,13 +52,13 @@ python3 -B tests/trial.py "$BACKUP"
 
 The node name must match exactly one Tailscale peer. The image contains its private address and DNS name. Rebuild if the node changes. API sockets bind to WireGuard. The device code never appears on the panel. The QR uses the pinned HTTPS hostname and short user code. Edition has a separate access record in unencrypted internal NVS shared with CrossPoint. The token is scoped locally to the selected server address. No Edition requests go through the Evener Hub.
 
-To reproduce the integration tests, start in Distraction with the ESP-IDF environment and Playdate path from the [build instructions](README.md#build-the-firmware). Configure the project once so the component manager fetches libsodium and cJSON. Use a C++20 compiler and the Go toolchain from [Edition’s go.mod](https://github.com/obra/edition/blob/812da5bbc912cfbdbca6c36bf76b65f43e49b3ce/go.mod). The overlay starts a disposable Go test server on loopback. The tests drive the real C++ screens, use a temporary owner and verify the resulting server state. No production credentials or live feeds are needed.
+To reproduce the integration tests, start in Distraction with the ESP-IDF environment and Playdate path from the [build instructions](README.md#build-the-firmware). Configure the project once so the component manager fetches libsodium and cJSON. Use a C++20 compiler and the Go toolchain from [Edition’s go.mod](https://github.com/obra/edition/blob/037148c7505e4ea7ed1927e2ee0cc2fd091b2709/go.mod). The overlay starts a disposable Go test server on loopback. The tests drive the real C++ screens, use a temporary owner and verify the resulting server state. No production credentials or live feeds are needed.
 
 ```sh
 make assets
 cmake -S . -B build -G Ninja
 git clone https://github.com/obra/edition.git ../edition-reader
-git -C ../edition-reader checkout --detach 812da5bbc912cfbdbca6c36bf76b65f43e49b3ce
+git -C ../edition-reader checkout --detach 037148c7505e4ea7ed1927e2ee0cc2fd091b2709
 make edition-check archive-check offline-check EDITION_SOURCE=../edition-reader
 make test
 build-host/voice/bin/python -B tests/qr.py

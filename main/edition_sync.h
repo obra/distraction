@@ -22,7 +22,7 @@ private:
     std::set<std::string> seen;
     std::deque<std::string> queue;
     std::vector<Post> candidates;
-    size_t position = 0, topicSlot = 1;
+    size_t position = 0, topicSlot = 1, topics = 0;
     std::set<std::string> topicSources;
     bool changed = false, citations = false;
     void include(const std::string& id);

@@ -172,6 +172,14 @@ void EditionSync::step(Archive& cache, const Wire& wire, const Hub& server,
             if (resume == Idle) cache.completed = std::time(nullptr);
             if (!cache.commit()) return fail(cardError);
             cache.report("updated");
+#ifdef ESP_PLATFORM
+            if (resume == Idle) {
+                unsigned present = 0;
+                for (const auto& id : topicSources) if (cache.find(id)) ++present;
+                ESP_LOGI("Evener","topics=%u sources=%u present=%u",
+                         unsigned(topics),unsigned(topicSources.size()),present);
+            }
+#endif
             phase = resume;
             resume = Idle;
             position = 0;
@@ -262,6 +270,10 @@ void EditionSync::step(Archive& cache, const Wire& wire, const Hub& server,
         auto page = encoded ? cache.topic(topicSlot,topicID,encoded) : nullptr;
         cJSON_free(encoded);
         if (!page) return fail(cardError);
+        ++topics;
+#ifdef ESP_PLATFORM
+        ESP_LOGI("Evener","topic=cached rows=%u",unsigned(page->sections.size()));
+#endif
         for (const auto& item : page->sections) for (const auto& id : item.sources) {
             if (seen.size()<Archive::maxPosts) include(id);
             if (seen.count(id)) topicSources.insert(id);
