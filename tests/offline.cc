@@ -36,7 +36,15 @@ int main(int argc, char** argv) {
     for (int pass = 0; pass < 2; ++pass) {
         auto before = card.posts.size();
         sync.start();
-        for (int i = 0; i < 9 && sync.running(); ++i) sync.step(card,wire,server,stop,{});
+        for (int i = 0; i < 9 && sync.running(); ++i) {
+            sync.step(card,wire,server,stop,{});
+            if (!pass && !i) {
+                // A disconnect after the paper must still leave a readable lead.
+                Archive reopened;
+                assert(reopened.mount(argv[2],server,16));
+                assert(reopened.paper && reopened.paper->sections.front().kind=="lead");
+            }
+        }
         assert(sync.error.empty());
         assert(card.mount(argv[2],server,16));
         assert(card.posts.size() >= before+16 && !card.completed);

@@ -340,6 +340,7 @@ void EditionSync::step(Archive& cache, const Wire& wire, const Hub& server,
         else phase = Plan;
         return;
     }
+    bool newLibrary = cache.library.empty();
     if (!cache.identify(field(root,"library_id"),field(root,"generation"))) return fail(different);
     if (phase == Topics) {
         auto encoded = cJSON_PrintUnformatted(root);
@@ -364,7 +365,9 @@ void EditionSync::step(Archive& cache, const Wire& wire, const Hub& server,
         auto encoded = cJSON_PrintUnformatted(root);
         bool saved = encoded && cache.updatePaper(encoded);
         cJSON_free(encoded);
-        if (!saved) return fail(cardError);
+        // A fresh card needs the library identity to reopen the paper
+        // even if the connection drops before any text arrives.
+        if (!saved || (newLibrary && !cache.commit())) return fail(cardError);
 #if !FREEINK_DEVICE_X4
         includeImages(cache,*cache.paper,Archive::paperImages);
 #endif
