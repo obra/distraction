@@ -592,6 +592,15 @@ int main(int argc, char** argv) {
     Archive longForm;
     auto folder = std::string(argv[2])+"/long";
     assert(!mkdir(folder.c_str(),0700) && longForm.mount(folder,server,16));
+    // Every image slot still belongs to the previous paper. New lead
+    // pictures must wait for the ranked pages to release those slots.
+    for (size_t i=0; i<Archive::maxImages; ++i) {
+        auto version = std::to_string(i);
+        version.insert(0,32-version.size(),'0');
+        assert(longForm.saveImage(version,"{\"version\":\""+version+"\",\"width\":8,\"height\":1,\"bits\":\"AA==\"}"));
+    }
+    assert(longForm.mount(folder,server,16));
+    assert(!longForm.imageRoom(transport->sections.front().imageVersion));
     sync.start();
     for (int i=0; i<15 && longForm.posts.empty(); ++i) sync.step(longForm,wire,server,stop,{});
     Archive checkpoint;
@@ -602,6 +611,7 @@ int main(int argc, char** argv) {
     auto sea = checkpoint.topic(2,checkpoint.paper->sections[2].topicID);
     assert(ferry && !ferry->sections.empty() && checkpoint.image(ferry->sections.back()));
     assert(ferry->sections.front().imageVersion!=ferry->sections.back().imageVersion);
+    assert(checkpoint.image(ferry->sections.front()));
     assert(sea && pictureCount(checkpoint,*sea)==1);
     for (int i=0; i<15 && longForm.feeds.empty(); ++i) sync.step(longForm,wire,server,stop,{});
     assert(!longForm.feeds.empty() && longForm.posts.size()==1);
@@ -635,6 +645,32 @@ int main(int argc, char** argv) {
     assert(reloaded.text(oldest)=="dispatch-0000" && reloaded.text(read)=="evening-roundup");
     assert(reloaded.find(read) && reloaded.find(read)->read);
     std::cout << "archived" << std::endl;
+    std::cin >> command;
+    assert(command == "limited");
+    // Fill a smaller card with newer unread articles. Saved sources can
+    // displace them even if the final unread page exhausts the card.
+    Archive limited;
+    auto shelf = std::string(argv[2])+"/limited";
+    assert(!mkdir(shelf.c_str(),0700) && limited.mount(shelf,server,16));
+    assert(limited.identify(card.library,card.generation));
+    Post newer;
+    newer.feed = "1";
+    newer.date = "2099-01-01";
+    const std::string article(Archive::maxText,'n');
+    newer.bytes = article.size();
+    for (size_t i=0; i*newer.bytes<=16*1024*1024; ++i) {
+        newer.id = std::to_string(100000+i);
+        newer.version = "newer-"+newer.id;
+        if (!limited.fits(newer)) break;
+        assert(limited.append(newer,0,article));
+    }
+    assert(!limited.posts.empty() && !limited.fits(newer) && limited.commit());
+    sync.start();
+    for (int i=0; i<100 && sync.running(); ++i) sync.step(limited,wire,server,stop,{});
+    assert(!sync.running() && sync.error.empty());
+    assert(limited.find(oldest) && limited.find(oldest)->saved);
+    assert(limited.text(oldest)=="dispatch-0000" && limited.used()<=16*1024*1024);
+    std::cout << "saved" << std::endl;
     std::cin >> command;
     assert(command == "revoked");
     sync.start();

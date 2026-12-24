@@ -174,6 +174,7 @@ Three boats are bringing books to the little libraries along the coast. The last
 	}
 	site := s.server
 	publisher := &railwayPublisher{}
+	var recentContinuations atomic.Int32
 	if !portable {
 		path := filepath.Join(filepath.Dir(os.Getenv("METALIO_TEST")), "..", "main", "generated", "railway.epub")
 		book, err := zip.OpenReader(path)
@@ -190,9 +191,16 @@ Three boats are bringing books to the little libraries along the coast. The last
 			execSQL("UPDATE articles SET content_html=? WHERE id=?", fmt.Sprintf("<img src='https://images.example/railway.png?plate=%d'>", i), id)
 		}
 		stream := service.NewStreamService(s.db).WithOfflineImageTransport(publisher)
-		site = httptest.NewServer(api.NewRouter(api.RouterDeps{
+		router := api.NewRouter(api.RouterDeps{
 			Auth: s.auth, Stream: stream, Mutations: service.NewMutationService(s.db, nil),
 			Feeds: service.NewFeedService(s.db, nil, nil, nil), Tokens: s.tokens,
+		})
+		site = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			query := r.URL.Query()
+			if query.Get("s") == statePrefix+"reading-list" && !query.Has("xt") && query.Has("c") {
+				recentContinuations.Add(1)
+			}
+			router.ServeHTTP(w, r)
 		}))
 		defer site.Close()
 	}
@@ -270,6 +278,18 @@ Three boats are bringing books to the little libraries along the coast. The last
 	execSQL("UPDATE articles SET extracted_text=guid")
 	fmt.Fprintln(input, "archive", oldest, read, dispatches+1)
 	expect("archived")
+	// A single unread body will not fit. The last saved item is on a
+	// second page, well beyond the newest items in the recent stream.
+	execSQL("DELETE FROM edition_topic_briefs")
+	execSQL("UPDATE story_clusters SET overview_md=''")
+	execSQL("UPDATE articles SET is_read=1, is_saved=guid BETWEEN 'dispatch-0000' AND 'dispatch-0128'")
+	execSQL("UPDATE articles SET is_read=0, extracted_text=? WHERE id=?", strings.Repeat("x", 384*1024), read)
+	recentContinuations.Store(0)
+	fmt.Fprintln(input, "limited")
+	expect("saved")
+	if extra := recentContinuations.Load(); extra != 0 {
+		t.Fatalf("requested %d more recent pages after running out of space on the first", extra)
+	}
 	if err = s.tokens.DeleteToken(ctx, token.ID, user.ID); err != nil {
 		t.Fatal(err)
 	}

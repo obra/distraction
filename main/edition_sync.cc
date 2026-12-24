@@ -123,6 +123,14 @@ void EditionSync::step(Archive& cache, const Wire& wire, const Hub& server,
     std::string path, body;
     std::vector<std::string> batch;
     size_t offset = 0;
+    // Both inline text and later body chunks can exhaust the card.
+    // Finish the page before deciding whether to request another one.
+    if (phase == EndPage) {
+        if (cursor.empty() || full) {
+            cursor.clear();
+            phase = stream == Unread ? Stars : stream == Stars ? Recent : Review;
+        } else phase = stream;
+    }
     if (phase == Review) {
         // Check cached articles missed by current feed pages, including
         // server-side deletions, without making a second list of the card.
@@ -175,6 +183,8 @@ void EditionSync::step(Archive& cache, const Wire& wire, const Hub& server,
     // Alternate later rounds with text batches, keeping page order on ties.
     if (phase != Reads && !images.empty() &&
         (images.begin()->first == 0 || (resume == Idle && (imageTurn || phase == Plan)))) {
+        // A warm card can still hold the previous issue's pictures.
+        // Keep blocked leads queued until keepImages releases stale slots.
         if (cache.imageRoom(images.begin()->second.first)) request = Images;
         else if (phase == Plan) {
             images.clear();
@@ -311,15 +321,13 @@ void EditionSync::step(Archive& cache, const Wire& wire, const Hub& server,
         }
         auto next = field(root,"continuation");
         if (!next.empty() && (!decimal(next) || next == cursor || !refs->child)) return fail(invalid);
-        if (!next.empty() && !full) {
-            cursor = next;
-            afterDetails = phase;
-        } else {
-            cursor.clear();
-            full = false;
-            afterDetails = phase == Unread ? Stars : phase == Stars ? Recent : Review;
-        }
-        phase = queue.empty() ? afterDetails : Details;
+        // Saved articles can displace unread ones even when the last
+        // unread page was full. Only refusals on this page count.
+        stream = phase;
+        cursor = next;
+        full = false;
+        afterDetails = EndPage;
+        phase = queue.empty() ? EndPage : Details;
         return;
     }
     bool newLibrary = cache.library.empty();

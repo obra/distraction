@@ -15,9 +15,10 @@ public:
     std::string error;
     bool revoked = false, conflict = false;
 private:
-    enum Phase { Idle, Identity, Reads, Topics, Subscriptions, Unread, Stars, Recent, Review, Details, Images, Plan, Bodies };
+    enum Phase { Idle, Identity, Reads, Topics, Subscriptions, Unread, Stars, Recent, EndPage, Review, Details, Images, Plan, Bodies };
     Phase phase = Idle, resume = Idle, afterDetails = Idle, afterReads = Idle;
     uint64_t reviewed = 0;
+    Phase stream = Idle;
     bool full = false;
     std::string cursor;
     std::set<std::string> seen;
