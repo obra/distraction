@@ -8,7 +8,7 @@ Insert a microSD card before booting, leave **Settings → Taildrop** on and wai
 
 1. Select one or more books and fonts in Finder.
 2. Choose **Share → Tailscale**. Pick the online Metalio. If you have several similar names, match the address on the reader.
-3. Return to the library or tap **Rescan** to see the new books. In an open book, use **Reading settings → Typeface** to select a new font.
+3. Return to the library or tap **Rescan** to see the new books. In an open book, use **Aa → Type → Publisher & card fonts** to select a new font.
 
 If Finder lacks the Tailscale action, enable the Tailscale sharing extension in System Settings. See [Tailscale's Taildrop setup](https://tailscale.com/docs/features/taildrop) for the Mac and iOS share sheets and the tailnet's Send Files setting. On a phone, share the original file from Files.
 

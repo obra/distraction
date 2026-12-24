@@ -26,14 +26,16 @@ To see the drawing at the start of the included story, select **Contents → The
 
 Choose **Compact**, **Classic** or **Open** to set a starting point and keep your typeface. The preview uses the actual book page. On a cover or plate, turn to a page of text first.
 
-- **Type** offers the typeface picker, five sizes from 26 to 49 pixels, regular or darker ink and three line spacings.
+- **Type** offers four faces directly, five sizes from 26 to 49 pixels, regular or darker ink and three line spacings.
 - **Page** adjusts the margins, alignment, space between paragraphs and first-line indent. **Hyphens → Book** lets the reader break at soft hyphens the publisher included. **Off** leaves these words intact when they fit on a line.
 
-Your choices apply across Books. Edition keeps its own settings. The controls work without a network connection.
+![Books and Edition type controls side by side](docs/reading-controls.png)
+
+The same taps work in [Edition](edition.md#make-the-paper-yours). Your choices apply across Books. Edition keeps its own settings. The controls work without a network connection.
 
 ### Choose a font
 
-Open a book and choose **Aa → Type → Typeface**. The four built-in faces are **Source Serif**, **Grotesk**, **Literata** and **Atkinson**. Try Literata at 35 px for a novel, or Atkinson Hyperlegible Next at 30 px for distinct letter and number shapes. Choose **Publisher** to use fonts embedded in the EPUB.
+Open a book and choose **Aa → Type**. Tap a face to try it on the current page. The four built-in faces are **Source Serif**, **Grotesk**, **Literata** and **Atkinson**. Try Literata at 35 px for a novel, or Atkinson Hyperlegible Next at 30 px for distinct letter and number shapes. Choose **Publisher & card fonts → Publisher** to use fonts embedded in the EPUB. When a book or card font is selected, tap its name above the four faces to return to the picker.
 
 ![The same opening page in Literata and Atkinson](docs/reading-pair.png)
 

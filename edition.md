@@ -15,7 +15,7 @@ Open **Edition** from Home. On first use tap **Get sign-in code**. On a phone wi
 
 ## Make the paper yours
 
-Tap **Aa** while reading the paper, a story or a source. Try **Compact**, **Classic** or **Open** on the passage you have open. Each preset keeps your chosen face. **Type** offers Source Serif, Grotesk, Literata and Atkinson Hyperlegible Next, five sizes, two ink weights and three line spacings. **Page** sets margins, left or justified alignment, paragraph spacing and first-line indent.
+Tap **Aa** while reading the paper, a story or a source. Try **Compact**, **Classic** or **Open** on the passage you have open. Each preset keeps your chosen face. **Type** puts the same four faces in the same places as [Books](books.md#tune-the-page). Choose from Source Serif, Grotesk, Literata and Atkinson Hyperlegible Next, five sizes, two ink weights and three line spacings. **Page** sets margins, left or justified alignment, paragraph spacing and first-line indent.
 
 ![A passage previewed in Literata and Atkinson in Edition](docs/edition-faces.png)
 

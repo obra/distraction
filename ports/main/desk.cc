@@ -144,15 +144,14 @@ void Desk::type() {
         add(label,[this,op,i]{
             bool paper=origin!=View::Books;
             auto& selected=paper ? newsType : bookType;
-            if (op==books::Op::Fonts) selected.font=books::readingFaces[i];
-            else selected=books::adjusted(selected,{op,i},paper);
+            selected=books::adjusted(selected,{op,i},paper);
             auto stored=books::ReadingSettings(selected);
             if (!save(paper ? "paperType" : "bookType",std::string(reinterpret_cast<char*>(&stored),sizeof(stored))))
                 note="Could not save style.";
         },value);
     };
     add("Continue",[this]{show(origin);});
-    option("Typeface",f.font.empty() ? "Source Serif" : f.font,books::Op::Fonts,
+    option("Typeface",f.font.empty() ? "Source Serif" : f.font,books::Op::Face,
            (books::faceIndex(f.font)+1)%books::readingFaces.size());
     const int sizes[]={1,2,4,0,3};
     option("Type size",std::to_string(f.pixels())+" px",books::Op::Size,sizes[f.size]);

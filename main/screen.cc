@@ -526,15 +526,15 @@ void typography(Panel& p, const books::Format& f, bool edition, bool page, bool 
         }
     };
     if (!page) {
-        if (edition) {
-            p.type(Label(),30,709,"Typeface",624,true);
-            for (size_t i=0;i<books::readingFaces.size();++i)
-                choice(Op::Fonts,i,30+156*i,722,156,i ? books::readingFaces[i] : "Serif",books::faceIndex(f.font)==i);
-        } else {
-            p.type(SmallBold(),30,751,"Typeface",186);
-            std::string face = f.font.empty() ? "Source Serif" : f.font;
-            choice(Op::Fonts,0,216,701,438,face+"   >",false);
+        p.type(Label(),30,707,"Typeface",200);
+        if (!edition) {
+            bool builtIn = f.font == books::readingFaces[books::faceIndex(f.font)];
+            p.type(Label(),240,707,builtIn ? "Publisher & card fonts  >" : f.font+"  >",414,true);
+            p.controls.push_back({216,668,438,54,Action::Book,{}});
+            p.controls.back().book = {Op::Fonts};
         }
+        for (size_t i=0;i<books::readingFaces.size();++i)
+            choice(Op::Face,i,30+156*i,722,156,i ? books::readingFaces[i] : "Serif",f.font==books::readingFaces[i]);
         p.type(SmallBold(),30,877,"Size",156);
         constexpr int sizes[] = {3,0,1,2,4};
         for (int i=0; i<5; ++i) {
@@ -544,7 +544,7 @@ void typography(Panel& p, const books::Format& f, bool edition, bool page, bool 
         row(Op::Weight,"Ink",953,f.heavier,{"Regular","Darker"});
         row(Op::Leading,"Line space",1079,f.leading,{"Tight","Normal","Open"});
     } else {
-        int gap = edition ? 126 : 103;
+        constexpr int gap = 103;
         row(Op::Margin,"Margins",692,f.margin,{"Slim","Normal","Wide"});
         row(Op::Justify,"Alignment",692+gap,f.justified,{"Left","Justified"});
         row(Op::Paragraph,"Paragraph",692+2*gap,f.paragraph,{"None","Small","Open"});

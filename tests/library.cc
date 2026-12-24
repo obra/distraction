@@ -133,6 +133,11 @@ int main() {
     assert(reopened.act({Op::Margin,3}).format == styled.format);
     Library truncated;
     assert(!truncated.catalog(root.string(),reopened.progress().substr(0,5)).error.empty());
+    for (size_t i : {2,3,1,0}) {
+        auto selected = reopened.act({Op::Face,i});
+        assert(selected.mode == Mode::Type && selected.fontReady && selected.marked);
+        assert(selected.format.font == readingFaces[i] && selected.sheet);
+    }
     auto fonts = reopened.act({Op::Fonts});
     assert(fonts.mode == Mode::Fonts && fonts.rows.size()==6 && fonts.rows.front().recent);
     for (size_t i : {2,3}) {

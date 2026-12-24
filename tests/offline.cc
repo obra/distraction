@@ -113,9 +113,28 @@ int main(int argc, char** argv) {
     auto beforeStyle = app.view();
     style(books::Op::Type);
     preview("edition-type");
+    // A tap learned in one reader should activate the same option in the other.
+    Screen book;
+    auto view = std::make_shared<books::View>();
+    view->mode = books::Mode::Type;
+    state.books = view;
+    Profile profile;
+    book.draw(font,pixels.data(),state);
+    for (const auto& b : book.controls()) if (b.action == Action::Books)
+        assert(book.touch(b.x+b.width/2,b.y+b.height/2,profile) == Action::Books);
+    auto sameControls = [&] {
+        draw();
+        book.draw(font,pixels.data(),state);
+        for (const auto& b : screen.controls()) {
+            if (b.action != Action::Typography || b.book.op == books::Op::Page) continue;
+            assert(book.touch(b.x+b.width/2,b.y+b.height/2,profile) == Action::Book);
+            assert(book.book().op == b.book.op && book.book().index == b.book.index);
+        }
+    };
+    sameControls();
     assert(screen.scroll(1)==Action::None);
     for (auto [index,name] : {std::pair{2,"Literata"},std::pair{3,"Atkinson"}}) {
-        style(books::Op::Fonts,index);
+        style(books::Op::Face,index);
         assert(screen.editionStyle.font==name);
         books::Format chosen;
         assert(books::ReadingSettings(screen.editionStyle).restore(chosen) && chosen==screen.editionStyle);
@@ -123,8 +142,11 @@ int main(int argc, char** argv) {
     }
     style(books::Op::Size,4);
     style(books::Op::Weight,1);
-    style(books::Op::Fonts,1);
+    style(books::Op::Face,1);
     style(books::Op::Page,1);
+    for (const auto& b : book.controls()) if (b.book.op == books::Op::Page && b.book.index == 1)
+        assert(book.touch(b.x+b.width/2,b.y+b.height/2,profile) == Action::Typography);
+    sameControls();
     style(books::Op::Justify,1);
     style(books::Op::Margin,2);
     style(books::Op::Paragraph,2);
@@ -143,7 +165,7 @@ int main(int argc, char** argv) {
     assert(app.view()==beforeStyle);
     style(books::Op::Type);
     style(books::Op::Preset,1);
-    style(books::Op::Fonts,0);
+    style(books::Op::Face,0);
     style(books::Op::Read);
     assert(screen.editionStyle == books::editionDefaults());
     tap(Action::News,News::Topics);
