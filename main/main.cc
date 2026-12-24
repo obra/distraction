@@ -69,9 +69,10 @@ void run(const plus_font::Font& font, uint8_t* portrait, uint8_t* native) {
 #endif
     int64_t turnStart = 0, displayed = 0;
 #endif
-    screen.settingsError = !loadSettings(screen.settings);
+    screen.settingsError = !loadSettings(screen.settings,screen.display);
     if (!loadEditionStyle(screen.editionStyle)) screen.settingsError = true;
-    if (!applySettings(screen.settings)) screen.settingsError = true;
+    auto apply = [&] { return applySettings(screen.display.active(screen.settings),screen.display.interval); };
+    if (!apply()) screen.settingsError = true;
     Snapshot initial;
 #ifdef EVENER_HOME
     auto opening = esp_timer_get_time();
@@ -239,6 +240,7 @@ void run(const plus_font::Font& font, uint8_t* portrait, uint8_t* native) {
             } else if (touch()) {
                 Profile request;
                 const auto previous = screen.settings;
+                const auto display = screen.display;
                 const auto style = screen.editionStyle;
                 const Action action = screen.touch(x, y, request);
 #ifdef EVENER_READING_CHECK
@@ -254,8 +256,11 @@ void run(const plus_font::Font& font, uint8_t* portrait, uint8_t* native) {
                 if (action != Action::Key && action != Action::Erase) plus_hal::InvalidateTouches();
                 if (action == Action::Typography) {
                     if (style != screen.editionStyle) saveEditionStyle(screen.editionStyle);
+                } else if (display != screen.display) {
+                    if (display.night != screen.display.night) clean = true;
+                    screen.settingsError = !apply() || !requestSettingsSave(screen.display);
                 } else if (previous != screen.settings) {
-                    screen.settingsError = !applySettings(screen.settings) || !requestSettingsSave(screen.settings);
+                    screen.settingsError = !apply() || !requestSettingsSave(screen.settings);
                 } else if (action == Action::Standby) {
                     if (enterStandby(plus_hal::LastUserActivityUs())) continue;
                 } else if (action == Action::CleanScreen) clean = true;

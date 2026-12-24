@@ -125,6 +125,7 @@ public:
     static constexpr size_t bytes = stride * height;
     static constexpr size_t nativeBytes = width * height / 8;
     DeviceSettings settings;
+    DisplaySettings display;
     books::Format editionStyle = books::editionDefaults();
     bool settingsError = false;
     static bool rotate(const uint8_t* pixels, uint8_t* native);

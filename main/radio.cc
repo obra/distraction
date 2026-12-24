@@ -38,7 +38,8 @@ std::mutex guard;
 Profile profile;
 uint32_t attemptedOn = 0, reportedOn = 0;
 bool pending = false, storageError = false;
-SettingsUpdates settingsUpdates;
+SettingsUpdates<DeviceSettings> settingsUpdates;
+SettingsUpdates<DisplaySettings> displayUpdates;
 std::atomic<books::ReadingSettings> pendingStyle{books::ReadingSettings{}};
 Status status;
 std::atomic<bool> synced{false}, retry{false}, sleepRequested{false};
@@ -733,6 +734,9 @@ void networkWorker(void*) {
         settingsUpdates.flush([](const DeviceSettings& settings) {
             return writeSettings("device", &settings, sizeof(settings));
         });
+        displayUpdates.flush([](const DisplaySettings& display) {
+            return writeSettings("display", &display, sizeof(display));
+        });
         if (previous != connection || restart) {
             if (sntp) esp_netif_sntp_deinit();
             synced = sntp = false;
@@ -830,11 +834,19 @@ void saveEditionStyle(const books::Format& format) {
     pendingStyle.store(books::ReadingSettings(format));
 }
 
-bool loadSettings(DeviceSettings& settings) {
-    auto stored = settings;
-    if (!loadPreference("device",stored) || !stored.valid()) return false;
-    settings = stored;
-    return true;
+bool loadSettings(DeviceSettings& settings, DisplaySettings& display) {
+    auto load = [](const char* key, auto& preference) {
+        auto stored = preference;
+        if (!loadPreference(key,stored) || !stored.valid()) return false;
+        preference = stored;
+        return true;
+    };
+    bool device = load("device",settings);
+    return load("display",display) && device;
+}
+
+bool requestSettingsSave(const DisplaySettings& display) {
+    return workerStarted && !sleepRequested && displayUpdates.request(display);
 }
 
 bool requestSettingsSave(const DeviceSettings& settings) {
@@ -938,7 +950,7 @@ Snapshot snapshot() {
     state.hubs = hubAddresses;
     if (state.wifi.connected && state.wifi.connection_id == reportedOn) state.tailnet = status;
     if (sleepRequested) state.tailnet = {Stage::Stopping, {}};
-    state.storageError = storageError || settingsUpdates.failed();
+    state.storageError = storageError || settingsUpdates.failed() || displayUpdates.failed();
     return state;
 }
 

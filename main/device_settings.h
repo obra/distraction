@@ -32,14 +32,47 @@ struct DeviceSettings {
 };
 static_assert(sizeof(DeviceSettings) == 4);
 
+constexpr uint8_t refreshOptions[] = {0, 1, 3, 5, 10, 20};
+
+// Keep day levels in the device record. Night has its own frontlight
+// blend so a late adjustment cannot change the next morning's light.
+struct DisplaySettings {
+    uint8_t interval = 0, night = 0, brightness = 255, warmth = 85;
+    bool operator==(const DisplaySettings&) const = default;
+
+    bool valid() const {
+        if (night>1 || warmth>100 || (brightness>100 && (night || brightness!=255))) return false;
+        for (auto choice : refreshOptions) if (interval==choice) return true;
+        return false;
+    }
+
+    void toggle(const DeviceSettings& day) {
+        if (brightness==255) {
+            brightness = std::min(15,(day.brightness+2)/3);
+            warmth = std::max(warmth,day.warmth);
+        }
+        night = !night;
+    }
+
+    DeviceSettings active(DeviceSettings day) const {
+        if (night) {
+            day.brightness = brightness;
+            day.warmth = warmth;
+        }
+        return day;
+    }
+};
+static_assert(sizeof(DisplaySettings)==4);
+
 // Each edit is a complete preference record. The display publishes the latest
 // one without waiting for the worker's flash lease or an earlier save.
+template<class Settings>
 class SettingsUpdates {
-    static constexpr DeviceSettings empty{255};
-    std::atomic<DeviceSettings> pending{empty};
+    static constexpr Settings empty{255};
+    std::atomic<Settings> pending{empty};
     std::atomic<bool> saveFailed{false};
 public:
-    bool request(DeviceSettings settings) {
+    bool request(Settings settings) {
         if (!settings.valid()) return false;
         pending.store(settings);
         return true;
@@ -63,8 +96,9 @@ struct IdleTimer {
     }
 };
 
-bool applySettings(DeviceSettings settings);
+bool applySettings(DeviceSettings settings, uint8_t interval);
 bool enterStandby(uint64_t activity);
-bool loadSettings(DeviceSettings& settings);
+bool loadSettings(DeviceSettings& settings, DisplaySettings& display);
 bool requestSettingsSave(const DeviceSettings& settings);
+bool requestSettingsSave(const DisplaySettings& display);
 }

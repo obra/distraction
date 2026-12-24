@@ -6,7 +6,7 @@
 using namespace evener;
 
 static void saveDeviceSettings() {
-    SettingsUpdates updates;
+    SettingsUpdates<DeviceSettings> updates;
     std::vector<DeviceSettings> writes;
     auto save = [&](DeviceSettings settings) {
         writes.push_back(settings);
@@ -37,6 +37,26 @@ static void saveDeviceSettings() {
 
 void deviceSettings(const plus_font::Font& font) {
     saveDeviceSettings();
+    DisplaySettings display;
+    DeviceSettings day{60,30,10,1};
+    assert(display.valid() && display.active(day)==day);
+    display.toggle(day);
+    assert(display.night && display.active(day).brightness==15 && display.active(day).warmth==85);
+    display.brightness = 4;
+    display.warmth = 95;
+    display.interval = 10;
+    display.toggle(day);
+    assert(display.active(day)==day);
+    SettingsUpdates<DisplaySettings> saves;
+    assert(saves.request(display));
+    DisplaySettings restored;
+    saves.flush([&](DisplaySettings choice) { restored = choice; return true; });
+    restored.toggle(day);
+    assert(restored.interval==10 && restored.active(day)==(DeviceSettings{4,95,10,1}));
+    assert(!saves.request({2}) && !saves.request({1,1,255,0}) && !saves.request({5,2,5,95}));
+    DisplaySettings unlit;
+    unlit.toggle(DeviceSettings{0,100,5,0});
+    assert(!unlit.brightness && unlit.warmth==100);
     DeviceSettings defaults;
     assert(defaults.valid() && defaults.light().cool == 2 && defaults.light().warm == 0);
     for (int level = 0; level <= 100; ++level) {

@@ -40,11 +40,12 @@
 -             (unsigned long)kFrontlightHz, (unsigned long)kFrontlightDimDuty);
 +             (unsigned long)kFrontlightHz, (unsigned long)s_light.cool);
      return true;
-@@ -519,2 +526,77 @@
+@@ -519,2 +526,78 @@
 
 +// The panel gate serializes drive, timed release, sleep and flash. Only
 +// accepted native mono frames can leave the rails on for a following turn.
 +std::atomic<bool> s_warm{false};
++std::atomic<uint8_t> s_refresh_interval{0};
 +// Dropping the software warm flag is not a power-down receipt. The PMIC
 +// control lines share the expander with the motor. Verify the actual pins
 +// and repeat the board shutdown sequence if a bus write was lost.
@@ -118,19 +119,19 @@
 +int64_t s_expand_start;
 +#endif
  EpdDrawError PresentNative(EpdiyHighlevelState* hl, bool requested_full,
-@@ -526,3 +608,3 @@
+@@ -526,3 +609,3 @@
      bool gray_transition=false;
 -    if(changed) for(size_t i=0;i<kGrayBytes && !gray_transition;++i) {
 +    if(changed && mode != plus_hal::DisplayMode::MonoFast) for(size_t i=0;i<kGrayBytes && !gray_transition;++i) {
          const uint8_t a=hl->front_fb[i], b=hl->back_fb[i];
-@@ -531,4 +613,4 @@
+@@ -531,4 +614,4 @@
      }
 -    // Browser reading policy: clean once on startup, then DU until the user
 -    // explicitly requests Ink. Unknown hardware state still needs recovery.
 +    // A maintenance GC16 drives the whole sheet directly. Startup, secrets
 +    // and unknown state still require the separate clear before GC16.
      bool full = requested_full || !state_known || mode==plus_hal::DisplayMode::GrayQuality;
-@@ -542,3 +624,9 @@
+@@ -542,3 +625,9 @@
              metalio_i2c1_unlock();
 -            epd_poweron();
 +#ifdef EVENER_READING_CHECK
@@ -141,7 +142,7 @@
 +            const auto driving = esp_timer_get_time();
 +#endif
              if (!epd_board_metalio_eink4_plus_tps_ok()) err = EPD_DRAW_EMPTY_LINE_QUEUE;
-@@ -551,3 +639,11 @@
+@@ -551,3 +640,11 @@
                      err=epd_hl_update_screen_full(hl,MODE_GC16,25);
 -                else err = epd_hl_update_screen(hl, use_gray ? MODE_GL16 : MODE_DU, 25);
 +                else if (use_gray) err = epd_hl_update_screen(hl, MODE_GL16, 25);
@@ -154,7 +155,7 @@
 +                    epd_hl_waveform(hl, normal);
 +                }
                  if (err != EPD_DRAW_SUCCESS) {
-@@ -561,5 +657,16 @@
+@@ -561,5 +658,16 @@
              }
 -            epd_poweroff();
 +#ifdef EVENER_READING_CHECK
@@ -172,7 +173,7 @@
      }
 +    if (err != EPD_DRAW_SUCCESS || !changed) ReleasePanel();
      state_known = err == EPD_DRAW_SUCCESS;
-@@ -576,4 +683,22 @@
+@@ -576,4 +684,22 @@
 
 +// The full DU draw leaves an exact (new << 4 | previous) image and all
 +// rows and columns enabled. Reuse it without mutating either framebuffer.
@@ -196,7 +197,7 @@
 -    s_panel_initialized = MetalioEpd_Init();
 +    s_panel_initialized = MetalioEpd_Init() && CalibratePaper(MetalioEpd_Hl());
      if (!s_panel_initialized) s_panel_init_error = "EPD/TPS65185 initialization failed";
-@@ -585,4 +710,38 @@
+@@ -585,4 +711,38 @@
      unsigned partials = 0;
 +    bool binary = false;
 +    evener::PanelRefresh paper;
@@ -236,7 +237,7 @@
 +            continue;
 +        }
          for (;;) {
-@@ -606,3 +765,6 @@
+@@ -606,3 +766,6 @@
              const bool full = app_frame ? s_pending_full : false;
 -            const auto mode=app_frame?s_pending_mode:plus_hal::DisplayMode::Auto;
 +            const bool mono = app_frame && !s_pending_is_gray;
@@ -244,43 +245,47 @@
 +                app_frame && !mono && s_pending_mode != plus_hal::DisplayMode::MonoFast ?
 +                    s_pending_mode : plus_hal::DisplayMode::Auto;
              if (!app_frame) s_control_busy.store(true, std::memory_order_release);
-@@ -610,2 +772,5 @@
+@@ -610,2 +773,5 @@
 
 +#ifdef EVENER_READING_CHECK
 +            s_expand_start = esp_timer_get_time();
 +#endif
              if (!app_frame && locked) {
-@@ -616,2 +781,4 @@
+@@ -616,2 +782,4 @@
                  if (s_pending_is_gray) std::memcpy(hl->front_fb, s_pending, kGrayBytes);
 +                else if (s_pending_width == kWidth)
 +                    evener::expandPanel(s_pending, hl->front_fb, kMonoBytes);
                  else ExpandMono(s_pending, s_pending_width, s_pending_height, hl->front_fb);
-@@ -619,3 +786,11 @@
+@@ -619,3 +787,14 @@
              const char* kind = app_frame ? "frame" : locked ? "LOCKSCREEN" : "RESTORE_APP";
 -            const auto err = PresentNative(hl, full, state_known, partials, kind, revision,mode);
 +            const unsigned erased = mode == plus_hal::DisplayMode::MonoFast && state_known && !full ?
 +                evener::erasedPaper(hl->back_fb, hl->front_fb, kGrayBytes) : 0;
-+            const auto drive = paper.clean(erased) ? plus_hal::DisplayMode::GrayQuality : mode;
++            const auto before = partials;
++            const auto drive = app_frame && paper.clean(erased,s_refresh_interval.load()) ?
++                plus_hal::DisplayMode::GrayQuality : mode;
 +            const auto err = PresentNative(hl, full, state_known, partials, kind, revision, drive);
 +            binary = mono && err == EPD_DRAW_SUCCESS;
-+            paper.presented(esp_timer_get_time(), erased, !state_known || !partials);
++            if (!state_known || !partials || (app_frame && partials!=before))
++                paper.presented(esp_timer_get_time(), erased, !state_known || !partials);
 +#ifdef EVENER_READING_CHECK
 +            if (erased) ESP_LOGI(kTag, "erased_permille=%u clean=%d", erased, int(!partials));
 +#endif
              if (app_frame) {
-@@ -1015,2 +1190,3 @@
+@@ -1015,2 +1194,3 @@
      if (ok) { panel = TakeUntil(s_panel_gate, deadline); ok = panel; }
 +    if (ok) ReleasePanel();
      if (ok) { aux = TakeUntil(s_aux_gate, deadline); ok = aux; }
-@@ -1142 +1318,27 @@
+@@ -1142 +1322,28 @@
  } // namespace plus_hal
 +
 +namespace evener {
-+bool applySettings(DeviceSettings settings) {
++bool applySettings(DeviceSettings settings, uint8_t interval) {
 +    if (!settings.valid() || !s_ready.load() || s_pause_requested.load() || s_powered_down.load() ||
 +        xSemaphoreTake(s_aux_gate, pdMS_TO_TICKS(200)) != pdTRUE) return false;
 +    bool ok = !s_powered_down.load() && !s_pause_requested.load();
 +    if (ok) {
++        s_refresh_interval.store(interval);
 +        s_light = settings.light();
 +        s_touch_feedback.store(settings.feedback);
 +        ok = SetFrontlight(!s_standby.load());
