@@ -6,6 +6,8 @@ struct Format {
     int size = 1, leading = 1, margin = 1;
     bool justified = true;
     std::string font{};
+    int paragraph = 1, indent = 1;
+    bool heavier = false, hyphens = true;
     bool operator==(const Format&) const = default;
 };
 struct Hit {

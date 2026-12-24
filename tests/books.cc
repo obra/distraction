@@ -9,6 +9,33 @@
 using namespace books;
 using Clock = std::chrono::steady_clock;
 
+void checkParagraphs(Publication& book) {
+    Chapter prose;
+    prose.blocks.emplace_back().text = "The light on the water";
+    prose.blocks.emplace_back().text = "turned the rails to silver.";
+    Layout layout;
+    layout.compose(prose,{});
+    auto normal = layout.render(book,prose,0);
+    auto lines = layout.pages.front().lines;
+    assert(lines[1].x-lines[0].x == 35);
+    layout.compose(prose,{.paragraph=0,.indent=0});
+    auto tight = layout.pages.front().lines;
+    assert(tight[1].x == tight[0].x && tight[1].y < lines[1].y);
+    layout.compose(prose,{.paragraph=2,.indent=2});
+    auto loose = layout.pages.front().lines;
+    assert(loose[1].x-loose[0].x == 35*3/2 && loose[1].y > lines[1].y);
+    layout.compose(prose,{.heavier=true});
+    auto dark = layout.render(book,prose,0);
+    assert(dark->ink != normal->ink);
+    for (size_t i=0; i<dark->ink.size(); ++i)
+        assert((dark->ink[i] & normal->ink[i]) == normal->ink[i]);
+    for (auto& block : prose.blocks) block.style = Style::Verse;
+    layout.compose(prose,{.paragraph=2,.indent=2});
+    auto verse = layout.render(book,prose,0);
+    layout.compose(prose,{.paragraph=0,.indent=0});
+    assert(verse->ink == layout.render(book,prose,0)->ink);
+}
+
 int main(int argc, char** argv) {
     assert(argc >= 2);
     assert(resolve("OPS/Text/ch1.xhtml", "../Parts/two%20words.xhtml#ref") == "OPS/Parts/two words.xhtml#ref");
@@ -97,7 +124,11 @@ int main(int argc, char** argv) {
     assert(final.blocks[6].text == "a  b" && final.blocks[7].text == "    c");
     auto art = book.chapter(3);
     layout.compose(art,{});
-    assert(layout.render(book,art,0)->pictures.size() == 1);
+    auto plate = layout.render(book,art,0);
+    assert(plate->pictures.size() == 1);
+    layout.compose(art,{.heavier=true});
+    assert(layout.render(book,art,0)->ink == plate->ink);
+    checkParagraphs(book);
 
     Chapter paragraph;
     auto& words = paragraph.blocks.emplace_back().text;
@@ -110,6 +141,12 @@ int main(int argc, char** argv) {
     words = "aaaaaaaaaaaaaaaaaaaaaa\u00adbbbbbbbbbbbbbbbbbbbb";
     layout.compose(paragraph,{});
     assert(layout.pages.front().lines.front().hyphen);
+    layout.compose(paragraph,{.hyphens=false});
+    auto noHyphens = layout.render(book,paragraph,0);
+    assert(!layout.pages.front().lines.front().hyphen);
+    words.erase(words.find("\u00ad"),2);
+    layout.compose(paragraph,{});
+    assert(noHyphens->ink == layout.render(book,paragraph,0)->ink);
     Format reading;
     if (auto* choice = std::getenv("METALIO_CHECK_FONT")) {
         reading.font = choice;

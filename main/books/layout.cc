@@ -130,6 +130,8 @@ void Layout::compose(const Chapter& chapter, Format format, size_t section,
     Widths widths;
     int y = top;
     const int em = sizes[style.size], margin = margins[style.margin];
+    const int gap = style.paragraph == 2 ? em/2 : style.paragraph*6;
+    const int indent = style.indent == 2 ? em*3/2 : style.indent*em;
     auto place = [&](Line line) {
         if (pages.empty() || y == top)
             pages.push_back({{section, line.block, line.first}, {}});
@@ -148,13 +150,16 @@ void Layout::compose(const Chapter& chapter, Format format, size_t section,
         }
         const int leading = b.style == Style::Heading ? 62 : em+6+style.leading*6;
         const int inset = margin + (b.style == Style::Quote ? 32 : 0);
-        const int indent = b.style == Style::Body && i && chapter.blocks[i-1].style == Style::Body &&
-                           chapter.blocks[i-1].media.empty() && b.align == Align::Default ? em : 0;
-        if (y > top) y += heading ? 22 : b.style == Style::Verse ? 0 : 6;
+        const bool prose = b.style == Style::Body && i && chapter.blocks[i-1].style == Style::Body &&
+                           chapter.blocks[i-1].media.empty() && b.align == Align::Default;
+        if (y > top && b.style != Style::Verse)
+            y += heading ? 22 : b.style == Style::Body ? gap : 6;
         if (y + (heading ? 3 : 2)*leading > bottom) y = top;
         for (size_t start = 0; start < b.text.size();) {
             if (y+leading > bottom) y = top;
-            int x = inset + (start ? (b.style == Style::List ? em : 0) : indent);
+            int x = inset;
+            if (!start && prose) x += indent;
+            if (start && b.style == Style::List) x += em;
             const int room = Sheet::width-inset-x;
             int used = 0, spaces = 0, fit = 0, fitSpaces = 0;
             bool hyphen = false, eastAsian = false, opening = false;
@@ -163,12 +168,14 @@ void Layout::compose(const Chapter& chapter, Format format, size_t section,
                 auto next = after(b.text, end);
                 auto token = std::string_view(b.text).substr(end,next-end);
                 if (token == "\u00ad") {
-                    int width = widths(face(b,end,style.size),"-",1);
-                    if (used && used+width<=room) {
-                        cut = next;
-                        fit = used+width;
-                        fitSpaces = spaces;
-                        hyphen = true;
+                    if (style.hyphens && used) {
+                        int width = widths(face(b,end,style.size),"-",1);
+                        if (used+width<=room) {
+                            cut = next;
+                            fit = used+width;
+                            fitSpaces = spaces;
+                            hyphen = true;
+                        }
                     }
                     end = next;
                     continue;
@@ -266,13 +273,7 @@ std::shared_ptr<Sheet> Layout::render(Publication& book, const Chapter& chapter,
     Surface1bpp surface{sheet->ink.data(), sheet->ink.size(), Sheet::width, Sheet::height, Sheet::stride, true};
     for (auto& line : pages[page].lines) {
         auto& b = chapter.blocks[line.block];
-        if (!b.media.empty()) {
-            if (!illustrate(*sheet, book, b.media, line.y, Sheet::width-2*line.x, line.extra)) {
-                std::string alt = b.text.empty() ? "Illustration unavailable" : b.text;
-                DrawText(Label(), surface, alt.data(), alt.size(), line.x, line.y+line.extra/2);
-            }
-            continue;
-        }
+        if (!b.media.empty()) continue;
         int x = line.x, spaces = 0;
         if (b.style == Style::Quote)
             for (int y = line.y-sizes[style.size]; y <= line.y+7; ++y)
@@ -313,6 +314,27 @@ std::shared_ptr<Sheet> Layout::render(Publication& book, const Chapter& chapter,
             start = end;
         }
         if (line.hyphen) DrawText(face(b,line.end-1,style.size),surface,"-",1,x,line.y);
+    }
+    // Extend strokes one pixel to the right before painting illustrations.
+    // This keeps the original advances and emphasis in every typeface.
+    if (style.heavier) {
+        for (int y=0; y<Sheet::height; ++y) {
+            auto* row = sheet->ink.data()+y*Sheet::stride;
+            int carry = 0;
+            for (int i=0; i<Sheet::stride; ++i) {
+                int bits = row[i];
+                row[i] |= (bits>>1) | carry;
+                carry = (bits&1)<<7;
+            }
+        }
+    }
+    for (auto& line : pages[page].lines) {
+        auto& b = chapter.blocks[line.block];
+        if (b.media.empty()) continue;
+        if (!illustrate(*sheet, book, b.media, line.y, Sheet::width-2*line.x, line.extra)) {
+            std::string alt = b.text.empty() ? "Illustration unavailable" : b.text;
+            DrawText(Label(), surface, alt.data(), alt.size(), line.x, line.y+line.extra/2);
+        }
     }
     return sheet;
 }
