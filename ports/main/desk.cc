@@ -1,0 +1,645 @@
+#include "desk.h"
+#include "markdown.h"
+#include <algorithm>
+#include <cstdio>
+#include <cstdlib>
+#include <dirent.h>
+#include <strings.h>
+#include <sys/stat.h>
+
+namespace folio {
+using namespace evener;
+using namespace pocketboard;
+
+static std::string invitation() {
+    auto file = fopen("/sdcard/evener.invite","rb");
+    if (!file) return {};
+    std::string text(2324,0);
+    size_t n = fread(text.data(),1,text.size(),file);
+    bool complete = feof(file) && !ferror(file);
+    fclose(file);
+    if (!complete) return {};
+    text.resize(n);
+    while (!text.empty() && (text.back()=='\r' || text.back()=='\n')) text.pop_back();
+    return text;
+}
+
+static books::Format style(const char* key, books::Format f) {
+    auto data = load(key);
+    books::ReadingSettings prefs;
+    if (data.size()==sizeof(prefs)) {
+        std::copy(data.begin(),data.end(),reinterpret_cast<char*>(&prefs));
+        prefs.restore(f);
+    }
+    return f;
+}
+
+Desk::Desk(Canvas canvas, std::string folder)
+    : screen(canvas), root(std::move(folder)), bookType(style("bookType",{})),
+      newsType(style("paperType",books::editionDefaults())),
+      reader(wire,invitation,[](const Hub& hub) { return save("hub",hub.stored()); }) {
+    reader.start(Hub::restore(load("hub")));
+    pocketlink::prioritizeHub(reader.peerHost());
+#ifdef EDITION_HOST
+    Hub site{EDITION_HOST,8080,{}};
+    auto saved = Hub::restore(load("edition"));
+    if (saved.authority()==site.authority()) site.token=saved.token;
+    edition = std::make_unique<Edition>(wire,site,EDITION_SITE,[](const Hub& hub) {
+        return save("edition",hub.stored());
+    });
+#if !FREEINK_DEVICE_X4
+    auto limit = load("budget");
+    unsigned mib = limit=="16" || limit=="32" || limit=="64" ? std::atoi(limit.c_str()) : 0;
+    edition->configure(card() ? root : "",mib,[](unsigned n){return save("budget",std::to_string(n));});
+#endif
+#endif
+}
+
+void Desk::show(View target) {
+    if (target==View::Network || target==View::Files || target==View::Evener || target==View::Edition)
+        pocketlink::begin();
+    if (view==View::Books && target!=View::Books) bookmark();
+    if (view==View::Files && target!=View::Files) receive(false);
+    view=target;
+    entry=Entry::None;
+    focus=0;
+    menu=false;
+    note.clear();
+}
+
+void Desk::bookmark() {
+    if (!name.empty()) save("book",std::to_string(offset)+"\n"+name);
+}
+
+void Desk::sleep() {
+    if (view==View::Files) return;
+    bookmark();
+    book = {};
+    pocketboard::sleep();
+}
+
+void Desk::back() {
+    if (menu) { menu=false; focus=0; return; }
+    if (view==View::Type) show(origin);
+    else if (view==View::Books) show(View::Library);
+    else if (view==View::Review) show(View::Evener);
+    else if (view==View::Evener && (reader.view()->conversation || reader.view()->picker))
+        session(Operation::Back);
+    else if (view==View::Edition && edition && (edition->view()->article || edition->view()->storage ||
+             edition->view()->grouped())) news(News::Back);
+    else show(View::Home);
+}
+
+void Desk::add(std::string label, std::function<void()> action, std::string detail) {
+    items.push_back({std::move(label),std::move(detail),std::move(action)});
+}
+
+void Desk::openBook(std::string path) {
+    if (!card()) { note="Insert a microSD card."; return; }
+    auto folder=root+"/.distraction";
+    mkdir(folder.c_str(),0700);
+    name.clear();
+    if (!book.open(path==":railway" ? path : root+"/"+path,folder)) { note=book.error(); return; }
+    name=std::move(path);
+    auto record=load("book");
+    auto sep=record.find('\n');
+    total=book.size();
+    offset=sep!=record.npos && record.substr(sep+1)==name ? std::strtoul(record.c_str(),nullptr,10) : 0;
+    if (offset>=total) offset=0;
+    earlier.clear();
+    show(View::Books);
+}
+
+void Desk::library() {
+    title="Library";
+    auto record=load("book");
+    std::string recent=record.substr(record.find('\n')+1);
+    std::vector<std::string> names{":railway"};
+    auto dir=card() ? opendir(root.c_str()) : nullptr;
+    if (dir) {
+        while (auto file=readdir(dir)) {
+            std::string path=file->d_name;
+            if (path.size()>5 && path.front()!='.' && !strcasecmp(path.c_str()+path.size()-5,".epub"))
+                names.push_back(path);
+            if (names.size()>=96) break;
+        }
+        closedir(dir);
+    }
+    std::sort(names.begin()+1,names.end());
+    auto found=std::find(names.begin(),names.end(),recent);
+    if (found!=names.end()) std::rotate(names.begin(),found,found+1);
+    for (auto& file:names)
+        add(file==":railway" ? "The Tidal Railway" : file.substr(0,file.size()-5),
+            [this,file]{openBook(file);},file==recent ? "Continue reading" : file==":railway" ? "Sample book" : "EPUB");
+}
+
+void Desk::type() {
+    title="Reading style";
+    auto& f=origin==View::Books ? bookType : newsType;
+    auto option=[&](std::string label,std::string value,books::Op op,size_t i) {
+        add(label,[this,op,i]{
+            bool paper=origin!=View::Books;
+            auto& selected=paper ? newsType : bookType;
+            selected=books::adjusted(selected,{op,i},paper);
+            auto stored=books::ReadingSettings(selected);
+            if (!save(paper ? "paperType" : "bookType",std::string(reinterpret_cast<char*>(&stored),sizeof(stored))))
+                note="Could not save style.";
+        },value);
+    };
+    add("Continue",[this]{show(origin);});
+    add("Typeface",[this]{
+        auto& selected=origin==View::Books ? bookType : newsType;
+        selected.font=selected.font.empty() ? "Grotesk" : "";
+        auto stored=books::ReadingSettings(selected);
+        if (!save(origin==View::Books ? "bookType" : "paperType",
+                  std::string(reinterpret_cast<char*>(&stored),sizeof(stored)))) note="Could not save style.";
+    },f.font.empty() ? "Source Serif" : f.font);
+    const int sizes[]={1,2,4,0,3};
+    option("Type size",std::to_string(f.pixels())+" px",books::Op::Size,sizes[f.size]);
+    option("Ink",f.heavier ? "Darker" : "Regular",books::Op::Weight,!f.heavier);
+    option("Line spacing",std::to_string(f.leading+1)+" / 3",books::Op::Leading,(f.leading+1)%3);
+    option("Margins",std::to_string(f.margin+1)+" / 3",books::Op::Margin,(f.margin+1)%3);
+    option("Alignment",f.justified ? "Justified" : "Left",books::Op::Justify,!f.justified);
+    option("First line",std::to_string(f.indent+1)+" / 3",books::Op::Indent,(f.indent+1)%3);
+    option("Paragraph gap",std::to_string(f.paragraph+1)+" / 3",books::Op::Paragraph,(f.paragraph+1)%3);
+}
+
+static std::string prose(const std::string& source) {
+    std::vector<Line> blocks;
+    if (source.size()>16384 || !parseMarkdown(source,blocks)) return source;
+    std::string body;
+    for (auto& block:blocks) body += block.text+"\n";
+    return body;
+}
+
+void Desk::news(News action,size_t row) {
+    edition->submit({action,row});
+    edition->work(pocketlink::online(),now);
+    offset=focus=0;
+    earlier.clear();
+    menu=false;
+    passage.clear();
+}
+
+void Desk::news() {
+    title="Edition";
+    if (!edition) { note="Configure the Edition server."; return; }
+    auto issue=edition->view();
+    note=issue->error;
+    auto link=[&](const std::string& label,News action,size_t row=0,const std::string& detail={}) {
+        add(label,[this,action,row]{news(action,row);},detail);
+    };
+    if (!issue->paired) {
+        if (!issue->code.empty()) { code=issue->code; url=issue->url; link("Cancel",News::Cancel); }
+        else link("Pair Edition",News::Pair,0,"Approve the QR on your phone");
+        return;
+    }
+    if (issue->storage) {
+        auto& info=issue->offline;
+        title="Sync";
+        link("Done",News::Back);
+        link("Sync now",info.budget ? News::Sync : News::Refresh,0,std::to_string(info.available)+" posts");
+#if !FREEINK_DEVICE_X4
+        for (auto n:{16,32,64,0}) link(n ? std::to_string(n)+" MiB" : "Turn off",News::Budget,n,info.budget==unsigned(n) ? "Selected" : "");
+#endif
+        if (note.empty()) note=info.message;
+        return;
+    }
+    if (issue->article) {
+        const auto& a=*issue->article;
+        title=a.title;
+        total=a.text.size();
+        if (!menu) return;
+        link("Back to list",News::Back);
+        link(a.saved ? "Unsave" : "Save",News::Save);
+        link(a.read ? "Next article" : "Read & next",News::ReadNext);
+        return;
+    }
+    if (issue->front && issue->contents==News::None && issue->brief()) {
+        const auto& s=*issue->brief();
+        title=s.title;
+        if (passage.empty()) passage=prose(s.text);
+        total=passage.size();
+        if (!menu) return;
+        for (size_t i=0;i<s.credits.size();++i)
+            link(s.credits[i].title,News::Citation,i,s.credits[i].outlet);
+        if (issue->section+1<issue->paper->sections.size()) link("Next section",News::Section,issue->section+1);
+    }
+    link("Paper",News::Paper);
+    link("Stories",News::Stories);
+    link("Topics",News::Topics);
+    link("Inbox",News::Inbox);
+    link("Feeds",News::Feeds);
+    link("Saved",News::Saved);
+    link("Sync",News::Storage);
+    size_t nav=items.size();
+    if (issue->front && issue->paper && issue->contents!=News::None) {
+        for (size_t i=0;i<issue->paper->sections.size();++i) {
+            auto& s=issue->paper->sections[i];
+            if (s.kind==(issue->contents==News::Topics ? "topic" : "story"))
+                link(s.title,News::Section,i,s.topic);
+        }
+    } else if (!issue->front) {
+        auto start=issue->offset;
+        if (issue->directory) {
+            for (size_t i=start;i<issue->feeds.size() && i<start+Issue::feedRows;++i)
+                link(issue->feeds[i].name,News::Open,i,std::to_string(issue->feeds[i].unread)+" unread");
+        } else {
+            for (size_t i=start;i<issue->rows().size() && i<start+Issue::pageSize;++i)
+                link(issue->rows()[i].title,News::Open,i,issue->rows()[i].source);
+        }
+        if (issue->later()) link("More",News::Next);
+        if (issue->earlier()) link("Previous",News::Previous);
+    }
+    std::rotate(items.begin(),items.begin()+nav,items.end());
+}
+
+void Desk::session(Operation op,std::string ref) {
+    reader.submit({op,std::move(ref)});
+    reader.work(pocketlink::online(),now);
+    pocketlink::prioritizeHub(reader.peerHost());
+    offset=focus=0;
+    menu=false;
+    earlier.clear();
+    passage.clear();
+}
+
+void Desk::sessions() {
+    auto state=reader.view();
+    title="Evener";
+    note=state->problem;
+    auto link=[&](std::string label,Operation op,std::string ref={},std::string detail={}) {
+        add(label,[this,op,ref]{session(op,ref);},detail);
+    };
+    if (!state->comparison.empty()) {
+        title="Check "+state->comparison;
+        link("Cancel",Operation::Cancel,{},state->address);
+        return;
+    }
+    if (!state->paired) {
+        link("Pair with Hub",Operation::Pair,{},"Use evener.invite on the card");
+        return;
+    }
+    if (state->picker) {
+        const auto& picker=*state->picker;
+        bool models=picker.kind==Operation::Models || picker.kind==Operation::Providers;
+        title=models ? "Model" : "Directory";
+        if (models) {
+            link("Hub default",Operation::Choose);
+            link("All models",Operation::Models);
+            link("Providers",Operation::Providers);
+        } else {
+            link("Recent",Operation::Locations);
+            link("Projects",Operation::LaunchProjects);
+            link("Browse",Operation::Folders);
+            if (picker.kind==Operation::Folders) {
+                link("Use folder",Operation::UseFolder,{},picker.folder);
+                if (picker.folder!="/")
+                    link("Up one level",Operation::Folders,picker.folder.substr(0,std::max<size_t>(1,picker.folder.rfind('/'))));
+            }
+        }
+        for (size_t i=picker.page;i<picker.choices.size() && i<picker.page+LaunchMenu::rows;++i) {
+            auto& row=picker.choices[i];
+            link(row.name.empty() ? row.target.model : row.name,Operation::Choose,row.target.key(),
+                 models ? row.target.provider : row.target.cwd);
+        }
+        if (picker.later()) link("More",Operation::Next);
+        if (picker.earlier()) link("Previous",Operation::Previous);
+        return;
+    }
+    if (state->conversation) {
+        const auto& chat=*state->conversation;
+        title=chat.session.title;
+        if (!chat.starting() && !menu) {
+            if (passage.empty()) {
+                for (const auto& message:chat.messages) {
+                    passage += message.user ? "YOU\n" : "AGENT\n";
+                    passage += prose(message.text)+"\n";
+                }
+            }
+            total=passage.size();
+            return;
+        }
+        add(chat.starting() ? "Write first prompt" : "Reply",[this]{edit(Entry::Message);},chat.session.project);
+        if (chat.starting()) {
+            link("Directory",Operation::Locations,{},chat.target.cwd);
+            link("Model",Operation::Models,{},chat.target.model.empty() ? "Hub default" : chat.target.model);
+        } else {
+            link("Latest",Operation::Refresh);
+            if (!chat.older.empty()) link("Earlier messages",Operation::Older);
+            if (state->history) link("Newer messages",Operation::Newer);
+        }
+        link("Sessions",Operation::Back);
+        return;
+    }
+    if (state->project.key.empty()) link("New session",Operation::NewSession);
+    for (const auto& row:state->sessions) link(row.title,Operation::Open,row.ref,row.project);
+    for (const auto& project:state->projects) link(project.name,Operation::Project,project.key);
+    if (state->more) link("More",Operation::Next);
+    if (state->offset) link("Previous",Operation::Previous);
+    if (!state->project.key.empty()) {
+        link("Start here",Operation::NewSession,{},state->project.name);
+        link("Current",Operation::Current);
+        link("Recent",Operation::Recent);
+        link("Archived",Operation::Archived);
+    }
+    link("Live",Operation::Live);
+    link("Needs you",Operation::Attention);
+    link("Working",Operation::Working);
+    link("Waiting",Operation::Waiting);
+    link("Idle",Operation::Idle);
+    link("Projects",Operation::Projects);
+}
+
+void Desk::edit(Entry target) {
+    if (target==Entry::Message) {
+        auto chat=reader.view()->conversation;
+        if (!chat || chat->instance.empty()) { note="Open the session again."; return; }
+        if (draft.instance!=chat->instance || draft.ref!=chat->session.ref) {
+            if (!draft.text.empty()) { note="Finish the other draft first."; return; }
+            draft={};
+            draft.ref=chat->session.ref;
+            draft.instance=chat->instance;
+            draft.target=chat->target;
+        }
+        if (!draft.mutation.empty()) { show(View::Review); return; }
+        typed=draft.text;
+    } else typed.clear();
+    keyboard={};
+    entry=target;
+}
+
+void Desk::review() {
+    title=draft.target.source.empty() ? "Review reply" : "Review prompt";
+    auto chat=reader.view()->conversation;
+    if (!chat || chat->session.ref!=draft.ref || chat->instance!=draft.instance) {
+        note="Session changed. Draft held.";
+        return;
+    }
+    if (draft.mutation.empty()) {
+        add("Edit",[this]{edit(Entry::Message);},draft.text);
+        add("Discard draft",[this]{draft={};show(View::Evener);});
+    } else add("Back",[this]{back();},"Delivery uncertain");
+    if (!draft.text.empty()) add(!draft.mutation.empty() ? "Check delivery" : chat->starting() ? "Start session" : "Send reply",
+                                 [this]{send();},chat->starting() ? chat->target.cwd : chat->session.title);
+    if (chat->starting()) {
+        add("Model",[]{},chat->target.model.empty() ? "Hub default" : chat->target.model);
+    }
+}
+
+void Desk::send() {
+    if (!pocketlink::online()) { note="Reconnect first."; return; }
+    auto chat=reader.view()->conversation;
+    if (!chat || chat->session.ref!=draft.ref || chat->instance!=draft.instance) return;
+    if (draft.mutation.empty() && !draft.prepare(wire,reader.pairedHub())) {
+        note="Could not confirm destination.";
+        return;
+    }
+    auto result=draft.deliver(wire,reader.pairedHub());
+    if (result==Delivery::Unknown || result==Delivery::Storage || result==Delivery::Refused) {
+        note=result==Delivery::Refused ? "Hub refused. Draft kept." : "Check delivery before retrying.";
+        return;
+    }
+    auto started=draft.startedRef;
+    draft={};
+    show(View::Evener);
+    session(started.empty() ? Operation::Refresh : Operation::Started,started);
+}
+
+void Desk::list() {
+    items.clear();
+    code.clear();
+    url.clear();
+    switch (view) {
+        case View::Home:
+            title="Distraction";
+            add("Books",[this]{show(View::Library);},"Library and recent book");
+            add("Edition",[this]{show(View::Edition);offset=0;passage.clear();earlier.clear();},"Paper, stories and feeds");
+            add("Evener",[this]{show(View::Evener);offset=0;passage.clear();earlier.clear();},"Projects and sessions");
+            add("Network",[this]{show(View::Network);},pocketlink::online() ? "Tailscale connected" : "Wi-Fi and Tailscale");
+            add("Receive files",[this]{show(View::Files);receive(true);},"Taildrop");
+            add("Sleep",[this]{sleep();});
+            break;
+        case View::Network:
+            title="Network";
+            if (network.stage==Stage::Login && network.detail.starts_with("https://login.tailscale.com/")) {
+                url=network.detail;
+                code="Scan to sign in";
+                add("Home",[this]{back();});
+                break;
+            }
+            add("Join Wi-Fi",[this]{edit(Entry::Ssid);},network.stage==Stage::Online ? "Tailscale online" :
+                network.detail.empty() ? "Enter the network name" : network.detail);
+#if FREEINK_DEVICE_EEGO_A4
+            for (int level : {0,10,35,70,100}) add("Light   "+std::to_string(level)+"%",[level]{
+                light(level);
+                save("lamp",std::to_string(level));
+            });
+#endif
+            break;
+        case View::Library: library(); break;
+        case View::Books:
+            title=name==":railway" ? "The Tidal Railway" : name;
+            if (menu) add("Back to library",[this]{show(View::Library);});
+            break;
+        case View::Type: type(); break;
+        case View::Review: review(); break;
+        case View::Edition: news(); break;
+        case View::Evener: sessions(); break;
+        case View::Files:
+            title="Taildrop";
+            add("Done",[this]{back();},transfer());
+            break;
+    }
+    if (menu) add("Continue reading",[this]{back();});
+}
+
+bool Desk::reading() {
+    if (menu || entry!=Entry::None) return false;
+    if (view==View::Books) return true;
+    if (view==View::Evener) {
+        auto live=reader.view();
+        return !live->picker && live->conversation && !live->conversation->starting();
+    }
+    if (view!=View::Edition || !edition) return false;
+    auto issue=edition->view();
+    return !issue->storage && (issue->article || (issue->front && issue->brief() && issue->contents==News::None));
+}
+
+void Desk::page() {
+    std::string buffer;
+    std::string_view body=passage;
+    if (view==View::Books) {
+        buffer=book.read(offset,4096);
+        body=buffer;
+    } else {
+        if (view==View::Edition && edition->view()->article) body=edition->view()->article->text;
+        if (offset>body.size()) offset=0;
+        body.remove_prefix(offset);
+    }
+    auto& f=view==View::Books ? bookType : newsType;
+    next=offset+screen.passage(title,body,f,total ? 100*uint64_t(offset)/total : 0);
+    int w=screen.width/3, y=screen.height-80;
+    screen.fill(16,y-1,screen.width-32,1);
+    screen.button({0,y,w,78,"Menu"},false);
+    screen.button({w,y,w,78,view==View::Evener ? "Reply" : "Aa"},false);
+    screen.button({2*w,y,w,78,next<total ? "Next" : "End"},false);
+}
+
+void Desk::draw() {
+    clear();
+    if (entry!=Entry::None) {
+        keyboard.draw(screen,entry==Entry::Ssid ? "Network name" : entry==Entry::Password ? "Wi-Fi password" :
+                      draft.target.source.empty() ? "Reply" : "First prompt",typed);
+        return;
+    }
+    list();
+    if (reading()) { page(); return; }
+    screen.heading(title);
+    if (!url.empty()) {
+        screen.qr(url);
+        screen.text(Sans(30,true),14,screen.height-122,code,screen.width-28,true);
+    } else {
+        focus=std::min(focus,items.empty() ? size_t(0) : items.size()-1);
+        size_t begin=focus/6*6;
+        for (size_t i=begin;i<items.size() && i<begin+6;++i) {
+            auto& row=items[i];
+            int y=92+int(i-begin)*94;
+            bool active=focus==i;
+            if (active) screen.fill(12,y,screen.width-24,91);
+            screen.text(Serif(30,true),25,y+(row.detail.empty() ? 56 : 38),row.title,screen.width-50,false,active);
+            screen.text(Sans(26),25,y+73,row.detail,screen.width-50,false,active);
+        }
+        if (!note.empty()) screen.text(Sans(26),16,687,note,screen.width-32,true);
+    }
+    int y=screen.height-76,w=screen.width/3;
+    screen.fill(15,y,screen.width-30,1);
+    screen.button({0,y,w,76,view==View::Home ? "Sleep" : "Back"},false);
+    if (items.size()>6) {
+        screen.button({w,y,w,76,focus>=6 ? "Earlier" : ""},false);
+        screen.button({2*w,y,w,76,focus/6+1<(items.size()+5)/6 ? "More" : ""},false);
+    } else if (!url.empty()) screen.button({2*w,y,w,76,items.front().title},false);
+}
+
+bool Desk::turn(bool forward) {
+    if (forward) {
+        if (next<=offset || next>=total) return false;
+        if (earlier.size()==128) earlier.erase(earlier.begin());
+        earlier.push_back(offset);
+        offset=next;
+    } else {
+        if (!offset) return false;
+        if (!earlier.empty()) {
+            offset=earlier.back();
+            earlier.pop_back();
+        } else {
+            // After reopening, find the last page ending at the saved anchor.
+            size_t start=offset>4096 ? offset-4096 : 0;
+            std::string before=book.read(start,offset-start);
+            if (before.empty()) return false;
+            size_t cursor=0;
+            while (cursor<before.size()) {
+                size_t n=screen.passage("",std::string_view(before).substr(cursor),bookType,0);
+                if (!n || cursor+n>=before.size()) break;
+                cursor+=n;
+            }
+            offset=start+cursor;
+        }
+    }
+    return true;
+}
+
+bool Desk::input(Input input) {
+    auto k=input.key;
+    if (k==Key::None) return false;
+    if (k==Key::Power) { sleep(); return false; }
+    if (entry!=Entry::None) {
+        Edit outcome=keyboard.press(screen,input,typed,entry==Entry::Ssid ? 32 : entry==Entry::Password ? 64 : 1024);
+        if (outcome==Edit::Idle) return false;
+        if (outcome==Edit::Changed) return true;
+        if (outcome==Edit::Done && entry==Entry::Ssid) {
+            ssid=typed;
+            edit(Entry::Password);
+            return true;
+        }
+        if (outcome==Edit::Done && entry==Entry::Password) {
+            note=pocketlink::join(ssid,typed) ? "Joining Wi-Fi" : "Check network and password.";
+        } else if (entry==Entry::Message) {
+            draft.text=typed;
+            draft.cursor=typed.size();
+            if (outcome==Edit::Done) show(View::Review);
+        }
+        std::fill(typed.begin(),typed.end(),0);
+        typed.clear();
+        entry=Entry::None;
+        return true;
+    }
+    if (k==Key::Back) { back(); return true; }
+    if (reading()) {
+        if (k==Key::Tap) {
+            if (input.y>=screen.height-80) {
+                if (input.x>=2*screen.width/3) return turn(true);
+                if (input.x>=screen.width/3) {
+                    if (view==View::Evener) edit(Entry::Message);
+                    else {origin=view; show(View::Type);}
+                    return true;
+                }
+            } else if (input.x<screen.width/3) return turn(false);
+            else if (input.x>=2*screen.width/3) return turn(true);
+        }
+        if (k==Key::Down || k==Key::Right) return turn(true);
+        if (k==Key::Up || k==Key::Left) return turn(false);
+        menu=true;
+        focus=0;
+        return true;
+    }
+    if (k==Key::Tap && input.y>=screen.height-76) {
+        if (input.x<screen.width/3) {
+            if (view==View::Home) sleep();
+            else back();
+            return true;
+        }
+        k=!url.empty() ? Key::Confirm : input.x<2*screen.width/3 ? Key::Left : Key::Right;
+    }
+    if (items.empty()) return false;
+    if (k==Key::Tap) {
+        if (input.y<92 || input.y>=92+6*94 || !url.empty()) return false;
+        auto row=focus/6*6+(input.y-92)/94;
+        if (row>=items.size()) return false;
+        focus=row;
+    } else if (k!=Key::Confirm) {
+        auto prior=focus;
+        if (k==Key::Up && focus) --focus;
+        if (k==Key::Down && focus+1<items.size()) ++focus;
+        if (k==Key::Left && focus>=6) focus=(focus/6-1)*6;
+        if (k==Key::Right && (focus/6+1)*6<items.size()) focus=(focus/6+1)*6;
+        return prior!=focus;
+    }
+    auto run=items[focus].run;
+    run();
+    return true;
+}
+
+bool Desk::tick(int64_t time) {
+    now=time;
+    auto status=pocketlink::status();
+    bool dirty=(view==View::Home || view==View::Network) && status!=network;
+    network=status;
+    if (entry!=Entry::None || time-lastWork<250) return dirty && entry==Entry::None;
+    lastWork=time;
+    auto online=pocketlink::online();
+    if (view==View::Evener) {
+        auto old=reader.view();
+        reader.work(online,time);
+        dirty |= reader.view()!=old;
+    } else if (view==View::Edition && edition) {
+        auto old=edition->view();
+        edition->work(online,time);
+        if (edition->view()!=old) {
+            if (old->paper!=edition->view()->paper) passage.clear();
+            dirty=true;
+        }
+    } else if (view==View::Files) dirty=items.empty() || items.front().detail!=transfer();
+    return dirty;
+}
+}
