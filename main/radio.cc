@@ -901,6 +901,7 @@ void startRadio() {
     if (readingNews) {
         openingCatalog = true;
         auto open = [](void*) {
+            edition->readAhead();
             edition->openCatalog();
             openingCatalog = false;
             vTaskDeleteWithCaps(nullptr);

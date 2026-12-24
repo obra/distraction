@@ -6,7 +6,7 @@
 
 Open **Edition** from Home. On first use tap **Get sign-in code**. On a phone with Tailscale connected, scan the QR, check the Edition site, compare the code, then approve **Metalio Plus**. Use **Cancel** on the reader to stop waiting. Revoke unwanted tokens in Edition.
 
-When you restart the Plus with a paired, saved paper, the lead is the first screen. Use the side keys to read the lead and section briefs right away. The catalog opens while Wi-Fi and Tailscale connect. If you open a section during startup, the reader keeps your request until the catalog is ready. Tap **< Home** for Books, Evener and Settings. With Sync off or no usable saved lead, the reader starts at Home.
+When you restart the Plus with a paired, saved paper, the lead is the first screen. Use the side keys to read the lead and section briefs right away. Tap a brief to browse its saved stories while the catalog opens and Wi-Fi and Tailscale connect. After the first sync on this build, you can also follow saved articles and citations during startup. Missing downloads, the feed lists and changes to read or saved state wait for the full catalog. Tap **< Home** for Books, Evener and Settings. With Sync off or no usable saved lead, the reader starts at Home.
 
 Turn the page with the side keys. **Paper** starts with the dated lead, then flows into **Sections**. The front page shows every brief in full. A long brief continues onto the next page. Page back from the first section to return to the end of the lead. Tap **☰** to jump to Sections, switch views or check Sync.
 

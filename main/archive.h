@@ -41,7 +41,10 @@ public:
     bool mark(const std::string& id, int64_t revision);
     bool acknowledge(const std::vector<std::string>& ids);
     std::shared_ptr<Post> find(const std::string& id) const;
-    bool contains(const std::string& id) const { return posts.count(keyOf(id)); }
+    bool contains(const std::string& id) const {
+        auto key = keyOf(id);
+        return posts.count(key) || locate(key);
+    }
     bool update(const Post& post);
     static uint64_t timestamp(const std::string& date);
     static uint64_t keyOf(const std::string& id);

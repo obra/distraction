@@ -163,6 +163,9 @@ int main(int argc, char** argv) {
         Edition opening(wire,server,"reader.invalid",owner);
         opening.configure(argv[2],16,storeBudget);
         assert(opening.restorePaper());
+        auto lead = opening.view();
+        opening.readAhead();
+        assert(opening.view()==lead);
         auto read = [&](News action, size_t row=0) {
             opening.submit({action,row});
             opening.readPending();
@@ -170,6 +173,17 @@ int main(int argc, char** argv) {
             assert(page->local && page->error.empty() && !page->busy);
             return page;
         };
+        // Only the warmed section and first article are available while
+        // the card is away. Reading ahead must not change the visible lead.
+        auto folder = std::filesystem::path(argv[2])/".edition";
+        auto away = folder.parent_path()/"away";
+        std::filesystem::rename(folder,away);
+        auto warmed = read(News::Full,2);
+        std::filesystem::rename(away,folder);
+        assert(warmed->topicIndex==2 && warmed->article && warmed->article->text=="A short dispatch.");
+        assert(warmed->article->id==science->sections.front().sources.front());
+        read(News::Back);
+        read(News::Topics);
         auto cluster = read(News::Full,3);
         assert(cluster->topicIndex==3 && cluster->image && cluster->image->bits==image->bits);
         auto citation = read(News::Citation);

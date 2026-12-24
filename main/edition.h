@@ -96,6 +96,7 @@ public:
     void submit(NewsRequest request);
     void configure(std::string root, unsigned mib, bool (*write)(unsigned));
     bool restorePaper();
+    void readAhead();
     void openCatalog();
     void readPending();
     void interrupt() { interrupted = true; }
@@ -111,6 +112,7 @@ private:
     std::mutex mutex;
     std::shared_ptr<const Issue> current;
     std::shared_ptr<const Paper> latest;
+    std::unique_ptr<Issue> ahead;
     NewsRequest pending;
     std::string deviceCode, cardRoot, cardError;
     unsigned budget = 0;

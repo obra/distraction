@@ -3,6 +3,10 @@
 #include "edition_sync.h"
 #include <algorithm>
 #include <cmath>
+#ifdef ESP_PLATFORM
+#include "esp_log.h"
+#include "esp_timer.h"
+#endif
 
 namespace evener {
 namespace {
@@ -175,7 +179,8 @@ bool Edition::readPaper(Issue& issue, NewsRequest request, bool online) {
     // slow or missing image cannot cause a second refresh behind a reader.
     if ((request.action==News::Section || request.action==News::Full || request.action==News::Single) &&
         issue.front && issue.brief() && cache)
-        issue.image = cache->image(*issue.brief());
+        issue.image = ahead && ahead->image && ahead->brief()==issue.brief() ?
+                      ahead->image : cache->image(*issue.brief());
 #endif
     return true;
 }
@@ -290,10 +295,45 @@ bool Edition::restorePaper() {
     return true;
 }
 
+// Use idle time after the lead reaches the panel to warm the first
+// section and its first saved individual article. Only the catalog worker
+// sees this copy. It never navigates the display or makes a network request.
+void Edition::readAhead() {
+    if (interrupted || !mountNeeded || !cache || !cache->paper || ahead) return;
+    auto page = std::make_unique<Issue>(*view());
+    if (!page->front || page->topic || page->article) return;
+    auto& sections = page->paper->sections;
+    size_t slot = 1;
+    while (slot<sections.size() && (!sections[slot].topicID || sections[slot].dimmed)) ++slot;
+    if (slot>=sections.size()) return;
+#ifdef ESP_PLATFORM
+    auto start = esp_timer_get_time();
+#endif
+    openTopic(*page,{News::Topic,slot},false);
+    if (!page->topic) return;
+#ifdef ESP_PLATFORM
+    auto sectionAt = esp_timer_get_time();
+    ESP_LOGI("Evener","section_ms=%u rows=%u",unsigned((sectionAt-start)/1000),unsigned(page->topic->sections.size()));
+#endif
+    for (size_t i=0; i<page->topic->sections.size() && !interrupted; ++i) {
+        auto& item = page->topic->sections[i];
+        if (item.kind!="article" || !cache->contains(item.sources.front())) continue;
+        readPaper(*page,{News::Single,i},false);
+#ifdef ESP_PLATFORM
+        if (page->article)
+            ESP_LOGI("Evener","article_ms=%u bytes=%u image=%u",unsigned((esp_timer_get_time()-sectionAt)/1000),
+                     unsigned(page->article->text.size()),unsigned(bool(page->image)));
+#endif
+        break;
+    }
+    ahead = std::move(page);
+}
+
 void Edition::openCatalog() {
     if (!mountNeeded || !server.valid()) return;
     mountNeeded = false;
     bool mounted = mount(budget);
+    ahead.reset();
     // A reader can already be turning pages. Keep that immutable issue and
     // any queued card action in place when the full catalog becomes usable.
     std::lock_guard lock(mutex);
@@ -315,11 +355,27 @@ void Edition::openCatalog() {
 
 bool Edition::mount(unsigned mib) {
     auto library = std::make_shared<Archive>();
-    readPending();
-    if (!library->mount(cardRoot,server,mib,[this] { readPending(); })) {
+#ifdef EVENER_HOME
+    auto last = esp_timer_get_time();
+    int64_t gap = 0;
+#endif
+    auto serve = [&] {
+        readPending();
+#ifdef EVENER_HOME
+        auto now = esp_timer_get_time();
+        gap = std::max(gap,now-last);
+        last = now;
+#endif
+    };
+    serve();
+    if (!library->mount(cardRoot,server,mib,serve)) {
         cardError = "Cannot open the card cache.";
         return false;
     }
+#ifdef EVENER_HOME
+    if (cache && !cache->limit)
+        ESP_LOGI("Evener","paper_gap_ms=%u",unsigned(std::max(gap,esp_timer_get_time()-last)/1000));
+#endif
     cardError.clear();
     cache = std::move(library);
     cache->report("mounted");
@@ -598,6 +654,13 @@ void Edition::readStory(Issue& issue, NewsRequest request, bool online) {
         issue.offset = issue.section / Issue::sectionRows * Issue::sectionRows;
         issue.contents = News::None;
         if (issue.brief()->kind!="article") return;
+        if (ahead && ahead->article && ahead->brief()==issue.brief()) {
+            issue.stories = ahead->stories;
+            issue.article = ahead->article;
+            issue.selected = 0;
+            issue.contents = News::Topic;
+            return;
+        }
         // A missing body still has a headline and snippet to page past.
         request.row = 0;
     }
@@ -648,6 +711,22 @@ void Edition::openTopic(Issue& issue, NewsRequest request, bool online) {
 
     // A cached first page is immediately usable even during a sync. The web
     // cursor continues beyond it on demand without evicting that first page.
+    auto select = [&](std::shared_ptr<const Paper> page) {
+        if (issue.contents==News::Topics) issue.briefPage = issue.offset;
+        issue.contents = News::Topic;
+        issue.article.reset();
+        issue.image.reset();
+        issue.stories.clear();
+        issue.local = bool(cache);
+        issue.topicIndex = index;
+        issue.topic = std::move(page);
+        issue.pages = std::move(history);
+        issue.section = issue.offset = 0;
+        if (previous && !issue.topic->sections.empty())
+            issue.offset = (issue.topic->sections.size()-1)/Issue::sectionRows*Issue::sectionRows;
+    };
+    if (ahead && history.empty() && ahead->topicIndex==index && ahead->paper==issue.paper)
+        return select(ahead->topic);
     bool stored = cache && history.empty() && index<=Archive::topicSlots;
     auto page = stored ? cache->topic(index,brief.topicID) : nullptr;
     if (!page) {
@@ -679,18 +758,7 @@ void Edition::openTopic(Issue& issue, NewsRequest request, bool online) {
         });
     });
     for (auto& item : page->sections) item.topic = brief.title;
-    if (issue.contents==News::Topics) issue.briefPage = issue.offset;
-    issue.contents = News::Topic;
-    issue.article.reset();
-    issue.image.reset();
-    issue.stories.clear();
-    issue.local = bool(cache);
-    issue.topicIndex = index;
-    issue.topic = std::move(page);
-    issue.pages = std::move(history);
-    issue.section = issue.offset = 0;
-    if (previous && !issue.topic->sections.empty())
-        issue.offset = (issue.topic->sections.size()-1)/Issue::sectionRows*Issue::sectionRows;
+    select(std::move(page));
 }
 
 void Edition::fetchPaper(Issue& issue) {
