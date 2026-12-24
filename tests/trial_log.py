@@ -24,6 +24,8 @@ def panic_details():
 def private_data():
     for event in ("paper=saved sections=34", "paper=restored sections=2", "news_ms=471",
                   "images=26 downloaded=21 hits=4 skipped=1",
+                  "layout_ms=653 moved=94", "catalog_ms=2800 pages=66 used=97701201 budget=128 psram=8510032",
+                  "topic=cached rows=50 request_ms=1824 apply_ms=70",
                   "topic=cached rows=50", "topics=13 sources=417 present=399",
                   "cache=mounted posts=5 waiting=1", "reads=1 applied=1 waiting=0",
                   "cache=checkpoint posts=128 waiting=0 text=114", "cache=updated posts=5 waiting=0"):

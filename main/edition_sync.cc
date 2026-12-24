@@ -4,6 +4,7 @@
 #include <ctime>
 #ifdef ESP_PLATFORM
 #include "esp_log.h"
+#include "esp_timer.h"
 #endif
 
 namespace evener {
@@ -265,7 +266,13 @@ void EditionSync::step(Archive& cache, const Wire& wire, const Hub& server,
         path = "/api/offline/articles/"+p.id+"?version="+p.version+"&offset="+std::to_string(offset);
     }
     int status;
+#ifdef ESP_PLATFORM
+    auto sent = esp_timer_get_time();
+#endif
     auto reply = wire.edition(server,path,body,status,&stop);
+#ifdef ESP_PLATFORM
+    auto received = esp_timer_get_time();
+#endif
     if (stop) return;
     if (status == 401 || status == 403) {
         fail("Sign in to Edition again.");
@@ -340,7 +347,8 @@ void EditionSync::step(Archive& cache, const Wire& wire, const Hub& server,
         ++topics;
         includePage(cache,*page);
 #ifdef ESP_PLATFORM
-        ESP_LOGI("Evener","topic=cached rows=%u",unsigned(page->sections.size()));
+        ESP_LOGI("Evener","topic=cached rows=%u request_ms=%u apply_ms=%u",unsigned(page->sections.size()),
+                 unsigned((received-sent)/1000),unsigned((esp_timer_get_time()-received)/1000));
 #endif
         ++topicSlot;
         return;

@@ -56,13 +56,14 @@ def status(line):
     if book:
         return book[1]
     paper = re.search(r"Evener: (paper=(?:saved|restored|visible) sections=\d{1,3}|news_ms=\d{1,6}|"
-                      r"topic=cached rows=\d{1,2}|topics=\d{1,2} sources=\d{1,4} present=\d{1,4})\b", line)
+                      r"topic=cached rows=\d{1,2}(?: request_ms=\d{1,8} apply_ms=\d{1,8})?|topics=\d{1,2} sources=\d{1,4} present=\d{1,4})\b", line)
     if paper:
         return paper[1]
     pictures = re.search(r"Evener: (images=\d{1,3} downloaded=\d{1,3} hits=\d{1,3} skipped=\d{1,3})\b", line)
     if pictures:
         return pictures[1]
-    catalog = re.search(r"Evener: (catalog_ms=\d{1,8} pages=\d{1,6} used=\d{1,10} budget=\d{1,4} psram=\d{1,9})\b", line)
+    catalog = re.search(r"Evener: (layout_ms=\d{1,8} moved=\d{1,4}|"
+                        r"catalog_ms=\d{1,8} pages=\d{1,6} used=\d{1,10} budget=\d{1,4} psram=\d{1,9})\b", line)
     if catalog:
         return catalog[1]
     cache = re.search(r"Evener: ((?:cache=(?:mounted|imported|checkpoint|updated) posts=\d{1,6}|"
