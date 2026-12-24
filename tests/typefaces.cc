@@ -14,12 +14,14 @@ int main() {
         const auto& italic = Serif(pixels, false, true);
         const auto& sans = Sans(pixels);
         const auto& heavy = Sans(pixels, true);
+        const auto& literary = Literata(pixels);
+        const auto& accessible = Atkinson(pixels);
         assert(&Serif(pixels, true, true) == &bold);
         assert(roman.spec().weight < bold.spec().weight);
         assert(sans.spec().weight < heavy.spec().weight);
         using Page = std::array<uint8_t, 64*64>;
         std::set<Page> samples;
-        for (const auto* face : {&roman, &bold, &italic, &sans, &heavy}) {
+        for (const auto* face : {&roman, &bold, &italic, &sans, &heavy, &literary, &accessible}) {
             assert(face->valid() && face->spec().pixels == pixels);
             for (int cp = 32; cp < 127; ++cp) assert(face->Contains(cp));
             Page ink{};
@@ -30,7 +32,7 @@ int main() {
             assert(ink != Page{});
             samples.insert(ink);
         }
-        assert(samples.size() == 5);
+        assert(samples.size() == 7);
     }
     assert(&Serif(0) == &Book());
     assert(&Serif(30, false, true) == &SmallItalic());

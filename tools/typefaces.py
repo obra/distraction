@@ -1,4 +1,4 @@
-"""Prepare one-bit reading faces from the Evener web fonts. Normal builds use the checked-in packs."""
+"""Prepare one-bit reading faces from the web fonts and local reading subsets. Normal builds use the checked-in packs."""
 from pathlib import Path
 import io
 import sys
@@ -19,6 +19,8 @@ def faces():
         yield prefix+"Italic", "source-serif-4", pixels, 460
         yield prefix+"SansBook", "schibsted-grotesk", pixels, 470
         yield prefix+"SansBold", "schibsted-grotesk", pixels, 700
+        yield prefix+"LiterataBook", "Literata", pixels, 450
+        yield prefix+"AtkinsonBook", "Atkinson", pixels, 460
     yield "Title", "source-serif-4", 46, 700
     yield "Label", "schibsted-grotesk", 24, 560
     yield "Mono", "jetbrains-mono", 28, 510
@@ -37,7 +39,8 @@ def prepare(folder):
     for face, family, pixels, weight in faces():
         style = "italic" if face.endswith("Italic") else "normal"
         src = folder / family
-        web = TTFont(src / "files" / f"{family}-latin-wght-{style}.woff2")
+        local = family in ("Literata", "Atkinson")
+        web = TTFont(root / f"{family}.ttf" if local else src / "files" / f"{family}-latin-wght-{style}.woff2")
         notice = web["name"].getDebugName(0)
         if notice not in notices:
             notices.append(notice)
@@ -46,7 +49,8 @@ def prepare(folder):
         web.save(ttf)
         ttf.seek(0)
         font = ImageFont.truetype(ttf, pixels)
-        font.set_variation_by_axes([weight])
+        if not local:
+            font.set_variation_by_axes([weight])
         glyphs = []
         for cp in sorted(web.getBestCmap()):
             if cp < 32:
@@ -56,7 +60,7 @@ def prepare(folder):
             ink = Image.frombytes("L", mask.size, bytes(mask)).point(lambda v: int(v >= threshold))
             # Omit blank borders to fit the extra reading sizes in flash.
             # Adjust the origin so spacing and ink positions stay identical.
-            if pixels in (26, 49) or "Sans" in face:
+            if local or pixels in (26, 49) or "Sans" in face:
                 bounds = ink.getbbox()
                 if bounds:
                     x += bounds[0]
@@ -94,6 +98,8 @@ def generate():
         for signature, select in [
             ("Serif(int pixels, bool bold, bool italic)", "bold ? {0}Bold() : italic ? {0}Italic() : {0}Book()"),
             ("Sans(int pixels, bool bold)", "bold ? {0}SansBold() : {0}SansBook()"),
+            ("Literata(int pixels)", "{0}LiterataBook()"),
+            ("Atkinson(int pixels)", "{0}AtkinsonBook()"),
         ]:
             out.write(f"const plus_font::Font& {signature} {{\nswitch (pixels) {{\n")
             for pixels, prefix in sizes.items():

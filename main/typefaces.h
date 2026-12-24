@@ -4,6 +4,8 @@
 namespace evener {
 const plus_font::Font& Serif(int pixels, bool bold = false, bool italic = false);
 const plus_font::Font& Sans(int pixels, bool bold = false);
+const plus_font::Font& Literata(int pixels);
+const plus_font::Font& Atkinson(int pixels);
 const plus_font::Font& Book();
 const plus_font::Font& Bold();
 const plus_font::Font& Italic();

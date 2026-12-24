@@ -29,10 +29,19 @@ def prepare(src, dest, weight, codepoints=None):
         keep = subset.Subsetter(options=options)
         keep.populate(unicodes=codepoints)
         keep.subset(font)
-    instantiateVariableFont(font, {"wght": weight}, inplace=True)
+    axes = {"wght": weight}
+    if any(a.axisTag == "opsz" for a in font["fvar"].axes):
+        axes["opsz"] = 12
+    instantiateVariableFont(font, axes, inplace=True)
     font.save(Path("fonts") / dest)
 
 
 if __name__ == "__main__":
+    if sys.argv[1] == "--pair":
+        # Match the existing Latin reading repertoire in the two flash subsets.
+        latin = TTFont("fonts/Grotesk.ttf").getBestCmap().keys()
+        prepare(sys.argv[2], "Literata.ttf", 450, latin)
+        prepare(sys.argv[3], "Atkinson.ttf", 460, latin)
+        sys.exit(0)
     prepare(sys.argv[1], "Japanese.ttf", 480, japanese())
     prepare(sys.argv[2], "Grotesk.ttf", 470)
