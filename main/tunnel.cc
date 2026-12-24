@@ -1,6 +1,8 @@
 #include "network.h"
 #include "microlink/taildrop.h"
+#ifndef POCKETLINK_DEVICE_NAME
 #include "plus_hal.h"
+#endif
 #include "microlink_internal.h"
 #include "esp_timer.h"
 #include "lwip/netif.h"
@@ -63,12 +65,18 @@ bool startTunnel() {
     handshake = {};
     microlink_config_t config{};
     config.priority_peer_ip = hubPeer;
+#ifdef POCKETLINK_DEVICE_NAME
+    config.device_name = POCKETLINK_DEVICE_NAME;
+#else
     config.device_name = "evener-metalio";
-    config.enable_derp = config.enable_stun = config.enable_disco = true;
     if (!plus_hal::PauseForFlash(10000)) return false;
+#endif
+    config.enable_derp = config.enable_stun = config.enable_disco = true;
     tunnel = microlink_init(&config);
     bool saved = tunnel && identitySaved();
+#ifndef POCKETLINK_DEVICE_NAME
     plus_hal::ResumeAfterFlash();
+#endif
     if (!saved) ESP_LOGE("Evener", "No persistent Tailscale identity");
     if (saved && microlink_start(tunnel) == ESP_OK) return true;
     if (tunnel) microlink_destroy(tunnel);
@@ -134,6 +142,7 @@ Status tunnelStatus() {
 }
 }
 
+#ifndef POCKETLINK_DEVICE_NAME
 // The pinned peer cache calls nvs_commit after a successful set. Commit here
 // too so the complete write is covered by the board's flash exclusion window.
 extern "C" esp_err_t evener_cache_peers(nvs_handle_t handle, const char* key,
@@ -144,3 +153,4 @@ extern "C" esp_err_t evener_cache_peers(nvs_handle_t handle, const char* key,
     plus_hal::ResumeAfterFlash();
     return result;
 }
+#endif
