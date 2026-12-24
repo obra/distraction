@@ -80,6 +80,16 @@ struct Snapshot {
     bool needsRefresh(const Snapshot& displayed) const;
 };
 
+struct SectionIndex {
+    struct Brief {
+        size_t index;
+        std::vector<Line> lines;
+        int height() const { return 84 + 37*int(lines.size()); }
+    };
+    std::weak_ptr<const Paper> paper;
+    std::vector<std::vector<Brief>> pages;
+};
+
 struct EditionLayout {
     struct Position {
         uint32_t offset;
@@ -150,6 +160,7 @@ private:
     books::Request bookRequest;
     bool hasHome = false;
     EditionLayout article;
+    SectionIndex sections;
     size_t articlePage = 0, articlePages = 0, storyOffset = 0;
     Request selected;
     std::string bookmarkHub;

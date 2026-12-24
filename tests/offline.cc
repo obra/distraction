@@ -197,10 +197,34 @@ int main(int argc, char** argv) {
     assert(screen.editionStyle == books::editionDefaults());
     tap(Action::News,News::Topics);
     preview("topics");
+    // The last words of a multi-page brief are part of the front page.
+    auto finalBriefPage = [&](const std::string& closing) {
+        auto longPaper = std::make_shared<Paper>(*app.view()->paper);
+        longPaper->sections.resize(2);
+        auto& text = longPaper->sections[1].text;
+        for (int i=0;i<18;++i) text += "\n\nFerries leave every hour from the northern shore.";
+        text += "\n\n"+closing;
+        auto issue = std::make_shared<Issue>(*app.view());
+        issue->paper = longPaper;
+        state.issue = issue;
+        size_t turns = 0;
+        for (;;) {
+            screen.draw(font,pixels.data(),state);
+            if (screen.scroll(-1)==Action::None) break;
+            assert(screen.news().action==News::Next && screen.news().row>issue->offset);
+            issue->offset = screen.news().row;
+            assert(++turns<10);
+        }
+        assert(turns>0);
+        assert(screen.scroll(1)==Action::News && screen.news().action==News::Previous);
+        return pixels;
+    };
+    auto last = finalBriefPage("The harbor is open.");
+    assert(last!=finalBriefPage("The harbor is shut."));
     draw();
     assert(screen.scroll(-1) == Action::News);
     app.submit(screen.news());
-    assert(app.view()->offset == Issue::sectionRows);
+    assert(app.view()->offset == 1);
     draw();
     assert(screen.scroll(1) == Action::News);
     app.submit(screen.news());
@@ -215,7 +239,7 @@ int main(int argc, char** argv) {
                 rows.push_back(b.news.row);
         return rows;
     };
-    assert(sections() == std::vector<size_t>({1,2,3,4}));
+    assert(sections() == std::vector<size_t>({1,2,3,4,5}));
     tap(Action::News,News::Section,1);
     assert(app.view()->section==1);
     tap(Action::News,News::Sources);
@@ -270,10 +294,10 @@ int main(int argc, char** argv) {
         assert(app.view()->topic==topic && app.view()->contents==News::Topic && !app.view()->article);
     }
     tap(Action::News,News::Topics);
-    tap(Action::News,News::Next,4);
-    tap(Action::News,News::Section,5);
+    tap(Action::News,News::Next,1);
+    tap(Action::News,News::Section,6);
     tap(Action::News,News::Topics);
-    assert(app.view()->offset==4);
+    assert(app.view()->offset==1);
     turn(1,News::Previous);
     tap(Action::News,News::Section,4);
     preview("brief");

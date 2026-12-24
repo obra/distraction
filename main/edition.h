@@ -52,7 +52,7 @@ struct Paper {
 };
 struct Issue {
     std::shared_ptr<const Paper> paper, topic;
-    size_t topicIndex = 0;
+    size_t topicIndex = 0, briefPage = 0;
     const Paper* publication() const { return topic ? topic.get() : paper.get(); }
     bool front = false, endOfLead = false;
     News contents = News::None;

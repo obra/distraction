@@ -88,11 +88,8 @@ static void turnPaper(Issue& issue, NewsRequest request) {
     }
     auto paper = issue.paper;
     size_t offset = 0;
-    if (action == News::Topics && issue.front && paper) {
-        auto index = issue.topic ? issue.topicIndex : issue.section;
-        if (index && index < paper->sections.size() && paper->sections[index].kind=="topic")
-            offset = (index-1) / Issue::sectionRows * Issue::sectionRows;
-    }
+    size_t briefPage = issue.contents==News::Topics ? issue.offset : issue.briefPage;
+    if (action == News::Topics) offset = briefPage;
     if (action == News::Stories && issue.front && !issue.topic && issue.brief() && issue.brief()->kind == "story") {
         for (size_t i=0; i<issue.section; ++i)
             if (paper->sections[i].kind == "story") ++offset;
@@ -105,6 +102,7 @@ static void turnPaper(Issue& issue, NewsRequest request) {
     issue.local = local;
     issue.paper = std::move(paper);
     issue.offset = offset;
+    if (action == News::Section || action == News::Back) issue.briefPage = briefPage;
     issue.endOfLead = action == News::Lead;
     if (action == News::Topics || action == News::Stories) issue.contents = action;
     else if (issue.paper && index < issue.paper->sections.size()) issue.section = index;
@@ -566,6 +564,7 @@ void Edition::openTopic(Issue& issue, NewsRequest request, bool online) {
         });
     });
     for (auto& item : page->sections) item.topic = brief.title;
+    if (issue.contents==News::Topics) issue.briefPage = issue.offset;
     issue.contents = News::Topic;
     issue.topicIndex = index;
     issue.topic = std::move(page);
