@@ -113,6 +113,8 @@ static void turnPaper(Issue& issue, NewsRequest request) {
 void Edition::submit(NewsRequest request) {
     std::lock_guard lock(mutex);
     if (pending.action == News::None && !current->busy) {
+        if (request.action==News::Citation && (current->article || !current->front || !current->brief() ||
+            request.row>=current->brief()->credits.size())) return;
         bool cardImage = false;
 #if !FREEINK_DEVICE_X4
         if (request.action==News::Section && current->publication()) {
@@ -130,6 +132,52 @@ void Edition::submit(NewsRequest request) {
         pending = request;
         interrupted = true;
     }
+}
+
+// Borrow the card between scan steps. Keep pending reserved during I/O so
+// another tap cannot replace the page that supplied the row number.
+void Edition::readPending() {
+    if (!interrupted || !cache || cache->limit) return;
+    NewsRequest request;
+    std::shared_ptr<const Issue> page;
+    {
+        std::lock_guard lock(mutex);
+        interrupted = false;
+        if (pending.action==News::None) return;
+        request = pending;
+        page = current;
+    }
+    Issue issue = *page;
+    issue.error.clear();
+    // A miss can still succeed once the full catalog or network is ready.
+    if (!readPaper(issue,request,false) || !issue.error.empty()) return;
+    auto next = std::make_shared<Issue>(std::move(issue));
+    std::lock_guard lock(mutex);
+    pending = {};
+    current = std::move(next);
+}
+
+bool Edition::readPaper(Issue& issue, NewsRequest request, bool online) {
+    if (issue.paired && paperTurn(issue,request.action)) {
+        if (!cache && !issue.paper && online) fetchPaper(issue);
+        if (issue.paired && issue.error.empty()) turnPaper(issue,request);
+    } else if (request.action == News::Topic || request.action == News::TopicNext ||
+               request.action == News::TopicPrevious) {
+        openTopic(issue,request,online);
+    } else if (request.action == News::Citation || request.action == News::Single ||
+               request.action == News::Full) {
+        readStory(issue,request,online);
+    } else if (request.action==News::Back && issue.front && issue.article) {
+        navigate(issue,request,0);
+    } else return false;
+#if !FREEINK_DEVICE_X4
+    // Only the worker touches the card. Publish text and art together so a
+    // slow or missing image cannot cause a second refresh behind a reader.
+    if ((request.action==News::Section || request.action==News::Full || request.action==News::Single) &&
+        issue.front && issue.brief() && cache)
+        issue.image = cache->image(*issue.brief());
+#endif
+    return true;
 }
 
 void Edition::work(bool online, int64_t now, bool foreground) {
@@ -159,17 +207,8 @@ void Edition::work(bool online, int64_t now, bool foreground) {
     issue.error.clear();
     if (issue.paired && (issue.storage || request.action == News::Storage)) {
         storage(issue,request,online);
-    } else if (issue.paired && paperTurn(issue,request.action)) {
-        if (!cache && !issue.paper && online) fetchPaper(issue);
-        if (issue.paired && issue.error.empty()) turnPaper(issue,request);
-    } else if (request.action == News::Topic || request.action == News::TopicNext ||
-               request.action == News::TopicPrevious) {
-        openTopic(issue,request,online);
-    } else if (request.action == News::Citation || request.action == News::Single ||
-               request.action == News::Full) {
-        if (request.action==News::Citation && (issue.article || !issue.front || !issue.brief() ||
-            request.row>=issue.brief()->credits.size())) return;
-        readStory(issue,request,online);
+    } else if (readPaper(issue,request,online)) {
+        // The panel and catalog worker use the same newspaper transitions.
     } else if (request.action == News::Sources && cache && issue.brief()) {
         if (issue.contents==News::Topics) {
             if (request.row>=issue.paper->sections.size() || issue.paper->sections[request.row].kind!="topic") return;
@@ -211,13 +250,6 @@ void Edition::work(bool online, int64_t now, bool foreground) {
         sync.reset();
         mountNeeded = budget != 0;
     }
-#if !FREEINK_DEVICE_X4
-    // Only the worker touches the card. Publish text and art together so a
-    // slow or missing image cannot cause a second refresh behind a reader.
-    if ((request.action==News::Section || request.action==News::Full || request.action==News::Single) &&
-        issue.front && issue.brief() && cache)
-        issue.image = cache->image(*issue.brief());
-#endif
     if (issue.storage) describe(issue);
     if (issue.directory) feedOffset = issue.offset;
     issue.nextFeed = std::string::npos;
@@ -283,7 +315,8 @@ void Edition::openCatalog() {
 
 bool Edition::mount(unsigned mib) {
     auto library = std::make_shared<Archive>();
-    if (!library->mount(cardRoot,server,mib)) {
+    readPending();
+    if (!library->mount(cardRoot,server,mib,[this] { readPending(); })) {
         cardError = "Cannot open the card cache.";
         return false;
     }
@@ -568,6 +601,7 @@ void Edition::readStory(Issue& issue, NewsRequest request, bool online) {
         // A missing body still has a headline and snippet to page past.
         request.row = 0;
     }
+    if (!issue.brief() || request.row>=issue.brief()->credits.size()) return;
     const auto& section = *issue.brief();
     Story source;
     source.id = section.sources[request.row];

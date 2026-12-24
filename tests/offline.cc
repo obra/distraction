@@ -151,14 +151,45 @@ int main(int argc, char** argv) {
         assert(sections!=lead && sections->contents==News::Topics);
         opening.submit({News::Topic,3});
         opening.openCatalog();
-        assert(opening.view()==sections);
-        opening.work(false,20);
+        // The mount itself must have served the tap, with no network worker.
         assert(opening.view()->topic && opening.view()->topicIndex==3);
         Profile request;
         assert(launch.touch(55,39,request)==Action::Home);
         fresh.issue = opening.view();
         launch.draw(font,firstFrame.data(),fresh);
         assert(launch.homeVisible());
+    }
+    {
+        Edition opening(wire,server,"reader.invalid",owner);
+        opening.configure(argv[2],16,storeBudget);
+        assert(opening.restorePaper());
+        auto read = [&](News action, size_t row=0) {
+            opening.submit({action,row});
+            opening.readPending();
+            auto page = opening.view();
+            assert(page->local && page->error.empty() && !page->busy);
+            return page;
+        };
+        auto cluster = read(News::Full,3);
+        assert(cluster->topicIndex==3 && cluster->image && cluster->image->bits==image->bits);
+        auto citation = read(News::Citation);
+        assert(citation->article && citation->article->text==card.text(cluster->brief()->sources[0]));
+        assert(!read(News::Back)->article);
+        assert(read(News::TopicBack)->contents==News::Topic);
+        auto story = read(News::Single,2);
+        assert(story->article && !story->article->read && story->image);
+        assert(story->article->text==card.text(transport->sections[2].sources[0]));
+        // A setting needs a complete library. Preserve the request and its
+        // return page until the normal worker can service it.
+        opening.submit({News::Storage});
+        opening.readPending();
+        opening.openCatalog();
+        assert(opening.view()==story);
+        opening.work(false,20);
+        assert(opening.view()->storage && opening.view()->offline.available==card.posts.size());
+        opening.submit({News::Back});
+        opening.work(false,21);
+        assert(!opening.view()->storage && opening.view()->article==story->article);
     }
     auto turn = [&](int step, News expected) {
         draw();

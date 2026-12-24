@@ -97,6 +97,7 @@ public:
     void configure(std::string root, unsigned mib, bool (*write)(unsigned));
     bool restorePaper();
     void openCatalog();
+    void readPending();
     void interrupt() { interrupted = true; }
     void work(bool online, int64_t now, bool foreground = true);
     std::shared_ptr<const Issue> view();
@@ -131,6 +132,7 @@ private:
     bool polling(Issue& issue, int64_t now);
     void navigate(Issue& issue, NewsRequest request, int64_t now);
     void fetchPaper(Issue& issue);
+    bool readPaper(Issue& issue, NewsRequest request, bool online);
     void openTopic(Issue& issue, NewsRequest request, bool online);
     void readStory(Issue& issue, NewsRequest request, bool online);
     bool stream(Issue& issue);

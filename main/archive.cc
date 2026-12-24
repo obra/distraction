@@ -404,7 +404,9 @@ bool Archive::mount(const std::string& root, const Hub& account, unsigned mib,
     std::vector<CardEntry> moves;
     auto scan = [&](const std::string& path, const std::string& bucket) {
         const bool flat = path==flatBodies;
+        size_t inspected = 0;
         auto record = [&](const std::string& name, size_t size, bool dir) {
+            if (serve && ++inspected%64==0) serve();
             if (flat && !name.starts_with("p-") && syncEntry(name,dir))
                 moves.push_back({name,size,dir});
             if (dir) return;
