@@ -26,9 +26,10 @@ private:
     std::set<std::string> topicSources;
 #if !FREEINK_DEVICE_X4
     std::set<std::string> imageVersions;
-    std::deque<std::pair<std::string,uint64_t>> images;
+    std::deque<std::pair<std::string,uint64_t>> images, extraImages;
     unsigned downloaded = 0, hits = 0;
     bool imageTurn = false;
+    void selectImage(const Archive& cache, const Section& item);
     void includeImages(const Archive& cache, const Paper& page, size_t count);
     void reportImages() const;
 #endif

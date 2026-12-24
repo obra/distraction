@@ -86,7 +86,7 @@ type railwayPublisher struct {
 }
 
 func (p *railwayPublisher) RoundTrip(req *http.Request) (*http.Response, error) {
-	if req.URL.String() != "https://images.example/railway.png" {
+	if req.URL.Host != "images.example" || req.URL.Path != "/railway.png" {
 		return nil, fmt.Errorf("unexpected image request")
 	}
 	p.requests.Add(1)
@@ -186,6 +186,9 @@ Three boats are bringing books to the little libraries along the coast. The last
 			t.Fatal(err)
 		}
 		execSQL("UPDATE articles SET content_html=? WHERE id IN (?,?)", "<img src='https://images.example/railway.png'>", first, articles[2])
+		for i, id := range articles[55:59] {
+			execSQL("UPDATE articles SET content_html=? WHERE id=?", fmt.Sprintf("<img src='https://images.example/railway.png?plate=%d'>", i), id)
+		}
 		stream := service.NewStreamService(s.db).WithOfflineImageTransport(publisher)
 		site = httptest.NewServer(api.NewRouter(api.RouterDeps{
 			Auth: s.auth, Stream: stream, Mutations: service.NewMutationService(s.db, nil),
@@ -226,8 +229,8 @@ Three boats are bringing books to the little libraries along the coast. The last
 		}
 	}
 	expect("offline")
-	if n := publisher.requests.Load(); n != 1 {
-		t.Fatalf("first card made %d image requests, want 1", n)
+	if n := publisher.requests.Load(); n != 5 {
+		t.Fatalf("first card made %d image requests, want 5", n)
 	}
 	// An explicit later unread must survive even when the old value was false.
 	execSQL("UPDATE articles SET is_read=0 WHERE id=?", first)

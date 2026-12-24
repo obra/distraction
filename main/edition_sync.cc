@@ -63,12 +63,21 @@ void EditionSync::include(const std::string& id) {
 }
 
 #if !FREEINK_DEVICE_X4
+void EditionSync::selectImage(const Archive& cache, const Section& item) {
+    imageVersions.insert(item.imageVersion);
+    if (cache.image(item)) ++hits;
+    else images.emplace_back(item.imageVersion,item.imageArticle);
+}
+
 void EditionSync::includeImages(const Archive& cache, const Paper& page, size_t count) {
-    for (auto& item : page.sections) {
-        if (item.imageVersion.empty() || !imageVersions.insert(item.imageVersion).second) continue;
-        if (cache.image(item)) ++hits;
-        else images.emplace_back(item.imageVersion,item.imageArticle);
-        if (!--count) break;
+    for (const auto& item : page.sections) {
+        if (item.imageVersion.empty() || imageVersions.count(item.imageVersion)) continue;
+        if (count) {
+            selectImage(cache,item);
+            --count;
+        } else if (extraImages.size()<Archive::maxImages) {
+            extraImages.emplace_back(item.imageVersion,item.imageArticle);
+        }
     }
 }
 
@@ -148,6 +157,17 @@ void EditionSync::step(Archive& cache, const Wire& wire, const Hub& server,
         }
         if (!topicID) {
 #if !FREEINK_DEVICE_X4
+            // Give every section its share before a busy section uses the
+            // remaining slots. Keep just the references, never a full page.
+            for (auto& [version,id] : extraImages) {
+                if (imageVersions.size()==Archive::maxImages) break;
+                if (imageVersions.count(version)) continue;
+                Section item;
+                item.imageVersion = version;
+                item.imageArticle = id;
+                selectImage(cache,item);
+            }
+            extraImages.clear();
             // Only a complete set of pages can retire the previous selection.
             cache.keepImages(imageVersions);
             if (images.empty()) reportImages();

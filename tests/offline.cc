@@ -47,6 +47,11 @@ int main(int argc, char** argv) {
     auto transport = card.topic(3,card.paper->sections[3].topicID);
     auto arts = card.topic(4,card.paper->sections[4].topicID);
     assert(transport && transport->sections.size()==3 && arts && arts->sections.size()==3);
+    auto science = card.topic(2,card.paper->sections[2].topicID);
+    assert(science);
+    size_t plates = 0;
+    for (const auto& entry : science->sections) if (card.image(entry)) ++plates;
+    assert(plates==4);
     auto image = card.image(transport->sections.front());
     assert(image && image->width==576 && image->height==180);
     auto standalone = card.image(transport->sections.back());
