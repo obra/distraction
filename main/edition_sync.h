@@ -15,14 +15,15 @@ public:
     std::string error;
     bool revoked = false, conflict = false;
 private:
-    enum Phase { Idle, Identity, Reads, Subscriptions, Unread, Stars, Recent, Details, Bodies };
+    enum Phase { Idle, Identity, Reads, Subscriptions, Unread, Topics, Stars, Recent, Details, Bodies };
     Phase phase = Idle, resume = Idle, afterDetails = Idle, afterReads = Subscriptions;
     std::deque<std::string> cached;
     std::string cursor;
     std::set<std::string> seen;
     std::deque<std::string> queue;
     std::vector<Post> candidates;
-    size_t position = 0;
+    size_t position = 0, topicSlot = 1;
+    std::set<std::string> topicSources;
     bool changed = false, citations = false;
     void include(const std::string& id);
     bool plan(Archive& cache, const std::string& held);

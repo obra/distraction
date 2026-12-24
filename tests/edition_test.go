@@ -113,7 +113,9 @@ Three boats are bringing books to the little libraries along the coast. The last
 	coast := app.seedTopic(t, ctx, "transport", "Transport")
 	app.assignTopic(t, ctx, first, coast)
 	execSQL("UPDATE edition_topic_briefs SET topic_id=? WHERE topic_name='Transport'", coast)
+	app.assignTopic(t, ctx, articles[2], coast)
 	arts := app.seedTopic(t, ctx, "arts", "Arts and letters")
+	app.assignTopic(t, ctx, second, arts)
 	execSQL("UPDATE edition_topic_briefs SET topic_id=? WHERE topic_name='Arts and letters'", arts)
 	for i, item := range []struct {
 		title, body string

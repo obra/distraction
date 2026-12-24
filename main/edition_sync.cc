@@ -69,7 +69,7 @@ bool EditionSync::plan(Archive& cache, const std::string& held) {
     });
     std::map<std::string,size_t> ranks, counts;
     for (auto& p : candidates) {
-        int priority = p.saved ? 0 : !p.read ? 1 : 2;
+        int priority = p.saved ? 0 : topicSources.count(p.id) ? 1 : !p.read ? 2 : 3;
         ranks[p.id] = priority*100000 + counts[std::to_string(priority)+"/"+p.feed]++;
     }
     std::stable_sort(candidates.begin(),candidates.end(),[&](auto& a, auto& b) {
@@ -118,7 +118,20 @@ void EditionSync::step(Archive& cache, const Wire& wire, const Hub& server,
     std::vector<std::string> batch;
     size_t offset = 0;
     const bool firstPage = cache.posts.empty() && seen.empty() && cursor.empty();
-    if (phase == Identity) path = "/api/offline/paper";
+    uint64_t topicID = 0;
+    if (phase == Topics) {
+        while (cache.paper && topicSlot<=Archive::topicSlots && topicSlot<cache.paper->sections.size()) {
+            auto& brief = cache.paper->sections[topicSlot];
+            if (brief.topicID && !brief.dimmed) {
+                topicID = brief.topicID;
+                break;
+            }
+            ++topicSlot;
+        }
+        if (!topicID) phase = Stars;
+    }
+    if (phase == Topics) path = "/api/offline/topics/"+std::to_string(topicID);
+    else if (phase == Identity) path = "/api/offline/paper";
     else if (phase == Subscriptions) path = reader+"subscription/list?output=json";
     else if (phase == Unread || phase == Stars || phase == Recent) {
         auto count = firstPage ? Issue::pageSize : 128;
@@ -226,7 +239,7 @@ void EditionSync::step(Archive& cache, const Wire& wire, const Hub& server,
             else afterDetails = phase;
         } else {
             cursor.clear();
-            if (phase == Unread) afterDetails = Stars;
+            if (phase == Unread) afterDetails = Topics;
             else if (phase == Stars) afterDetails = Recent;
             else {
                 afterDetails = Idle;
@@ -244,6 +257,18 @@ void EditionSync::step(Archive& cache, const Wire& wire, const Hub& server,
         return;
     }
     if (!cache.identify(field(root,"library_id"),field(root,"generation"))) return fail(different);
+    if (phase == Topics) {
+        auto encoded = cJSON_PrintUnformatted(root);
+        auto page = encoded ? cache.topic(topicSlot,topicID,encoded) : nullptr;
+        cJSON_free(encoded);
+        if (!page) return fail(cardError);
+        for (const auto& item : page->sections) for (const auto& id : item.sources) {
+            if (seen.size()<Archive::maxPosts) include(id);
+            if (seen.count(id)) topicSources.insert(id);
+        }
+        ++topicSlot;
+        return;
+    }
     if (phase == Identity) {
         auto encoded = cJSON_PrintUnformatted(root);
         bool saved = encoded && cache.updatePaper(encoded);

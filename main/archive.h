@@ -21,6 +21,9 @@ public:
     bool identify(const std::string& library, const std::string& generation);
     bool commit();
     bool updatePaper(const std::string& data);
+    static constexpr size_t topicSlots = 16;
+    std::shared_ptr<Paper> topic(size_t slot, uint64_t id, const std::string& data = {});
+    std::shared_ptr<Paper> decodePaper(const std::string& data, uint64_t topicID) const;
     std::shared_ptr<const Paper> paper;
     void report(const char* stage) const;
     bool mark(const std::string& id, int64_t revision);
@@ -44,6 +47,7 @@ public:
     Reads pending;
 private:
     std::string folder, key;
+    size_t topicBytes = 0;
     size_t paperBytes = 0, cluster = 4096, catalogBytes = 0, readsBytes = 0;
     unsigned paperNumber = 0, catalogNumber = 0, readsNumber = 0;
     std::set<std::string> obsolete;

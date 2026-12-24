@@ -40,10 +40,14 @@ struct Section {
     std::vector<Credit> credits;
     int count = 0;
     std::vector<std::string> sources;
+    uint64_t topicID = 0;
+    int unread = 0;
+    bool dimmed = false;
 };
 struct Paper {
     std::string date;
     std::vector<Section> sections;
+    std::string next, library, generation;
 };
 struct Issue {
     std::shared_ptr<const Paper> paper;

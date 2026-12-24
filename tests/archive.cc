@@ -18,6 +18,7 @@ int main() {
     post.id = "12";
     post.feed = "8";
     post.title = "Morning tide";
+    post.date = "2027-01-01";
     post.revision = 17;
     post.bytes = 11;
     post.version = "text-1";
@@ -52,6 +53,11 @@ int main() {
         assert(cache.append(post,5," world"));
         assert(cache.commit());
         assert(cache.find("12") && cache.text("12") == "hello world");
+        auto page = R"({"library_id":"library","generation":"generation","topic_id":24,"sections":[{"kind":"article","text":"A story","sources":[12],"credits":[{"title":"Morning tide"}]}]})";
+        assert(cache.topic(1,24,page));
+        assert(!cache.topic(1,13,page));
+        assert(!cache.topic(1,24,R"({"library_id":"other","generation":"generation","topic_id":24,"sections":[]})"));
+        assert(!cache.topic(1,24,R"({"library_id":"library","generation":"generation","topic_id":24,"sections":[{"kind":"article"}]})"));
         assert(cache.mark("12",17));
         assert(cache.pending.at("12") == 17);
         assert(cache.mark("12",18));
@@ -63,13 +69,16 @@ int main() {
     Archive restored;
     assert(restored.mount(card,account,16));
     assert(restored.pending.at("12") == 17);
+    auto topic = restored.topic(1,24);
+    assert(topic && topic->sections.size()==1 && topic->sections[0].sources[0]=="12");
+    assert(!restored.topic(1,13));
     assert(restored.feeds.size() == 1 && restored.feeds[0].name == "Harbor");
     assert(restored.text("12") == "hello world");
     Archive other;
     auto different = account;
     different.token += "-different";
     assert(other.mount(card,different,16));
-    assert(other.pending.empty() && !other.find("12"));
+    assert(other.pending.empty() && !other.find("12") && !other.topic(1,24));
     assert(restored.acknowledge({"12"}));
     Archive clean;
     assert(clean.mount(card,account,32));
@@ -88,6 +97,7 @@ int main() {
     for (int n = 1; n <= 31; ++n) {
         large.id = std::to_string(100+n);
         large.version = "article-" + large.id;
+        large.date = "2026-12-" + std::to_string(n+100).substr(1);
         large.read = n < 8;
         large.saved = n == 1;
         assert(clean.append(large,0,text));

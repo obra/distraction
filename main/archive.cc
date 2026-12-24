@@ -133,6 +133,7 @@ bool Archive::mount(const std::string& root, const Hub& account, unsigned mib) {
     // and sizes once so mounting a library does not scan it once per post.
     std::map<std::string,size_t> bodies;
     auto record = [&](const std::string& name, size_t size) {
+        if (name.starts_with("topic-")) topicBytes += cost(size);
         if (name.size() == 66 && name.starts_with("p-") &&
             name.find_first_not_of("0123456789abcdef",2) == name.npos)
             bodies.emplace(folder+name,size);
@@ -200,18 +201,32 @@ bool Archive::mount(const std::string& root, const Hub& account, unsigned mib) {
     return resize(mib,{});
 }
 
-bool Archive::updatePaper(const std::string& data) {
+std::shared_ptr<Paper> Archive::decodePaper(const std::string& data, uint64_t topicID) const {
     auto doc = parse(data);
     auto sections = get(doc.get(),"sections");
     if (!cJSON_IsArray(sections) || field(doc.get(),"library_id") != library ||
-        field(doc.get(),"generation") != generation || data.size()>65536) return false;
+        field(doc.get(),"generation") != generation || data.size()>65536) return {};
+    auto id = [](const cJSON* row) -> uint64_t {
+        double n = cJSON_GetNumberValue(get(row,"topic_id"));
+        return n>=1 && n<=9007199254740991. && uint64_t(n)==n ? uint64_t(n) : 0;
+    };
+    if (id(doc.get()) != topicID) return {};
     auto next = std::make_shared<Paper>();
+    next->library = library;
+    next->generation = generation;
+    next->next = field(doc.get(),"next_cursor");
+    if (next->next.size()>128 || next->next.find_first_not_of(
+        "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_") != std::string::npos) return {};
     next->date = field(doc.get(),"date");
     cJSON* item;
     cJSON_ArrayForEach(item,sections) {
         Section s;
         s.kind = field(item,"kind");
-        if (s.kind!="lead" && s.kind!="story" && s.kind!="topic") return false;
+        if (topicID ? s.kind!="story" && s.kind!="article" :
+                      s.kind!="lead" && s.kind!="story" && s.kind!="topic") return {};
+        s.topicID = id(item);
+        if (auto unread = get(item,"unread_count"); cJSON_IsNumber(unread)) s.unread = unread->valueint;
+        s.dimmed = cJSON_IsTrue(get(item,"is_dimmed"));
         s.title = field(item,"title");
         s.text = field(item,"text");
         auto count = get(item,"count");
@@ -219,15 +234,41 @@ bool Archive::updatePaper(const std::string& data) {
         cJSON* source;
         cJSON_ArrayForEach(source,get(item,"sources")) {
             if (!cJSON_IsNumber(source) || !(source->valuedouble>=1 && source->valuedouble<=9007199254740991.))
-                return false;
+                return {};
             s.sources.push_back(std::to_string(int64_t(source->valuedouble)));
         }
         s.topic = field(item,"topic");
         cJSON_ArrayForEach(source,get(item,"credits"))
             s.credits.push_back({field(source,"outlet"),field(source,"title")});
-        if (!s.credits.empty() && s.credits.size()!=s.sources.size()) return false;
+        if (!s.credits.empty() && s.credits.size()!=s.sources.size()) return {};
+        if (topicID && (s.credits.empty() || (s.kind=="article" && s.sources.size()!=1))) return {};
         next->sections.push_back(std::move(s));
     }
+    if (next->sections.empty() && !next->next.empty()) return {};
+    return next;
+}
+
+// Slots follow the published order. A changed order cannot open a different
+// topic because each signed page must also match the requested topic ID.
+std::shared_ptr<Paper> Archive::topic(size_t slot, uint64_t id, const std::string& data) {
+    if (!id || !limit || !slot || slot>topicSlots) return {};
+    auto name = "topic-"+std::to_string(slot)+"-";
+    unsigned sequence = 0;
+    size_t bytes = 0;
+    std::string prior;
+    load(name,sequence,prior,bytes);
+    if (data.empty()) return decodePaper(prior,id);
+    auto page = decodePaper(data,id);
+    if (!page || data == prior) return page;
+    auto old = bytes;
+    if (!store(name,sequence,data,bytes)) return {};
+    topicBytes = topicBytes - old + bytes;
+    return page;
+}
+
+bool Archive::updatePaper(const std::string& data) {
+    auto next = decodePaper(data,0);
+    if (!next) return false;
     // During mount the authenticated record is already on the card.
     if (limit && !store("paper",paperNumber,data,paperBytes)) return false;
     paper = std::move(next);
@@ -300,13 +341,13 @@ std::string Archive::body(const Post& post) const { return folder+"p-"+digest(po
 size_t Archive::cost(size_t bytes) const { return (bytes+cluster-1)/cluster*cluster; }
 size_t Archive::space(unsigned mib) const {
     // Reserve both index slots, both read journals, a partial file, and FAT directory entries.
-    size_t reserve = 2*(cost(catalogLimit)+cost(journalLimit)+cost(65536+128))+cost(maxText+128)+cost(768*1024);
+    size_t reserve = 2*(cost(catalogLimit)+cost(journalLimit)+(1+topicSlots)*cost(65536+128))+cost(maxText+128)+cost(768*1024);
     size_t budget = size_t(mib)*1024*1024;
     return budget > reserve ? budget-reserve : 0;
 }
 
 size_t Archive::used() const {
-    size_t count = catalogBytes + readsBytes + paperBytes + cost(length(folder+"part"));
+    size_t count = catalogBytes + readsBytes + paperBytes + topicBytes + cost(length(folder+"part"));
     for (auto& [id,p] : posts) count += cost(p.bytes);
     return count;
 }
