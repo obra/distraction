@@ -2,12 +2,12 @@
 
 Distraction is experimental firmware for the **Metalio E-Ink 4 Plus** (ESP32-S31). Pick a book, catch up on the news, or check in on a coding session. The side keys turn pages in all three apps. In Books and Edition, tap **Aa** to preview a new reading style on the current passage. Each app remembers its own settings.
 
-![Edition lead, section previews and a story with its sources](docs/stories.png)
+![Edition lead, full section briefs and a story with its sources](docs/stories.png)
 
 *Rendered by the Plus firmware using a fictional newspaper.*
 
 - **[Books](books.md)** opens DRM-free EPUBs from a microSD card. Try *The Tidal Railway*, an illustrated story built into the reader, without a card or a network. [Taildrop](transfers.md) can send books and fonts to the reader over Wi-Fi.
-- **[Edition](edition.md)** opens a newspaper. Page from the lead into **Sections**. Read a brief or tap its unread count to browse ranked stories and posts. [Sync](edition-offline.md) saves articles and queues read decisions on the card. Use [Edition `037148c`](https://github.com/obra/edition/tree/037148c7505e4ea7ed1927e2ee0cc2fd091b2709) or a newer build with the [reader API](https://github.com/obra/edition/blob/037148c7505e4ea7ed1927e2ee0cc2fd091b2709/docs/offline-reader.md).
+- **[Edition](edition.md)** opens a newspaper. Page from the lead into **Sections**. Read full briefs, then browse a story list or turn through illustrated stories and posts in order. [Sync](edition-offline.md) saves articles and queues read decisions on the card. Use [Edition `47d6b74`](https://github.com/obra/edition/tree/47d6b740cf9c04518663ab1eb88aad833ff62c17) or a newer build with the [reader API](https://github.com/obra/edition/blob/47d6b740cf9c04518663ab1eb88aad833ff62c17/docs/offline-reader.md).
 - **[Evener](firmware.md)** connects to an Evener Hub over Tailscale. Read a conversation, hold the AI key to dictate, then review the draft before sending it.
 
 For the **EEGO A4** and **Xteink X4**, see the [experimental native ports](ports/README.md). Both build and run through host tests. Hardware validation is pending. Expect SD book reading only on the X4 given the measured memory limit for Tailscale.
