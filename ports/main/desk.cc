@@ -144,20 +144,15 @@ void Desk::type() {
         add(label,[this,op,i]{
             bool paper=origin!=View::Books;
             auto& selected=paper ? newsType : bookType;
-            selected=books::adjusted(selected,{op,i},paper);
+            if (op==books::Op::Fonts) selected.font=i ? "Grotesk" : "";
+            else selected=books::adjusted(selected,{op,i},paper);
             auto stored=books::ReadingSettings(selected);
             if (!save(paper ? "paperType" : "bookType",std::string(reinterpret_cast<char*>(&stored),sizeof(stored))))
                 note="Could not save style.";
         },value);
     };
     add("Continue",[this]{show(origin);});
-    add("Typeface",[this]{
-        auto& selected=origin==View::Books ? bookType : newsType;
-        selected.font=selected.font.empty() ? "Grotesk" : "";
-        auto stored=books::ReadingSettings(selected);
-        if (!save(origin==View::Books ? "bookType" : "paperType",
-                  std::string(reinterpret_cast<char*>(&stored),sizeof(stored)))) note="Could not save style.";
-    },f.font.empty() ? "Source Serif" : f.font);
+    option("Typeface",f.font.empty() ? "Source Serif" : "Grotesk",books::Op::Fonts,f.font.empty());
     const int sizes[]={1,2,4,0,3};
     option("Type size",std::to_string(f.pixels())+" px",books::Op::Size,sizes[f.size]);
     option("Ink",f.heavier ? "Darker" : "Regular",books::Op::Weight,!f.heavier);
@@ -511,8 +506,14 @@ void Desk::page() {
     }
     auto& f=view==View::Books ? bookType : newsType;
     next=offset+screen.passage(title,body,f,total ? 100*uint64_t(offset)/total : 0);
-    int w=screen.width/3, y=screen.height-80;
+    int y=screen.height-80;
     screen.fill(16,y-1,screen.width-32,1);
+#if FREEINK_DEVICE_X4
+    const char* action=view!=View::Review ? "OK for menu" : next<total ? "OK for next" : "OK for options";
+    screen.text(Sans(26),16,y+49,"Up / Down to turn",screen.width/2+18);
+    screen.text(Sans(26,true),screen.width/2+36,y+49,action,screen.width/2-42,true);
+#else
+    int w=screen.width/3;
     if (view==View::Review) {
         screen.button({0,y,w,78,"Earlier"},false);
         if (draft.mutation.empty()) screen.button({w,y,w,78,"Edit"},false);
@@ -522,6 +523,7 @@ void Desk::page() {
     screen.button({0,y,w,78,"Menu"},false);
     screen.button({w,y,w,78,view==View::Evener ? "Reply" : "Aa"},false);
     screen.button({2*w,y,w,78,next<total ? "Next" : "Options"},false);
+#endif
 }
 
 void Desk::draw() {
@@ -551,12 +553,24 @@ void Desk::draw() {
         if (!note.empty()) screen.text(Sans(26),16,687,note,screen.width-32,true);
     }
     int y=screen.height-76,w=screen.width/3;
+#if FREEINK_DEVICE_X4
     screen.fill(15,y,screen.width-30,1);
-    screen.button({0,y,w,76,view==View::Home ? "Sleep" : "Back"},false);
+    if (!url.empty() && !items.empty()) screen.button({0,y,screen.width,76,"OK   "+items.front().title},false);
+    else if (!items.empty()) {
+        auto count=std::to_string(focus+1)+" / "+std::to_string(items.size());
+        screen.text(Sans(26),16,y+47,"Up / Down",w);
+        screen.button({w,y,w,76,count},false);
+        screen.button({2*w,y,w,76,"OK selects"},false);
+    }
+#else
+    if (view==View::Home) return;
+    screen.fill(15,y,screen.width-30,1);
+    screen.button({0,y,w,76,"Back"},false);
     if (items.size()>6) {
         screen.button({w,y,w,76,focus>=6 ? "Earlier" : ""},false);
         screen.button({2*w,y,w,76,focus/6+1<(items.size()+5)/6 ? "More" : ""},false);
     } else if (!url.empty()) screen.button({2*w,y,w,76,items.front().title},false);
+#endif
 }
 
 bool Desk::turn(bool forward) {
@@ -648,9 +662,9 @@ bool Desk::input(Input input) {
         return true;
     }
     if (k==Key::Tap && input.y>=screen.height-76) {
+        if (view==View::Home) return false;
         if (input.x<screen.width/3) {
-            if (view==View::Home) sleep();
-            else back();
+            back();
             return true;
         }
         k=!url.empty() ? Key::Confirm : input.x<2*screen.width/3 ? Key::Left : Key::Right;

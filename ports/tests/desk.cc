@@ -30,7 +30,10 @@ bool pocketlink::join(const std::string&,const std::string&) { return false; }
 static bool connected=false;
 bool pocketlink::online() { return connected; }
 evener::Status pocketlink::status() { return {}; }
-std::string folio::load(const char* name) { return records[name]; }
+std::string folio::load(const char* name) {
+    auto it=records.find(name);
+    return it==records.end() ? std::string{} : it->second;
+}
 bool folio::save(const char* name,const std::string& data) { records[name]=data; return true; }
 void folio::receive(bool) {}
 std::string folio::transfer() { return {}; }
@@ -145,7 +148,8 @@ int main(int argc,char** argv) {
     if (argc==2) { exerciseHub(std::stoi(argv[1])); return 0; }
     std::string root="build-host/desk-card";
     std::filesystem::create_directories(root);
-    for (int w : {480,552}) {
+    {
+        int w=FREEINK_DEVICE_X4 ? 480 : 552;
         width=w;
         int height = w==480 ? 800 : 768;
         pixels.assign(w*height/8,0);
@@ -190,5 +194,20 @@ int main(int argc,char** argv) {
         assert(next.input({Key::Back}));
         next.draw();
         assert(next.reading() && pixels==second);
+        auto press=[&](Input key){assert(next.input(key));next.draw();};
+        press({Key::Confirm});
+        selectRow(press,0);
+        selectRow(press,1);
+        press({Key::Back});
+        assert(next.reading() && pixels!=second);
+        auto styled=pixels;
+        assert(records.contains("bookType") && !records.contains("paperType"));
+        Desk restored({w,height},root);
+        restored.draw();
+        assert(restored.input({Key::Confirm}));
+        restored.draw();
+        assert(restored.input({Key::Confirm}));
+        restored.draw();
+        assert(restored.reading() && pixels==styled);
     }
 }
