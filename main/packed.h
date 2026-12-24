@@ -13,6 +13,7 @@ using Buffer = std::unique_ptr<uint8_t, Release>;
 struct Packed {
     const uint8_t* data;
     size_t compressed, size;
+    size_t glyphTableEnd = 0;
     Buffer unpack() const;
 };
 

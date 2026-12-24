@@ -87,6 +87,19 @@ def array(out, name, data):
     out.write("};\n")
 
 
+def packed_array(out, name, data, bitmap=False):
+    # NTF1 uses 20-byte glyph records beginning at byte 64. Nearby glyphs
+    # have similar dimensions and consecutive bitmap offsets.
+    end = 0
+    if bitmap:
+        _, glyphs = decode(data)
+        end = 64 + 20 * len(glyphs)
+        delta = bytes((a - b) % 256 for a, b in zip(data[84:end], data[64:end-20]))
+        data = data[:84] + delta + data[end:]
+    array(out, name, zlib.compress(data, 9))
+    return f"{{{name}, sizeof({name}), {len(data)}, {end}}}"
+
+
 def resources(out):
     out.write("namespace assets {\n")
     files = {
@@ -97,9 +110,8 @@ def resources(out):
     for face in ("Grotesk", "Literata", "Atkinson", "Japanese"):
         files[face] = root / f"{face}.ttf"
     for name, path in files.items():
-        data = path.read_bytes()
-        array(out, name+"Data", zlib.compress(data, 9))
-        out.write(f"const Packed {name}{{{name}Data, sizeof({name}Data), {len(data)}}};\n")
+        file = packed_array(out, name+"Data", path.read_bytes(), path.suffix == ".ntf")
+        out.write(f"const Packed {name}{file};\n")
     out.write("}\n")
     out.write("const plus_font::Font& BodyFont() {\nstatic const assets::Bitmap body(assets::Body);\nreturn body.font;\n}\n")
 
@@ -118,14 +130,14 @@ def generate(packed=False):
         out.write('extern "C" const char evener_font_license[] = R"LICENSE(' + license + ')LICENSE";\n')
         for path in sorted(root.glob("*.ntf.zlib")):
             face = path.name.split(".")[0]
-            compressed = path.read_bytes()
-            data = zlib.decompress(compressed)
-            decode(data)
+            data = zlib.decompress(path.read_bytes())
             out.write(f"const plus_font::Font& {face}() {{\n")
-            array(out, "data", compressed if packed else data)
             if packed:
-                out.write(f"static const assets::Bitmap bitmap({{data, sizeof(data), {len(data)}}});\nreturn bitmap.font;\n}}\n")
+                file = packed_array(out, "data", data, bitmap=True)
+                out.write(f"static const assets::Bitmap bitmap({file});\nreturn bitmap.font;\n}}\n")
             else:
+                decode(data)
+                array(out, "data", data)
                 out.write("static const auto font = [] { plus_font::Font f; f.Open(data, sizeof(data)); return f; }();\nreturn font;\n}\n")
         for signature, select in [
             ("Serif(int pixels, bool bold, bool italic)", "bold ? {0}Bold() : italic ? {0}Italic() : {0}Book()"),

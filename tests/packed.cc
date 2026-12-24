@@ -28,7 +28,10 @@ int main() {
     assert(evener::BodyFont().valid());
     assert(evener::Title().valid() && evener::Label().valid() && evener::Mono().valid());
 
-    auto bad = Lock;
+    auto bad = Body;
+    bad.glyphTableEnd = bad.size + 1;
+    assert(!bad.unpack());
+    bad = Lock;
     --bad.compressed;
     assert(!bad.unpack());
     bad = Lock;
