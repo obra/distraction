@@ -72,6 +72,16 @@ void run(const plus_font::Font& font, uint8_t* portrait, uint8_t* native) {
     screen.settingsError = !loadSettings(screen.settings);
     if (!loadEditionStyle(screen.editionStyle)) screen.settingsError = true;
     if (!applySettings(screen.settings)) screen.settingsError = true;
+    Snapshot initial;
+#ifdef EVENER_HOME
+    auto opening = esp_timer_get_time();
+#endif
+    const bool prepared = prepareRadio(initial);
+    if (initial.issue) screen.openEdition();
+#ifdef EVENER_HOME
+    const bool savedPaper = bool(initial.issue);
+    auto leadMs = unsigned((esp_timer_get_time()-opening)/1000);
+#endif
     IdleTimer idle;
     bool clean = false;
     Snapshot last;
@@ -164,14 +174,19 @@ void run(const plus_font::Font& font, uint8_t* portrait, uint8_t* native) {
 #if !defined(EVENER_TRIAL) && !defined(EVENER_HOME)
             confirmDisplay();
 #endif
-            startRadio();
+#ifdef EVENER_HOME
+            if (savedPaper)
+                ESP_LOGI("Evener","lead_ms=%u first_frame_ms=%u",leadMs,unsigned(esp_timer_get_time()/1000));
+#endif
+            initial.issue.reset();
+            if (prepared) startRadio();
             started = true;
             dirty = true;
         }
 #ifdef EVENER_HOME
         // The initial splash alone says nothing about the library or Home.
         // Leave rollback armed if either app worker fails its startup check.
-        if (visible && pendingHome && screen.homeVisible() && last.books && homeReady()) {
+        if (visible && pendingHome && (screen.homeVisible() || savedPaper) && last.books && homeReady()) {
             confirmDisplay();
             if (pendingHome) {
                 ESP_LOGE("Evener", "Home startup incomplete");
@@ -259,7 +274,7 @@ void run(const plus_font::Font& font, uint8_t* portrait, uint8_t* native) {
                         action != Action::CancelAudio && !editsDraft(action);
             }
         }
-        Snapshot state = started ? snapshot() : Snapshot{};
+        Snapshot state = started ? snapshot() : initial;
         // The first PCM block triggers the single Listening frame.
         if (state.sound == Sound::Preparing) continue;
         const auto activity = plus_hal::LastUserActivityUs();

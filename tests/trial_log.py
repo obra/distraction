@@ -23,6 +23,7 @@ def panic_details():
 
 def private_data():
     for event in ("paper=saved sections=34", "paper=restored sections=2", "news_ms=471",
+                  "lead_ms=233 first_frame_ms=2941",
                   "images=26 downloaded=21 hits=4 skipped=1",
                   "layout_ms=653 moved=94", "catalog_ms=2800 pages=66 used=97701201 budget=128 psram=8510032",
                   "topic_batch=13 changed=1 reused=12 rows=355 prepare_ms=230 request_ms=1824 apply_ms=70",

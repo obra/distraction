@@ -3,6 +3,7 @@
 #include "screen.h"
 
 namespace evener {
+bool prepareRadio(Snapshot& initial);
 void startRadio();
 bool loadEditionStyle(books::Format& format);
 void saveEditionStyle(const books::Format& format);

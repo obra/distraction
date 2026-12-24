@@ -212,7 +212,7 @@ Wire wire;
 Reader reader(wire, readInvitation, saveHub, Follow::Conversation, selectHub);
 
 std::unique_ptr<Edition> edition;
-std::atomic<bool> readingNews = false;
+std::atomic<bool> readingNews = false, openingCatalog = false;
 
 #ifdef EDITION_HOST
 bool saveEdition(const Hub& access) {
@@ -780,12 +780,12 @@ void networkWorker(void*) {
                 std::lock_guard lock(guard);
                 cardBusy = loadingBook || (dropState && dropState->active);
             }
-            if (edition && !plus_hal::IsStandby() && !sleepRequested && sound == Sound::Idle &&
+            if (edition && !openingCatalog && !plus_hal::IsStandby() && !sleepRequested && sound == Sound::Idle &&
                 (foreground || !cardBusy))
                 edition->work(next.stage == Stage::Online,now,foreground);
 #endif
         }
-        if (shuttingDown && next.stage == Stage::Offline && !dropRunning) {
+        if (shuttingDown && next.stage == Stage::Offline && !dropRunning && !openingCatalog) {
             if (pocket::SuspendWifiConnection(5000)) plus_hal::PowerOff();
             // A successful deep sleep never returns.
             ESP_LOGE("Evener", "Sleep refused, resuming Wi-Fi");
@@ -843,16 +843,38 @@ bool requestSettingsSave(const DeviceSettings& settings) {
 
 #ifdef EVENER_HOME
 bool homeReady() {
-    return workerStarted && libraryReady.load();
+    return workerStarted && libraryReady.load() && !openingCatalog;
 }
 #endif
 
-void startRadio() {
+bool prepareRadio([[maybe_unused]] Snapshot& initial) {
     storageError = !loadProfile();
     if (sodium_init() < 0) {
         ESP_LOGE("Evener", "Cannot initialize pairing library");
-        return;
+        return false;
     }
+#ifdef EDITION_HOST
+    Hub server{EDITION_HOST, 8080, {}};
+    auto saved = Hub::restore(readSettings("edition"));
+    if (server.authority() == saved.authority()) server.token = saved.token;
+    if (tailnetAddress(server.host)) {
+        edition = std::make_unique<Edition>(wire,server,EDITION_SITE,saveEdition);
+        auto choice = readSettings("editionMiB");
+        unsigned budget = 0;
+        for (auto mib : {16u,32u,64u,128u,256u}) if (choice == std::to_string(mib)) budget = mib;
+        edition->configure(plus_hal::TfMounted() ? "/sdcard" : "",budget,saveBudget);
+#ifdef EVENER_HOME
+        if (edition->restorePaper()) {
+            initial.issue = edition->view();
+            readingNews = true;
+        }
+#endif
+    }
+#endif
+    return true;
+}
+
+void startRadio() {
 #ifndef EVENER_READING_CHECK
     progress = readSettings("books");
 #endif
@@ -873,16 +895,20 @@ void startRadio() {
         } else ESP_LOGE("Evener","Cannot start Taildrop");
     }
     reader.start(loadHub());
-#ifdef EDITION_HOST
-    Hub server{EDITION_HOST, 8080, {}};
-    auto saved = Hub::restore(readSettings("edition"));
-    if (server.authority() == saved.authority()) server.token = saved.token;
-    if (tailnetAddress(server.host)) {
-        edition = std::make_unique<Edition>(wire,server,EDITION_SITE,saveEdition);
-        auto choice = readSettings("editionMiB");
-        unsigned budget = 0;
-        for (auto mib : {16u,32u,64u,128u,256u}) if (choice == std::to_string(mib)) budget = mib;
-        edition->configure(plus_hal::TfMounted() ? "/sdcard" : "",budget,saveBudget);
+#ifdef EVENER_HOME
+    // Only the catalog task touches the archive until it hands ownership
+    // to the network worker. Display input uses the immutable issue.
+    if (readingNews) {
+        openingCatalog = true;
+        auto open = [](void*) {
+            edition->openCatalog();
+            openingCatalog = false;
+            vTaskDeleteWithCaps(nullptr);
+        };
+        TaskHandle_t task = nullptr;
+        if (xTaskCreateWithCaps(open,"catalog",16384,nullptr,2,&task,
+                                MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) != pdPASS)
+            openingCatalog = false; // Edition::work will mount it on the network worker.
     }
 #endif
     workerStarted = xTaskCreateWithCaps(networkWorker, "tailnet", 12288, nullptr, 3, &radioTask,

@@ -23,7 +23,7 @@ cmake --build build-home --target app partition-table
 python3 -B tests/trial.py "$BACKUP" --home
 ```
 
-Keep generic flash and erase commands disabled. On installation preserve the loader, table, both data partitions, app0 and the first selector. Stage and verify app1 before arming the second record. On first launch the loader still sets PENDING_VERIFY. Home checks the running slot, renders the embedded EPUB on its library task, starts the network worker, and waits for a healthy displayed Home frame. Only then can the firmware confirm app1. Neither Wi-Fi access nor a card is required to reach this point.
+Keep generic flash and erase commands disabled. On installation preserve the loader, table, both data partitions, app0 and the first selector. Stage and verify app1 before arming the second record. On first launch the loader still sets PENDING_VERIFY. Home checks the running slot, renders the embedded EPUB on its library task, starts the network worker, and waits for a healthy displayed frame of Home or the paired newspaper. When the saved lead opens first, the catalog task must also finish. Only then can the firmware confirm app1. Neither Wi-Fi access nor a card is required to reach this point.
 
 For a subsequent update of a confirmed installation, preserve a fresh full backup and verify it against the device. Select the known-good app0 recovery image using only the second record before staging app1. Verify both images, the original first selector and the full flash before activating the candidate. Run the two-stage receipt audit offline with the private installation directory, archived image and ELF, stock full backup, and the CrossPoint fork binary.
 
