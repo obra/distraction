@@ -18,6 +18,8 @@ else()
         COMMAND patch -s -i "${DISTRACTION_ROOT}/main/wifi-target.patch"
                 -o "${connection}" "${wifi}/pocket_wifi_connection.cc"
         DEPENDS "${wifi}/pocket_wifi_connection.cc" "${DISTRACTION_ROOT}/main/wifi-target.patch" VERBATIM)
+    add_custom_target(pocket_wifi_source DEPENDS "${connection}")
+    add_dependencies(${app_lib} pocket_wifi_source)
     target_sources(${app_lib} PRIVATE "${connection}")
 endif()
 
