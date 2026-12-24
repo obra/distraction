@@ -159,7 +159,24 @@ void importCatalog(const std::string& card, const Hub& account) {
     assert(restored.append(recent,0,"ha") && restored.offset(recent)==2);
     auto paper = R"({"library_id":"library","generation":"generation","sections":[{"kind":"lead","title":"Harbor"}]})";
     auto stories = R"({"library_id":"library","generation":"generation","topic_id":12,"sections":[{"kind":"article","sources":[90],"credits":[{}],"image":{"article_id":90,"version":"0123456789abcdef0123456789abcdef"}}]})";
+    assert(!Archive::savedPaper(card,account));
     assert(restored.updatePaper(paper));
+    // No catalog page or article body should be needed to read the signed front page.
+    fs::rename(active/"catalog",active/"away");
+    auto front = Archive::savedPaper(card,account);
+    assert(front && front->sections.front().title=="Harbor" && !fs::exists(active/"catalog"));
+    fs::rename(active/"away",active/"catalog");
+    Hub other = account;
+    other.token += "x";
+    assert(!Archive::savedPaper(card,other));
+    auto alternate = active/"paper0";
+    std::ofstream(alternate) << "torn";
+    assert(Archive::savedPaper(card,account));
+    std::string mismatch = R"(2
+{"library_id":"library","generation":"other","sections":[{"kind":"lead","title":"Other"}]})";
+    std::ofstream(alternate) << hash("paper"+mismatch,key) << mismatch;
+    assert(!Archive::savedPaper(card,account));
+    fs::remove(alternate);
     auto page = restored.topic(16,12,stories);
     assert(page && restored.saveImage(page->sections.front().imageVersion,
            R"({"width":8,"height":1,"bits":"AA==","version":"0123456789abcdef0123456789abcdef"})"));

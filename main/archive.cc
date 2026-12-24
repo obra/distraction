@@ -292,6 +292,33 @@ bool Archive::update(const Post& post) {
     return true;
 }
 
+void Archive::selectFolder(const std::string& root, const Hub& account) {
+    key = digest(account.authority()+"\n"+account.token);
+    flatBodies = root+"/.edition/"+digest("folder",key).substr(0,24);
+    // Keep the catalog, body buckets and sync state beside the large flat
+    // directory. FatFs scans the parent from the start on every path lookup.
+    folder = flatBodies+"-sync";
+}
+
+// The signed root identifies the library without opening a single article
+// bucket or catalog page. This path never creates, migrates or repairs files.
+std::shared_ptr<const Paper> Archive::savedPaper(const std::string& root, const Hub& account) {
+    if (root.empty() || account.token.empty()) return {};
+    Archive card;
+    card.selectFolder(root,account);
+    card.folder += "/";
+    std::string data;
+    if (!card.load("index",card.catalogNumber,data,card.catalogBytes)) return {};
+    auto end = data.find('\n');
+    if (end==data.npos) return {};
+    auto header = parse(data.substr(0,end));
+    if (value(header.get(),0)!="library" ||
+        !card.identify(value(header.get(),1),value(header.get(),2))) return {};
+    data.clear();
+    if (!card.load("paper",card.paperNumber,data,card.paperBytes) || data.empty()) return {};
+    return card.decodePaper(data,0);
+}
+
 bool Archive::mount(const std::string& root, const Hub& account, unsigned mib) {
     if (root.empty() || account.token.empty() || !mib) return false;
     *this = {};
@@ -307,12 +334,8 @@ bool Archive::mount(const std::string& root, const Hub& account, unsigned mib) {
 #endif
     if (!cluster) return false;
 #endif
-    key = digest(account.authority()+"\n"+account.token);
+    selectFolder(root,account);
     auto parent = root+"/.edition";
-    flatBodies = parent+"/"+digest("folder",key).substr(0,24);
-    // Keep the catalog, body buckets and sync state beside the large flat
-    // directory. FatFs scans the parent from the start on every path lookup.
-    folder = flatBodies+"-sync";
     if (!directory(parent) || !directory(flatBodies) || !directory(folder)) return false;
     flatBodies += "/";
     folder += "/";

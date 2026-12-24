@@ -17,6 +17,7 @@ class Archive {
 public:
     using Reads = std::map<std::string,int64_t>;
     static constexpr size_t maxText = 384*1024;
+    static std::shared_ptr<const Paper> savedPaper(const std::string& root, const Hub& account);
     bool mount(const std::string& root, const Hub& account, unsigned mib);
     bool identify(const std::string& library, const std::string& generation);
     bool commit();
@@ -69,6 +70,7 @@ public:
     std::map<uint64_t,Summary> posts;
     Reads pending;
 private:
+    void selectFolder(const std::string& root, const Hub& account);
     std::string folder, flatBodies, key;
     size_t topicBytes = 0;
     size_t paperBytes = 0, cluster = 4096, catalogBytes = 0, readsBytes = 0;
