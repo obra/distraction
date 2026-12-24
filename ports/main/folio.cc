@@ -141,7 +141,7 @@ void Keyboard::draw(Canvas& screen, const std::string& title, const std::string&
     for (size_t i=0;i<shown;++i) screen.text(Serif(30),18,126+i*42,lines[lines.size()-shown+i],screen.width-36);
     screen.fill(18,top-12,screen.width-36,2);
     hits.clear();
-    const std::string letters = symbols ? "1234567890!@#$%^&*()-_=+[]{}<>/?:;.,'~|\""
+    const std::string letters = symbols ? "12345678\\`!@#$%^&*()-_=+[]{}<>/?:;.,'~|\""
                                         : "qwertyuiopasdfghjkl'zxcvbnm,.?1234567890";
     int w = (screen.width-12)/10;
     for (size_t i=0;i<letters.size();++i) {

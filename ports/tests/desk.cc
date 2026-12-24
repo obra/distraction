@@ -3,6 +3,8 @@
 #include <fstream>
 #include <filesystem>
 #include <map>
+#include <iostream>
+#include <thread>
 #include <sodium.h>
 
 using namespace folio;
@@ -16,6 +18,7 @@ void pocketboard::pixel(int x,int y,bool black) {
     if (black) cell |= 128>>(x%8);
     else cell &= ~(128>>(x%8));
 }
+void pocketboard::present(bool) {}
 void pocketboard::clear() { std::fill(pixels.begin(),pixels.end(),0); }
 void pocketboard::light(int) {}
 void pocketboard::sleep() { assert(false); }
@@ -23,14 +26,73 @@ bool pocketboard::card() { return true; }
 void pocketlink::begin() {}
 void pocketlink::prioritizeHub(const std::string&) {}
 bool pocketlink::join(const std::string&,const std::string&) { return false; }
-bool pocketlink::online() { return false; }
+static bool connected=false;
+bool pocketlink::online() { return connected; }
 evener::Status pocketlink::status() { return {}; }
 std::string folio::load(const char* name) { return records[name]; }
 bool folio::save(const char* name,const std::string& data) { records[name]=data; return true; }
 void folio::receive(bool) {}
 std::string folio::transfer() { return {}; }
-int main() {
+// Only the isolated loopback Hub learns the synthetic prompt.
+static void exerciseHub(uint16_t port) {
+    using namespace evener;
+    connected=true;
+    Wire wire{port};
+    std::string invite;
+    std::getline(std::cin,invite);
+    std::cin.ignore(10000000);
+    Reader pairing(wire,nullptr,[](const Hub& h){return save("hub",h.stored());});
+    pairing.start({});
+    pairing.submit({.op=Operation::Pair,.invitation=invite});
+    pairing.work(true,100);
+    pairing.work(true,110);
+    assert(pairing.view()->pending);
+    std::cout<<pairing.view()->comparison<<std::endl;
+    std::this_thread::sleep_for(std::chrono::milliseconds(1400));
+    pairing.work(true,1600);
+    assert(pairing.view()->paired && pairing.view()->sessions.size()==1);
+    auto ref=pairing.view()->sessions[0].ref;
+    Desk desk({480,800},".",wire);
+    width=480;
+    pixels.assign(480*800/8,0);
+    desk.draw();
+    auto press=[&](Input input) {
+        assert(desk.input(input));
+        desk.draw();
+    };
+    press({Key::Tap,45,310});
+    assert(desk.tick(2000));
+    desk.draw();
+    press({Key::Tap,60,220});
+    assert(desk.reading());
+    press({Key::Confirm});
+    press({Key::Confirm});
+    for (int i=0;i<165;++i) press({Key::Confirm});
+    press({Key::Tap,437,743});
+    assert(desk.reading());
+    auto latest=[&] {
+        pairing.submit({Operation::Open,ref});
+        pairing.work(true,3000);
+        auto chat=pairing.view()->conversation;
+        assert(chat && !chat->messages.empty());
+        std::string last;
+        for (auto& msg:chat->messages) if (msg.user) last=msg.text;
+        return last;
+    };
+    std::string prompt(165,'q');
+    assert(latest()!=prompt);
+    while (desk.reading()) press({Key::Confirm});
+    assert(latest()!=prompt);
+    press({Key::Down});
+    press({Key::Down});
+    press({Key::Confirm});
+    assert(latest()==prompt);
+    std::cout<<"Button draft, full review and explicit send passed"<<std::endl;
+}
+
+int main(int argc,char** argv) {
     assert(sodium_init()>=0);
+    if (argc==2) { exerciseHub(std::stoi(argv[1])); return 0; }
     std::string root="build-host/desk-card";
     std::filesystem::create_directories(root);
     for (int w : {480,552}) {
@@ -68,6 +130,14 @@ int main() {
         assert(next.input({Key::Tap,40,125}));
         next.draw();
         assert(next.input({Key::Tap,40,125}));
+        next.draw();
+        assert(next.reading() && pixels==second);
+        assert(next.input({Key::Confirm}));
+        next.draw();
+        assert(next.input({Key::Confirm}));
+        next.draw();
+        assert(!next.reading());
+        assert(next.input({Key::Back}));
         next.draw();
         assert(next.reading() && pixels==second);
     }

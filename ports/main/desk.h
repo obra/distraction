@@ -15,7 +15,7 @@ std::string transfer();
 
 class Desk {
 public:
-    Desk(Canvas screen, std::string cardRoot);
+    Desk(Canvas screen, std::string cardRoot, evener::Wire transport = {});
     bool input(pocketboard::Input input);
     bool tick(int64_t now);
     void draw();
@@ -61,6 +61,7 @@ private:
     void sessions();
     void session(evener::Operation op, std::string ref = {});
     void edit(Entry target);
+    void checkDraft();
     void review();
     void send();
     void page();

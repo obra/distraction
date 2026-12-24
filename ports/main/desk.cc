@@ -34,10 +34,10 @@ static books::Format style(const char* key, books::Format f) {
     return f;
 }
 
-Desk::Desk(Canvas canvas, std::string folder)
+Desk::Desk(Canvas canvas, std::string folder, Wire transport)
     : screen(canvas), root(std::move(folder)), bookType(style("bookType",{})),
       newsType(style("paperType",books::editionDefaults())),
-      reader(wire,invitation,[](const Hub& hub) { return save("hub",hub.stored()); }) {
+      wire(std::move(transport)), reader(wire,invitation,[](const Hub& hub) { return save("hub",hub.stored()); }) {
     reader.start(Hub::restore(load("hub")));
     pocketlink::prioritizeHub(reader.peerHost());
 #ifdef EDITION_HOST
@@ -73,12 +73,16 @@ void Desk::bookmark() {
 
 void Desk::sleep() {
     if (view==View::Files) return;
-    bookmark();
+    if (view==View::Books) bookmark();
+    if (entry==Entry::Message || !draft.text.empty() || !draft.mutation.empty()) return;
+    clear();
+    present(true);
     book = {};
     pocketboard::sleep();
 }
 
 void Desk::back() {
+    if (view==View::Review && !menu) { menu=true;focus=0;return; }
     if (menu) { menu=false; focus=0; return; }
     if (view==View::Type) show(origin);
     else if (view==View::Books) show(View::Library);
@@ -255,6 +259,10 @@ void Desk::news() {
 }
 
 void Desk::session(Operation op,std::string ref) {
+    if (!draft.text.empty() || !draft.mutation.empty()) {
+        checkDraft();
+        return;
+    }
     reader.submit({op,std::move(ref)});
     reader.work(pocketlink::online(),now);
     pocketlink::prioritizeHub(reader.peerHost());
@@ -285,7 +293,7 @@ void Desk::sessions() {
         bool models=picker.kind==Operation::Models || picker.kind==Operation::Providers;
         title=models ? "Model" : "Directory";
         if (models) {
-            link("Hub default",Operation::Choose);
+            if (picker.kind==Operation::Models) link("Hub default",Operation::Choose);
             link("All models",Operation::Models);
             link("Providers",Operation::Providers);
         } else {
@@ -362,11 +370,26 @@ void Desk::edit(Entry target) {
             draft.instance=chat->instance;
             draft.target=chat->target;
         }
-        if (!draft.mutation.empty()) { show(View::Review); return; }
+        if (!draft.mutation.empty()) { checkDraft(); return; }
         typed=draft.text;
     } else typed.clear();
     keyboard={};
     entry=target;
+}
+
+void Desk::checkDraft() {
+    show(View::Review);
+    earlier.clear();
+    offset=0;
+    passage.clear();
+    auto chat=reader.view()->conversation;
+    if (chat && chat->starting()) {
+        const auto& target=chat->target;
+        passage=target.source+"\n"+target.cwd+"\n"+
+            (target.model.empty() ? "Hub default" : target.provider+" / "+target.model)+"\n\n";
+    } else if (chat) passage=chat->session.title+"\n\n";
+    passage+=draft.text;
+    total=passage.size();
 }
 
 void Desk::review() {
@@ -376,15 +399,19 @@ void Desk::review() {
         note="Session changed. Draft held.";
         return;
     }
-    if (draft.mutation.empty()) {
-        add("Edit",[this]{edit(Entry::Message);},draft.text);
-        add("Discard draft",[this]{draft={};show(View::Evener);});
-    } else add("Back",[this]{back();},"Delivery uncertain");
-    if (!draft.text.empty()) add(!draft.mutation.empty() ? "Check delivery" : chat->starting() ? "Start session" : "Send reply",
-                                 [this]{send();},chat->starting() ? chat->target.cwd : chat->session.title);
-    if (chat->starting()) {
-        add("Model",[]{},chat->target.model.empty() ? "Hub default" : chat->target.model);
-    }
+    if (!menu) return;
+    add("Review from start",[this]{checkDraft();});
+    if (draft.mutation.empty()) add("Edit",[this]{edit(Entry::Message);});
+    if (!draft.text.empty() && next>=total)
+        add(!draft.mutation.empty() ? "Retry delivery" : chat->starting() ? "Start session" : "Send reply",
+            [this]{send();},draft.mutation.empty() ? chat->session.title : "May resend with the same ID");
+    add(draft.mutation.empty() ? "Discard draft" : "Forget receipt",[this]{
+        draft={};
+        show(View::Evener);
+        offset=0;
+        earlier.clear();
+        passage.clear();
+    });
 }
 
 void Desk::send() {
@@ -397,7 +424,8 @@ void Desk::send() {
     }
     auto result=draft.deliver(wire,reader.pairedHub());
     if (result==Delivery::Unknown || result==Delivery::Storage || result==Delivery::Refused) {
-        note=result==Delivery::Refused ? "Hub refused. Draft kept." : "Check delivery before retrying.";
+        note=result==Delivery::Refused ? "Hub refused. Draft kept." : "Delivery uncertain. Draft kept.";
+        focus=0;
         return;
     }
     auto started=draft.startedRef;
@@ -451,12 +479,16 @@ void Desk::list() {
             add("Done",[this]{back();},transfer());
             break;
     }
-    if (menu) add("Continue reading",[this]{back();});
+    if (menu && (view==View::Books || view==View::Edition)) {
+        Item style{"Reading style","Aa",[this]{origin=view;show(View::Type);}};
+        items.insert(items.begin(),std::move(style));
+    }
+    if (menu && view!=View::Review) add("Continue reading",[this]{back();});
 }
 
 bool Desk::reading() {
     if (menu || entry!=Entry::None) return false;
-    if (view==View::Books) return true;
+    if (view==View::Books || view==View::Review) return true;
     if (view==View::Evener) {
         auto live=reader.view();
         return !live->picker && live->conversation && !live->conversation->starting();
@@ -481,9 +513,15 @@ void Desk::page() {
     next=offset+screen.passage(title,body,f,total ? 100*uint64_t(offset)/total : 0);
     int w=screen.width/3, y=screen.height-80;
     screen.fill(16,y-1,screen.width-32,1);
+    if (view==View::Review) {
+        screen.button({0,y,w,78,"Earlier"},false);
+        if (draft.mutation.empty()) screen.button({w,y,w,78,"Edit"},false);
+        screen.button({2*w,y,w,78,next<total ? "Next" : "Options"},true);
+        return;
+    }
     screen.button({0,y,w,78,"Menu"},false);
     screen.button({w,y,w,78,view==View::Evener ? "Reply" : "Aa"},false);
-    screen.button({2*w,y,w,78,next<total ? "Next" : "End"},false);
+    screen.button({2*w,y,w,78,next<total ? "Next" : "Options"},false);
 }
 
 void Desk::draw() {
@@ -535,11 +573,15 @@ bool Desk::turn(bool forward) {
         } else {
             // After reopening, find the last page ending at the saved anchor.
             size_t start=offset>4096 ? offset-4096 : 0;
-            std::string before=book.read(start,offset-start);
+            std::string before;
+            if (view==View::Books) before=book.read(start,offset-start);
+            else if (view==View::Edition && edition->view()->article)
+                before=edition->view()->article->text.substr(start,offset-start);
+            else before=passage.substr(start,offset-start);
             if (before.empty()) return false;
             size_t cursor=0;
             while (cursor<before.size()) {
-                size_t n=screen.passage("",std::string_view(before).substr(cursor),bookType,0);
+                size_t n=screen.passage("",std::string_view(before).substr(cursor),view==View::Books ? bookType : newsType,0);
                 if (!n || cursor+n>=before.size()) break;
                 cursor+=n;
             }
@@ -567,7 +609,7 @@ bool Desk::input(Input input) {
         } else if (entry==Entry::Message) {
             draft.text=typed;
             draft.cursor=typed.size();
-            if (outcome==Edit::Done) show(View::Review);
+            if (outcome==Edit::Done || !draft.text.empty()) checkDraft();
         }
         std::fill(typed.begin(),typed.end(),0);
         typed.clear();
@@ -576,10 +618,22 @@ bool Desk::input(Input input) {
     }
     if (k==Key::Back) { back(); return true; }
     if (reading()) {
+        if (view==View::Review) {
+            if (k==Key::Up || k==Key::Left || (k==Key::Tap && input.x<screen.width/3)) return turn(false);
+            if (k==Key::Tap && input.x<2*screen.width/3) {
+                if (draft.mutation.empty()) edit(Entry::Message);
+                return true;
+            }
+            if (next<total) return turn(true);
+            menu=true;
+            focus=0;
+            return true;
+        }
         if (k==Key::Tap) {
             if (input.y>=screen.height-80) {
-                if (input.x>=2*screen.width/3) return turn(true);
-                if (input.x>=screen.width/3) {
+                if (input.x>=2*screen.width/3) {
+                    if (next<total) return turn(true);
+                } else if (input.x>=screen.width/3) {
                     if (view==View::Evener) edit(Entry::Message);
                     else {origin=view; show(View::Type);}
                     return true;
