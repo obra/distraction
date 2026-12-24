@@ -1,5 +1,6 @@
 #pragma once
 #include "edition.h"
+#include <functional>
 #include <map>
 #include <set>
 
@@ -17,8 +18,10 @@ class Archive {
 public:
     using Reads = std::map<std::string,int64_t>;
     static constexpr size_t maxText = 384*1024;
-    static std::shared_ptr<const Paper> savedPaper(const std::string& root, const Hub& account);
-    bool mount(const std::string& root, const Hub& account, unsigned mib);
+    std::shared_ptr<const Paper> savedPaper(const std::string& root, const Hub& account);
+    bool isRead(const std::string& id) const;
+    bool mount(const std::string& root, const Hub& account, unsigned mib,
+               const std::function<void()>& serve = {});
     bool identify(const std::string& library, const std::string& generation);
     bool commit();
     bool updatePaper(const std::string& data);
@@ -86,6 +89,15 @@ private:
     };
     using Rows = std::map<uint64_t,Post>;
     std::vector<Block> blocks;
+    // The signed root can locate a story before the full summaries exist.
+    struct Location {
+        uint64_t id;
+        unsigned page;
+        bool read;
+    };
+    std::vector<Location> locations;
+    const Location* locate(uint64_t id) const;
+    bool loadReads();
     std::set<unsigned> dirty;
     Rows edits;
     mutable Rows loaded;

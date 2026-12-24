@@ -86,6 +86,11 @@ void deepLibrary(const std::string& card, const Hub& account) {
     }
     assert(cache.used() <= 64*1024*1024);
     assert(cache.mark("3110",7));
+    assert(cache.updatePaper(R"({"library_id":"library","generation":"generation","sections":[{"kind":"lead","title":"Harbor"}]})"));
+    Archive reading;
+    assert(reading.savedPaper(card,account) && reading.isRead("3110"));
+    assert(!reading.isRead("311") && reading.text("4800")=="ink");
+    assert(reading.text("1")=="ink" && !reading.find("4801"));
     Archive again;
     assert(again.mount(card,account,64) && again.posts.size()==4800);
     assert(again.pending.at("3110")==7);
@@ -159,27 +164,37 @@ void importCatalog(const std::string& card, const Hub& account) {
     assert(restored.append(recent,0,"ha") && restored.offset(recent)==2);
     auto paper = R"({"library_id":"library","generation":"generation","sections":[{"kind":"lead","title":"Harbor"}]})";
     auto stories = R"({"library_id":"library","generation":"generation","topic_id":12,"sections":[{"kind":"article","sources":[90],"credits":[{}],"image":{"article_id":90,"version":"0123456789abcdef0123456789abcdef"}}]})";
-    assert(!Archive::savedPaper(card,account));
+    assert(!Archive{}.savedPaper(card,account));
     assert(restored.updatePaper(paper));
     // No catalog page or article body should be needed to read the signed front page.
     fs::rename(active/"catalog",active/"away");
-    auto front = Archive::savedPaper(card,account);
+    auto front = Archive{}.savedPaper(card,account);
     assert(front && front->sections.front().title=="Harbor" && !fs::exists(active/"catalog"));
     fs::rename(active/"away",active/"catalog");
     Hub other = account;
     other.token += "x";
-    assert(!Archive::savedPaper(card,other));
+    assert(!Archive{}.savedPaper(card,other));
     auto alternate = active/"paper0";
     std::ofstream(alternate) << "torn";
-    assert(Archive::savedPaper(card,account));
+    assert(Archive{}.savedPaper(card,account));
     std::string mismatch = R"(2
 {"library_id":"library","generation":"other","sections":[{"kind":"lead","title":"Other"}]})";
     std::ofstream(alternate) << hash("paper"+mismatch,key) << mismatch;
-    assert(!Archive::savedPaper(card,account));
+    assert(!Archive{}.savedPaper(card,account));
     fs::remove(alternate);
     auto page = restored.topic(16,12,stories);
     assert(page && restored.saveImage(page->sections.front().imageVersion,
            R"({"width":8,"height":1,"bits":"AA==","version":"0123456789abcdef0123456789abcdef"})"));
+    // Resolve each kind of body from the paper alone. An unrelated page
+    // must never be needed to locate the one containing a particular post.
+    Archive reading;
+    assert(reading.savedPaper(card,account) && reading.posts.empty());
+    assert(reading.pending.at("72")==9);
+    assert(reading.text("72")=="ink" && reading.text("90")=="tide");
+    assert(!reading.find("91") && !reading.find("92") && reading.isRead("1") && !reading.isRead("90"));
+    auto section = reading.topic(16,12);
+    assert(section && reading.image(section->sections.front()));
+    assert(!reading.topic(16,12,stories));
     auto allocated = restored.used();
     auto flatBody = dir/("p-"+hash("version"));
     assert(fs::exists(flatBody));

@@ -248,9 +248,11 @@ void Edition::configure(std::string root, unsigned mib, bool (*write)(unsigned))
 bool Edition::restorePaper() {
     if (!mountNeeded || !server.valid()) return false;
     Issue first;
-    first.paper = Archive::savedPaper(cardRoot,server);
+    auto saved = std::make_shared<Archive>();
+    first.paper = saved->savedPaper(cardRoot,server);
     if (!first.brief() || first.brief()->kind!="lead" ||
         (first.brief()->title.empty() && first.brief()->text.empty())) return false;
+    cache = std::move(saved);
     first.paired = first.local = first.front = true;
     publish(first);
     return true;
@@ -266,6 +268,7 @@ void Edition::openCatalog() {
     if (current->paper) {
         if (mounted) latest = cache->paper;
         else {
+            cache.reset();
             auto reading = std::make_shared<Issue>(*current);
             reading->local = false;
             current = std::move(reading);
@@ -638,8 +641,7 @@ void Edition::openTopic(Issue& issue, NewsRequest request, bool online) {
     // only when every source is known to be read, never for a missing body.
     if (cache) std::erase_if(page->sections,[&](const Section& item) {
         return std::all_of(item.sources.begin(),item.sources.end(),[&](const auto& id) {
-            auto post = cache->posts.find(Archive::keyOf(id));
-            return cache->pending.count(id) || (post!=cache->posts.end() && post->second.read);
+            return cache->isRead(id);
         });
     });
     for (auto& item : page->sections) item.topic = brief.title;

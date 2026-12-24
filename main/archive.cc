@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cerrno>
+#include <charconv>
 #include <cstdio>
 #include <cstring>
 #include <dirent.h>
@@ -304,22 +305,75 @@ void Archive::selectFolder(const std::string& root, const Hub& account) {
 // bucket or catalog page. This path never creates, migrates or repairs files.
 std::shared_ptr<const Paper> Archive::savedPaper(const std::string& root, const Hub& account) {
     if (root.empty() || account.token.empty()) return {};
-    Archive card;
-    card.selectFolder(root,account);
-    card.folder += "/";
+    *this = {};
+    selectFolder(root,account);
+    folder += "/";
+    flatBodies += "/";
     std::string data;
-    if (!card.load("index",card.catalogNumber,data,card.catalogBytes)) return {};
+    if (!load("index",catalogNumber,data,catalogBytes)) return {};
     auto end = data.find('\n');
     if (end==data.npos) return {};
     auto header = parse(data.substr(0,end));
     if (value(header.get(),0)!="library" ||
-        !card.identify(value(header.get(),1),value(header.get(),2))) return {};
+        !identify(value(header.get(),1),value(header.get(),2))) return {};
+    // Page hints are disposable. A hit must still pass the page serial,
+    // authentication, exact post ID and body digest checks.
+    for (auto start=end+1; start<data.size(); start=end+1) {
+        end = data.find('\n',start);
+        if (end==data.npos) return {};
+        auto row = parse(data.substr(start,end-start));
+        if (value(row.get(),0)!="page") continue;
+        unsigned page = blocks.size();
+        blocks.push_back({unsigned(number(row.get(),1))});
+        auto ids = value(row.get(),2);
+        const char* at = ids.data();
+        const char* last = at+ids.size();
+        while (at<last) {
+            bool read = *at=='-';
+            if (read) ++at;
+            uint64_t id = 0;
+            auto result = std::from_chars(at,last,id);
+            if (result.ec!=std::errc{} || result.ptr==last || *result.ptr!=' ') break;
+            locations.push_back({id,page,read});
+            at = result.ptr+1;
+        }
+    }
+    std::sort(locations.begin(),locations.end(),[](auto& a, auto& b){ return a.id<b.id; });
     data.clear();
-    if (!card.load("paper",card.paperNumber,data,card.paperBytes) || data.empty()) return {};
-    return card.decodePaper(data,0);
+    if (!loadReads() || !load("paper",paperNumber,data,paperBytes) || data.empty()) return {};
+    paper = decodePaper(data,0);
+    return paper;
 }
 
-bool Archive::mount(const std::string& root, const Hub& account, unsigned mib) {
+const Archive::Location* Archive::locate(uint64_t id) const {
+    auto it = std::lower_bound(locations.begin(),locations.end(),id,
+                               [](auto& entry, auto key){ return entry.id<key; });
+    return it!=locations.end() && it->id==id ? &*it : nullptr;
+}
+
+bool Archive::isRead(const std::string& id) const {
+    if (pending.count(id)) return true;
+    auto key = keyOf(id);
+    if (auto entry = locate(key)) return entry->read;
+    auto post = posts.find(key);
+    return post!=posts.end() && post->second.read;
+}
+
+bool Archive::loadReads() {
+    std::string data;
+    if (!load("reads",readsNumber,data,readsBytes)) return false;
+    if (readsNumber) {
+        auto entry = parse(data);
+        if (!entry || field(entry.get(),"library") != library ||
+            field(entry.get(),"generation") != generation) return false;
+        cJSON* item;
+        cJSON_ArrayForEach(item,get(entry.get(),"reads")) pending[value(item,0)] = number(item,1);
+    }
+    return true;
+}
+
+bool Archive::mount(const std::string& root, const Hub& account, unsigned mib,
+                    const std::function<void()>& serve) {
     if (root.empty() || account.token.empty() || !mib) return false;
     *this = {};
 #ifdef ESP_PLATFORM
@@ -406,6 +460,7 @@ bool Archive::mount(const std::string& root, const Hub& account, unsigned mib) {
     if (!directory(folder+"catalog") || !load("index",catalogNumber,data,catalogBytes) ||
         !scan(folder,{})) return false;
     for (char digit : std::string("0123456789abcdef")) {
+        if (serve) serve();
         auto bucket = std::string("b-")+digit;
         if (!directory(folder+bucket) || !scan(folder+bucket,bucket)) return false;
     }
@@ -444,6 +499,7 @@ bool Archive::mount(const std::string& root, const Hub& account, unsigned mib) {
             if (!present(post) || !update(post)) return false;
             importing = true;
         } else if (kind == "page") {
+            if (serve) serve();
             if (importing) return false;
             unsigned page = blocks.size();
             auto serial = unsigned(number(row,1));
@@ -467,14 +523,7 @@ bool Archive::mount(const std::string& root, const Hub& account, unsigned mib) {
         } else return false;
     }
     std::string().swap(data);
-    if (!load("reads",readsNumber,data,readsBytes)) return false;
-    if (readsNumber) {
-        auto entry = parse(data);
-        if (!entry || field(entry.get(),"library") != library ||
-            field(entry.get(),"generation") != generation) return false;
-        cJSON* item;
-        cJSON_ArrayForEach(item,get(entry.get(),"reads")) pending[value(item,0)] = number(item,1);
-    }
+    if (!loadReads()) return false;
     std::string edition;
     if (load("paper",paperNumber,edition,paperBytes) && !edition.empty()) updatePaper(edition);
     limit = mib;
@@ -563,7 +612,7 @@ std::shared_ptr<Paper> Archive::decodePaper(const std::string& data, uint64_t to
 // version so a damaged or swapped card entry can only produce a missing image.
 std::shared_ptr<const InkImage> Archive::image(const Section& section) const {
     const auto& version = section.imageVersion;
-    if (!images.count(version)) return {};
+    if (!imageVersion(version) || (limit && !images.count(version))) return {};
     auto data = readCard(folder+"i-"+version,imageLimit);
     if (data.size()<=64 || data.compare(0,64,digest("i-"+version+data.substr(64),key))) return {};
     return decodeImage(version,data.substr(64));
@@ -602,7 +651,7 @@ void Archive::keepImages(const std::set<std::string>& versions) {
 // Slots follow the published order. A changed order cannot open a different
 // topic because each signed page must also match the requested topic ID.
 std::shared_ptr<Paper> Archive::topic(size_t slot, uint64_t id, const std::string& data) {
-    if (!id || !limit || !slot || slot>topicSlots) return {};
+    if (!id || (!limit && (!paper || !data.empty())) || !slot || slot>topicSlots) return {};
     auto name = "topic-"+std::to_string(slot)+"-";
     unsigned sequence = 0;
     size_t bytes = 0;
@@ -672,7 +721,24 @@ bool Archive::commit() {
         if (contents.size()!=b.bytes || !store(pageName(page),b.serial,contents,b.used)) return false;
         total += b.used;
     }
-    for (auto& b : next) data += "[\"page\","+to_string(b.serial)+"]\n";
+    // Store compact signed IDs beside each page serial. A minus sign means
+    // read. Never let this accelerator crowd out the actual catalog.
+    std::vector<std::string> ids(next.size());
+    size_t hintBytes = next.size()*3;
+    for (auto& [id,post] : posts) {
+        auto& list = ids[post.page];
+        auto start = list.size();
+        if (post.read) list += '-';
+        list += to_string(id)+" ";
+        hintBytes += list.size()-start;
+    }
+    // Reserve a full uint32 serial and the record header even at rollover.
+    bool include = data.size()+hintBytes+next.size()*20+80 <= catalogLimit;
+    for (size_t page=0; page<next.size(); ++page) {
+        data += "[\"page\","+to_string(next[page].serial);
+        if (include) data += ",\""+ids[page]+"\"";
+        data += "]\n";
+    }
     if (!store("index",catalogNumber,data,catalogBytes)) return false;
     blocks.swap(next);
     pagesSize = total;
@@ -802,10 +868,11 @@ bool Archive::resize(unsigned mib, const std::string& held) {
 
 std::shared_ptr<Post> Archive::find(const std::string& id) const {
     const auto n = keyOf(id);
-    auto it = posts.find(n);
-    if (it==posts.end()) return {};
     if (auto e = edits.find(n); e!=edits.end()) return std::make_shared<Post>(e->second);
-    if (!readPage(it->second.page)) return {};
+    auto it = posts.find(n);
+    auto entry = locate(n);
+    if (!entry && it==posts.end()) return {};
+    if (!readPage(entry ? entry->page : it->second.page)) return {};
     auto found = loaded.find(n);
     if (found==loaded.end() || found->second.id!=id) return {};
     return std::make_shared<Post>(found->second);
