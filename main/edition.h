@@ -10,7 +10,7 @@ class Archive;
 class EditionSync;
 enum class News { None, Pair, Cancel, Inbox, Feeds, Saved, Unread, All, Open, Back, Previous, Next, Refresh, Save, ReadNext, NextFeed,
                   Storage, Budget, Sync, Paper, Topics, Stories, Section, Sources, Citation,
-                  Topic, TopicBack, TopicNext, TopicPrevious, Single };
+                  Topic, TopicBack, TopicNext, TopicPrevious, Single, Lead };
 struct NewsRequest {
     News action = News::None;
     size_t row = 0;
@@ -54,14 +54,14 @@ struct Issue {
     std::shared_ptr<const Paper> paper, topic;
     size_t topicIndex = 0;
     const Paper* publication() const { return topic ? topic.get() : paper.get(); }
-    bool front = false;
+    bool front = false, endOfLead = false;
     News contents = News::None;
     size_t section = 0;
     const Section* brief() const {
         auto issue = publication();
         return issue && section < issue->sections.size() ? &issue->sections[section] : nullptr;
     }
-    static constexpr size_t pageSize = 5, feedRows = 9, storyRows = 3;
+    static constexpr size_t pageSize = 5, feedRows = 9, storyRows = 3, sectionRows = 4;
     std::string url, code, error;
     DownloadStatus offline;
     bool local = false, storage = false;

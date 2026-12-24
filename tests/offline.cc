@@ -96,14 +96,26 @@ int main(int argc, char** argv) {
     tap(Action::News,News::Back);
     assert(app.view()->front && app.view()->paper && app.view()->paper->sections.size()==12);
     preview("newspaper");
-    app.submit({News::Topics});
-    assert(app.view()->contents == News::Topics);
-    app.submit({News::Paper});
-    assert(app.view()->contents == News::None);
-    tap(Action::PageNext);
+    auto turn = [&](int step, News expected) {
+        draw();
+        assert(screen.scroll(step)==Action::News && screen.news().action==expected);
+        app.submit(screen.news());
+        draw();
+    };
     draw();
-    assert(screen.scroll(1)==Action::PageBack);
-    assert(screen.scroll(-1)==Action::PageNext);
+    auto leadPixels = pixels;
+    // The lead fits on one page in the default style. Sections immediately follow it.
+    turn(-1,News::Topics);
+    assert(app.view()->contents==News::Topics && !app.view()->offset);
+    turn(1,News::Lead);
+    assert(pixels==leadPixels);
+    tap(Action::EditionMenu);
+    preview("reading-menu");
+    draw();
+    assert(screen.scroll(-1)==Action::None);
+    tap(Action::EditionMenu);
+    draw();
+    assert(pixels==leadPixels);
     auto style = [&](books::Op op, size_t index = 0) {
         draw();
         Profile profile;
@@ -114,9 +126,20 @@ int main(int argc, char** argv) {
         }
         assert(false && "Expected reading control");
     };
-    auto beforeStyle = app.view();
     style(books::Op::Type);
     preview("edition-type");
+    style(books::Op::Size,4);
+    style(books::Op::Read);
+    tap(Action::PageNext);
+    draw();
+    auto endOfLead = pixels;
+    turn(-1,News::Topics);
+    turn(1,News::Lead);
+    assert(pixels==endOfLead);
+    assert(screen.scroll(1)==Action::PageBack);
+    assert(screen.scroll(-1)==Action::PageNext);
+    auto beforeStyle = app.view();
+    style(books::Op::Type);
     // A tap learned in one reader should activate the same option in the other.
     Screen book;
     auto view = std::make_shared<books::View>();
@@ -177,7 +200,7 @@ int main(int argc, char** argv) {
     draw();
     assert(screen.scroll(-1) == Action::News);
     app.submit(screen.news());
-    assert(app.view()->offset == Issue::storyRows);
+    assert(app.view()->offset == Issue::sectionRows);
     draw();
     assert(screen.scroll(1) == Action::News);
     app.submit(screen.news());
@@ -192,7 +215,7 @@ int main(int argc, char** argv) {
                 rows.push_back(b.news.row);
         return rows;
     };
-    assert(sections() == std::vector<size_t>({1,2,3}));
+    assert(sections() == std::vector<size_t>({1,2,3,4}));
     tap(Action::News,News::Section,1);
     assert(app.view()->section==1);
     tap(Action::News,News::Sources);
@@ -202,7 +225,7 @@ int main(int argc, char** argv) {
     tap(Action::News,News::Topics);
     tap(Action::News,News::Topic,2);
     assert(app.view()->topic && app.view()->topic->sections.size()==50 && !app.view()->topic->next.empty());
-    for (size_t i=0; i<16; ++i) {
+    for (size_t i=0; i<48/Issue::sectionRows; ++i) {
         draw();
         assert(screen.scroll(-1)==Action::News && screen.news().action==News::Next);
         app.submit(screen.news());
@@ -247,13 +270,19 @@ int main(int argc, char** argv) {
         assert(app.view()->topic==topic && app.view()->contents==News::Topic && !app.view()->article);
     }
     tap(Action::News,News::Topics);
-    tap(Action::News,News::Next,3);
+    tap(Action::News,News::Next,4);
+    tap(Action::News,News::Section,5);
+    tap(Action::News,News::Topics);
+    assert(app.view()->offset==4);
+    turn(1,News::Previous);
     tap(Action::News,News::Section,4);
+    preview("brief");
     tap(Action::News,News::Topic,4);
     assert(app.view()->topic && app.view()->topic->sections.size()==3);
     assert(sections()==std::vector<size_t>({0,1,2}));
     tap(Action::News,News::Topics);
-    assert(app.view()->offset==3);
+    assert(app.view()->offset==0);
+    tap(Action::EditionMenu);
     tap(Action::News,News::Stories);
     assert(!app.view()->topic && app.view()->paper->sections[8].topic == "Transport");
     preview("stories");
@@ -262,9 +291,12 @@ int main(int argc, char** argv) {
     draw();
     assert(screen.scroll(-1) == Action::PageNext);
     draw();
+    auto storyPixels = pixels;
     tap(Action::News,News::Citation,0);
     assert(app.view()->article);
     tap(Action::News,News::Back);
+    draw();
+    assert(pixels==storyPixels);
     draw();
     assert(screen.scroll(1) == Action::PageBack);
     tap(Action::News,News::Stories);
@@ -322,6 +354,7 @@ int main(int argc, char** argv) {
     app.work(false,12);
     assert(app.view()==selected);
     tap(Action::News,News::Back);
+    tap(Action::EditionMenu);
     tap(Action::News,News::Inbox);
     preview("edition-card");
     assert(app.view()->local && app.view()->stories.front().sources.size() == 2);
@@ -331,6 +364,13 @@ int main(int argc, char** argv) {
     preview("edition-paper");
     assert(app.view()->article && app.view()->article->id == first && !app.view()->article->read);
     assert(screen.scroll(-1) == Action::PageNext);
+    draw();
+    auto passage = pixels;
+    tap(Action::EditionMenu);
+    tap(Action::News,News::Storage);
+    tap(Action::News,News::Back);
+    draw();
+    assert(app.view()->article && pixels == passage);
     tap(Action::News,News::ReadNext);
     assert(app.view()->article && app.view()->article->id == second);
     tap(Action::News,News::ReadNext);

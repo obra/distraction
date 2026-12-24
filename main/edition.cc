@@ -61,7 +61,8 @@ void Edition::publish(const Issue& issue) {
 }
 
 static bool paperTurn(const Issue& issue, News action) {
-    return (action == News::TopicBack && issue.topic) || action == News::Paper || action == News::Topics || action == News::Stories ||
+    return (action == News::TopicBack && issue.topic) || action == News::Lead ||
+           action == News::Paper || action == News::Topics || action == News::Stories ||
            action == News::Section || (issue.front && (action == News::Previous || action == News::Next)) ||
            (issue.scope == "sources" && !issue.article && action == News::Back);
 }
@@ -77,7 +78,7 @@ static void turnPaper(Issue& issue, NewsRequest request) {
     if (issue.topic && (action == News::TopicBack || action == News::Section)) {
         if (action == News::TopicBack) {
             issue.contents = News::Topic;
-            issue.offset = issue.section / Issue::storyRows * Issue::storyRows;
+            issue.offset = issue.section / Issue::sectionRows * Issue::sectionRows;
         } else if (request.row < issue.topic->sections.size()) {
             issue.contents = News::None;
             issue.section = request.row;
@@ -90,7 +91,7 @@ static void turnPaper(Issue& issue, NewsRequest request) {
     if (action == News::Topics && issue.front && paper) {
         auto index = issue.topic ? issue.topicIndex : issue.section;
         if (index && index < paper->sections.size() && paper->sections[index].kind=="topic")
-            offset = (index-1) / Issue::storyRows * Issue::storyRows;
+            offset = (index-1) / Issue::sectionRows * Issue::sectionRows;
     }
     if (action == News::Stories && issue.front && !issue.topic && issue.brief() && issue.brief()->kind == "story") {
         for (size_t i=0; i<issue.section; ++i)
@@ -104,6 +105,7 @@ static void turnPaper(Issue& issue, NewsRequest request) {
     issue.local = local;
     issue.paper = std::move(paper);
     issue.offset = offset;
+    issue.endOfLead = action == News::Lead;
     if (action == News::Topics || action == News::Stories) issue.contents = action;
     else if (issue.paper && index < issue.paper->sections.size()) issue.section = index;
 }
@@ -169,7 +171,7 @@ void Edition::work(bool online, int64_t now, bool foreground) {
                 issue.topic->sections[request.row].kind!="article") return;
             issue.section = request.row;
             issue.contents = News::Topic;
-            issue.offset = issue.section / Issue::storyRows * Issue::storyRows;
+            issue.offset = issue.section / Issue::sectionRows * Issue::sectionRows;
             request.row = 0;
         }
         if (!issue.front || issue.article || !issue.brief() || request.row >= issue.brief()->credits.size()) return;
@@ -294,6 +296,9 @@ void Edition::storage(Issue& issue, NewsRequest request, bool online) {
     auto action = request.action;
     if (action == News::Back) {
         issue.storage = false;
+        // Sync is a detour while reading. Keep the open passage and its
+        // source list together even if a newer paper arrived in the meantime.
+        if (issue.article || (issue.front && issue.paper && !issue.paper->sections.empty())) return;
         if (cache && issue.front && cache->paper != issue.paper) {
             issue.paper = cache->paper;
             turnPaper(issue,{News::Paper});
@@ -567,7 +572,7 @@ void Edition::openTopic(Issue& issue, NewsRequest request, bool online) {
     issue.pages = std::move(history);
     issue.section = issue.offset = 0;
     if (previous && !issue.topic->sections.empty())
-        issue.offset = (issue.topic->sections.size()-1)/Issue::storyRows*Issue::storyRows;
+        issue.offset = (issue.topic->sections.size()-1)/Issue::sectionRows*Issue::sectionRows;
 }
 
 void Edition::fetchPaper(Issue& issue) {

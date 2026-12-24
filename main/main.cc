@@ -253,7 +253,7 @@ void run(const plus_font::Font& font, uint8_t* portrait, uint8_t* native) {
                     bookAction(action, screen.book());
                 } else if (action == Action::Edition || action == Action::News || action == Action::Home)
                     newsAction(action, screen.news());
-                else handleAction(action, request, screen.command(), last.review);
+                else if (action != Action::EditionMenu) handleAction(action, request, screen.command(), last.review);
                 // The worker publishes these results. Drawing the old page first wastes a frame.
                 dirty = action != Action::Reader && action != Action::News && action != Action::Book &&
                         action != Action::CancelAudio && !editsDraft(action);

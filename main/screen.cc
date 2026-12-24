@@ -772,7 +772,7 @@ void sectionPreview(Panel& p, const Section& story, size_t index, int y, bool he
             p.controls.back().height -= 60;
             p.controls.push_back({12,y+height-60,348,60,Action::News,{}});
             p.controls.back().news = {News::Section,index};
-            p.type(Label(),360,y+height-18,"Topic   "+std::to_string(story.unread)+" unread  >",304,true);
+            p.type(Label(),360,y+height-18,std::to_string(story.unread)+" unread  >",304,true);
             p.controls.push_back({360,y+height-60,312,60,Action::News,{}});
             p.controls.back().news = {News::Topic,index};
         }
@@ -801,6 +801,10 @@ int lineAdvance(const books::Format& f, Style style) {
     auto& face = readingFace(Book(),style,Strong,false,&f);
     return std::max<int>(face.metrics().line_height,face.spec().pixels+7+5*f.leading);
 }
+
+// The same space is available to the lead, a brief, an overview or a source.
+// Use one rectangle for pagination and paint so the final line clears the footer.
+constexpr int readingTop = 88, readingHeight = 1040, readingFooter = 1136;
 
 void composeArticle(Panel& p, EditionLayout& layout, const books::Format& f, const std::string& key,
                     const std::string& title, const std::string& text, const Section* section,
@@ -837,7 +841,6 @@ void composeArticle(Panel& p, EditionLayout& layout, const books::Format& f, con
         size_t at = pos.empty() ? 0 : pos.back().offset+lines.back().text.size()+1;
         for (size_t i=0; i<section->credits.size(); ++i) pos.push_back({at+i,20,i==0 ? 12 : 0,0});
     }
-    const int height = section ? 724 : 810;
     const int bodyAdvance = lineAdvance(f,Style::Body);
     int y = 0;
     page = 0;
@@ -848,7 +851,7 @@ void composeArticle(Panel& p, EditionLayout& layout, const books::Format& f, con
         int advance = credit ? 80 : style==Style::Body ? bodyAdvance : lineAdvance(f,style);
         int gap = y ? pos[i].top : 0;
         int keep = style==Style::Heading && i+1<pos.size() ? bodyAdvance+12 : 0;
-        if (y && y+gap+advance+keep>height) {
+        if (y && y+gap+advance+keep>readingHeight) {
             layout.starts.push_back(i);
             y = gap = 0;
             if (pos[i].offset <= anchor) page = layout.starts.size()-1;
@@ -867,7 +870,7 @@ void drawArticle(Panel& p, const EditionLayout& layout, const Section* section, 
     int sampleY = 119;
     for (size_t i=first; i<end; ++i) {
         const auto& pos = layout.positions[i];
-        int y = preview ? sampleY : (section ? 285 : 188)+pos.top;
+        int y = preview ? sampleY : readingTop+pos.top;
         if (i<layout.lines.size() || source) {
             Line body;
             if (source && i>=layout.lines.size()) {
@@ -905,10 +908,37 @@ void drawArticle(Panel& p, const EditionLayout& layout, const Section* section, 
 
 void editionPage(Panel& p, const Issue& issue, bool online, EditionLayout& layout,
                  size_t& page, size_t& pages, size_t& returnOffset, const books::Format& f,
-                 bool& editing, bool pageOptions) {
+                 bool& editing, bool pageOptions, bool& menu) {
     bool readable = issue.paired && !issue.storage &&
                     (issue.article || (issue.front && issue.contents==News::None && issue.brief()));
+    bool sectionList = issue.front && (issue.contents==News::Topics || issue.contents==News::Topic);
     if (!readable) editing = false;
+    if ((!readable && !sectionList) || issue.storage) menu = false;
+    if (menu) {
+        pages = 0;
+        setting(p,Action::Home,"< Home",12,12,146);
+        p.type(Title(),168,68,"Edition",348,true);
+        setting(p,Action::EditionMenu,"Close",526,12,146);
+        int y = 112;
+        auto destination = [&](News action, const char* name) {
+            p.fill(30,y,624,1);
+            p.type(Serif(35,true),36,y+74,name,528);
+            p.type(Label(),586,y+70,">",72,true);
+            p.controls.push_back({20,y,644,116,Action::News,{}});
+            p.controls.back().news = {action};
+            y += 116;
+        };
+        destination(News::Paper,"Paper");
+        destination(News::Topics,"Sections");
+        destination(News::Stories,"Stories");
+        destination(News::Inbox,"Inbox");
+        destination(News::Feeds,"Feeds");
+        destination(News::Saved,"Saved");
+        destination(News::Storage,"Sync");
+        if (readable && !issue.article && issue.local && !issue.brief()->sources.empty() &&
+            issue.brief()->credits.empty()) destination(News::Sources,"Brief sources");
+        return;
+    }
     if (!issue.paired) {
         layout = {};
         returnOffset = 0;
@@ -925,15 +955,20 @@ void editionPage(Panel& p, const Issue& issue, bool online, EditionLayout& layou
             auto key = "paper/"+issue.paper->date+"/"+std::to_string(issue.section)+"/"+section->title+
                        "/"+section->kind+"/"+std::to_string(section->credits.size())+
                        "/"+std::to_string(std::hash<std::string>{}(section->text));
+            bool last = issue.endOfLead && layout.key.empty();
             composeArticle(p,layout,f,key,section->title,section->text,section,page,returnOffset);
+            if (last && !layout.positions.empty()) {
+                page = layout.shown = layout.starts.size()-1;
+                layout.anchor = layout.positions[layout.starts[page]].offset;
+            }
         }
         if (editing) {
             drawArticle(p,layout,section,page,true,issue.article.get());
             typography(p,f,true,pageOptions);
             return;
         }
-        p.type(SmallBold(),428,64,"Aa",84,true);
-        p.controls.push_back({428,13,84,80,Action::Typography,{}});
+        p.type(SmallBold(),504,49,"Aa",80,true);
+        p.controls.push_back({500,0,88,78,Action::Typography,{}});
         p.controls.back().book = {books::Op::Type};
     }
     auto link = [&](News action, const std::string& label, int x, int y, int width, bool solid = false, size_t value = 0) {
@@ -991,91 +1026,105 @@ void editionPage(Panel& p, const Issue& issue, bool online, EditionLayout& layou
         pages = 0;
         return;
     }
-    if (issue.article || issue.grouped() || issue.scope == "sources") link(News::Back, "< Back", 12, 13, 146);
-    else if (!issue.busy && issue.code.empty()) setting(p, Action::Home, "< Home", 12, 13, 146);
-    p.type(Title(), 173, 69, "Edition", 338, true);
-    if (issue.article || issue.grouped()) {
-        if (!issue.busy) setting(p, Action::Home, "Home", 514, 13, 149);
-    } else if (issue.paired) link(News::Storage, "Sync", 514, 13, 149);
-    p.fill(36, 101, 612, 4);
-    p.fill(36, 111, 612, 1);
-    pages = 0;
-    if (!issue.paired) {
-        if (issue.code.empty()) {
-            p.type(Title(), 34, 277, "Your feeds, on paper");
-            p.type(Book(), 36, 379, "Connect your phone to Tailscale.");
-            p.type(Book(), 36, 433, "Scan the code, then approve this");
-            p.type(Book(), 36, 487, "reader in Edition.");
-            p.type(Label(), 36, 876, "Opening an article leaves it unread.");
-            p.type(Label(), 36, 918, "Choose Read & next when you finish.");
-            if (online) link(News::Pair, "Get sign-in code", 36, 1090, 612, true);
-            else notice = "Waiting for Tailscale";
+    if (readable || sectionList) {
+        const Section* section = readable && !issue.article ? issue.brief() : nullptr;
+        bool lead = section && section->kind=="lead";
+        bool brief = section && section->kind=="topic";
+        std::string context;
+        if (issue.article) {
+            link(News::Back,"< Back",0,0,148);
+            context = issue.article->source;
+        } else if (lead) {
+            setting(p,Action::Home,"< Home",0,1,154);
+            context = "Edition   /   "+issue.paper->date;
+        } else if (sectionList && !issue.topic) {
+            link(News::Paper,"< Paper",0,0,152);
+            context = "Sections";
+        } else if (sectionList || brief) {
+            link(News::Topics,"< Sections",0,0,170);
+            context = brief ? "Brief   /   "+issue.paper->date : issue.paper->sections[issue.topicIndex].title;
         } else {
-            p.type(Book(), 36, 219, "Scan to approve this reader", 612, true);
-            p.type(Title(), 36, 338, issue.code, 612, true);
-            p.code(issue.url);
-            link(News::Cancel, "Cancel", 36, 1090, 612);
+            link(issue.topic ? News::TopicBack : News::Stories,issue.topic ? "< Section" : "< Stories",0,0,162);
+            context = topicName(*section);
         }
-        p.type(Label(), 36, 1041, notice, 612, true);
-        return;
-    }
-    if (issue.article) {
-        auto& article = *issue.article;
-        pages = layout.starts.size();
-        p.type(Label(), 36, 163, article.source, 386);
-        p.type(Label(), 458, 163, article.date, 190, true);
-        drawArticle(p,layout,nullptr,page,false,&article);
-        p.fill(36, 1013, 612, 1);
-        p.fill(36, 1013, int(612*(page+1)/pages), 6);
-        if (!online && issue.local && issue.error.empty()) notice.clear();
-        if (notice.empty()) notice = std::to_string(page+1) + "  /  " + std::to_string(pages);
-        p.type(Label(), 36, 1062, notice, 612, true);
-        if (online) link(News::Save, article.saved ? "Unsave" : "Save", 36, 1090, 214);
-        else if (article.saved) p.type(Label(),36,1139,"Saved",214,true);
-        if (issue.front) link(article.read ? News::Back : News::ReadNext,
-                              article.read ? (issue.contents==News::Topic ? "Back to topic" : "Back to story") : "Mark read",268,1090,380,true);
-        else link(News::ReadNext, article.read ? "Next article" : "Read & next", 268, 1090, 380, true);
-        return;
-    }
-    if (!issue.grouped()) {
-        const bool stories = issue.front && !issue.topic && (issue.contents == News::Stories ||
-            (issue.contents == News::None && issue.brief() && issue.brief()->kind=="story"));
-        link(News::Paper,"Paper",26,124,122,issue.front && !stories);
-        link(News::Stories,"Stories",148,124,144,stories);
-        link(News::Inbox,"Inbox",292,124,120,!issue.front && !issue.directory && issue.scope == "all");
-        link(News::Feeds,"Feeds",412,124,122,issue.directory || issue.scope == "feed");
-        link(News::Saved,"Saved",534,124,124,issue.scope == "saved" && !issue.directory);
-    }
-    if (issue.front && issue.contents == News::None && issue.brief()) {
-        const auto& paper = *issue.publication();
-        const auto& section = *issue.brief();
-        const bool lead = section.kind == "lead", story = section.kind == "story";
-        pages = layout.starts.size();
-        std::string label = lead ? "FRONT PAGE" : story ? topicName(section) : "TOPIC";
-        if (section.count && lead) label += "   /   "+coverage(section);
-        const int x = story ? 20 : 36;
-        p.type(Label(),x,254,label,417);
-        if (section.topicID) link(News::Topic,"Open topic  >",436,202,228,false,issue.section);
-        else p.type(Label(),451,254,story ? coverage(section) : paper.date,217,true);
-        p.fill(x,276,684-2*x,2);
-        drawArticle(p,layout,&section,page,false);
-        if (issue.busy) p.controls.clear();
-        p.fill(36,1022,612,1);
-        p.fill(36,1022,int(612*(page+1)/pages),5);
-        p.type(Label(),36,1067,notice.empty() ? std::to_string(page+1)+"  /  "+std::to_string(pages) : notice,612,true);
-        if (issue.topic) link(News::TopicBack,"< Topic",30,1090,188);
-        else link(story ? News::Stories : News::Topics, story ? "Stories" : "Topics",30,1090,188);
-        if (issue.local && section.credits.empty() && !section.sources.empty()) link(News::Sources,"Sources",232,1090,218);
-        if (page+1 < pages) {
-            p.fill(466,1094,188,72);
-            p.type(Label(),470,1139,"Next  >",180,true,false);
-            if (!issue.busy) p.controls.push_back({466,1090,188,80,Action::PageNext,{}});
-        } else if (issue.section+1 < paper.sections.size()) {
-            const auto& kind = paper.sections[issue.section+1].kind;
-            auto label = kind=="story" ? "Next story" : kind=="article" ? "Next post" : "Next topic";
-            link(kind=="article" ? News::Single : News::Section,label,466,1090,188,true,issue.section+1);
+        if (!notice.empty()) context = notice;
+        p.type(Label(),172,48,context,readable ? 324 : 410,true);
+        for (int k=0;k<3;++k) p.fill(613,26+11*k,36,4);
+        p.controls.push_back({588,0,96,80,Action::EditionMenu,{}});
+        p.fill(20,78,644,2);
+        pages = 0;
+        if (readable) {
+            pages = layout.starts.size();
+            drawArticle(p,layout,section,page,false,issue.article.get());
+            p.fill(20,readingFooter,644,1);
+            p.fill(20,readingFooter-2,int(644*(page+1)/pages),4);
+            p.type(Label(),247,readingFooter+49,std::to_string(page+1)+"  /  "+std::to_string(pages),190,true);
+            if (issue.article) {
+                const auto& article = *issue.article;
+                if (online) link(News::Save,article.saved ? "Unsave" : "Save",0,readingFooter,210);
+                else if (article.saved) p.type(Label(),20,readingFooter+49,"Saved",190);
+                if (issue.front) link(article.read ? News::Back : News::ReadNext,
+                    article.read ? (issue.contents==News::Topic ? "Back to list" : "Back to story") : "Mark read",438,readingFooter,246);
+                else link(News::ReadNext,article.read ? "Next article" : "Read & next",438,readingFooter,246);
+            } else {
+                const auto& paper = *issue.publication();
+                const auto next = issue.section+1;
+                bool more = page+1 < pages;
+                if (lead && more) link(News::Topics,"Sections",0,readingFooter,220);
+                else if (brief && section->topicID) link(News::Topic,"Open section",0,readingFooter,226,false,issue.section);
+                else if (issue.local && section->credits.empty() && !section->sources.empty())
+                    link(News::Sources,"Sources",0,readingFooter,220);
+                else if (section->count) p.type(Label(),20,readingFooter+49,coverage(*section),218);
+                if (more) {
+                    p.type(Label(),464,readingFooter+49,"Next  >",204,true);
+                    p.controls.push_back({444,readingFooter,240,80,Action::PageNext,{}});
+                } else if (lead && next<paper.sections.size() && paper.sections[next].kind=="topic") {
+                    link(News::Topics,"Sections  >",444,readingFooter,240);
+                } else if (next<paper.sections.size()) {
+                    const auto& kind = paper.sections[next].kind;
+                    auto label = kind=="story" ? "Next story  >" : kind=="article" ? "Next post  >" : "Next brief  >";
+                    link(kind=="article" ? News::Single : News::Section,label,444,readingFooter,240,false,next);
+                }
+            }
+            if (issue.busy) p.controls.clear();
+            return;
         }
-        return;
+    } else {
+        if (issue.grouped() || issue.scope == "sources") link(News::Back, "< Back", 12, 13, 146);
+        else if (!issue.busy && issue.code.empty()) setting(p, Action::Home, "< Home", 12, 13, 146);
+        p.type(Title(), 173, 69, "Edition", 338, true);
+        if (issue.grouped()) {
+            if (!issue.busy) setting(p, Action::Home, "Home", 514, 13, 149);
+        } else if (issue.paired) link(News::Storage, "Sync", 514, 13, 149);
+        p.fill(36, 101, 612, 4);
+        p.fill(36, 111, 612, 1);
+        pages = 0;
+        if (!issue.paired) {
+            if (issue.code.empty()) {
+                p.type(Title(), 34, 277, "Your feeds, on paper");
+                p.type(Book(), 36, 379, "Connect your phone to Tailscale.");
+                p.type(Book(), 36, 433, "Scan the code, then approve this");
+                p.type(Book(), 36, 487, "reader in Edition.");
+                p.type(Label(), 36, 876, "Opening an article leaves it unread.");
+                p.type(Label(), 36, 918, "Choose Read & next when you finish.");
+                if (online) link(News::Pair, "Get sign-in code", 36, 1090, 612, true);
+                else notice = "Waiting for Tailscale";
+            } else {
+                p.type(Book(), 36, 219, "Scan to approve this reader", 612, true);
+                p.type(Title(), 36, 338, issue.code, 612, true);
+                p.code(issue.url);
+                link(News::Cancel, "Cancel", 36, 1090, 612);
+            }
+            p.type(Label(), 36, 1041, notice, 612, true);
+            return;
+        }
+        if (!issue.grouped()) {
+            link(News::Paper,"Paper",26,124,122,issue.front && issue.contents!=News::Stories);
+            link(News::Stories,"Stories",148,124,144,issue.contents==News::Stories);
+            link(News::Inbox,"Inbox",292,124,120,!issue.front && !issue.directory && issue.scope == "all");
+            link(News::Feeds,"Feeds",412,124,122,issue.directory || issue.scope == "feed");
+            link(News::Saved,"Saved",534,124,124,issue.scope == "saved" && !issue.directory);
+        }
     }
     layout = {};
     returnOffset = 0;
@@ -1092,19 +1141,10 @@ void editionPage(Panel& p, const Issue& issue, bool online, EditionLayout& layou
         const auto& sections = issue.publication()->sections;
         for (size_t i=0; i<sections.size(); ++i)
             if (scoped || sections[i].kind == (topics ? "topic" : "story")) items.push_back(i);
-        constexpr size_t count = Issue::storyRows;
-        if (topics || scoped) {
-            p.type(Label(),20,255,scoped ? issue.paper->sections[issue.topicIndex].title : "TOPIC BRIEFS",414);
-            auto countLabel = issue.paper->date;
-            if (scoped) {
-                auto end = std::min(items.size(),issue.offset+count);
-                countLabel = items.empty() ? "Unread" : std::to_string(issue.offset+1)+"-"+std::to_string(end)+
-                    " of "+std::to_string(items.size())+(issue.topic->next.empty() ? "" : "+");
-            }
-            p.type(Label(),440,255,countLabel,224,true);
-        }
-        int y = topics || scoped ? 274 : 224;
-        const int height = (1060-y)/int(count);
+        const size_t count = sectionList ? Issue::sectionRows : Issue::storyRows;
+        int y = sectionList ? readingTop : 224;
+        int footer = sectionList ? readingFooter : 1090;
+        const int height = sectionList ? readingHeight/int(count) : 278;
         for (size_t i=issue.offset; i<std::min(items.size(),issue.offset+count); ++i) {
             auto& section = sections[items[i]];
             bool heading = !topics && !scoped && (i==issue.offset || section.topic!=sections[items[i-1]].topic);
@@ -1112,23 +1152,30 @@ void editionPage(Panel& p, const Issue& issue, bool online, EditionLayout& layou
             y += height;
         }
         if (items.empty()) {
-            auto message = topics ? "No topics yet" : !scoped ? "No stories yet" :
+            auto message = topics ? "No sections yet" : !scoped ? "No stories yet" :
                 issue.topic->next.empty() ? "All caught up" : "No unread items on this page";
             p.type(Book(),36,550,message,612,true);
         }
-        p.fill(36,1060,612,2);
-        if (issue.busy) p.controls.clear();
-        if (!notice.empty()) p.type(Label(),36,1197,notice,612,true);
-        if (!issue.busy) {
-            if (issue.offset) link(News::Previous,"Previous",36,1090,190,false,issue.offset-count);
-            else if (scoped && !issue.pages.empty() && (online || issue.pages.size()==1))
-                link(News::TopicPrevious,"Previous",36,1090,190);
-            link(scoped ? News::Topics : News::Paper,scoped ? "Topics" : "Front page",228,1090,228);
-            if (issue.offset+count < items.size()) link(News::Next,"More",460,1090,188,false,issue.offset+count);
-            else if (scoped && !issue.topic->next.empty()) {
-                if (online) link(News::TopicNext,"More",460,1090,188);
-                else p.type(Label(),460,1139,"More online",188,true);
-            }
+        if (issue.busy) {
+            p.controls.clear();
+            return;
+        }
+        p.fill(20,sectionList ? footer : 1060,644,2);
+        if (issue.offset) link(News::Previous,"Previous",0,footer,220,false,issue.offset-count);
+        else if (topics) link(News::Lead,"< Lead",0,footer,220);
+        else if (scoped && !issue.pages.empty() && (online || issue.pages.size()==1))
+            link(News::TopicPrevious,"Previous",0,footer,220);
+        if (!sectionList) link(News::Paper,"Front page",228,footer,228);
+        else if (!items.empty()) {
+            auto end = std::min(items.size(),issue.offset+count);
+            auto range = std::to_string(issue.offset+1)+"-"+std::to_string(end)+" of "+
+                         std::to_string(items.size())+(scoped && !issue.topic->next.empty() ? "+" : "");
+            p.type(Label(),218,footer+49,range,248,true);
+        }
+        if (issue.offset+count < items.size()) link(News::Next,"Next  >",464,footer,220,false,issue.offset+count);
+        else if (scoped && !issue.topic->next.empty()) {
+            if (online) link(News::TopicNext,"More",464,footer,220);
+            else p.type(Label(),464,footer+49,"More online",220,true);
         }
         return;
     }
@@ -1441,7 +1488,7 @@ void Screen::draw(const plus_font::Font& font, uint8_t* pixels, const Snapshot& 
     }
     if (page == Page::Edition && state.issue) {
         editionPage(panel, *state.issue, online, article, articlePage, articlePages, storyOffset,
-                    editionStyle, editingEdition, pageOptions);
+                    editionStyle, editingEdition, pageOptions, editionMenu);
         return;
     }
     if (paired && view->loadingModels) {
@@ -1916,7 +1963,7 @@ Action Screen::scroll(int steps) {
         return Action::None;
     }
     if (editionVisible() && steps) {
-        if (editingEdition) return Action::None;
+        if (editingEdition || editionMenu) return Action::None;
         if (articlePages) {
             if (steps > 0 && articlePage) {
                 --articlePage;
@@ -1932,10 +1979,15 @@ Action Screen::scroll(int steps) {
                 newsRequest = b.news;
                 return Action::News;
             }
+            for (auto& b : buttons) if (b.news.action == News::Topics) {
+                newsRequest = b.news;
+                return Action::News;
+            }
         }
         const auto action = steps > 0 ? News::Previous : News::Next;
         for (const auto& b : buttons) {
-            if (b.news.action != action && b.news.action != (steps > 0 ? News::TopicPrevious : News::TopicNext)) continue;
+            if (b.news.action != action && b.news.action != (steps > 0 ? News::TopicPrevious : News::TopicNext)
+                && !(steps>0 && b.news.action==News::Lead)) continue;
             newsRequest = b.news;
             return Action::News;
         }
@@ -1976,7 +2028,8 @@ Action Screen::touch(int x, int y, Profile& request) {
                 }
                 selected = {b.op, b.value};
                 break;
-            case Action::Home: page = Page::Home; break;
+            case Action::Home: editionMenu = false; page = Page::Home; break;
+            case Action::EditionMenu: editionMenu = !editionMenu; break;
             case Action::Evener: page = Page::Status; break;
             case Action::Books: page = Page::Books; break;
             case Action::Book:
@@ -1993,7 +2046,7 @@ Action Screen::touch(int x, int y, Profile& request) {
                 break;
             case Action::Edition: page = Page::Edition; break;
             case Action::PageNext: if (editionVisible() && articlePage+1 < articlePages) ++articlePage; break;
-            case Action::News: newsRequest = b.news; break;
+            case Action::News: editionMenu = false; newsRequest = b.news; break;
             case Action::Settings:
                 if (page == Page::Home || page == Page::Status) settingsReturn = page;
                 page = Page::Settings;

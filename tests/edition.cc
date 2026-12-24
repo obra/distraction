@@ -77,6 +77,7 @@ int main(int argc, char** argv) {
     assert(!article->article->read && article->article->text.size() > 4000);
     draw();
     assert(screen.scroll(-1) == Action::PageNext);
+    tap(Action::EditionMenu);
     tap(Action::Home);
     tap(Action::Edition);
     draw();

@@ -222,15 +222,15 @@ void Desk::news() {
         if (!menu) return;
         for (size_t i=0;i<s.credits.size();++i)
             link(s.credits[i].title,News::Citation,i,s.credits[i].outlet);
-        if (s.topicID) link("Open topic",News::Topic,issue->section,std::to_string(s.unread)+" unread");
-        if (issue->topic) link("Back to topic",News::TopicBack);
+        if (s.topicID) link("Open section",News::Topic,issue->section,std::to_string(s.unread)+" unread");
+        if (issue->topic) link("Back to section",News::TopicBack);
         auto& sections=issue->publication()->sections;
         auto next=issue->section+1;
         if (next<sections.size()) link("Next section",sections[next].kind=="article" ? News::Single : News::Section,next);
     }
     link("Paper",News::Paper);
     link("Stories",News::Stories);
-    link("Topics",News::Topics);
+    link("Sections",News::Topics);
     link("Inbox",News::Inbox);
     link("Feeds",News::Feeds);
     link("Saved",News::Saved);

@@ -304,6 +304,7 @@ static void setupOnThePanel() {
     assert(screen.scroll(-1) == Action::PageNext);
     draw();
     assert(screen.scroll(1) == Action::PageBack);
+    assert(tap(Action::EditionMenu) == Action::EditionMenu);
     assert(tap(Action::Home) == Action::Home);
     state = {};
     screen = {};
