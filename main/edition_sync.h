@@ -23,6 +23,7 @@ private:
     std::set<std::string> seen;
     std::deque<std::string> queue;
     std::vector<Post> candidates;
+    Archive::Evictions victims;
     size_t position = 0, topicSlot = 1, topics = 0;
     std::set<std::string> topicSources;
 #if !FREEINK_DEVICE_X4

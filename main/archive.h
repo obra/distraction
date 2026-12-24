@@ -42,8 +42,11 @@ public:
     static uint64_t timestamp(const std::string& date);
     static uint64_t keyOf(const std::string& id);
     size_t offset(const Post& post) const;
-    bool fits(const Post& post) const;
-    bool append(const Post& post, size_t at, const std::string& chunk);
+    using Evictions = std::vector<uint64_t>;
+    bool select(const Post& post, const std::string& held, const std::set<std::string>& newspaper,
+                Evictions& victims) const;
+    size_t required(const Post& post) const;
+    bool append(const Post& post, size_t at, const std::string& chunk, const Evictions& victims = {});
     std::string text(const std::string& id) const;
     size_t used() const;
     size_t cost(size_t bytes) const;
@@ -86,6 +89,7 @@ private:
     mutable Rows loaded;
     mutable unsigned loadedPage = UINT32_MAX;
     size_t bodiesSize = 0, pagesSize = 0;
+    size_t bodyBudget(unsigned mib) const;
     static std::string pageName(unsigned page);
     bool readPage(unsigned page) const;
     void catalog(const Post& post, unsigned page);

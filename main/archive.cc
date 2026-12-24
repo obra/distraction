@@ -624,6 +624,18 @@ size_t Archive::space(unsigned mib) const {
     return budget > reserve ? budget-reserve : 0;
 }
 
+size_t Archive::bodyBudget(unsigned mib) const {
+    auto available = space(mib);
+#if !FREEINK_DEVICE_X4
+    // Reserve one allocation per picture at its maximum encoded size.
+    // Yesterday's pictures may be retired only after receiving today's pages.
+    auto pictures = maxImages*cost(imageLimit);
+    const size_t reserve = pictures>imageBytes ? pictures-imageBytes : 0;
+    available = available>reserve ? available-reserve : 0;
+#endif
+    return available;
+}
+
 size_t Archive::used() const {
     size_t count = catalogBytes + pagesSize + readsBytes + paperBytes + topicBytes + cost(length(folder+"part")) + bodyBytes();
 #if !FREEINK_DEVICE_X4
@@ -657,7 +669,7 @@ bool Archive::resize(unsigned mib, const std::string& held) {
 #if !FREEINK_DEVICE_X4
     if (bytes > space(mib)) keepImages({});
 #endif
-    if (bytes > space(mib)) {
+    if (bytes > bodyBudget(mib)) {
         std::sort(victims.begin(),victims.end(),[&](auto left, auto right) {
             auto& a = posts.at(left);
             auto& b = posts.at(right);
@@ -669,7 +681,7 @@ bool Archive::resize(unsigned mib, const std::string& held) {
         for (auto p : victims) {
             evict.push_back(std::to_string(p));
             bytes -= cost(posts.at(p).bytes);
-            if (bytes <= space(mib)) break;
+            if (bytes <= bodyBudget(mib)) break;
         }
         if (bytes > space(mib)) return false;
         for (auto& id : evict) if (!discard(id)) return false;
@@ -702,17 +714,71 @@ size_t Archive::offset(const Post& post) const {
     return ok && header == digest(post.version,key) ? size-64 : 0;
 }
 
-bool Archive::fits(const Post& post) const {
-    if (post.bytes>maxText) return false;
+size_t Archive::required(const Post& post) const {
     auto it = posts.find(keyOf(post.id));
     size_t prior = it==posts.end() ? 0 : cost(it->second.bytes);
-    return bodiesSize-prior+cost(post.bytes)+2*cost(encode(post).size()+144)<=space(limit);
+    auto needed = bodiesSize-prior+cost(post.bytes)+2*cost(encode(post).size()+144);
+    auto available = bodyBudget(limit);
+    return needed>available ? needed-available : 0;
 }
 
-bool Archive::append(const Post& post, size_t at, const std::string& chunk) {
+// Plan only. No record is retired until the replacement body has been flushed.
+// Keep only the lowest-ranked victims needed for this article, even on a full card.
+bool Archive::select(const Post& post, const std::string& held, const std::set<std::string>& newspaper,
+                     Evictions& victims) const {
+    victims.clear();
+    if (post.bytes>maxText || post.id==held || pending.count(post.id)) return false;
+    auto needed = required(post);
+    if (!needed) return true;
+    auto score = [&](uint64_t id, bool saved, bool read, uint64_t date) {
+        int rank = saved ? 3 : newspaper.count(std::to_string(id)) ? 2 : !read ? 1 : 0;
+        return std::pair{rank,date};
+    };
+    auto rank = [&](uint64_t id) {
+        auto& p = posts.at(id);
+        return score(id,p.saved,p.read,p.date);
+    };
+    auto lower = [&](uint64_t a, uint64_t b) { return rank(a)<rank(b); };
+    auto incoming = score(keyOf(post.id),post.saved,post.read,timestamp(post.date));
+    size_t reclaimed = 0;
+    for (const auto& [id,row] : posts) {
+        if (!row.bytes || id==keyOf(held) || id==keyOf(post.id) ||
+            (!pending.empty() && pending.count(std::to_string(id))) || rank(id)>=incoming) continue;
+        if (reclaimed>=needed && !lower(id,victims.front())) continue;
+        victims.push_back(id);
+        std::push_heap(victims.begin(),victims.end(),lower);
+        reclaimed += cost(row.bytes);
+        while (!victims.empty()) {
+            auto bytes = cost(posts.at(victims.front()).bytes);
+            if (reclaimed-bytes<needed) break;
+            std::pop_heap(victims.begin(),victims.end(),lower);
+            victims.pop_back();
+            reclaimed -= bytes;
+        }
+    }
+    if (reclaimed>=needed) return true;
+    victims.clear();
+    return false;
+}
+
+bool Archive::append(const Post& post, size_t at, const std::string& chunk, const Evictions& victims) {
     if (post.bytes > maxText || post.version.empty() || at > post.bytes ||
         chunk.size() > post.bytes-at || (at && at != offset(post))) return false;
-    if (!at && !fits(post)) return false;
+    size_t reclaimed = 0;
+    for (auto id : victims) {
+        auto it = posts.find(id);
+        if (it==posts.end() || pending.count(std::to_string(id))) return false;
+        reclaimed += cost(it->second.bytes);
+    }
+    if (reclaimed<required(post)) return false;
+#ifdef ESP_PLATFORM
+    // While the inactive root is being written, both the incoming body and
+    // the previous files must fit on the physical volume at the same time.
+    FATFS* fs = nullptr;
+    DWORD freeClusters;
+    if (f_getfree("0:",&freeClusters,&fs)!=FR_OK || !fs ||
+        uint64_t(freeClusters)*cluster < 2*cost(post.bytes+64)+cost(catalogLimit)+cost(journalLimit)) return false;
+#endif
     // A complete body already lives in the reply. Only multi-part downloads
     // need the resumable scratch file. The catalog publishes completed files.
     std::string assembled;
@@ -730,7 +796,8 @@ bool Archive::append(const Post& post, size_t at, const std::string& chunk) {
     entry.digest = digest(content,key);
     auto final = body(post);
     if (!writeCard(final,content)) return false;
-    if (auto before = find(post.id); before && before->version != post.version) discard(post.id);
+    for (auto id : victims) if (!discard(std::to_string(id))) return false;
+    if (auto before = find(post.id); before && before->version != post.version && !discard(post.id)) return false;
     obsolete.erase(final);
     return update(entry);
 }

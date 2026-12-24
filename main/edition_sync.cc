@@ -96,29 +96,9 @@ void EditionSync::includePage(const Archive& cache, const Paper& page) {
     }
 }
 
-// Do not evict an article until the incoming record has a higher priority.
-// An open article and a pending read always survive, even on a full card.
 bool EditionSync::makeRoom(Archive& cache, const Post& post, const std::string& held) {
-    if (post.bytes>Archive::maxText) return false;
-    auto priority = [&](const std::string& id, bool saved, bool read, uint64_t date) {
-        int rank = saved ? 3 : topicSources.count(id) ? 2 : !read ? 1 : 0;
-        return std::pair{rank,date};
-    };
-    if (cache.fits(post)) return true;
-    auto incoming = priority(post.id,post.saved,post.read,Archive::timestamp(post.date));
-    std::vector<std::pair<decltype(incoming),uint64_t>> victims;
-    for (const auto& [id,row] : cache.posts) {
-        auto key = std::to_string(id);
-        if (key==held || key==post.id || cache.pending.count(key)) continue;
-        auto rank = priority(key,row.saved,row.read,row.date);
-        if (rank<incoming) victims.emplace_back(rank,id);
-    }
-    std::sort(victims.begin(),victims.end());
-    for (auto& victim : victims) {
-        if (!cache.discard(std::to_string(victim.second))) return false;
-        changed = true;
-        if (cache.fits(post)) return true;
-    }
+    if (post.bytes>Archive::maxText || post.id==held || cache.pending.count(post.id)) return false;
+    if (cache.select(post,held,topicSources,victims)) return true;
     full = true;
     return false;
 }
@@ -423,7 +403,7 @@ void EditionSync::step(Archive& cache, const Wire& wire, const Hub& server,
             if ((!existing || existing->version!=p.version) && id!=held && !cache.pending.count(id)) {
                 if (!text) candidates.push_back(std::move(p));
                 else if (makeRoom(cache,p,held)) {
-                    if (!cache.append(p,0,field(info,"text"))) return fail(cardError);
+                    if (!cache.append(p,0,field(info,"text"),victims)) return fail(cardError);
                     changed = true;
                 }
             }
@@ -462,7 +442,7 @@ void EditionSync::step(Archive& cache, const Wire& wire, const Hub& server,
         next != int64_t(offset+chunk.size()) || next > int64_t(p.bytes) ||
         (next < int64_t(p.bytes)) != bool(cJSON_IsTrue(more)) || (chunk.empty() && offset < p.bytes))
         return fail(invalid);
-    if (!cache.append(p,offset,chunk)) return fail(cardError);
+    if (!cache.append(p,offset,chunk,victims)) return fail(cardError);
     if (next == int64_t(p.bytes)) {
         cache.posts.at(Archive::keyOf(p.id)).checked = true;
         ++position;

@@ -135,11 +135,51 @@ void importCatalog(const std::string& card, const Hub& account) {
     assert(restored.text("72")=="ink" && restored.find("72")->saved);
 }
 
+void replacement(const std::string& root, const Hub& account) {
+    Archive cache;
+    assert(cache.mount(root,account,16) && cache.identify("library","generation"));
+    Post p;
+    p.feed = "1";
+    p.date = "2026-12-24";
+    p.saved = true;
+    p.bytes = 32768;
+    const std::string body(p.bytes,'s');
+    for (int i=1;i<1024;++i) {
+        p.id = std::to_string(i);
+        p.version = "saved-"+p.id;
+        if (cache.required(p)) break;
+        assert(cache.append(p,0,body));
+        if (i%16==0) assert(cache.commit());
+    }
+    assert(cache.commit());
+    auto old = cache.find("1");
+    old->saved = false;
+    old->read = true;
+    assert(cache.update(*old) && cache.commit());
+    p.id = "1025";
+    p.version = "incoming";
+    p.bytes = Archive::maxText;
+    Archive::Evictions victims;
+    assert(!cache.select(p,{},{},victims) && victims.empty());
+    assert(cache.text("1")==body);
+    p.bytes = body.size();
+    assert(!cache.select(p,"1",{},victims));
+    assert(cache.select(p,{},{},victims) && victims.size()==1);
+    assert(cache.append(p,0,body.substr(0,123),victims));
+    assert(cache.commit() && cache.mount(root,account,16));
+    assert(cache.text("1")==body && !cache.find(p.id));
+    assert(cache.select(p,{},{},victims));
+    assert(cache.append(p,123,body.substr(123),victims) && cache.commit());
+    assert(cache.mount(root,account,16) && cache.text(p.id)==body && !cache.find("1"));
+}
+
 int main() {
     assert(sodium_init() >= 0);
     char card[] = "/tmp/edition-card-XXXXXX";
     assert(mkdtemp(card));
     Hub account{"100.64.0.6", 8080, "personal-test-pairing"};
+    replacement(card,account);
+    fs::remove_all(fs::path(card)/".edition");
     importCatalog(card,account);
     fs::remove_all(fs::path(card)/".edition");
     deepLibrary(card,account);
