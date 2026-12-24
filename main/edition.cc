@@ -538,8 +538,11 @@ void Edition::readStory(Issue& issue, NewsRequest request, bool online) {
             source.saved = post->saved;
             source.feed = post->feed;
         } else {
-            issue.busy = true;
-            publish(issue);
+            // Keep the current layout while fetching. Rendering the snippet
+            // here would discard the page saved on a trip to the story list.
+            auto waiting = *view();
+            waiting.busy = true;
+            publish(waiting);
         }
         issue.local = post != nullptr;
         issue.stories = {std::move(source)};
