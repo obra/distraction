@@ -401,7 +401,7 @@ void Edition::background(bool online, int64_t now, bool foreground) {
 void Edition::cachedFeeds() {
     directory = cache->feeds;
     std::map<std::string,int> unread;
-    for (auto& [id,p] : cache->posts) if (!p.read && !cache->pending.count(id)) ++unread[p.feed];
+    for (auto& [id,p] : cache->posts) if (!p.read && !cache->pending.count(std::to_string(id))) ++unread[std::to_string(p.feed)];
     for (auto& feed : directory) feed.unread = unread[feed.id];
     std::stable_sort(directory.begin(),directory.end(),[](const Feed& a, const Feed& b) {
         if (bool(a.unread) != bool(b.unread)) return a.unread > b.unread;
@@ -413,19 +413,22 @@ void Edition::cachedFeeds() {
 bool Edition::downloaded(Issue& issue) {
     std::map<std::string,std::string> names;
     for (auto& f : cache->feeds) names[f.id] = f.name;
-    std::vector<const Post*> rows;
-    for (auto& [id,p] : cache->posts) {
+    using Row = std::pair<const uint64_t,Archive::Summary>;
+    std::vector<const Row*> rows;
+    auto feed = Archive::keyOf(issue.feed);
+    for (auto& entry : cache->posts) {
+        auto& [id,p] = entry;
         if (issue.scope == "sources") {
             auto brief = issue.brief();
-            if (!brief || std::find(brief->sources.begin(),brief->sources.end(),id) == brief->sources.end()) continue;
-        } else if (issue.scope == "saved" ? !p.saved : !names.count(p.feed)) continue;
-        if (!issue.feed.empty() && p.feed != issue.feed) continue;
-        if (!issue.all && (p.read || cache->pending.count(id))) continue;
-        rows.push_back(&p);
+            if (!brief || std::find(brief->sources.begin(),brief->sources.end(),std::to_string(id)) == brief->sources.end()) continue;
+        } else if (issue.scope == "saved" ? !p.saved : !names.count(std::to_string(p.feed))) continue;
+        if (feed && p.feed != feed) continue;
+        if (!issue.all && (p.read || cache->pending.count(std::to_string(id)))) continue;
+        rows.push_back(&entry);
     }
     std::sort(rows.begin(),rows.end(),[](auto a, auto b) {
-        if (a->date != b->date) return a->date > b->date;
-        return a->id > b->id;
+        if (a->second.date != b->second.date) return a->second.date > b->second.date;
+        return a->first > b->first;
     });
     auto story = [&](const Post& p) {
         Story row;
@@ -439,9 +442,9 @@ bool Edition::downloaded(Issue& issue) {
         row.source = names.count(p.feed) ? names[p.feed] : "Saved";
         return row;
     };
-    std::map<std::string,std::vector<const Post*>> groups;
+    std::map<uint64_t,std::vector<const Row*>> groups;
     if (issue.scope == "all")
-        for (auto p : rows) if (!p->cluster.empty()) groups[p->cluster].push_back(p);
+        for (auto p : rows) if (p->second.cluster) groups[p->second.cluster].push_back(p);
     issue.stories.clear();
     issue.article.reset();
     issue.group = std::string::npos;
@@ -449,20 +452,24 @@ bool Edition::downloaded(Issue& issue) {
     issue.offset = 0;
     size_t skip = issue.pages.size()*Issue::pageSize;
     for (auto p : rows) {
-        auto group = groups.find(p->cluster);
+        auto group = groups.find(p->second.cluster);
         if (group != groups.end() && group->second.front() != p) continue;
         if (skip) { --skip; continue; }
         if (issue.stories.size() == Issue::pageSize) {
-            issue.next = p->id;
+            issue.next = std::to_string(p->first);
             break;
         }
-        auto row = story(*p);
+        auto post = cache->find(std::to_string(p->first));
+        if (!post) return false;
+        auto row = story(*post);
         if (group != groups.end() && group->second.size() > 1) {
-            if (!p->headline.empty()) row.title = p->headline;
+            if (!post->headline.empty()) row.title = post->headline;
             row.source = std::to_string(group->second.size())+" sources";
             row.read = true;
             for (auto source : group->second) {
-                row.sources.push_back(story(*source));
+                auto member = cache->find(std::to_string(source->first));
+                if (!member) return false;
+                row.sources.push_back(story(*member));
                 row.read &= row.sources.back().read;
             }
         }
@@ -531,7 +538,7 @@ void Edition::readStory(Issue& issue, NewsRequest request, bool online) {
     source.id = section.sources[request.row];
     source.title = section.credits[request.row].title;
     source.source = section.credits[request.row].outlet;
-    const auto* post = cache ? cache->find(source.id) : nullptr;
+    auto post = cache ? cache->find(source.id) : nullptr;
     if (post || online) {
         if (post) {
             source.date = post->date.substr(0,10);
@@ -599,8 +606,8 @@ void Edition::openTopic(Issue& issue, NewsRequest request, bool online) {
     // only when every source is known to be read, never for a missing body.
     if (cache) std::erase_if(page->sections,[&](const Section& item) {
         return std::all_of(item.sources.begin(),item.sources.end(),[&](const auto& id) {
-            auto post = cache->find(id);
-            return cache->pending.count(id) || (post && post->read);
+            auto post = cache->posts.find(Archive::keyOf(id));
+            return cache->pending.count(id) || (post!=cache->posts.end() && post->second.read);
         });
     });
     for (auto& item : page->sections) item.topic = brief.title;
@@ -738,9 +745,9 @@ void Edition::change(Issue& issue, bool saveArticle) {
         auto& row = rows[issue.selected];
         if (saveArticle) {
             updated->saved = row.saved = desired;
-            if (cache && cache->find(updated->id)) {
-                cache->posts.at(updated->id).saved = desired;
-                if (!cache->commit()) issue.error = "Saved online. Check the card.";
+            if (auto post = cache ? cache->find(updated->id) : nullptr) {
+                post->saved = desired;
+                if (!cache->update(*post) || !cache->commit()) issue.error = "Saved online. Check the card.";
             }
         }
         else {

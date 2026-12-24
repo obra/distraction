@@ -6,6 +6,7 @@
 #include <cassert>
 #include <iostream>
 #include <fstream>
+#include <filesystem>
 #include <sodium.h>
 #include <sys/stat.h>
 
@@ -64,7 +65,7 @@ int main(int argc, char** argv) {
         assert(sync.error.empty());
         assert(card.mount(argv[2],server,16));
         assert(card.posts.size() >= before+16 && !card.completed);
-        for (auto& [id,p] : card.posts) assert(card.text(id).size() == p.bytes);
+        for (auto& [id,p] : card.posts) assert(card.text(std::to_string(id)).size() == p.bytes);
     }
     run();
     assert(card.paper && card.paper->sections[3].topicID && card.paper->sections[4].topicID);
@@ -522,9 +523,11 @@ int main(int argc, char** argv) {
     assert(card.posts.size() == 131 && !card.find(first)->read && card.find(second)->read);
     assert(card.find(first)->revision == 1);
     bool edited = false, remoteRead = false;
-    for (auto& [id,p] : card.posts) {
-        if (p.title == "Article story-024") remoteRead = p.read;
-        if (p.title == "Article story-026") edited = card.text(id) == "Second edition";
+    for (auto& entry : card.posts) {
+        auto id = std::to_string(entry.first);
+        auto p = card.find(id);
+        if (p->title == "Article story-024") remoteRead = p->read;
+        if (p->title == "Article story-026") edited = card.text(id) == "Second edition";
     }
     assert(edited && remoteRead);
     // A new pairing can fill an empty card directly from the settings page.
@@ -555,9 +558,11 @@ int main(int argc, char** argv) {
     sync.start();
     for (int i=0; i<3; ++i) sync.step(card,wire,server,stop,{});
     auto mark = std::find_if(card.posts.begin(),card.posts.end(),[&](const auto& pair) {
-        return !pair.second.read && pair.first != first;
+        return !pair.second.read && pair.first != Archive::keyOf(first);
     });
-    assert(mark != card.posts.end() && card.mark(mark->first,mark->second.revision));
+    assert(mark != card.posts.end());
+    auto marked = std::to_string(mark->first);
+    assert(card.mark(marked,card.find(marked)->revision));
     sync.step(card,wire,server,stop,{});
     assert(card.pending.empty() && sync.running() && mark->second.read);
     for (int i=0; i<40 && sync.running(); ++i) sync.step(card,wire,server,stop,{});
@@ -574,7 +579,7 @@ int main(int argc, char** argv) {
     std::string full;
     for (int i=0; i<153; ++i) full += "Delivery ✓ ";
     for (auto& [id,post] : resumed.posts)
-        if (resumed.text(id) == full) ++arrivals;
+        if (resumed.text(std::to_string(id)) == full) ++arrivals;
     assert(arrivals >= 500);
     for (int i=0; i<60 && sync.running(); ++i) sync.step(card,wire,server,stop,{});
     assert(!sync.running() && sync.error.empty() && card.posts.size()==681);
@@ -601,6 +606,35 @@ int main(int argc, char** argv) {
     for (int i=0; i<15 && longForm.feeds.empty(); ++i) sync.step(longForm,wire,server,stop,{});
     assert(!longForm.feeds.empty() && longForm.posts.size()==1);
     std::cout << "lead" << std::endl;
+    std::cin >> command;
+    assert(command == "archive");
+    std::string oldest, read;
+    size_t additions;
+    std::cin >> oldest >> read >> additions;
+    const auto expected = card.posts.size()+additions;
+    const auto library = std::string(argv[2])+"/archive";
+    Archive large;
+    assert(!mkdir(library.c_str(),0700) && large.mount(library,server,64));
+    sync.start();
+    bool unreadFirst = false;
+    for (int i=0; i<600 && sync.running(); ++i) {
+        sync.step(large,wire,server,stop,{});
+        if (!unreadFirst && large.find(oldest)) unreadFirst = !large.find(read);
+    }
+    assert(!sync.running() && sync.error.empty() && large.completed);
+    Archive reloaded;
+    assert(reloaded.mount(library,server,64) && reloaded.completed);
+    size_t allocated = 0;
+    for (const auto& file : std::filesystem::recursive_directory_iterator(library))
+        if (file.is_regular_file()) allocated += reloaded.cost(file.file_size());
+    assert(allocated == reloaded.used() && allocated <= 64*1024*1024);
+    if (reloaded.posts.size()!=expected)
+        std::cerr << "Restored " << reloaded.posts.size() << " of " << expected << " articles in " << allocated << " bytes\n";
+    assert(reloaded.posts.size()==expected);
+    assert(unreadFirst);
+    assert(reloaded.text(oldest)=="dispatch-0000" && reloaded.text(read)=="evening-roundup");
+    assert(reloaded.find(read) && reloaded.find(read)->read);
+    std::cout << "archived" << std::endl;
     std::cin >> command;
     assert(command == "revoked");
     sync.start();

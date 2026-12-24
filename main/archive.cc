@@ -194,13 +194,17 @@ bool Archive::readPage(unsigned page) const {
     return true;
 }
 
-void Archive::catalog(const Post& post, unsigned page) {
+uint64_t Archive::timestamp(const std::string& date) {
     // Edition sorts publication timestamps in descending UTC order.
     uint64_t stamp = 0;
-    for (char c : post.date) if (c>='0' && c<='9' && stamp<10000000000000ULL)
+    for (char c : date) if (c>='0' && c<='9' && stamp<10000000000000ULL)
         stamp = stamp*10+c-'0';
     if (stamp) while (stamp<10000000000000ULL) stamp *= 10;
-    posts[keyOf(post.id)] = {keyOf(post.feed),keyOf(post.cluster),stamp,uint32_t(post.bytes),page,post.read,post.saved};
+    return stamp;
+}
+
+void Archive::catalog(const Post& post, unsigned page) {
+    posts[keyOf(post.id)] = {keyOf(post.feed),keyOf(post.cluster),timestamp(post.date),uint32_t(post.bytes),page,post.read,post.saved};
     bodiesSize += cost(post.bytes);
     ++blocks[page].count;
     blocks[page].bytes += encode(post).size();

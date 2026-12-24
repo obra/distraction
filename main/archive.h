@@ -39,6 +39,7 @@ public:
     std::shared_ptr<Post> find(const std::string& id) const;
     bool contains(const std::string& id) const { return posts.count(keyOf(id)); }
     bool update(const Post& post);
+    static uint64_t timestamp(const std::string& date);
     static uint64_t keyOf(const std::string& id);
     size_t offset(const Post& post) const;
     bool fits(const Post& post) const;
@@ -60,6 +61,7 @@ public:
         uint64_t feed, cluster, date;
         uint32_t bytes, page;
         bool read, saved;
+        bool checked = false;
     };
     std::map<uint64_t,Summary> posts;
     Reads pending;

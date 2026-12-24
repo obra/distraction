@@ -256,6 +256,20 @@ Three boats are bringing books to the little libraries along the coast. The last
 	execSQL("UPDATE articles SET content_html=? WHERE id=?", "<img src='https://images.example/railway.png?ferry'>", articles[2])
 	fmt.Fprintln(input, "long")
 	expect("lead")
+	// The newest read item heads the recent stream. Older unread items
+	// should reach the card before that stream fills in the archive.
+	const dispatches = 3600
+	var oldest int64
+	for i := 0; i < dispatches; i++ {
+		id := app.seedArticle(t, ctx, f, fmt.Sprintf("dispatch-%04d", i), now.Add(time.Duration(i+1)*time.Minute), false)
+		if i == 0 {
+			oldest = id
+		}
+	}
+	read := app.seedArticle(t, ctx, g, "evening-roundup", now.Add((dispatches+1)*time.Minute), true)
+	execSQL("UPDATE articles SET extracted_text=guid")
+	fmt.Fprintln(input, "archive", oldest, read, dispatches+1)
+	expect("archived")
 	if err = s.tokens.DeleteToken(ctx, token.ID, user.ID); err != nil {
 		t.Fatal(err)
 	}

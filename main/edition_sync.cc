@@ -84,8 +84,8 @@ void EditionSync::includePage(const Archive& cache, const Paper& page) {
 #endif
     for (const auto& item : page.sections) {
         for (const auto& id : item.sources) {
-            if (phase == Topics && topicSources.size() < Archive::maxPosts) topicSources.insert(id);
-            if (!cache.find(id) && seen.size() < Archive::maxPosts) include(id);
+            topicSources.insert(id);
+            if (!cache.contains(id)) include(id);
         }
 #if !FREEINK_DEVICE_X4
         if (item.imageVersion.empty() || imageVersions.count(item.imageVersion)) continue;
@@ -96,47 +96,39 @@ void EditionSync::includePage(const Archive& cache, const Paper& page) {
     }
 }
 
-bool EditionSync::plan(Archive& cache, const std::string& held) {
-    // Round-robin within each priority so a busy feed cannot fill the card.
-    std::sort(candidates.begin(),candidates.end(),[](auto& a, auto& b) {
-        return a.date > b.date;
-    });
-    std::map<std::string,size_t> ranks, counts;
-    for (auto& p : candidates) {
-        int priority = p.saved ? 0 : topicSources.count(p.id) ? 1 : !p.read ? 2 : 3;
-        ranks[p.id] = priority*100000 + counts[std::to_string(priority)+"/"+p.feed]++;
+// Do not evict an article until the incoming record has a higher priority.
+// An open article and a pending read always survive, even on a full card.
+bool EditionSync::makeRoom(Archive& cache, const Post& post, const std::string& held) {
+    if (post.bytes>Archive::maxText) return false;
+    auto priority = [&](const std::string& id, bool saved, bool read, uint64_t date) {
+        int rank = saved ? 3 : topicSources.count(id) ? 2 : !read ? 1 : 0;
+        return std::pair{rank,date};
+    };
+    if (cache.fits(post)) return true;
+    auto incoming = priority(post.id,post.saved,post.read,Archive::timestamp(post.date));
+    std::vector<std::pair<decltype(incoming),uint64_t>> victims;
+    for (const auto& [id,row] : cache.posts) {
+        auto key = std::to_string(id);
+        if (key==held || key==post.id || cache.pending.count(key)) continue;
+        auto rank = priority(key,row.saved,row.read,row.date);
+        if (rank<incoming) victims.emplace_back(rank,id);
     }
-    std::stable_sort(candidates.begin(),candidates.end(),[&](auto& a, auto& b) {
-        return ranks.at(a.id) < ranks.at(b.id);
-    });
-    std::set<std::string> keep;
-    size_t left = cache.space(cache.limit);
-    for (auto& [id,p] : cache.posts) if (id == held || cache.pending.count(id)) {
-        keep.insert(id);
-        left -= cache.cost(p.bytes);
+    std::sort(victims.begin(),victims.end());
+    for (auto& victim : victims) {
+        if (!cache.discard(std::to_string(victim.second))) return false;
+        changed = true;
+        if (cache.fits(post)) return true;
     }
-    size_t next = 0;
-    for (auto& p : candidates) {
-        if (keep.count(p.id) || keep.size() >= Archive::maxPosts ||
-            p.bytes > Archive::maxText || cache.cost(p.bytes) > left) continue;
-        left -= cache.cost(p.bytes);
-        keep.insert(p.id);
-        auto existing = cache.find(p.id);
-        if (!existing || existing->version != p.version) {
-            if (existing) changed |= cache.discard(p.id);
-            if (next != size_t(&p-candidates.data())) candidates[next] = std::move(p);
-            ++next;
-        }
-    }
-    candidates.resize(next);
-    for (auto it = cache.posts.begin(); it != cache.posts.end();) {
-        auto id = (it++)->first;
-        if (!keep.count(id)) {
-            cache.discard(id);
-            changed = true;
-        }
-    }
-    return !changed || cache.commit();
+    full = true;
+    return false;
+}
+
+void EditionSync::finishBatch() {
+    if (!candidates.empty()) {
+        resume = queue.empty() ? afterDetails : Details;
+        phase = Bodies;
+    } else phase = queue.empty() ? afterDetails : Details;
+    position = 0;
 }
 
 void EditionSync::step(Archive& cache, const Wire& wire, const Hub& server,
@@ -151,7 +143,17 @@ void EditionSync::step(Archive& cache, const Wire& wire, const Hub& server,
     std::string path, body;
     std::vector<std::string> batch;
     size_t offset = 0;
-    const bool firstPage = cache.posts.empty() && seen.empty() && cursor.empty();
+    if (phase == Review) {
+        // Check cached articles missed by current feed pages, including
+        // server-side deletions, without making a second list of the card.
+        for (auto it=cache.posts.upper_bound(reviewed); it!=cache.posts.end() && queue.size()<16; ++it) {
+            reviewed = it->first;
+            if (!it->second.checked) queue.push_back(std::to_string(reviewed));
+        }
+        afterDetails = Review;
+        phase = queue.empty() ? Plan : Details;
+    }
+    const bool firstPage = cache.posts.empty() && cursor.empty();
     uint64_t topicID = 0;
     if (phase == Topics) {
         while (cache.paper && topicSlot<=Archive::topicSlots && topicSlot<cache.paper->sections.size()) {
@@ -191,7 +193,7 @@ void EditionSync::step(Archive& cache, const Wire& wire, const Hub& server,
 #if !FREEINK_DEVICE_X4
     // Give the paper and each ranked page one picture before text.
     // Alternate later rounds with text batches, keeping page order on ties.
-    if (phase != Reads && phase != FirstSource && !images.empty() &&
+    if (phase != Reads && !images.empty() &&
         (images.begin()->first == 0 || (resume == Idle && (imageTurn || phase == Plan)))) {
         if (cache.imageRoom(images.begin()->second.first)) request = Images;
         else if (phase == Plan) {
@@ -200,10 +202,7 @@ void EditionSync::step(Archive& cache, const Wire& wire, const Hub& server,
         }
     }
 #endif
-    if (request == Plan) {
-        if (!plan(cache,held)) return fail(cardError);
-        request = phase = Bodies;
-    }
+
     if (request == Topics) path = "/api/offline/topics/"+std::to_string(topicID);
 #if !FREEINK_DEVICE_X4
     else if (request == Images) {
@@ -249,13 +248,14 @@ void EditionSync::step(Archive& cache, const Wire& wire, const Hub& server,
         body += "]}";
     } else {
         if (position == candidates.size()) {
-            if (resume == Idle) cache.completed = std::time(nullptr);
-            if (!cache.commit()) return fail(cardError);
-            cache.report("updated");
+            if (phase == Plan) cache.completed = std::time(nullptr);
+            if ((changed || phase==Plan) && !cache.commit()) return fail(cardError);
+            changed = false;
+            if (phase==Plan) cache.report("updated");
 #ifdef ESP_PLATFORM
-            if (resume == Idle) {
+            if (phase==Plan) {
                 unsigned present = 0;
-                for (const auto& id : topicSources) if (cache.find(id)) ++present;
+                for (const auto& id : topicSources) if (cache.contains(id)) ++present;
                 ESP_LOGI("Evener","topics=%u sources=%u present=%u",
                          unsigned(topics),unsigned(topicSources.size()),present);
             }
@@ -264,10 +264,13 @@ void EditionSync::step(Archive& cache, const Wire& wire, const Hub& server,
             resume = Idle;
             position = 0;
             candidates.clear();
-            seen.clear();
             return;
         }
         auto& p = candidates[position];
+        if (p.id==held || cache.pending.count(p.id) || !makeRoom(cache,p,held)) {
+            ++position;
+            return;
+        }
         offset = cache.offset(p);
         path = "/api/offline/articles/"+p.id+"?version="+p.version+"&offset="+std::to_string(offset);
     }
@@ -291,7 +294,7 @@ void EditionSync::step(Archive& cache, const Wire& wire, const Hub& server,
     }
     imageTurn = phase == Details;
 #endif
-    if (status == 409 && phase != Bodies && phase != FirstSource) return fail(different);
+    if (status == 409 && phase != Bodies) return fail(different);
     if (status == 404 || status == 409) return fail("Sync unavailable. Try again.");
     if (status != 200 || !reply) return fail("Sync paused. Will retry.");
     auto root = reply.get();
@@ -307,42 +310,36 @@ void EditionSync::step(Archive& cache, const Wire& wire, const Hub& server,
             feeds.push_back({id.substr(5),field(f,"title"),field(category,"label"),0});
         }
         cache.feeds = std::move(feeds);
-        phase = Unread;
+        if (resume == Subscriptions) {
+            resume = queue.empty() ? Unread : Details;
+            afterDetails = Unread;
+            phase = Bodies;
+        } else phase = Unread;
         return;
     }
     if (phase == Unread || phase == Stars || phase == Recent) {
         auto refs = get(root,"itemRefs");
         if (!cJSON_IsArray(refs) || cJSON_GetArraySize(refs) > 128) return fail(invalid);
+        seen.clear();
         cJSON* row;
-        for (row = refs->child; row && seen.size() < Archive::maxPosts; row = row->next) {
+        cJSON_ArrayForEach(row,refs) {
             auto id = field(row,"id");
             if (!decimal(id)) return fail(invalid);
-            // On a warm card find missing text first. Keep the newest page
-            // current and revisit the rest even if they leave the ID window.
-            if (cache.find(id) && seen.size() >= 16) {
-                if (seen.insert(id).second) cached.push_back(id);
-            } else include(id);
+            auto current = cache.posts.find(Archive::keyOf(id));
+            if (current==cache.posts.end() || (cursor.empty() && queue.size()<16 && !current->second.checked))
+                include(id);
         }
         auto next = field(root,"continuation");
         if (!next.empty() && (!decimal(next) || next == cursor || !refs->child)) return fail(invalid);
-        if (!next.empty() && seen.size() < (phase == Unread ? 2048 : Archive::maxPosts)) {
+        if (!next.empty() && !full) {
             cursor = next;
-            if (firstPage) resume = phase;
-            else afterDetails = phase;
+            afterDetails = phase;
         } else {
             cursor.clear();
-            if (phase == Unread) afterDetails = Stars;
-            else if (phase == Stars) afterDetails = Recent;
-            else {
-                afterDetails = Idle;
-                queue.insert(queue.end(),cached.begin(),cached.end());
-                cached.clear();
-                for (auto& [id,p] : cache.posts) include(id);
-            }
+            full = false;
+            afterDetails = phase == Unread ? Stars : phase == Stars ? Recent : Review;
         }
-        if (!queue.empty()) phase = Details;
-        else if (afterDetails != Idle) phase = afterDetails;
-        else phase = Plan;
+        phase = queue.empty() ? afterDetails : Details;
         return;
     }
     bool newLibrary = cache.library.empty();
@@ -367,6 +364,7 @@ void EditionSync::step(Archive& cache, const Wire& wire, const Hub& server,
         // A fresh card needs the library identity to reopen the paper
         // even if the connection drops before any text arrives.
         if (!saved || (newLibrary && !cache.commit())) return fail(cardError);
+        for (auto& row : cache.posts) row.second.checked = false;
         includePage(cache,*cache.paper);
         phase = Topics;
         return;
@@ -375,7 +373,6 @@ void EditionSync::step(Archive& cache, const Wire& wire, const Hub& server,
         auto results = get(root,"results");
         if (!cJSON_IsArray(results) || cJSON_GetArraySize(results) != int(batch.size())) return fail(invalid);
         const auto before = cache.posts.size();
-        const auto batchStart = candidates.size();
         [[maybe_unused]] unsigned applied = 0;
         for (size_t i=0; i<batch.size(); ++i) {
             // Leave the unprocessed IDs queued if a tap arrives during SD writes.
@@ -403,27 +400,34 @@ void EditionSync::step(Archive& cache, const Wire& wire, const Hub& server,
                 conflict |= state == "conflict";
                 if (state == "applied") ++applied;
             }
-            if (auto existing = cache.find(id)) {
-                if (existing->version == p.version) {
-                    p.digest = existing->digest;
-                    if (*existing != p) {
-                        cache.posts[id] = p;
-                        changed = true;
-                    }
-                } else if (phase == Reads) {
-                    cache.posts[id].read = p.read;
-                    cache.posts[id].revision = p.revision;
+            auto existing = cache.find(id);
+            if (existing && existing->version == p.version) {
+                p.digest = existing->digest;
+                if (*existing != p) {
+                    if (!cache.update(p)) return fail(cardError);
+                    changed = true;
+                }
+            } else if (existing && phase == Reads) {
+                existing->read = p.read;
+                existing->revision = p.revision;
+                if (!cache.update(*existing)) return fail(cardError);
+            }
+            if (phase==Reads) continue;
+            if (!p.saved && !cJSON_IsTrue(get(info,"subscribed"))) {
+                if (id!=held && !cache.pending.count(id)) changed |= cache.discard(id);
+                continue;
+            }
+            auto text = get(info,"text");
+            if (text && (!cJSON_IsString(text) || field(info,"text").size() != p.bytes)) return fail(invalid);
+            if ((!existing || existing->version!=p.version) && id!=held && !cache.pending.count(id)) {
+                if (!text) candidates.push_back(std::move(p));
+                else if (makeRoom(cache,p,held)) {
+                    if (!cache.append(p,0,field(info,"text"))) return fail(cardError);
+                    changed = true;
                 }
             }
-            if (phase == Details && (p.saved || cJSON_IsTrue(get(info,"subscribed")))) {
-                auto text = get(info,"text");
-                if (text && (!cJSON_IsString(text) || field(info,"text").size() != p.bytes)) return fail(invalid);
-                // Partial discovery may fill free space. Only the complete
-                // ranked plan can evict posts to make room for other feeds.
-                if (text && !cache.find(id) && cache.fits(p) && !cache.append(p,0,field(info,"text")))
-                    return fail(cardError);
-                candidates.push_back(std::move(p));
-            }
+            auto current = cache.posts.find(Archive::keyOf(id));
+            if (current!=cache.posts.end()) current->second.checked = true;
         }
         if (phase == Reads) {
             if (!cache.commit() || !cache.acknowledge(batch)) return fail(cardError);
@@ -433,25 +437,18 @@ void EditionSync::step(Archive& cache, const Wire& wire, const Hub& server,
             if (cache.pending.empty()) phase = afterReads;
         } else {
             for (size_t i=0; i<batch.size(); ++i) queue.pop_front();
-            if (cache.posts.size() > before) {
+            if (changed) {
                 if (!cache.commit()) return fail(cardError);
-                cache.report("checkpoint");
+                changed = false;
+                if (cache.posts.size() > before) cache.report("checkpoint");
             }
-            // When no source fits inline, finish one readable article
-            // without waiting for discovery or committing to the whole batch.
-            if (afterDetails == Subscriptions && cache.posts.empty()) {
-                auto first = std::find_if(candidates.begin()+batchStart,candidates.end(),
-                    [&](const Post& p) { return cache.fits(p); });
-                if (first != candidates.end()) {
-                    position = first-candidates.begin();
-                    phase = FirstSource;
-                    return;
-                }
-            }
-            if (queue.empty()) {
-                if (afterDetails != Idle) phase = afterDetails;
-                else phase = Plan;
-            }
+            // Let short inline articles reach the card together. Keep at
+            // most two batches of larger bodies and yield after the first
+            // long source if the library has no other readable article.
+            if (afterDetails==Subscriptions && cache.posts.empty() && !candidates.empty()) {
+                resume = Subscriptions;
+                phase = Bodies;
+            } else if (queue.empty() || candidates.size()>=16) finishBatch();
         }
         return;
     }
@@ -466,15 +463,14 @@ void EditionSync::step(Archive& cache, const Wire& wire, const Hub& server,
         return fail(invalid);
     if (!cache.append(p,offset,chunk)) return fail(cardError);
     if (next == int64_t(p.bytes)) {
+        cache.posts.at(Archive::keyOf(p.id)).checked = true;
         ++position;
-        // Checkpoint the first article immediately, then amortize card writes.
-        if (phase == FirstSource || position == 1 || position%16 == 0) {
+        if (resume==Subscriptions && position==1) phase = Subscriptions;
+        changed = true;
+        if (position == 1 || position%16 == 0) {
             if (!cache.commit()) return fail(cardError);
+            changed = false;
             cache.report("checkpoint");
-        }
-        if (phase == FirstSource) {
-            phase = queue.empty() ? Subscriptions : Details;
-            position = 0;
         }
     }
 }

@@ -15,9 +15,10 @@ public:
     std::string error;
     bool revoked = false, conflict = false;
 private:
-    enum Phase { Idle, Identity, Reads, Topics, FirstSource, Subscriptions, Unread, Stars, Recent, Details, Images, Plan, Bodies };
+    enum Phase { Idle, Identity, Reads, Topics, Subscriptions, Unread, Stars, Recent, Review, Details, Images, Plan, Bodies };
     Phase phase = Idle, resume = Idle, afterDetails = Idle, afterReads = Idle;
-    std::deque<std::string> cached;
+    uint64_t reviewed = 0;
+    bool full = false;
     std::string cursor;
     std::set<std::string> seen;
     std::deque<std::string> queue;
@@ -37,7 +38,8 @@ private:
     bool changed = false;
     void include(const std::string& id);
     void includePage(const Archive& cache, const Paper& page);
-    bool plan(Archive& cache, const std::string& held);
+    bool makeRoom(Archive& cache, const Post& post, const std::string& held);
+    void finishBatch();
     void fail(const char* message);
 };
 }
