@@ -6,17 +6,19 @@
 
 Open **Edition** from Home. On first use tap **Get sign-in code**. On a phone with Tailscale connected, scan the QR, check the Edition site, compare the code, then approve **Metalio Plus**. Use **Cancel** on the reader to stop waiting. Revoke unwanted tokens in Edition.
 
-- **Paper** opens the latest published edition. Turn the page with the side keys or tap **Next**. At the end, continue into the next section or choose **Topics** to scan three brief previews at a time.
-- **Read brief** opens the full text. Tap the unread count beside a brief or **Open topic** inside it for the web’s ranked unread stream. A story can belong to several topics. A standalone post opens directly. Tap **Topics** to return to the right page of briefs. A brief with no active topic still opens for reading.
-- **Stories** groups the paper’s selection of recent written overviews by topic. Each headline has up to three lines from the overview and the names of the outlets. Choose a story and tap an underlined citation or a headline below the overview. **Back** returns to your place in the story. **Mark read** marks just that source and returns. With Sync enabled, topic briefs with citations also offer **Sources**.
+Turn the page with the side keys. **Paper** starts with the dated lead, then flows into **Sections**, four previews per page. Page back from the first four to return to the end of the lead. Tap **☰** to jump to Sections, switch views or check Sync. **Close** returns to the same passage.
+
+- Tap a section heading or **Read brief** for the written overview. Tap the unread count or **Open section** for the same ranked mix of stories and individual posts as on the web. **< Sections** returns to the page of previews you came from. A brief without an active stream still opens for reading.
+- **Stories** groups the paper’s selection of recent written overviews by section. Each headline has up to three lines from the overview and the names of the outlets. A story can appear in multiple section streams.
+- Tap an underlined citation or a source headline below a story to read the original. **Back** returns to your place in the story. **Mark read** marks just that source and returns. With Sync enabled, use **☰ → Brief sources** for a brief with linked sources.
 - **Inbox** combines feeds, newest first. **Unread** narrows the view. **All** includes previously read articles. **Feeds** lists subscriptions with unread counts, grouped by category within unread and caught-up feeds. **Next unread feed** advances to another subscription.
 - Tap a headline to open an article. A grouped story opens its sources. The side buttons turn pages of lists and articles. Article text comes from Edition’s extraction when available, then the feed body.
 - **Save** adds the current article to **Saved**. **Unsave** removes it. Opening, paging and going back leave read status alone. **Read & next** marks just the displayed article read and advances.
 - **Home** keeps your open article during the current boot. Return to **Evener** for sessions and dictation.
 
-![Three written topic briefs and a stream of ranked stories and posts](docs/topics.png)
+![Four section previews and a stream of ranked stories and posts](docs/topics.png)
 
-The unread count comes from Edition at the last paper download. Within a topic, **1-3 of 50+** means that this batch has 50 entries and Edition has more. **More online** marks the end of the local selection. See [how syncing works](edition-offline.md#card-and-scheduling) for the cache limits.
+The unread count comes from Edition at the last paper download. Within a section, **1-4 of 50+** means that this batch has 50 entries and Edition has more. **More online** marks the end of the local selection. See [how syncing works](edition-offline.md#card-and-scheduling) for the cache limits.
 
 ## Make the paper yours
 
@@ -30,7 +32,7 @@ Tap **Done** to keep reading. The page number can change with the new line break
 
 ## Sync
 
-Insert a microSD card before boot. Tap **Sync** at the top right and choose a storage limit. **Done** returns to reading. The latest paper arrives first. Articles arrive in batches while you read. The Plus checks for updates when it reconnects and every 15 minutes while awake. Use **Sync now** for an extra check.
+Insert a microSD card before boot. Choose **☰ → Sync** while reading or **Sync** at the top of a feed list. Pick a storage limit. **Done** returns to reading. The latest paper arrives first. Articles arrive in batches while you read. The Plus checks for updates when it reconnects and every 15 minutes while awake. Use **Sync now** for an extra check.
 
 The paper and downloaded sources are available without a network. Tap **Sync** to check the post count, storage use and queued reads. Reconnecting sends read decisions to Edition and preserves newer unread choices made elsewhere. **Save** and **Unsave** require a connection. The removable card contains unencrypted text. See [Edition sync](edition-offline.md) for the server version, selection limits and reconciliation rules.
 
