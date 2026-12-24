@@ -20,6 +20,7 @@ public:
     static constexpr size_t maxText = 384*1024;
     std::shared_ptr<const Paper> savedPaper(const std::string& root, const Hub& account);
     bool isRead(const std::string& id) const;
+    size_t locationCount() const { return locations.size(); }
     bool mount(const std::string& root, const Hub& account, unsigned mib,
                const std::function<void()>& serve = {});
     bool identify(const std::string& library, const std::string& generation);

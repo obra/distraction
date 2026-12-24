@@ -315,17 +315,25 @@ void Edition::readAhead() {
     auto sectionAt = esp_timer_get_time();
     ESP_LOGI("Evener","section_ms=%u rows=%u",unsigned((sectionAt-start)/1000),unsigned(page->topic->sections.size()));
 #endif
+    // A ranked section can consist entirely of clusters. Warm the first
+    // available source in reading order, including an inline citation.
     for (size_t i=0; i<page->topic->sections.size() && !interrupted; ++i) {
         auto& item = page->topic->sections[i];
-        if (item.kind!="article" || !cache->contains(item.sources.front())) continue;
-        readPaper(*page,{News::Single,i},false);
-#ifdef ESP_PLATFORM
-        if (page->article)
-            ESP_LOGI("Evener","article_ms=%u bytes=%u image=%u",unsigned((esp_timer_get_time()-sectionAt)/1000),
-                     unsigned(page->article->text.size()),unsigned(bool(page->image)));
-#endif
+        auto found = std::find_if(item.sources.begin(),item.sources.end(),[&](const auto& id) {
+            return cache->contains(id);
+        });
+        if (found==item.sources.end()) continue;
+        readPaper(*page,{News::Full,i},false);
+        if (item.kind=="story" && !interrupted)
+            readPaper(*page,{News::Citation,size_t(found-item.sources.begin())},false);
         break;
     }
+#ifdef ESP_PLATFORM
+    ESP_LOGI("Evener","article_ms=%u bytes=%u image=%u citation=%u indexed=%u",
+             unsigned((esp_timer_get_time()-sectionAt)/1000),
+             page->article ? unsigned(page->article->text.size()) : 0u,unsigned(bool(page->image)),
+             unsigned(page->article && page->contents!=News::Topic),unsigned(cache->locationCount()));
+#endif
     ahead = std::move(page);
 }
 
@@ -654,13 +662,6 @@ void Edition::readStory(Issue& issue, NewsRequest request, bool online) {
         issue.offset = issue.section / Issue::sectionRows * Issue::sectionRows;
         issue.contents = News::None;
         if (issue.brief()->kind!="article") return;
-        if (ahead && ahead->article && ahead->brief()==issue.brief()) {
-            issue.stories = ahead->stories;
-            issue.article = ahead->article;
-            issue.selected = 0;
-            issue.contents = News::Topic;
-            return;
-        }
         // A missing body still has a headline and snippet to page past.
         request.row = 0;
     }
@@ -668,6 +669,13 @@ void Edition::readStory(Issue& issue, NewsRequest request, bool online) {
     const auto& section = *issue.brief();
     Story source;
     source.id = section.sources[request.row];
+    if (ahead && ahead->article && ahead->brief()==issue.brief() && ahead->article->id==source.id) {
+        issue.stories = ahead->stories;
+        issue.article = ahead->article;
+        issue.selected = 0;
+        if (request.action!=News::Citation) issue.contents = News::Topic;
+        return;
+    }
     source.title = section.credits[request.row].title;
     source.source = section.credits[request.row].outlet;
     auto post = cache ? cache->find(source.id) : nullptr;

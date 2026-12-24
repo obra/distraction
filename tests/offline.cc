@@ -84,6 +84,37 @@ int main(int argc, char** argv) {
     assert(card.find(first)->saved && card.find(first)->headline == "Offshore weather");
     assert(card.text(first).size() == 22500 && card.text(second) == "A short dispatch.");
     auto owner = [](const Hub&) { return true; };
+    {
+        // A section of written stories still has full source articles.
+        auto root = std::filesystem::path(argv[2])/"clusters";
+        assert(std::filesystem::create_directory(root));
+        Archive library;
+        assert(library.mount(root,server,16) && library.identify("daily","issue"));
+        Post post;
+        post.id = "28";
+        post.version = "harbor";
+        post.bytes = 4;
+        assert(library.append(post,0,"tide") && library.commit());
+        assert(library.updatePaper(R"({"library_id":"daily","generation":"issue","sections":[
+            {"kind":"lead","title":"Today"},{"kind":"topic","topic_id":8,"title":"Local"}]})"));
+        assert(library.topic(1,8,R"({"library_id":"daily","generation":"issue","topic_id":8,"sections":[
+            {"kind":"story","title":"Harbor","sources":[27,28],"credits":[{},{}]}]})"));
+        Edition opening(wire,server,"reader.invalid",owner);
+        opening.configure(root,16,storeBudget);
+        assert(opening.restorePaper());
+        opening.readAhead();
+        std::filesystem::rename(root,root.parent_path()/"clusters-away");
+        opening.submit({News::Full,1});
+        opening.readPending();
+        assert(opening.view()->brief()->title=="Harbor" && !opening.view()->article);
+        opening.submit({News::Citation,1});
+        opening.readPending();
+        assert(opening.view()->article && opening.view()->article->text=="tide");
+        opening.submit({News::Back});
+        opening.readPending();
+        assert(!opening.view()->article && opening.view()->brief()->title=="Harbor");
+        std::filesystem::rename(root.parent_path()/"clusters-away",root);
+    }
     Edition app(wire,server,"reader.invalid",owner);
     app.configure(argv[2],0,storeBudget);
     Screen screen;
