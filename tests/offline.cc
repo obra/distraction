@@ -37,12 +37,25 @@ int main(int argc, char** argv) {
         auto before = card.posts.size();
         sync.start();
         for (int i = 0; i < 9 && sync.running(); ++i) {
+            bool empty = card.posts.empty();
             sync.step(card,wire,server,stop,{});
             if (!pass && !i) {
                 // A disconnect after the paper must still leave a readable lead.
                 Archive reopened;
                 assert(reopened.mount(argv[2],server,16));
                 assert(reopened.paper && reopened.paper->sections.front().kind=="lead");
+            }
+            if (empty && !card.posts.empty()) {
+                // The first text batch belongs to today's paper. Each page
+                // gets a picture before Science downloads its other three.
+                assert(card.feeds.empty() && card.find(second));
+                auto science = card.topic(2,card.paper->sections[2].topicID);
+                auto transport = card.topic(3,card.paper->sections[3].topicID);
+                assert(science && transport && card.topic(4,card.paper->sections[4].topicID));
+                assert(card.image(transport->sections.front()));
+                assert(card.find(science->sections.front().sources.front()));
+                assert(std::count_if(science->sections.begin(),science->sections.end(),
+                    [&](const Section& item) { return bool(card.image(item)); })==1);
             }
         }
         assert(sync.error.empty());

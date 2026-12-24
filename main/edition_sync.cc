@@ -63,22 +63,10 @@ void EditionSync::include(const std::string& id) {
 }
 
 #if !FREEINK_DEVICE_X4
-void EditionSync::selectImage(const Archive& cache, const Section& item) {
+void EditionSync::selectImage(const Archive& cache, const Section& item, size_t rank) {
     imageVersions.insert(item.imageVersion);
     if (cache.image(item)) ++hits;
-    else images.emplace_back(item.imageVersion,item.imageArticle);
-}
-
-void EditionSync::includeImages(const Archive& cache, const Paper& page, size_t count) {
-    for (const auto& item : page.sections) {
-        if (item.imageVersion.empty() || imageVersions.count(item.imageVersion)) continue;
-        if (count) {
-            selectImage(cache,item);
-            --count;
-        } else if (extraImages.size()<Archive::maxImages) {
-            extraImages.emplace_back(item.imageVersion,item.imageArticle);
-        }
-    }
+    else images.emplace(rank,ImageRef{item.imageVersion,item.imageArticle});
 }
 
 void EditionSync::reportImages() const {
@@ -88,6 +76,25 @@ void EditionSync::reportImages() const {
 #endif
 }
 #endif
+
+void EditionSync::includePage(const Archive& cache, const Paper& page) {
+#if !FREEINK_DEVICE_X4
+    size_t rank = 0;
+    const auto count = phase == Identity ? Archive::paperImages : Archive::topicImages;
+#endif
+    for (const auto& item : page.sections) {
+        for (const auto& id : item.sources) {
+            if (phase == Topics && topicSources.size() < Archive::maxPosts) topicSources.insert(id);
+            if (!cache.find(id) && seen.size() < Archive::maxPosts) include(id);
+        }
+#if !FREEINK_DEVICE_X4
+        if (item.imageVersion.empty() || imageVersions.count(item.imageVersion)) continue;
+        if (rank < count) selectImage(cache,item,rank++);
+        else if (extraImages.size()<Archive::maxImages)
+            extraImages.emplace_back(item.imageVersion,item.imageArticle);
+#endif
+    }
+}
 
 bool EditionSync::plan(Archive& cache, const std::string& held) {
     // Round-robin within each priority so a busy feed cannot fill the card.
@@ -165,22 +172,28 @@ void EditionSync::step(Archive& cache, const Wire& wire, const Hub& server,
                 Section item;
                 item.imageVersion = version;
                 item.imageArticle = id;
-                selectImage(cache,item);
+                selectImage(cache,item,Archive::paperImages);
             }
             extraImages.clear();
             // Only a complete set of pages can retire the previous selection.
             cache.keepImages(imageVersions);
             if (images.empty()) reportImages();
 #endif
-            phase = Stars;
+            // Revalidate missing newspaper sources before scanning feeds.
+            phase = Subscriptions;
+            if (!queue.empty()) {
+                phase = Details;
+                afterDetails = Subscriptions;
+            }
         }
     }
     auto request = phase;
 #if !FREEINK_DEVICE_X4
-    // Finish the empty-card checkpoint before alternating batches with
-    // pictures. Rank the final bodies using the actual space left.
-    if (resume == Idle && phase != Reads && (imageTurn || phase == Plan) && !images.empty()) {
-        if (cache.imageRoom(images.front().first)) request = Images;
+    // Give the paper and each ranked page one picture before text.
+    // Alternate later rounds with text batches, keeping page order on ties.
+    if (phase != Reads && !images.empty() &&
+        (images.begin()->first == 0 || (resume == Idle && (imageTurn || phase == Plan)))) {
+        if (cache.imageRoom(images.begin()->second.first)) request = Images;
         else if (phase == Plan) {
             images.clear();
             reportImages();
@@ -194,7 +207,7 @@ void EditionSync::step(Archive& cache, const Wire& wire, const Hub& server,
     if (request == Topics) path = "/api/offline/topics/"+std::to_string(topicID);
 #if !FREEINK_DEVICE_X4
     else if (request == Images) {
-        auto& [version,id] = images.front();
+        auto& [version,id] = images.begin()->second;
         path = "/api/offline/images/"+std::to_string(id)+"?version="+version;
     }
 #endif
@@ -269,14 +282,14 @@ void EditionSync::step(Archive& cache, const Wire& wire, const Hub& server,
 #if !FREEINK_DEVICE_X4
     if (request == Images) {
         auto encoded = status==200 && reply ? cJSON_PrintUnformatted(reply.get()) : nullptr;
-        if (encoded && cache.saveImage(images.front().first,encoded)) ++downloaded;
+        if (encoded && cache.saveImage(images.begin()->second.first,encoded)) ++downloaded;
         cJSON_free(encoded);
-        images.pop_front();
+        images.erase(images.begin());
         imageTurn = false;
         reportImages();
         return;
     }
-    imageTurn = resume == Idle && (phase == Details || phase == Topics);
+    imageTurn = phase == Details;
 #endif
     if (status == 409 && phase != Bodies) return fail(different);
     if (status == 404 || status == 409) return fail("Sync unavailable. Try again.");
@@ -310,14 +323,6 @@ void EditionSync::step(Archive& cache, const Wire& wire, const Hub& server,
                 if (seen.insert(id).second) cached.push_back(id);
             } else include(id);
         }
-        // Let the first short batch reach an empty reader immediately. Then
-        // fetch missing citations alongside the first full page of headlines.
-        if (!firstPage && phase == Unread && !citations && cache.paper) {
-            citations = true;
-            for (const auto& section : cache.paper->sections)
-                for (const auto& id : section.sources)
-                    if (!cache.find(id) && seen.size() < Archive::maxPosts) include(id);
-        }
         auto next = field(root,"continuation");
         if (!next.empty() && (!decimal(next) || next == cursor || !refs->child)) return fail(invalid);
         if (!next.empty() && seen.size() < (phase == Unread ? 2048 : Archive::maxPosts)) {
@@ -326,7 +331,7 @@ void EditionSync::step(Archive& cache, const Wire& wire, const Hub& server,
             else afterDetails = phase;
         } else {
             cursor.clear();
-            if (phase == Unread) afterDetails = Topics;
+            if (phase == Unread) afterDetails = Stars;
             else if (phase == Stars) afterDetails = Recent;
             else {
                 afterDetails = Idle;
@@ -348,16 +353,10 @@ void EditionSync::step(Archive& cache, const Wire& wire, const Hub& server,
         cJSON_free(encoded);
         if (!page) return fail(cardError);
         ++topics;
-#if !FREEINK_DEVICE_X4
-        includeImages(cache,*page,Archive::topicImages);
-#endif
+        includePage(cache,*page);
 #ifdef ESP_PLATFORM
         ESP_LOGI("Evener","topic=cached rows=%u",unsigned(page->sections.size()));
 #endif
-        for (const auto& item : page->sections) for (const auto& id : item.sources) {
-            if (seen.size()<Archive::maxPosts) include(id);
-            if (seen.count(id)) topicSources.insert(id);
-        }
         ++topicSlot;
         return;
     }
@@ -368,10 +367,8 @@ void EditionSync::step(Archive& cache, const Wire& wire, const Hub& server,
         // A fresh card needs the library identity to reopen the paper
         // even if the connection drops before any text arrives.
         if (!saved || (newLibrary && !cache.commit())) return fail(cardError);
-#if !FREEINK_DEVICE_X4
-        includeImages(cache,*cache.paper,Archive::paperImages);
-#endif
-        phase = cache.pending.empty() ? Subscriptions : Reads;
+        includePage(cache,*cache.paper);
+        phase = Topics;
         return;
     }
     if (phase == Reads || phase == Details) {

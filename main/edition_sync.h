@@ -15,8 +15,8 @@ public:
     std::string error;
     bool revoked = false, conflict = false;
 private:
-    enum Phase { Idle, Identity, Reads, Subscriptions, Unread, Topics, Stars, Recent, Details, Images, Plan, Bodies };
-    Phase phase = Idle, resume = Idle, afterDetails = Idle, afterReads = Subscriptions;
+    enum Phase { Idle, Identity, Reads, Topics, Subscriptions, Unread, Stars, Recent, Details, Images, Plan, Bodies };
+    Phase phase = Idle, resume = Idle, afterDetails = Idle, afterReads = Idle;
     std::deque<std::string> cached;
     std::string cursor;
     std::set<std::string> seen;
@@ -26,15 +26,17 @@ private:
     std::set<std::string> topicSources;
 #if !FREEINK_DEVICE_X4
     std::set<std::string> imageVersions;
-    std::deque<std::pair<std::string,uint64_t>> images, extraImages;
+    using ImageRef = std::pair<std::string,uint64_t>;
+    std::multimap<size_t,ImageRef> images;
+    std::deque<ImageRef> extraImages;
     unsigned downloaded = 0, hits = 0;
     bool imageTurn = false;
-    void selectImage(const Archive& cache, const Section& item);
-    void includeImages(const Archive& cache, const Paper& page, size_t count);
+    void selectImage(const Archive& cache, const Section& item, size_t rank);
     void reportImages() const;
 #endif
-    bool changed = false, citations = false;
+    bool changed = false;
     void include(const std::string& id);
+    void includePage(const Archive& cache, const Paper& page);
     bool plan(Archive& cache, const std::string& held);
     void fail(const char* message);
 };
