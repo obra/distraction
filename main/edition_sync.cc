@@ -62,6 +62,24 @@ void EditionSync::include(const std::string& id) {
     if (seen.insert(id).second) queue.push_back(id);
 }
 
+#if !FREEINK_DEVICE_X4
+void EditionSync::includeImages(const Archive& cache, const Paper& page, size_t count) {
+    for (auto& item : page.sections) {
+        if (item.imageVersion.empty() || !imageVersions.insert(item.imageVersion).second) continue;
+        if (cache.image(item)) ++hits;
+        else images.emplace_back(item.imageVersion,item.imageArticle);
+        if (!--count) break;
+    }
+}
+
+void EditionSync::reportImages() const {
+#ifdef ESP_PLATFORM
+    unsigned tried = imageVersions.size()-images.size();
+    ESP_LOGI("Evener","images=%u downloaded=%u hits=%u skipped=%u",tried,downloaded,hits,tried-downloaded-hits);
+#endif
+}
+#endif
+
 bool EditionSync::plan(Archive& cache, const std::string& held) {
     // Round-robin within each priority so a busy feed cannot fill the card.
     std::sort(candidates.begin(),candidates.end(),[](auto& a, auto& b) {
@@ -128,18 +146,47 @@ void EditionSync::step(Archive& cache, const Wire& wire, const Hub& server,
             }
             ++topicSlot;
         }
-        if (!topicID) phase = Stars;
+        if (!topicID) {
+#if !FREEINK_DEVICE_X4
+            // Only a complete set of pages can retire the previous selection.
+            cache.keepImages(imageVersions);
+            if (images.empty()) reportImages();
+#endif
+            phase = Stars;
+        }
     }
-    if (phase == Topics) path = "/api/offline/topics/"+std::to_string(topicID);
-    else if (phase == Identity) path = "/api/offline/paper";
-    else if (phase == Subscriptions) path = reader+"subscription/list?output=json";
-    else if (phase == Unread || phase == Stars || phase == Recent) {
+    auto request = phase;
+#if !FREEINK_DEVICE_X4
+    // Finish the empty-card checkpoint before alternating batches with
+    // pictures. Rank the final bodies using the actual space left.
+    if (resume == Idle && phase != Reads && (imageTurn || phase == Plan) && !images.empty()) {
+        if (cache.imageRoom(images.front().first)) request = Images;
+        else if (phase == Plan) {
+            images.clear();
+            reportImages();
+        }
+    }
+#endif
+    if (request == Plan) {
+        if (!plan(cache,held)) return fail(cardError);
+        request = phase = Bodies;
+    }
+    if (request == Topics) path = "/api/offline/topics/"+std::to_string(topicID);
+#if !FREEINK_DEVICE_X4
+    else if (request == Images) {
+        auto& [version,id] = images.front();
+        path = "/api/offline/images/"+std::to_string(id)+"?version="+version;
+    }
+#endif
+    else if (request == Identity) path = "/api/offline/paper";
+    else if (request == Subscriptions) path = reader+"subscription/list?output=json";
+    else if (request == Unread || request == Stars || request == Recent) {
         auto count = firstPage ? Issue::pageSize : 128;
         path = reader+"stream/items/ids?output=json&n="+std::to_string(count)+"&s=user/-/state/com.google/";
         path += phase == Stars ? "starred" : "reading-list";
         if (phase == Unread) path += "&xt=user/-/state/com.google/read";
         if (!cursor.empty()) path += "&c="+cursor;
-    } else if (phase == Reads || phase == Details) {
+    } else if (request == Reads || request == Details) {
         const bool writing = phase == Reads;
         path = writing ? "/api/offline/read" : "/api/offline/revalidate";
         body = "{\"library_id\":"+quote(cache.library)+",\"generation\":"+quote(cache.generation)+",";
@@ -199,6 +246,18 @@ void EditionSync::step(Archive& cache, const Wire& wire, const Hub& server,
         revoked = true;
         return;
     }
+#if !FREEINK_DEVICE_X4
+    if (request == Images) {
+        auto encoded = status==200 && reply ? cJSON_PrintUnformatted(reply.get()) : nullptr;
+        if (encoded && cache.saveImage(images.front().first,encoded)) ++downloaded;
+        cJSON_free(encoded);
+        images.pop_front();
+        imageTurn = false;
+        reportImages();
+        return;
+    }
+    imageTurn = resume == Idle && (phase == Details || phase == Topics);
+#endif
     if (status == 409 && phase != Bodies) return fail(different);
     if (status == 404 || status == 409) return fail("Sync unavailable. Try again.");
     if (status != 200 || !reply) return fail("Sync paused. Will retry.");
@@ -258,10 +317,7 @@ void EditionSync::step(Archive& cache, const Wire& wire, const Hub& server,
         }
         if (!queue.empty()) phase = Details;
         else if (afterDetails != Idle) phase = afterDetails;
-        else {
-            if (!plan(cache,held)) return fail(cardError);
-            phase = Bodies;
-        }
+        else phase = Plan;
         return;
     }
     if (!cache.identify(field(root,"library_id"),field(root,"generation"))) return fail(different);
@@ -271,6 +327,9 @@ void EditionSync::step(Archive& cache, const Wire& wire, const Hub& server,
         cJSON_free(encoded);
         if (!page) return fail(cardError);
         ++topics;
+#if !FREEINK_DEVICE_X4
+        includeImages(cache,*page,Archive::topicImages);
+#endif
 #ifdef ESP_PLATFORM
         ESP_LOGI("Evener","topic=cached rows=%u",unsigned(page->sections.size()));
 #endif
@@ -286,6 +345,9 @@ void EditionSync::step(Archive& cache, const Wire& wire, const Hub& server,
         bool saved = encoded && cache.updatePaper(encoded);
         cJSON_free(encoded);
         if (!saved) return fail(cardError);
+#if !FREEINK_DEVICE_X4
+        includeImages(cache,*cache.paper,Archive::paperImages);
+#endif
         phase = cache.pending.empty() ? Subscriptions : Reads;
         return;
     }
@@ -356,10 +418,7 @@ void EditionSync::step(Archive& cache, const Wire& wire, const Hub& server,
             }
             if (queue.empty()) {
                 if (afterDetails != Idle) phase = afterDetails;
-                else {
-                    if (!plan(cache,held)) return fail(cardError);
-                    phase = Bodies;
-                }
+                else phase = Plan;
             }
         }
         return;

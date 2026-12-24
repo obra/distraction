@@ -30,7 +30,7 @@ public:
     std::shared_ptr<const InkImage> image(const Section& section) const;
     bool saveImage(const std::string& version, const std::string& data);
     void keepImages(const std::set<std::string>& versions);
-    bool imageRoom() const;
+    bool imageRoom(const std::string& version) const;
 #endif
     std::shared_ptr<const Paper> paper;
     void report(const char* stage) const;

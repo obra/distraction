@@ -30,7 +30,7 @@ void pictures(const std::string& card, const Hub& account) {
     assert(!cache.image(story));
     assert(!cache.saveImage(story.imageVersion,bitmap)); // Nonzero row padding.
     assert(!cache.saveImage(story.imageVersion,R"({"width":9,"height":2,"bits":"gIA=","version":"0123456789abcdef0123456789abcdef"})"));
-    assert(!cache.saveImage(story.imageVersion,R"({"width":577,"height":1,"bits":"?","version":"0123456789abcdef0123456789abcdef"})"));
+    assert(!cache.saveImage(story.imageVersion,R"({"width":8,"height":1,"bits":"g?==","version":"0123456789abcdef0123456789abcdef"})"));
     assert(!cache.saveImage(story.imageVersion,R"({"width":8,"height":1,"bits":"gA==","version":"fedcba9876543210fedcba9876543210"})"));
     assert(cache.used()==before);
     auto valid = R"({"width":9,"height":2,"bits":"gIAAAA==","version":"0123456789abcdef0123456789abcdef"})";
@@ -54,6 +54,19 @@ void pictures(const std::string& card, const Hub& account) {
     assert(cache.saveImage(story.imageVersion,valid) && cache.image(story));
     cache.keepImages({});
     assert(!cache.image(story) && cache.used()==before);
+    auto full = [&](size_t width, size_t height) {
+        auto reply = "{\"width\":"+std::to_string(width)+",\"height\":"+std::to_string(height)+
+                     ",\"bits\":\""+std::string((width+7)/8*height/3*4,'A')+"\",\"version\":\""+story.imageVersion+"\"}";
+        return cache.saveImage(story.imageVersion,reply);
+    };
+    assert(!full(577,288) && !full(576,289));
+    assert(full(576,288));
+    image = cache.image(story);
+    assert(image && image->bits.size()==576*288/8);
+    auto room = cache.space(16), used = cache.used();
+    assert(room+used<=16*1024*1024);
+    cache.keepImages({});
+    assert(used>cache.used() && cache.space(16)-room==used-cache.used());
 }
 
 int main() {
