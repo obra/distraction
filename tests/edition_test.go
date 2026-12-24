@@ -7,6 +7,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"io/fs"
@@ -174,7 +175,7 @@ Three boats are bringing books to the little libraries along the coast. The last
 	}
 	site := s.server
 	publisher := &railwayPublisher{}
-	var recentContinuations atomic.Int32
+	var recentContinuations, batches, warmBatches atomic.Int32
 	if !portable {
 		path := filepath.Join(filepath.Dir(os.Getenv("METALIO_TEST")), "..", "main", "generated", "railway.epub")
 		book, err := zip.OpenReader(path)
@@ -196,6 +197,21 @@ Three boats are bringing books to the little libraries along the coast. The last
 			Feeds: service.NewFeedService(s.db, nil, nil, nil), Tokens: s.tokens,
 		})
 		site = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/api/offline/topics" && r.Method == "POST" {
+				batches.Add(1)
+				body, err := io.ReadAll(r.Body)
+				var input struct {
+					IDs      []int64  `json:"topic_ids"`
+					Versions []string `json:"known_versions"`
+				}
+				if err != nil || json.Unmarshal(body, &input) != nil {
+					t.Error("invalid section request")
+				}
+				r.Body = io.NopCloser(bytes.NewReader(body))
+				if len(input.IDs) == 3 && len(input.Versions) == 3 && input.Versions[0] != "" && input.Versions[1] != "" && input.Versions[2] != "" {
+					warmBatches.Add(1)
+				}
+			}
 			query := r.URL.Query()
 			if query.Get("s") == statePrefix+"reading-list" && !query.Has("xt") && query.Has("c") {
 				recentContinuations.Add(1)
@@ -237,6 +253,9 @@ Three boats are bringing books to the little libraries along the coast. The last
 		}
 	}
 	expect("offline")
+	if batches.Load() != 3 || warmBatches.Load() != 2 {
+		t.Fatalf("three passes should have one section batch each and two with all versions after remount, got %d and %d", batches.Load(), warmBatches.Load())
+	}
 	if n := publisher.requests.Load(); n != 5 {
 		t.Fatalf("first card made %d image requests, want 5", n)
 	}
