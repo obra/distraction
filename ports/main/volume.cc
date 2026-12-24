@@ -54,7 +54,7 @@ struct Archive {
     }
 
     int locate(const std::string& path) {
-        return mz_zip_reader_locate_file(&zip,path.c_str(),nullptr,exact);
+        return path.empty() ? -1 : mz_zip_reader_locate_file(&zip,path.c_str(),nullptr,exact);
     }
 
     bool checksum(uint32_t& crc) const {
@@ -183,6 +183,7 @@ struct Reader {
     Archive& book;
     std::string package;
     char ids[4096];
+    static constexpr int nonText = -2;
     struct Item { uint16_t id; int16_t file; } items[256];
     uint16_t order[512];
     size_t names = 0, count = 0, chapters = 0;
@@ -266,13 +267,13 @@ struct Reader {
             names += id.size();
             ids[names++] = 0;
             item.file = type == "application/xhtml+xml" || type == "text/html"
-                      ? book.locate(resolve(package,attr(attrs,"href"))) : -2;
+                      ? book.locate(resolve(package,attr(attrs,"href"))) : nonText;
         }
         if (part == Package && !end && name == "itemref" && attr(attrs,"linear") != "no") {
             auto id = attr(attrs,"idref");
             for (size_t i=0; i<count; ++i) {
                 if (id != ids+items[i].id) continue;
-                if (items[i].file == -2) return true;
+                if (items[i].file == nonText) return true;
                 if (items[i].file < 0 || chapters == std::size(order)) return false;
                 order[chapters++] = items[i].file;
                 return true;
@@ -388,12 +389,12 @@ bool Volume::open(const std::string& epubFile, const std::string& cacheDirectory
         fd = ::open(path.c_str(),flags);
     }
     if (fd < 0) return false;
-    cache.reset(fdopen(fd,"r+b"));
-    if (!cache) {
+    decltype(cache) candidate(fdopen(fd,"r+b"),fclose);
+    if (!candidate) {
         close(fd);
         return false;
     }
-    auto* file = cache.get();
+    auto* file = candidate.get();
     struct stat info{};
     if (fstat(fd,&info) || !S_ISREG(info.st_mode) || info.st_nlink > 1) return false;
     char expected[stamp+1];
@@ -411,6 +412,7 @@ bool Volume::open(const std::string& epubFile, const std::string& cacheDirectory
             while (auto n = fread(chunk,1,sizeof(chunk),file)) crc = mz_crc32(crc,chunk,n);
             signature(expected,source,crc);
             if (!ferror(file) && !memcmp(saved,expected,stamp)) {
+                cache = std::move(candidate);
                 bytes = info.st_size-header;
                 message.clear();
                 return true;
@@ -451,6 +453,7 @@ bool Volume::open(const std::string& epubFile, const std::string& cacheDirectory
     signature(expected,source,reader->crc);
     if (fseek(file,marker.size(),SEEK_SET) || fwrite(expected,1,stamp,file) != stamp ||
         fflush(file) || fsync(fd)) return false;
+    cache = std::move(candidate);
     bytes = reader->bytes;
     message.clear();
     return true;

@@ -73,6 +73,12 @@ def check(tmp):
     for path in ("../../../outside", "https://invalid/", "../one%GGtwo.xhtml"):
         make_book(book, b"bad", package.replace("../one%20two.xhtml", path))
         read(success=False)
+    item = "<opf:itemref idref='first'/>"
+    make_book(book, b"x"*(6*1024*1024), package.replace(item, item*4))
+    read(success=False)
+    with book.open("wb") as oversized:
+        oversized.truncate(128*1024*1024+1)
+    read(success=False)
     make_book(book, b"OK")
     book.write_bytes(book.read_bytes().replace("最後".encode(), "最初".encode()))
     read(success=False)
@@ -82,6 +88,13 @@ def check(tmp):
         for i in range(500):
             archive.writestr(f"extra{i}", b"")
     read(success=False)
+    owned = tmp / "other-cache.txt"
+    output.rename(owned)
+    before = owned.read_bytes()
+    output.symlink_to(owned)
+    read(":railway", success=False)
+    assert owned.read_bytes() == before
+    output.unlink()
     output.write_text("Unrelated file")
     read(":railway", success=False)
     assert output.read_text() == "Unrelated file"
