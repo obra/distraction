@@ -1,6 +1,7 @@
 #include "archive.h"
 #include "json.h"
 #include <algorithm>
+#include <array>
 #include <cerrno>
 #include <cstdio>
 #include <cstring>
@@ -263,40 +264,66 @@ bool Archive::mount(const std::string& root, const Hub& account, unsigned mib) {
     if (!directory(folder+"catalog")) return false;
     std::string data;
     if (!load("index",catalogNumber,data,catalogBytes)) return false;
-    // FAT resolves a long filename by walking its directory. Collect names
-    // and sizes once so mounting a library does not scan it once per post.
-    std::map<std::string,size_t> bodies;
-    auto record = [&](const std::string& name, size_t size) {
-        if (name.starts_with("topic-")) topicBytes += cost(size);
-#if !FREEINK_DEVICE_X4
-        if (name.starts_with("i-") && imageVersion(name.substr(2))) {
-            images.emplace(name.substr(2),cost(size));
-            imageBytes += cost(size);
-        }
-#endif
-        if (name.size() == 66 && name.starts_with("p-") &&
-            name.find_first_not_of("0123456789abcdef",2) == name.npos)
-            bodies.emplace(folder+name,size);
+    // FAT resolves a long filename by scanning the directory. Walk each
+    // bucket once and keep binary hashes instead of allocating full paths.
+    struct BodyFile {
+        std::array<unsigned char,32> hash;
+        uint32_t size;
     };
-#ifdef ESP_PLATFORM
-    FF_DIR dir{};
-    auto path = "0:"+folder.substr(root.size(),folder.size()-root.size()-1);
-    if (f_opendir(&dir,path.c_str()) != FR_OK) return false;
-    FILINFO entry{};
-    FRESULT result;
-    while ((result = f_readdir(&dir,&entry)) == FR_OK && entry.fname[0])
-        if (!(entry.fattrib & AM_DIR)) record(entry.fname,entry.fsize);
-    if (f_closedir(&dir) != FR_OK || result != FR_OK) return false;
-#else
-    DIR* dir = opendir(folder.c_str());
-    if (!dir) return false;
-    while (auto entry = readdir(dir)) {
-        struct stat info{};
-        if (!lstat((folder+entry->d_name).c_str(),&info) && S_ISREG(info.st_mode))
-            record(entry->d_name,info.st_size);
-    }
-    closedir(dir);
+    std::vector<BodyFile> bodies;
+    auto record = [&](const std::string& bucket, const std::string& name, size_t size) {
+        if (bucket.empty()) {
+            if (name.starts_with("topic-")) topicBytes += cost(size);
+#if !FREEINK_DEVICE_X4
+            if (name.starts_with("i-") && imageVersion(name.substr(2))) {
+                images.emplace(name.substr(2),cost(size));
+                imageBytes += cost(size);
+            }
 #endif
+        } else if (name.size()==66 && name.starts_with("p-") && name[2]==bucket.back()) {
+            BodyFile file{{},uint32_t(size)};
+            if (!sodium_hex2bin(file.hash.data(),32,name.c_str()+2,64,nullptr,nullptr,nullptr))
+                bodies.push_back(file);
+        }
+    };
+    auto scan = [&](const std::string& bucket) {
+        std::string path = folder+bucket;
+#ifdef ESP_PLATFORM
+        FF_DIR dir{};
+        auto fat = "0:"+path.substr(std::string("/sdcard").size());
+        if (f_opendir(&dir,fat.c_str()) != FR_OK) return false;
+        FILINFO entry{};
+        FRESULT result;
+        while ((result = f_readdir(&dir,&entry)) == FR_OK && entry.fname[0])
+            if (!(entry.fattrib & AM_DIR)) record(bucket,entry.fname,entry.fsize);
+        return f_closedir(&dir)==FR_OK && result==FR_OK;
+#else
+        DIR* dir = opendir(path.c_str());
+        if (!dir) return false;
+        while (auto entry = readdir(dir)) {
+            struct stat info{};
+            if (!lstat((path+"/"+entry->d_name).c_str(),&info) && S_ISREG(info.st_mode))
+                record(bucket,entry->d_name,info.st_size);
+        }
+        return !closedir(dir);
+#endif
+    };
+    if (!scan({})) return false;
+    for (char digit : std::string("0123456789abcdef")) {
+        auto bucket = std::string("b-")+digit;
+        if (!directory(folder+bucket) || !scan(bucket)) return false;
+    }
+    std::sort(bodies.begin(),bodies.end(),[](auto& a, auto& b){ return a.hash<b.hash; });
+    auto present = [&](const Post& post) {
+        auto name = digest(post.version);
+        std::array<unsigned char,32> hash;
+        if (sodium_hex2bin(hash.data(),32,name.c_str(),64,nullptr,nullptr,nullptr)) return false;
+        auto it = std::lower_bound(bodies.begin(),bodies.end(),hash,
+                                  [](auto& file, auto& key){ return file.hash<key; });
+        if (it==bodies.end() || it->hash!=hash || it->size!=post.bytes) return false;
+        it->size = UINT32_MAX;
+        return true;
+    };
     // Parse one row at a time so the DOM never contains the whole library.
     for (size_t start = 0; start < data.size();) {
         auto end = data.find('\n',start);
@@ -321,11 +348,9 @@ bool Archive::mount(const std::string& root, const Hub& account, unsigned mib) {
             pagesSize += bytes;
             if (!readPage(page)) return false;
             for (auto& [id,post] : loaded) {
-                auto file = bodies.find(body(post));
-                if (file!=bodies.end() && file->second==post.bytes) {
+                if (present(post)) {
                     if (posts.count(id)) return false;
                     catalog(post,page);
-                    bodies.erase(file);
                 } else dirty.insert(page);
             }
         } else return false;
@@ -344,7 +369,11 @@ bool Archive::mount(const std::string& root, const Hub& account, unsigned mib) {
     limit = mib;
     // Only collect our own content-addressed files. A reset may have happened
     // between renaming a completed body and committing the matching index.
-    for (auto& [path,size] : bodies) obsolete.insert(path);
+    for (const auto& file : bodies) if (file.size!=UINT32_MAX) {
+        char hex[65];
+        sodium_bin2hex(hex,sizeof hex,file.hash.data(),file.hash.size());
+        obsolete.insert(folder+"b-"+hex[0]+"/p-"+hex);
+    }
     if ((!dirty.empty() || !obsolete.empty()) && !commit()) return false;
     return resize(mib,{});
 }
@@ -555,7 +584,10 @@ bool Archive::acknowledge(const std::vector<std::string>& ids) {
     return true;
 }
 
-std::string Archive::body(const Post& post) const { return folder+"p-"+digest(post.version); }
+std::string Archive::body(const Post& post) const {
+    auto name = digest(post.version);
+    return folder+"b-"+name[0]+"/p-"+name;
+}
 size_t Archive::cost(size_t bytes) const { return (bytes+cluster-1)/cluster*cluster; }
 size_t Archive::space(unsigned mib) const {
     // Reserve both generations of every journal and page, a partial body

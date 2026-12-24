@@ -181,7 +181,7 @@ int main() {
     empty.id = "73";
     empty.version = "empty";
     assert(clean.append(empty,0,"") && clean.commit());
-    for (auto& file : fs::directory_iterator(folder))
+    for (auto& file : fs::recursive_directory_iterator(folder))
         if (file.path().filename().string().starts_with("p-") && file.file_size()==0) fs::remove(file.path());
     assert(clean.mount(card,account,32) && !clean.find("73") && clean.find("12"));
     Post large = post;
