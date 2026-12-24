@@ -9,6 +9,26 @@
 using namespace books;
 using Clock = std::chrono::steady_clock;
 
+void checkHeadings() {
+    Layout layout;
+    for (size_t n=1; n<=30; ++n) {
+        Chapter chapter;
+        for (size_t i=0; i<n; ++i) {
+            auto& verse = chapter.blocks.emplace_back();
+            verse.style = Style::Verse;
+            verse.text = "The train ran on.";
+        }
+        auto& title = chapter.blocks.emplace_back();
+        title.style = Style::Heading;
+        title.text = "The station on the far side of the water";
+        chapter.blocks.emplace_back().text = "It was low tide.";
+        for (int size : {3,1,4}) {
+            layout.compose(chapter,{.size=size,.paragraph=2});
+            assert(layout.pageAt({0,n,0}) == layout.pageAt({0,n+1,0}));
+        }
+    }
+}
+
 void checkSizes(Publication& book) {
     Chapter chapter;
     auto& block = chapter.blocks.emplace_back();
@@ -152,6 +172,7 @@ int main(int argc, char** argv) {
     assert(layout.render(book,art,0)->ink == plate->ink);
     checkParagraphs(book);
     checkSizes(book);
+    checkHeadings();
 
     Chapter paragraph;
     auto& words = paragraph.blocks.emplace_back().text;

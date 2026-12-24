@@ -12,6 +12,7 @@ namespace {
 using namespace evener;
 using namespace plus_font;
 constexpr int top = 66, bottom = 1140;
+constexpr int headingGap = 14;
 constexpr int margins[] = {26, 42, 64};
 
 const Font& face(const Block& b, size_t offset, int em) {
@@ -126,6 +127,7 @@ void Layout::compose(const Chapter& chapter, Format format, size_t section,
     Widths widths;
     int y = top;
     const int em = style.pixels(), margin = margins[style.margin];
+    const int bodyLeading = em+6+style.leading*6;
     const int gap = style.paragraph == 2 ? em/2 : style.paragraph*6;
     const int indent = style.indent == 2 ? em*3/2 : style.indent*em;
     auto place = [&](Line line) {
@@ -144,14 +146,28 @@ void Layout::compose(const Chapter& chapter, Format format, size_t section,
             y += height+14;
             continue;
         }
-        const int leading = b.style == Style::Heading ? 62 : em+6+style.leading*6;
+        const int leading = b.style == Style::Heading ? 62 : bodyLeading;
         const int inset = margin + (b.style == Style::Quote ? 32 : 0);
         const bool prose = b.style == Style::Body && i && chapter.blocks[i-1].style == Style::Body &&
                            chapter.blocks[i-1].media.empty() && b.align == Align::Default;
         if (y > top && b.style != Style::Verse)
             y += heading ? 22 : b.style == Style::Body ? gap : 6;
         if (y + (heading ? 3 : 2)*leading > bottom) y = top;
+        size_t beforeHeading = 0;
+        if (heading && y > top && !pages.empty() && i+1 < chapter.blocks.size()) {
+            const auto& next = chapter.blocks[i+1];
+            if (next.style == Style::Body && next.media.empty() && !next.newPage)
+                beforeHeading = pages.back().lines.size();
+        }
         for (size_t start = 0; start < b.text.size();) {
+            // A wrapped title needs room for the same two opening lines as
+            // the paragraph below it. Restart it at most once on a fresh page.
+            if (beforeHeading && y+leading+headingGap+gap+2*bodyLeading > bottom) {
+                pages.back().lines.resize(beforeHeading);
+                beforeHeading = 0;
+                start = 0;
+                y = top;
+            }
             if (y+leading > bottom) y = top;
             int x = inset;
             if (!start && prose) x += indent;
@@ -227,7 +243,7 @@ void Layout::compose(const Chapter& chapter, Format format, size_t section,
             if (b.style != Style::Verse)
                 while (start < b.text.size() && b.text[start] == ' ') ++start;
         }
-        if (heading) y += 14;
+        if (heading) y += headingGap;
     }
 }
 
