@@ -44,6 +44,36 @@ static void selectRow(const std::function<void(Input)>& press,int row) {
     } else press({Key::Tap,52,122+94*row});
 }
 
+// The lookahead turn belongs to the preceding page. Check every boundary in
+// both directions so a smaller request cannot duplicate or hide a message.
+static void checkHistory(evener::Reader& reader,const std::string& ref) {
+    using namespace evener;
+    auto page=[&](Operation op) {
+        reader.submit({op,ref});
+        reader.work(true,1800);
+        auto state=reader.view();
+        assert(state->problem.empty() && state->conversation);
+        std::vector<std::string> prompts;
+        for (auto& message:state->conversation->messages)
+            if (message.user) prompts.push_back(message.text);
+        assert(!prompts.empty());
+        return prompts;
+    };
+    std::vector<std::vector<std::string>> pages{page(Operation::Open)};
+    while (!reader.view()->conversation->older.empty()) {
+        assert(pages.size()<10);
+        pages.push_back(page(Operation::Older));
+    }
+    std::vector<std::string> expected{"Small screen test"}, actual;
+    for (int i=1;i<=9;++i) expected.push_back("Read history "+std::to_string(i));
+    while (!pages.empty()) {
+        if (!actual.empty()) assert(page(Operation::Newer)==pages.back());
+        actual.insert(actual.end(),pages.back().begin(),pages.back().end());
+        pages.pop_back();
+    }
+    assert(actual==expected && !reader.view()->history);
+}
+
 // Only the isolated loopback Hub learns the synthetic prompt.
 static void exerciseHub(uint16_t port) {
     using namespace evener;
@@ -63,6 +93,7 @@ static void exerciseHub(uint16_t port) {
     pairing.work(true,1600);
     assert(pairing.view()->paired && pairing.view()->sessions.size()==1);
     auto ref=pairing.view()->sessions[0].ref;
+    checkHistory(pairing,ref);
     width=FREEINK_DEVICE_X4 ? 480 : 552;
     int height=width==480 ? 800 : 768;
     Desk desk({width,height},".",wire);

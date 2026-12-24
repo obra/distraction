@@ -189,7 +189,10 @@ std::shared_ptr<Conversation> transcript(const cJSON* result, const Session& ses
     // Request one extra turn to detect history outside a full page.
     const bool extra = cJSON_GetArraySize(turns) > transcriptRows;
     auto first = cJSON_GetArrayItem(turns, extra ? 1 : 0);
-    if (extra || count(window, "withheldTurns") > 0) page->older = field(first, "id");
+    // The Hub's system prelude precedes every real turn. When it is the
+    // lookahead, the first visible prompt is already on this page.
+    const bool atStart = field(cJSON_GetArrayItem(turns, 0), "id") == "turn_system";
+    if (!atStart && (extra || count(window, "withheldTurns") > 0)) page->older = field(first, "id");
     for (auto turn = first; turn; turn = turn->next) {
         auto elision = get(turn, "elision");
         if (count(elision,"capWithheld") || count(elision,"truncatedBeyondCursorLimit") ||
