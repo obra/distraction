@@ -10,7 +10,7 @@ class Archive;
 class EditionSync;
 enum class News { None, Pair, Cancel, Inbox, Feeds, Saved, Unread, All, Open, Back, Previous, Next, Refresh, Save, ReadNext, NextFeed,
                   Storage, Budget, Sync, Paper, Topics, Stories, Section, Sources, Citation,
-                  Topic, TopicBack, TopicNext, TopicPrevious, Single, Lead };
+                  Topic, TopicBack, TopicNext, TopicPrevious, Single, Lead, Full };
 struct NewsRequest {
     News action = News::None;
     size_t row = 0;
@@ -124,6 +124,7 @@ private:
     void navigate(Issue& issue, NewsRequest request, int64_t now);
     void fetchPaper(Issue& issue);
     void openTopic(Issue& issue, NewsRequest request, bool online);
+    void readStory(Issue& issue, NewsRequest request, bool online);
     bool stream(Issue& issue);
     void open(Issue& issue, size_t row);
     void change(Issue& issue, bool saveArticle);

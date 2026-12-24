@@ -989,6 +989,8 @@ void editionPage(Panel& p, const Issue& issue, bool online, SectionIndex& index,
         destination(News::Inbox,"Inbox");
         destination(News::Feeds,"Feeds");
         destination(News::Saved,"Saved");
+        if (issue.topic && issue.article && issue.contents==News::Topic && online)
+            destination(News::Save,issue.article->saved ? "Unsave" : "Save");
         destination(News::Storage,"Sync");
         if (readable && !issue.article && issue.local && !issue.brief()->sources.empty() &&
             issue.brief()->credits.empty()) destination(News::Sources,"Brief sources");
@@ -1004,7 +1006,7 @@ void editionPage(Panel& p, const Issue& issue, bool online, SectionIndex& index,
             const auto& article = *issue.article;
             const auto key = "article/"+article.id+"/"+article.title+"/"+
                              std::to_string(std::hash<std::string>{}(article.text));
-            if (issue.front && layout.key != key) returnOffset = layout.anchor;
+            if (issue.front && issue.contents!=News::Topic && layout.key != key) returnOffset = layout.anchor;
             composeArticle(p,layout,f,key,article.title,article.text,nullptr,page,returnOffset);
         } else {
             auto key = "paper/"+issue.paper->date+"/"+std::to_string(issue.section)+"/"+section->title+
@@ -1085,9 +1087,11 @@ void editionPage(Panel& p, const Issue& issue, bool online, SectionIndex& index,
         const Section* section = readable && !issue.article ? issue.brief() : nullptr;
         bool lead = section && section->kind=="lead";
         bool brief = section && section->kind=="topic";
+        bool single = issue.topic && issue.article && issue.contents==News::Topic;
+        bool list = !readable && issue.topic && !issue.topic->sections.empty();
         std::string context;
         if (issue.article) {
-            link(News::Back,"< Back",0,0,148);
+            link(News::Back,single ? "< Story list" : "< Back",0,0,170);
             context = issue.article->source;
         } else if (lead) {
             setting(p,Action::Home,"< Home",0,1,154);
@@ -1099,11 +1103,16 @@ void editionPage(Panel& p, const Issue& issue, bool online, SectionIndex& index,
             link(News::Topics,"< Sections",0,0,170);
             context = brief ? "Brief   /   "+issue.paper->date : issue.paper->sections[issue.topicIndex].title;
         } else {
-            link(issue.topic ? News::TopicBack : News::Stories,issue.topic ? "< Section" : "< Stories",0,0,162);
+            link(issue.topic ? News::TopicBack : News::Stories,issue.topic ? "< Story list" : "< Stories",0,0,170);
             context = topicName(*section);
         }
         if (!notice.empty()) context = notice;
-        p.type(Label(),172,48,context,readable ? 324 : 410,true);
+        if (list) {
+            size_t resume = issue.section>=issue.offset && issue.section<issue.offset+Issue::sectionRows
+                          ? issue.section : issue.offset;
+            link(News::Full,"Full view",438,0,150,false,resume);
+        }
+        p.type(Label(),172,48,context,list ? 262 : readable ? 324 : 410,true);
         for (int k=0;k<3;++k) p.fill(613,26+11*k,36,4);
         p.controls.push_back({588,0,96,80,Action::EditionMenu,{}});
         p.fill(20,78,644,2);
@@ -1114,7 +1123,23 @@ void editionPage(Panel& p, const Issue& issue, bool online, SectionIndex& index,
             p.fill(20,readingFooter,644,1);
             p.fill(20,readingFooter-2,int(644*(page+1)/pages),4);
             p.type(Label(),247,readingFooter+49,std::to_string(page+1)+"  /  "+std::to_string(pages),190,true);
-            if (issue.article) {
+            bool more = page+1 < pages;
+            auto nextPage = [&] {
+                p.type(Label(),464,readingFooter+49,"Next  >",204,true);
+                p.controls.push_back({444,readingFooter,240,80,Action::PageNext,{}});
+            };
+            if (single || (issue.topic && !issue.article)) {
+                if (single) {
+                    if (!issue.article->read) link(News::ReadNext,"Mark read",0,readingFooter,220);
+                    else p.type(Label(),20,readingFooter+49,"Read",190);
+                } else p.type(Label(),20,readingFooter+49,coverage(*section),218);
+                auto next = issue.section+1;
+                if (more) nextPage();
+                else if (next<issue.topic->sections.size() || (online && !issue.topic->next.empty()))
+                    link(News::Full,"Next story  >",444,readingFooter,240,false,next);
+                else if (!issue.topic->next.empty()) p.type(Label(),444,readingFooter+49,"More online",240,true);
+                else link(single ? News::Back : News::TopicBack,"End  /  List",444,readingFooter,240);
+            } else if (issue.article) {
                 const auto& article = *issue.article;
                 if (online) link(News::Save,article.saved ? "Unsave" : "Save",0,readingFooter,210);
                 else if (article.saved) p.type(Label(),20,readingFooter+49,"Saved",190);
@@ -1124,16 +1149,15 @@ void editionPage(Panel& p, const Issue& issue, bool online, SectionIndex& index,
             } else {
                 const auto& paper = *issue.publication();
                 const auto next = issue.section+1;
-                bool more = page+1 < pages;
                 if (lead && more) link(News::Topics,"Sections",0,readingFooter,220);
-                else if (brief && section->topicID) link(News::Topic,"Open section",0,readingFooter,226,false,issue.section);
+                else if (brief && section->topicID) link(News::Topic,"Story list",0,readingFooter,226,false,issue.section);
                 else if (issue.local && section->credits.empty() && !section->sources.empty())
                     link(News::Sources,"Sources",0,readingFooter,220);
                 else if (section->count) p.type(Label(),20,readingFooter+49,coverage(*section),218);
-                if (more) {
-                    p.type(Label(),464,readingFooter+49,"Next  >",204,true);
-                    p.controls.push_back({444,readingFooter,240,80,Action::PageNext,{}});
-                } else if (lead && next<paper.sections.size() && paper.sections[next].kind=="topic") {
+                if (more) nextPage();
+                else if (brief && section->topicID)
+                    link(News::Full,"First story  >",444,readingFooter,240,false,issue.section);
+                else if (lead && next<paper.sections.size() && paper.sections[next].kind=="topic") {
                     link(News::Topics,"Sections  >",444,readingFooter,240);
                 } else if (next<paper.sections.size()) {
                     const auto& kind = paper.sections[next].kind;
@@ -1181,7 +1205,8 @@ void editionPage(Panel& p, const Issue& issue, bool online, SectionIndex& index,
             link(News::Saved,"Saved",534,124,124,issue.scope == "saved" && !issue.directory);
         }
     }
-    layout = {};
+    // Toggling back to the same story reuses its page and byte anchor.
+    if (!issue.topic) layout = {};
     returnOffset = 0;
     if (issue.front) {
         if (!issue.paper || issue.paper->sections.empty()) {
@@ -2048,7 +2073,7 @@ Action Screen::scroll(int steps) {
             }
         }
         if (articlePages && steps < 0) {
-            for (auto& b : buttons) if (b.news.action == News::Section || b.news.action == News::Single) {
+            for (auto& b : buttons) if (b.news.action == News::Full || b.news.action == News::Section || b.news.action == News::Single) {
                 newsRequest = b.news;
                 return Action::News;
             }

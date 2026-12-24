@@ -163,40 +163,11 @@ void Edition::work(bool online, int64_t now, bool foreground) {
     } else if (request.action == News::Topic || request.action == News::TopicNext ||
                request.action == News::TopicPrevious) {
         openTopic(issue,request,online);
-    } else if (request.action == News::Citation || request.action == News::Single) {
-        if (request.action == News::Single) {
-            if (!issue.topic || issue.article || request.row>=issue.topic->sections.size() ||
-                issue.topic->sections[request.row].kind!="article") return;
-            issue.section = request.row;
-            issue.contents = News::Topic;
-            issue.offset = issue.section / Issue::sectionRows * Issue::sectionRows;
-            request.row = 0;
-        }
-        if (!issue.front || issue.article || !issue.brief() || request.row >= issue.brief()->credits.size()) return;
-        const auto& section = *issue.brief();
-        Story source;
-        source.id = section.sources[request.row];
-        source.title = section.credits[request.row].title;
-        source.source = section.credits[request.row].outlet;
-        const auto* post = cache ? cache->find(source.id) : nullptr;
-        if (post || online) {
-            if (post) {
-                source.date = post->date.substr(0,10);
-                source.saved = post->saved;
-                source.feed = post->feed;
-            } else {
-                issue.busy = true;
-                publish(issue);
-            }
-            issue.local = post != nullptr;
-            issue.stories = {std::move(source)};
-            open(issue,0);
-            issue.busy = false;
-            if (!issue.article && issue.paired) {
-                issue.local = bool(cache);
-                issue.stories.clear();
-            }
-        } else issue.error = "This source needs a connection.";
+    } else if (request.action == News::Citation || request.action == News::Single ||
+               request.action == News::Full) {
+        if (request.action==News::Citation && (issue.article || !issue.front || !issue.brief() ||
+            request.row>=issue.brief()->credits.size())) return;
+        readStory(issue,request,online);
     } else if (request.action == News::Sources && cache && issue.brief()) {
         issue.front = false;
         issue.scope = "sources";
@@ -517,8 +488,58 @@ bool Edition::polling(Issue& issue, int64_t now) {
     return true;
 }
 
+// Full view follows the ranked stream, including unclustered posts. A
+// citation is a detour into a source, never a move to another story.
+void Edition::readStory(Issue& issue, NewsRequest request, bool online) {
+    if (request.action!=News::Citation) {
+        if (issue.article && issue.contents!=News::Topic) return;
+        if (request.action==News::Full && (!issue.topic || request.row==issue.topic->sections.size())) {
+            auto prior = issue.topic;
+            openTopic(issue,{prior ? News::TopicNext : News::Topic,request.row},online);
+            if (!issue.topic || issue.topic==prior) return;
+            request.row = 0;
+        }
+        if (!issue.topic || request.row>=issue.topic->sections.size()) return;
+        issue.article.reset();
+        issue.stories.clear();
+        issue.local = bool(cache);
+        issue.section = request.row;
+        issue.offset = issue.section / Issue::sectionRows * Issue::sectionRows;
+        issue.contents = News::None;
+        if (issue.brief()->kind!="article") return;
+        // A missing body still has a headline and snippet to page past.
+        request.row = 0;
+    }
+    const auto& section = *issue.brief();
+    Story source;
+    source.id = section.sources[request.row];
+    source.title = section.credits[request.row].title;
+    source.source = section.credits[request.row].outlet;
+    const auto* post = cache ? cache->find(source.id) : nullptr;
+    if (post || online) {
+        if (post) {
+            source.date = post->date.substr(0,10);
+            source.saved = post->saved;
+            source.feed = post->feed;
+        } else {
+            issue.busy = true;
+            publish(issue);
+        }
+        issue.local = post != nullptr;
+        issue.stories = {std::move(source)};
+        open(issue,0);
+        issue.busy = false;
+        if (!issue.article && issue.paired) {
+            issue.local = bool(cache);
+            issue.stories.clear();
+        }
+    } else issue.error = "This source needs a connection.";
+    if (issue.article && request.action!=News::Citation) issue.contents = News::Topic;
+}
+
 void Edition::openTopic(Issue& issue, NewsRequest request, bool online) {
-    if (!issue.front || !issue.paper || issue.article || !issue.paired) return;
+    if (!issue.front || !issue.paper || !issue.paired ||
+        (issue.article && issue.contents!=News::Topic)) return;
     auto index = request.action == News::Topic ? request.row : issue.topicIndex;
     if (!index || index>=issue.paper->sections.size()) return;
     const auto& brief = issue.paper->sections[index];
@@ -566,6 +587,9 @@ void Edition::openTopic(Issue& issue, NewsRequest request, bool online) {
     for (auto& item : page->sections) item.topic = brief.title;
     if (issue.contents==News::Topics) issue.briefPage = issue.offset;
     issue.contents = News::Topic;
+    issue.article.reset();
+    issue.stories.clear();
+    issue.local = bool(cache);
     issue.topicIndex = index;
     issue.topic = std::move(page);
     issue.pages = std::move(history);
