@@ -16,7 +16,7 @@ struct Post {
 class Archive {
 public:
     using Reads = std::map<std::string,int64_t>;
-    static constexpr size_t maxPosts = 3072, maxText = 384*1024;
+    static constexpr size_t maxText = 384*1024;
     bool mount(const std::string& root, const Hub& account, unsigned mib);
     bool identify(const std::string& library, const std::string& generation);
     bool commit();
@@ -36,7 +36,10 @@ public:
     void report(const char* stage) const;
     bool mark(const std::string& id, int64_t revision);
     bool acknowledge(const std::vector<std::string>& ids);
-    const Post* find(const std::string& id) const;
+    std::shared_ptr<Post> find(const std::string& id) const;
+    bool contains(const std::string& id) const { return posts.count(keyOf(id)); }
+    bool update(const Post& post);
+    static uint64_t keyOf(const std::string& id);
     size_t offset(const Post& post) const;
     bool fits(const Post& post) const;
     bool append(const Post& post, size_t at, const std::string& chunk);
@@ -51,7 +54,14 @@ public:
     unsigned limit = 0;
     int64_t completed = 0;
     std::vector<Feed> feeds;
-    std::map<std::string,Post> posts;
+    // The summary is sufficient to sort and filter a screen without card
+    // I/O per row. Variable-length metadata lives on the card.
+    struct Summary {
+        uint64_t feed, cluster, date;
+        uint32_t bytes, page;
+        bool read, saved;
+    };
+    std::map<uint64_t,Summary> posts;
     Reads pending;
 private:
     std::string folder, key;
@@ -63,7 +73,21 @@ private:
     std::map<std::string,size_t> images;
     size_t imageBytes = 0;
 #endif
-    size_t bodyBytes() const;
+    struct Block {
+        unsigned serial = 0;
+        size_t used = 0, count = 0, bytes = 0;
+    };
+    using Rows = std::map<uint64_t,Post>;
+    std::vector<Block> blocks;
+    std::set<unsigned> dirty;
+    Rows edits;
+    mutable Rows loaded;
+    mutable unsigned loadedPage = UINT32_MAX;
+    size_t bodiesSize = 0, pagesSize = 0;
+    static std::string pageName(unsigned page);
+    bool readPage(unsigned page) const;
+    void catalog(const Post& post, unsigned page);
+    size_t bodyBytes() const { return bodiesSize; }
     std::string body(const Post& post) const;
     bool saveReads(const Reads& reads);
     bool load(const std::string& name, unsigned& sequence, std::string& data, size_t& size) const;

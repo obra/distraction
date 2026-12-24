@@ -202,7 +202,8 @@ int main() {
     assert(!clean.find("104") && clean.find("131"));
     assert(clean.used() <= 16*1024*1024);
     size_t total = 0;
-    for (auto& entry : fs::directory_iterator(folder)) total += clean.cost(entry.file_size());
+    for (auto& entry : fs::recursive_directory_iterator(folder))
+        if (entry.is_regular_file()) total += clean.cost(entry.file_size());
     assert(total == clean.used());
     large.id = "999";
     large.version = "over-the-limit";

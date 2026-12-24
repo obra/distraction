@@ -143,6 +143,100 @@ bool Archive::store(const std::string& name, unsigned& sequence, const std::stri
     return true;
 }
 
+namespace {
+constexpr unsigned pageRows = 64;
+constexpr size_t pageLimit = 96*1024;
+std::string encode(const Post& p) {
+    using std::to_string;
+    return "[\"post\","+quote(p.id)+","+quote(p.feed)+","+quote(p.title)+","+quote(p.date)+","+
+           quote(p.cluster)+","+quote(p.headline)+","+quote(p.version)+","+quote(p.digest)+","+
+           to_string(p.revision)+","+to_string(p.bytes)+","+to_string(p.read)+","+to_string(p.saved)+"]\n";
+}
+
+Post decode(const cJSON* row) {
+    return {value(row,1),value(row,2),value(row,3),value(row,4),value(row,5),
+            value(row,6),value(row,7),value(row,8),number(row,9),size_t(number(row,10)),
+            bool(number(row,11)),bool(number(row,12))};
+}
+}
+
+uint64_t Archive::keyOf(const std::string& id) {
+    return strtoull(id.c_str(),nullptr,10);
+}
+
+std::string Archive::pageName(unsigned page) {
+    return "catalog/"+std::to_string(page)+".";
+}
+
+bool Archive::readPage(unsigned page) const {
+    if (loadedPage==page) return true;
+    loadedPage = UINT32_MAX;
+    loaded.clear();
+    auto& block = blocks[page];
+    if (block.serial) {
+        auto name = pageName(page);
+        auto record = readCard(folder+name+std::to_string(block.serial%2),journalLimit);
+        auto header = std::to_string(block.serial)+"\n";
+        if (record.size()<64+header.size() || record.compare(64,header.size(),header) ||
+            record.compare(0,64,digest(name+record.substr(64),key))) return false;
+        for (size_t start=64+header.size(); start<record.size();) {
+            auto end = record.find('\n',start);
+            if (end==record.npos) return false;
+            auto item = parse(record.substr(start,end-start));
+            if (!item || value(item.get(),0)!="post") return false;
+            auto post = decode(item.get());
+            auto id = keyOf(post.id);
+            if (!id || !loaded.emplace(id,std::move(post)).second) return false;
+            start=end+1;
+        }
+    }
+    loadedPage = page;
+    return true;
+}
+
+void Archive::catalog(const Post& post, unsigned page) {
+    // Edition sorts publication timestamps in descending UTC order.
+    uint64_t stamp = 0;
+    for (char c : post.date) if (c>='0' && c<='9' && stamp<10000000000000ULL)
+        stamp = stamp*10+c-'0';
+    if (stamp) while (stamp<10000000000000ULL) stamp *= 10;
+    posts[keyOf(post.id)] = {keyOf(post.feed),keyOf(post.cluster),stamp,uint32_t(post.bytes),page,post.read,post.saved};
+    bodiesSize += cost(post.bytes);
+    ++blocks[page].count;
+    blocks[page].bytes += encode(post).size();
+}
+
+bool Archive::update(const Post& post) {
+    const auto id = keyOf(post.id);
+    const auto bytes = encode(post).size();
+    if (!id || bytes>pageLimit) return false;
+    unsigned page = blocks.size();
+    if (auto it=posts.find(id); it!=posts.end()) {
+        auto old = find(post.id);
+        if (!old) return false;
+        page = it->second.page;
+        bodiesSize -= cost(old->bytes);
+        --blocks[page].count;
+        blocks[page].bytes -= encode(*old).size();
+        dirty.insert(page);
+        if (blocks[page].bytes+bytes>pageLimit) page = blocks.size();
+    }
+    if (page==blocks.size()) {
+        for (unsigned i=blocks.size(); i>0; --i) {
+            auto& b = blocks[i-1];
+            if (b.count<pageRows && b.bytes+bytes<=pageLimit) {
+                page=i-1;
+                break;
+            }
+        }
+        if (page==blocks.size()) blocks.emplace_back();
+    }
+    catalog(post,page);
+    edits[id] = post;
+    dirty.insert(page);
+    return true;
+}
+
 bool Archive::mount(const std::string& root, const Hub& account, unsigned mib) {
     if (root.empty() || account.token.empty() || !mib) return false;
     *this = {};
@@ -162,6 +256,7 @@ bool Archive::mount(const std::string& root, const Hub& account, unsigned mib) {
     folder = parent+"/"+digest("folder",key).substr(0,24);
     if (!directory(parent) || !directory(folder)) return false;
     folder += "/";
+    if (!directory(folder+"catalog")) return false;
     std::string data;
     if (!load("index",catalogNumber,data,catalogBytes)) return false;
     // FAT resolves a long filename by walking its directory. Collect names
@@ -212,14 +307,22 @@ bool Archive::mount(const std::string& root, const Hub& account, unsigned mib) {
             completed = number(row,3);
         } else if (kind == "feed") {
             feeds.push_back({value(row,1),value(row,2),value(row,3),int(number(row,4))});
-        } else if (kind == "post") {
-            Post p{value(row,1),value(row,2),value(row,3),value(row,4),value(row,5),
-                   value(row,6),value(row,7),value(row,8),number(row,9),size_t(number(row,10)),
-                   bool(number(row,11)),bool(number(row,12))};
-            auto file = bodies.find(body(p));
-            if (file != bodies.end() && file->second == p.bytes) {
-                posts.emplace(p.id,p);
-                bodies.erase(file);
+        } else if (kind == "page") {
+            unsigned page = blocks.size();
+            auto serial = unsigned(number(row,1));
+            if (!serial) return false;
+            auto name = folder+pageName(page);
+            size_t bytes = cost(length(name+"0"))+cost(length(name+"1"));
+            blocks.push_back({serial,bytes});
+            pagesSize += bytes;
+            if (!readPage(page)) return false;
+            for (auto& [id,post] : loaded) {
+                auto file = bodies.find(body(post));
+                if (file!=bodies.end() && file->second==post.bytes) {
+                    if (posts.count(id)) return false;
+                    catalog(post,page);
+                    bodies.erase(file);
+                } else dirty.insert(page);
             }
         } else return false;
     }
@@ -238,7 +341,7 @@ bool Archive::mount(const std::string& root, const Hub& account, unsigned mib) {
     // Only collect our own content-addressed files. A reset may have happened
     // between renaming a completed body and committing the matching index.
     for (auto& [path,size] : bodies) obsolete.insert(path);
-    if (!obsolete.empty() && !commit()) return false;
+    if ((!dirty.empty() || !obsolete.empty()) && !commit()) return false;
     return resize(mib,{});
 }
 
@@ -392,12 +495,31 @@ bool Archive::commit() {
     std::string data = "[\"library\","+quote(library)+","+quote(generation)+","+to_string(completed)+"]\n";
     for (auto& f : feeds)
         data += "[\"feed\","+quote(f.id)+","+quote(f.name)+","+quote(f.category)+","+to_string(f.unread)+"]\n";
-    for (auto& [id,p] : posts) {
-        data += "[\"post\","+quote(id)+","+quote(p.feed)+","+quote(p.title)+","+quote(p.date)+","+
-                quote(p.cluster)+","+quote(p.headline)+","+quote(p.version)+","+quote(p.digest)+","+
-                to_string(p.revision)+","+to_string(p.bytes)+","+to_string(p.read)+","+to_string(p.saved)+"]\n";
+    // Write inactive pages first. Only the final root write publishes
+    // them. Retrying a torn commit writes the same inactive copies.
+    auto next = blocks;
+    size_t total = pagesSize;
+    for (auto page : dirty) {
+        if (!readPage(page)) return false;
+        std::string contents;
+        for (auto& [id,post] : loaded) {
+            auto it = posts.find(id);
+            if (it!=posts.end() && it->second.page==page && !edits.count(id))
+                contents += encode(post);
+        }
+        for (auto& [id,post] : edits) if (posts.at(id).page==page) contents += encode(post);
+        auto& b = next[page];
+        total -= b.used;
+        if (contents.size()!=b.bytes || !store(pageName(page),b.serial,contents,b.used)) return false;
+        total += b.used;
     }
+    for (auto& b : next) data += "[\"page\","+to_string(b.serial)+"]\n";
     if (!store("index",catalogNumber,data,catalogBytes)) return false;
+    blocks.swap(next);
+    pagesSize = total;
+    if (!dirty.empty()) loadedPage = UINT32_MAX;
+    dirty.clear();
+    edits.clear();
     for (auto& path : obsolete) if (unlink(path.c_str()) && errno != ENOENT) return false;
     obsolete.clear();
     return true;
@@ -438,18 +560,14 @@ size_t Archive::space(unsigned mib) const {
 #if !FREEINK_DEVICE_X4
     reserve += imageBytes;
 #endif
+    // Reserve both page generations, including changes waiting for commit.
+    for (auto& b : blocks) reserve += std::max(b.used,2*cost(b.bytes+80));
     size_t budget = size_t(mib)*1024*1024;
     return budget > reserve ? budget-reserve : 0;
 }
 
-size_t Archive::bodyBytes() const {
-    size_t count = 0;
-    for (auto& [id,p] : posts) count += cost(p.bytes);
-    return count;
-}
-
 size_t Archive::used() const {
-    size_t count = catalogBytes + readsBytes + paperBytes + topicBytes + cost(length(folder+"part")) + bodyBytes();
+    size_t count = catalogBytes + pagesSize + readsBytes + paperBytes + topicBytes + cost(length(folder+"part")) + bodyBytes();
 #if !FREEINK_DEVICE_X4
     count += imageBytes;
 #endif
@@ -457,46 +575,61 @@ size_t Archive::used() const {
 }
 
 bool Archive::discard(const std::string& id) {
-    auto it = posts.find(id);
-    if (it == posts.end()) return false;
-    obsolete.insert(body(it->second));
-    posts.erase(it);
+    auto old = find(id);
+    if (!old) return false;
+    auto n = keyOf(id);
+    unsigned page = posts.at(n).page;
+    obsolete.insert(body(*old));
+    bodiesSize -= cost(old->bytes);
+    dirty.insert(page);
+    --blocks[page].count;
+    blocks[page].bytes -= encode(*old).size();
+    edits.erase(n);
+    posts.erase(n);
     return true;
 }
 
 bool Archive::resize(unsigned mib, const std::string& held) {
     size_t bytes = 0;
-    std::vector<const Post*> victims;
+    std::vector<uint64_t> victims;
     for (auto& [id,p] : posts) {
         bytes += cost(p.bytes);
-        if (id != held && !pending.count(id)) victims.push_back(&p);
+        if (id != keyOf(held) && !pending.count(std::to_string(id))) victims.push_back(id);
     }
 #if !FREEINK_DEVICE_X4
     if (bytes > space(mib)) keepImages({});
 #endif
     if (bytes > space(mib)) {
-        std::sort(victims.begin(),victims.end(),[](auto a, auto b) {
-            if (a->saved != b->saved) return b->saved;
-            if (a->read != b->read) return a->read;
-            return a->date < b->date;
+        std::sort(victims.begin(),victims.end(),[&](auto left, auto right) {
+            auto& a = posts.at(left);
+            auto& b = posts.at(right);
+            if (a.saved != b.saved) return b.saved;
+            if (a.read != b.read) return a.read;
+            return a.date < b.date;
         });
         std::vector<std::string> evict;
         for (auto p : victims) {
-            evict.push_back(p->id);
-            bytes -= cost(p->bytes);
+            evict.push_back(std::to_string(p));
+            bytes -= cost(posts.at(p).bytes);
             if (bytes <= space(mib)) break;
         }
         if (bytes > space(mib)) return false;
-        for (auto& id : evict) discard(id);
+        for (auto& id : evict) if (!discard(id)) return false;
         if (!commit()) return false;
     }
     limit = mib;
     return true;
 }
 
-const Post* Archive::find(const std::string& id) const {
-    auto it = posts.find(id);
-    return it == posts.end() ? nullptr : &it->second;
+std::shared_ptr<Post> Archive::find(const std::string& id) const {
+    const auto n = keyOf(id);
+    auto it = posts.find(n);
+    if (it==posts.end()) return {};
+    if (auto e = edits.find(n); e!=edits.end()) return std::make_shared<Post>(e->second);
+    if (!readPage(it->second.page)) return {};
+    auto found = loaded.find(n);
+    if (found==loaded.end() || found->second.id!=id) return {};
+    return std::make_shared<Post>(found->second);
 }
 
 size_t Archive::offset(const Post& post) const {
@@ -512,10 +645,10 @@ size_t Archive::offset(const Post& post) const {
 }
 
 bool Archive::fits(const Post& post) const {
-    if (post.bytes > maxText || (!find(post.id) && posts.size() >= maxPosts)) return false;
-    size_t count = cost(post.bytes);
-    for (auto& [id,p] : posts) if (id != post.id) count += cost(p.bytes);
-    return count <= space(limit);
+    if (post.bytes>maxText) return false;
+    auto it = posts.find(keyOf(post.id));
+    size_t prior = it==posts.end() ? 0 : cost(it->second.bytes);
+    return bodiesSize-prior+cost(post.bytes)+2*cost(encode(post).size()+144)<=space(limit);
 }
 
 bool Archive::append(const Post& post, size_t at, const std::string& chunk) {
@@ -541,8 +674,7 @@ bool Archive::append(const Post& post, size_t at, const std::string& chunk) {
     if (!writeCard(final,content)) return false;
     if (auto before = find(post.id); before && before->version != post.version) discard(post.id);
     obsolete.erase(final);
-    posts[post.id] = std::move(entry);
-    return true;
+    return update(entry);
 }
 
 std::string Archive::text(const std::string& id) const {
