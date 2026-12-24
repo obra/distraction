@@ -69,11 +69,42 @@ void pictures(const std::string& card, const Hub& account) {
     assert(used>cache.used() && cache.space(16)-room==used-cache.used());
 }
 
+void deepLibrary(const std::string& card, const Hub& account) {
+    Archive cache;
+    assert(cache.mount(card,account,64) && cache.identify("library","generation"));
+    Post post;
+    post.feed = "8";
+    post.title = std::string(460,'a');
+    post.date = "2026-12-24";
+    post.bytes = 3;
+    post.revision = 7;
+    for (unsigned i=1;i<=4800;++i) {
+        post.id = std::to_string(i);
+        post.version = "version-"+post.id;
+        assert(cache.append(post,0,"ink"));
+        if (i%32==0) assert(cache.commit());
+    }
+    assert(cache.used() <= 64*1024*1024);
+    assert(cache.mark("3110",7));
+    Archive again;
+    assert(again.mount(card,account,64) && again.posts.size()==4800);
+    assert(again.pending.at("3110")==7);
+    for (auto id : {"1","3072","3073","4800"}) {
+        assert(again.text(id)=="ink" && again.find(id)->title==post.title);
+    }
+    assert(again.resize(16,"4799") && again.used()<=16*1024*1024);
+    Archive small;
+    assert(small.mount(card,account,16) && small.posts.size()<4800);
+    assert(small.text("3110")=="ink" && small.text("4799")=="ink");
+}
+
 int main() {
     assert(sodium_init() >= 0);
     char card[] = "/tmp/edition-card-XXXXXX";
     assert(mkdtemp(card));
     Hub account{"100.64.0.6", 8080, "personal-test-pairing"};
+    deepLibrary(card,account);
+    fs::remove_all(fs::path(card)/".edition");
     pictures(card,account);
     fs::remove_all(fs::path(card)/".edition");
     Post post;
