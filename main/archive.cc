@@ -307,8 +307,8 @@ std::shared_ptr<const InkImage> Archive::image(const Section& section) const {
     return decodeImage(version,data.substr(64));
 }
 
-bool Archive::imageRoom() const {
-    return images.size()<maxImages && bodyBytes()+cost(1)<=space(limit);
+bool Archive::imageRoom(const std::string& version) const {
+    return images.count(version) || (images.size()<maxImages && bodyBytes()+cost(1)<=space(limit));
 }
 
 bool Archive::saveImage(const std::string& version, const std::string& data) {
