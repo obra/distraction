@@ -98,11 +98,50 @@ void deepLibrary(const std::string& card, const Hub& account) {
     assert(small.text("3110")=="ink" && small.text("4799")=="ink");
 }
 
+void importCatalog(const std::string& card, const Hub& account) {
+    auto hash = [](const std::string& data, const std::string& key = {}) {
+        unsigned char digest[32];
+        crypto_generichash(digest,sizeof digest,reinterpret_cast<const unsigned char*>(data.data()),data.size(),
+                           reinterpret_cast<const unsigned char*>(key.data()),key.size());
+        char hex[65];
+        return std::string(sodium_bin2hex(hex,sizeof hex,digest,sizeof digest));
+    };
+    auto key = hash(account.authority()+"\n"+account.token);
+    auto dir = fs::path(card)/".edition"/hash("folder",key).substr(0,24);
+    fs::create_directories(dir/"catalog"/"0.1");
+    auto record = [&](std::string name, std::string data) {
+        std::string content = "1\n"+data;
+        std::ofstream(dir/(name+"1")) << hash(name+content,key) << content;
+    };
+    std::ofstream(dir/("p-"+hash("version"))) << "ink";
+    record("index","[\"library\",\"library\",\"generation\",23]\n"
+                   "[\"feed\",\"8\",\"Harbor\",\"Water\",1]\n"
+                   "[\"post\",\"72\",\"8\",\"Old port\",\"2026-12-24\",\"\",\"\",\"version\",\""+
+                   hash("ink",key)+"\",9,3,0,1]\n");
+    record("reads",R"({"library":"library","generation":"generation","reads":[["72",9]]})");
+    Archive cache;
+    // A card error writing the first page cannot invalidate the only catalog.
+    assert(!cache.mount(card,account,64));
+    assert(fs::exists(dir/"index1") && !fs::exists(dir/"index0"));
+    fs::remove(dir/"catalog"/"0.1");
+    assert(cache.mount(card,account,64) && cache.pending.at("72")==9);
+    assert(cache.text("72")=="ink" && cache.completed==23 && cache.find("72")->saved);
+    assert(cache.feeds.size()==1 && cache.feeds.front().name=="Harbor");
+    assert(fs::exists(dir/"index0") && fs::exists(dir/"catalog"/"0.1"));
+    // A damaged later root must leave the verified paged copy readable.
+    std::ofstream(dir/"index1",std::ios::trunc) << "torn";
+    Archive restored;
+    assert(restored.mount(card,account,64) && restored.pending.at("72")==9);
+    assert(restored.text("72")=="ink" && restored.find("72")->saved);
+}
+
 int main() {
     assert(sodium_init() >= 0);
     char card[] = "/tmp/edition-card-XXXXXX";
     assert(mkdtemp(card));
     Hub account{"100.64.0.6", 8080, "personal-test-pairing"};
+    importCatalog(card,account);
+    fs::remove_all(fs::path(card)/".edition");
     deepLibrary(card,account);
     fs::remove_all(fs::path(card)/".edition");
     pictures(card,account);

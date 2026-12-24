@@ -403,6 +403,7 @@ void EditionSync::step(Archive& cache, const Wire& wire, const Hub& server,
             auto existing = cache.find(id);
             if (existing && existing->version == p.version) {
                 p.digest = existing->digest;
+                p.rootBody = existing->rootBody;
                 if (*existing != p) {
                     if (!cache.update(p)) return fail(cardError);
                     changed = true;

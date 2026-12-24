@@ -139,6 +139,10 @@ bool Archive::store(const std::string& name, unsigned& sequence, const std::stri
     record.insert(0,digest(name + record,key));
     auto maximum = name == "index" ? catalogLimit : journalLimit;
     if (record.size() > maximum || !writeCard(path,record)) return false;
+    // Verify the inactive bytes before publishing a page or retiring
+    // the other catalog. An interrupted import can restart from that copy.
+    if ((name=="index" || name.starts_with("catalog/")) && readCard(path,maximum)!=record)
+        return false;
     ++sequence;
     size = cost(length(folder+name+"0")) + cost(length(folder+name+"1"));
     return true;
@@ -151,13 +155,13 @@ std::string encode(const Post& p) {
     using std::to_string;
     return "[\"post\","+quote(p.id)+","+quote(p.feed)+","+quote(p.title)+","+quote(p.date)+","+
            quote(p.cluster)+","+quote(p.headline)+","+quote(p.version)+","+quote(p.digest)+","+
-           to_string(p.revision)+","+to_string(p.bytes)+","+to_string(p.read)+","+to_string(p.saved)+"]\n";
+           to_string(p.revision)+","+to_string(p.bytes)+","+to_string(p.read)+","+to_string(p.saved)+","+to_string(p.rootBody)+"]\n";
 }
 
 Post decode(const cJSON* row) {
     return {value(row,1),value(row,2),value(row,3),value(row,4),value(row,5),
             value(row,6),value(row,7),value(row,8),number(row,9),size_t(number(row,10)),
-            bool(number(row,11)),bool(number(row,12))};
+            bool(number(row,11)),bool(number(row,12)),bool(number(row,13))};
 }
 }
 
@@ -269,6 +273,7 @@ bool Archive::mount(const std::string& root, const Hub& account, unsigned mib) {
     struct BodyFile {
         std::array<unsigned char,32> hash;
         uint32_t size;
+        bool root;
     };
     std::vector<BodyFile> bodies;
     auto record = [&](const std::string& bucket, const std::string& name, size_t size) {
@@ -280,8 +285,9 @@ bool Archive::mount(const std::string& root, const Hub& account, unsigned mib) {
                 imageBytes += cost(size);
             }
 #endif
-        } else if (name.size()==66 && name.starts_with("p-") && name[2]==bucket.back()) {
-            BodyFile file{{},uint32_t(size)};
+        }
+        if (name.size()==66 && name.starts_with("p-") && (bucket.empty() || name[2]==bucket.back())) {
+            BodyFile file{{},uint32_t(size),bucket.empty()};
             if (!sodium_hex2bin(file.hash.data(),32,name.c_str()+2,64,nullptr,nullptr,nullptr))
                 bodies.push_back(file);
         }
@@ -320,10 +326,12 @@ bool Archive::mount(const std::string& root, const Hub& account, unsigned mib) {
         if (sodium_hex2bin(hash.data(),32,name.c_str(),64,nullptr,nullptr,nullptr)) return false;
         auto it = std::lower_bound(bodies.begin(),bodies.end(),hash,
                                   [](auto& file, auto& key){ return file.hash<key; });
+        while (it!=bodies.end() && it->hash==hash && it->root!=post.rootBody) ++it;
         if (it==bodies.end() || it->hash!=hash || it->size!=post.bytes) return false;
         it->size = UINT32_MAX;
         return true;
     };
+    bool importing = false;
     // Parse one row at a time so the DOM never contains the whole library.
     for (size_t start = 0; start < data.size();) {
         auto end = data.find('\n',start);
@@ -338,7 +346,15 @@ bool Archive::mount(const std::string& root, const Hub& account, unsigned mib) {
             completed = number(row,3);
         } else if (kind == "feed") {
             feeds.push_back({value(row,1),value(row,2),value(row,3),int(number(row,4))});
+        } else if (kind == "post") {
+            // Leave bodies in place. Both the original and staged catalogs
+            // can resolve them if the reader loses power during conversion.
+            auto post = decode(row);
+            post.rootBody = true;
+            if (!present(post) || !update(post)) return false;
+            importing = true;
         } else if (kind == "page") {
+            if (importing) return false;
             unsigned page = blocks.size();
             auto serial = unsigned(number(row,1));
             if (!serial) return false;
@@ -355,7 +371,7 @@ bool Archive::mount(const std::string& root, const Hub& account, unsigned mib) {
             }
         } else return false;
     }
-    data.clear();
+    std::string().swap(data);
     if (!load("reads",readsNumber,data,readsBytes)) return false;
     if (readsNumber) {
         auto entry = parse(data);
@@ -372,9 +388,15 @@ bool Archive::mount(const std::string& root, const Hub& account, unsigned mib) {
     for (const auto& file : bodies) if (file.size!=UINT32_MAX) {
         char hex[65];
         sodium_bin2hex(hex,sizeof hex,file.hash.data(),file.hash.size());
-        obsolete.insert(folder+"b-"+hex[0]+"/p-"+hex);
+        obsolete.insert((file.root ? folder : folder+"b-"+hex[0]+"/")+"p-"+hex);
     }
     if ((!dirty.empty() || !obsolete.empty()) && !commit()) return false;
+    if (importing) {
+        // The paged root and each page have passed readback. Mirror the
+        // root so either journal generation can reopen this library.
+        if (!commit()) return false;
+        report("imported");
+    }
     return resize(mib,{});
 }
 
@@ -586,7 +608,7 @@ bool Archive::acknowledge(const std::vector<std::string>& ids) {
 
 std::string Archive::body(const Post& post) const {
     auto name = digest(post.version);
-    return folder+"b-"+name[0]+"/p-"+name;
+    return (post.rootBody ? folder : folder+"b-"+name[0]+"/")+"p-"+name;
 }
 size_t Archive::cost(size_t bytes) const { return (bytes+cluster-1)/cluster*cluster; }
 size_t Archive::space(unsigned mib) const {

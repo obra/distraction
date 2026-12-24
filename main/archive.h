@@ -8,7 +8,7 @@ struct Post {
     std::string id, feed, title, date, cluster, headline, version, digest;
     int64_t revision = 0;
     size_t bytes = 0;
-    bool read = false, saved = false;
+    bool read = false, saved = false, rootBody = false;
     bool operator==(const Post&) const = default;
 };
 

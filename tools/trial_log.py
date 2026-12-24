@@ -62,7 +62,7 @@ def status(line):
     pictures = re.search(r"Evener: (images=\d{1,3} downloaded=\d{1,3} hits=\d{1,3} skipped=\d{1,3})\b", line)
     if pictures:
         return pictures[1]
-    cache = re.search(r"Evener: ((?:cache=(?:mounted|checkpoint|updated) posts=\d{1,4}|"
+    cache = re.search(r"Evener: ((?:cache=(?:mounted|imported|checkpoint|updated) posts=\d{1,4}|"
                       r"reads=\d{1,2} applied=\d{1,2}) waiting=\d{1,4}(?: text=\d{1,4})?)\b", line)
     if cache:
         return cache[1]
