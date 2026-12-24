@@ -26,7 +26,10 @@ main/generated/pngle.inc: vendor/pngle/src/pngle.c main/books/png.patch
 	mkdir -p $(@D)
 	patch -s -i main/books/png.patch -o $@ $<
 
-assets: main/generated/pngle.inc main/generated/railway.cc main/generated/body/font.cc main/generated/app_assets.h main/generated/reading.cc
+assets: main/generated/pngle.inc main/generated/railway.cc main/generated/body/font.cc main/generated/app_assets.h main/generated/reading.cc main/generated/packed.cc
+
+main/generated/packed.cc: tools/typefaces.py main/generated/app_assets.h fonts/OFL.txt $(wildcard fonts/*.ntf.zlib fonts/*.ttf)
+	python3 -B $< --packed
 
 main/generated/reading.cc: tools/typefaces.py fonts/OFL.txt $(wildcard fonts/*.ntf.zlib)
 	python3 -B $<
@@ -197,6 +200,14 @@ books-font-check: books-check
 	for face in Grotesk Literata Atkinson Publisher; do \
 		METALIO_CHECK_FONT=$$face $(HOST)/books-test main/generated/railway.epub $(wildcard $(HOST)/public-books/*.epub) || exit 1; \
 	done
+
+PACKED := main/packed.cc main/generated/packed.cc $(FONT)/components/plus_font/plus_font.cc $(HOST)/codec.o
+.PHONY: packed-check
+packed-check: assets $(HOST)/codec.o
+	$(CXX) $(CXXFLAGS) $(BOOKFLAGS) $(SANITIZE) tests/packed.cc $(PACKED) -o $(HOST)/packed-test
+	$(HOST)/packed-test
+	$(CXX) $(CXXFLAGS) $(BOOKFLAGS) $(SANITIZE) tests/typefaces.cc $(PACKED) -o $(HOST)/packed-typefaces
+	$(HOST)/packed-typefaces
 
 .PHONY: books-check
 books-check: assets $(TYPELIB) $(HOST)/images.o $(HOST)/codec.o $(HOST)/xml.o main/generated/railway.cc

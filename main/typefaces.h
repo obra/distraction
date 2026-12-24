@@ -3,6 +3,7 @@
 #include <string_view>
 
 namespace evener {
+const plus_font::Font& BodyFont();
 const plus_font::Font& Serif(int pixels, bool bold = false, bool italic = false);
 const plus_font::Font& Sans(int pixels, bool bold = false);
 const plus_font::Font& Literata(int pixels);

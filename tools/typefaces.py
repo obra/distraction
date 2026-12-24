@@ -80,21 +80,53 @@ def prepare(folder):
     (root / "OFL.txt").write_text("\n".join(notices) + "\n\n" + license[license.index("This Font Software"):].rstrip() + "\n")
 
 
-def generate():
-    target = Path("main/generated/reading.cc")
+def array(out, name, data):
+    out.write(f"static const uint8_t {name}[] = {{\n")
+    for offset in range(0, len(data), 24):
+        out.write(",".join(map(str, data[offset:offset+24])) + ",\n")
+    out.write("};\n")
+
+
+def resources(out):
+    out.write("namespace assets {\n")
+    files = {
+        "Body": Path("main/generated/body/font.ntf"),
+        "Lock": Path("main/assets/app_lockscreen.bin"),
+        "Deep": Path("main/assets/app_deep_sleep.bin"),
+    }
+    for face in ("Grotesk", "Literata", "Atkinson", "Japanese"):
+        files[face] = root / f"{face}.ttf"
+    for name, path in files.items():
+        data = path.read_bytes()
+        array(out, name+"Data", zlib.compress(data, 9))
+        out.write(f"const Packed {name}{{{name}Data, sizeof({name}Data), {len(data)}}};\n")
+    out.write("}\n")
+    out.write("const plus_font::Font& BodyFont() {\nstatic const assets::Bitmap body(assets::Body);\nreturn body.font;\n}\n")
+
+
+def generate(packed=False):
+    target = Path("main/generated/packed.cc" if packed else "main/generated/reading.cc")
     target.parent.mkdir(parents=True, exist_ok=True)
     with target.open("w") as out:
+        if packed:
+            out.write('#include "packed_font.h"\n')
         out.write('#include "typefaces.h"\nnamespace evener {\n')
         license = (root / "OFL.txt").read_text()
+        if packed:
+            resources(out)
+            license += "\n" + Path("main/generated/body/FONT-NOTICE.txt").read_text()
         out.write('extern "C" const char evener_font_license[] = R"LICENSE(' + license + ')LICENSE";\n')
         for path in sorted(root.glob("*.ntf.zlib")):
             face = path.name.split(".")[0]
-            data = zlib.decompress(path.read_bytes())
+            compressed = path.read_bytes()
+            data = zlib.decompress(compressed)
             decode(data)
-            out.write(f"const plus_font::Font& {face}() {{\nstatic const uint8_t data[] = {{\n")
-            for offset in range(0, len(data), 24):
-                out.write(",".join(map(str, data[offset:offset+24])) + ",\n")
-            out.write("};\nstatic const auto font = [] { plus_font::Font f; f.Open(data, sizeof(data)); return f; }();\nreturn font;\n}\n")
+            out.write(f"const plus_font::Font& {face}() {{\n")
+            array(out, "data", compressed if packed else data)
+            if packed:
+                out.write(f"static const assets::Bitmap bitmap({{data, sizeof(data), {len(data)}}});\nreturn bitmap.font;\n}}\n")
+            else:
+                out.write("static const auto font = [] { plus_font::Font f; f.Open(data, sizeof(data)); return f; }();\nreturn font;\n}\n")
         for signature, select in [
             ("Serif(int pixels, bool bold, bool italic)", "bold ? {0}Bold() : italic ? {0}Italic() : {0}Book()"),
             ("Sans(int pixels, bool bold)", "bold ? {0}SansBold() : {0}SansBook()"),
@@ -110,6 +142,7 @@ def generate():
 
 
 if __name__ == "__main__":
-    if len(sys.argv) == 2:
+    packed = sys.argv[1:] == ["--packed"]
+    if not packed and len(sys.argv) == 2:
         prepare(Path(sys.argv[1]))
-    generate()
+    generate(packed)
