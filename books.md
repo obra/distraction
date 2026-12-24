@@ -16,11 +16,20 @@ Open **Home → Books**. Read the included *The Tidal Railway* or browse a micro
 | Tap the top right | Add or remove a bookmark |
 | Tap underlined text | Follow an internal link. Use the top-left arrow to return. |
 | **Contents** | Jump to a chapter or a linked passage |
-| **Reading settings** | Choose a typeface, size, line spacing, margins and alignment. The sample below previews your selection. Tap **Read** to resume. |
+| **Reading settings** | Tap **Aa** at the top of the page or use the book menu. Preview the passage you’re reading, then tap **Done** to resume. |
 | **Library** | Return to your shelf |
 | **Home** | Switch apps. Return to Books to resume. |
 
 To see the drawing at the start of the included story, select **Contents → The last train**. Use a side key to turn a page covered by a picture.
+
+### Tune the page
+
+Choose **Compact**, **Classic** or **Open** to set a starting point and keep your typeface. The preview uses the actual book page. On a cover or plate, turn to a page of text first.
+
+- **Type** offers the typeface picker, five sizes from 26 to 49 pixels, regular or darker ink and three line spacings.
+- **Page** adjusts the margins, alignment, space between paragraphs and first-line indent. **Hyphens → Book** lets the reader break at soft hyphens the publisher included. **Off** leaves these words intact when they fit on a line.
+
+Your choices apply across Books. Edition keeps its own settings. The controls work without a network connection.
 
 ### Choose a font
 

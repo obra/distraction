@@ -10,6 +10,7 @@
 #include "esp_timer.h"
 #include <sodium.h>
 #include <cstdio>
+#include <cstring>
 #include <sys/stat.h>
 #include <unistd.h>
 #include "plus_hal.h"
@@ -39,6 +40,7 @@ Profile profile;
 uint32_t attemptedOn = 0, reportedOn = 0;
 bool pending = false, storageError = false;
 SettingsUpdates settingsUpdates;
+std::atomic<books::ReadingSettings> pendingStyle{books::ReadingSettings{}};
 Status status;
 std::atomic<bool> synced{false}, retry{false}, sleepRequested{false};
 std::atomic<Sound> sound{Sound::Idle};
@@ -724,6 +726,11 @@ void networkWorker(void*) {
                 storageError = true;
             }
         }
+        auto style = pendingStyle.exchange(books::ReadingSettings{});
+        if (style.size != 255 && !writeSettings("editionType",&style,sizeof(style))) {
+            std::lock_guard lock(guard);
+            storageError = true;
+        }
         settingsUpdates.flush([](const DeviceSettings& settings) {
             return writeSettings("device", &settings, sizeof(settings));
         });
@@ -801,6 +808,19 @@ bool pocket::ReadApplicationWifi(std::vector<WifiNetwork>* networks, std::string
 namespace evener {
 void soundDisplayed(Sound prompt) {
     displayedSound = prompt;
+}
+
+bool loadEditionStyle(books::Format& format) {
+    auto record = readSettings("editionType");
+    if (record.empty()) return true;
+    books::ReadingSettings settings;
+    if (record.size() != sizeof(settings)) return false;
+    std::memcpy(&settings,record.data(),sizeof(settings));
+    return settings.restore(format);
+}
+
+void saveEditionStyle(const books::Format& format) {
+    pendingStyle.store(books::ReadingSettings(format));
 }
 
 bool loadSettings(DeviceSettings& settings) {

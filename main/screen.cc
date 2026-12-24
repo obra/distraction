@@ -11,9 +11,22 @@ namespace {
 constexpr size_t rows = 7;
 constexpr char fallback = 32;
 
-const plus_font::Font& readingFace(const plus_font::Font& standard, Style style, char mask, bool small = false) {
+int textMargin(const books::Format& f) {
+    constexpr int margins[] = {20,36,58};
+    return margins[f.margin];
+}
+
+const plus_font::Font& readingFace(const plus_font::Font& standard, Style style, char mask,
+                                   bool small = false, const books::Format* f = nullptr) {
     if (mask & fallback) return standard;
     if (style == Style::Code || (mask & InlineCode)) return Mono();
+    if (f) {
+        bool bold = style == Style::Heading || (mask & Strong);
+        int pixels = f->pixels();
+        if (style == Style::Heading) pixels = pixels<35 ? 35 : pixels==35 ? 42 : 49;
+        if (f->font == "Grotesk") return Sans(pixels,bold);
+        return Serif(pixels,bold,style == Style::Quote || (mask & Emphasis));
+    }
     if (style == Style::Heading || (mask & Strong)) return small ? SmallBold() : Bold();
     if (mask & Emphasis) return small ? SmallItalic() : Italic();
     return small ? SmallBook() : Book();
@@ -25,8 +38,9 @@ struct Panel {
     std::vector<Button>& controls;
 
     void fill(int x, int y, int w, int h) {
-        for (int row = y; row < y + h; ++row)
-            for (int col = x; col < x + w; ++col)
+        const int bottom = std::min(Screen::height,y+h), right = std::min(Screen::width,x+w);
+        for (int row = std::max(0,y); row < bottom; ++row)
+            for (int col = std::max(0,x); col < right; ++col)
                 pixels[row * Screen::stride + col / 8] |= 0x80 >> (col % 8);
     }
 
@@ -59,11 +73,13 @@ struct Panel {
         type(font, x, baseline, value, width, center, black);
     }
 
-    void transcript(int x, int y, const Line& line, bool small = false, const Section* story = nullptr) {
+    void transcript(int x, int y, const Line& line, bool small = false, const Section* story = nullptr,
+                    const books::Format* f = nullptr, int extra = 0) {
         if (line.style == Style::Rule) {
-            fill(x, y-11, 648-x, 2);
+            fill(x, y-11, (f ? Screen::width-textMargin(*f) : 648)-x, 2);
             return;
         }
+        int gaps = extra ? std::count(line.text.begin(),line.text.end(),' ') : 0;
         for (size_t start = 0; start < line.text.size();) {
             char mask = line.marks.empty() ? 0 : line.marks[start];
             size_t end = line.marks.empty() ? line.text.size() : line.marks.find_first_not_of(mask, start);
@@ -78,15 +94,26 @@ struct Panel {
                     if (it != story->sources.end()) member = it-story->sources.begin();
                 }
             }
-            const auto& face = readingFace(font, line.style, mask, small);
+            if (gaps) {
+                auto space = line.text.find(' ',start);
+                if (space < end) end = space+1;
+            }
+            const auto& face = readingFace(font, line.style, mask, small, f);
             auto run = line.text.substr(start, end-start);
             int width = plus_font::MeasureText(face, run.data(), run.size()).width;
             bool code = mask & InlineCode;
             if (code) fill(x, y-29, width, 36);
             type(face, x, y, run, width, false, !code);
+            if (f && f->heavier && !code) type(face,x+1,y,run,width);
+            if (gaps && line.text[end-1]==' ') {
+                int add = extra/gaps--;
+                width += add;
+                extra -= add;
+            }
             if ((mask & Link) && (!story || member < story->credits.size())) fill(x, y+7, width, 2);
             if (member != std::string::npos && member < story->credits.size()) {
-                controls.push_back({x,y-29,width,38,Action::News,{}});
+                int above = f ? f->pixels()-3 : 29;
+                controls.push_back({x,y-above,width,above+10,Action::News,{}});
                 controls.back().news = {News::Citation,member};
             }
             if (mask & Strike) fill(x, y-10, width, 2);
@@ -187,34 +214,69 @@ constexpr size_t linesPerPage = 18;
 
 void wrap(const plus_font::Font& font, const std::string& text, std::vector<Line>& lines,
           Style style = Style::Body, std::string marks = {}, bool article = false,
-          bool small = false, const std::vector<Citation>* citations = nullptr) {
+          bool small = false, const std::vector<Citation>* citations = nullptr, EditionLayout* layout = nullptr) {
+    const auto* f = layout ? &layout->format : nullptr;
+    const int margin = f ? textMargin(*f) : 0;
+    const bool indent = f && style == Style::Body && !lines.empty() && lines.back().style == Style::Body;
+    const size_t base = layout && !lines.empty() ? layout->positions.back().offset+lines.back().text.size()+1 : 0;
     for (size_t start = 0; start < text.size();) {
-        int width = 0;
+        int width = 0, spaceWidth = 0;
+        int x = margin;
+        if (f && (style==Style::Quote || style==Style::Indent)) x += 32;
+        bool first = !start || text[start-1]=='\n';
+        if (first && (indent || (f && start && style==Style::Body)))
+            x += f->indent==2 ? f->pixels()*3/2 : f->indent*f->pixels();
+        int limit = f ? Screen::width-x-margin-2 : small ? 640 : style==Style::Body ? 606 : 566;
         size_t at = start, space = start;
         while (at < text.size() && text[at] != '\n') {
             size_t end = at + 1;
             while (end < text.size() && (static_cast<unsigned char>(text[end]) & 0xc0) == 0x80) ++end;
             char mask = marks.empty() ? 0 : marks[at];
-            const auto& face = article ? readingFace(font, style, mask, small) : font;
+            const auto& face = article ? readingFace(font, style, mask, small, f) : font;
             auto glyph = plus_font::MeasureText(face, text.data()+at, end-at);
             if (article && glyph.missing_glyphs) {
                 if (marks.empty()) marks.resize(text.size());
                 std::fill(marks.begin()+at, marks.begin()+end, mask | fallback);
                 glyph = plus_font::MeasureText(font, text.data()+at, end-at);
             }
-            width += glyph.width;
-            if (width > (small ? 640 : style == Style::Body ? 606 : 566) && at > start) {
-                if (space > start) at = space;
+            if (width+glyph.width > limit && at > start) {
+                if (space > start && (!layout || text[at]!=' ')) {
+                    at = space;
+                    width = spaceWidth;
+                }
                 break;
             }
-            if (text[at] == ' ') space = end;
+            if (text[at] == ' ') {
+                space = end;
+                spaceWidth = width;
+            }
+            width += glyph.width;
             at = end;
         }
-        lines.push_back({text.substr(start, at-start), style,
-                         marks.empty() ? std::string{} : std::string(marks.substr(start, at-start))});
+        size_t last = at;
+        if (layout) {
+            while (last>start && text[last-1]==' ') --last;
+            while (at<text.size() && text[at]==' ') ++at;
+            if (last == start) {
+                start = at + (at<text.size() && text[at]=='\n');
+                continue;
+            }
+            size_t offset = base+start;
+            int extra = 0;
+            if (f->justified && style==Style::Body && at<text.size() && text[at]!='\n') {
+                int gaps = std::count(text.begin()+start,text.begin()+last,' ');
+                if (gaps && limit-width <= gaps*f->pixels()/3) extra = limit-width;
+            }
+            // Use the gap until pagination assigns the final baseline.
+            int gap = first ? f->paragraph*f->pixels()/4 : 0;
+            if (!lines.empty() && lines.back().style==Style::Heading && first) gap = std::max(gap,12);
+            layout->positions.push_back({offset,x,gap,extra});
+        }
+        lines.push_back({text.substr(start, last-start), style,
+                         marks.empty() ? std::string{} : std::string(marks.substr(start, last-start))});
         if (citations) for (const auto& cite : *citations) {
-            if (cite.begin < at && cite.end > start)
-                lines.back().citations.push_back({std::max(start,cite.begin)-start,std::min(at,cite.end)-start,cite.id});
+            if (cite.begin < last && cite.end > start)
+                lines.back().citations.push_back({std::max(start,cite.begin)-start,std::min(last,cite.end)-start,cite.id});
         }
         if (style == Style::Bullet) style = Style::Indent;
         start = at + (at < text.size() && text[at] == '\n');
@@ -411,7 +473,69 @@ void home(Panel& p, const Snapshot& state) {
     p.button(Action::Standby, "Sleep now", 36, 1074, 612, 90);
 }
 
-void bookPage(Panel& p, const books::View& view, const Snapshot& state) {
+void typography(Panel& p, const books::Format& f, bool edition, bool page, bool fontReady = true) {
+    using books::Op;
+    auto choice = [&](Op op, size_t index, int x, int y, int w, const std::string& title, bool selected) {
+        bool local = edition || op == Op::Page;
+        if (selected) p.fill(x+3,y+5,w-6,70);
+        p.type(Label(),x+6,y+49,title,w-12,true,!selected);
+        p.controls.push_back({x,y,w,80,local ? Action::Typography : Action::Book,{}});
+        p.controls.back().book = {op,index};
+    };
+    p.type(Serif(42,true),30,67,edition ? "Edition" : "Books",206);
+    p.type(Label(),246,64,"READING",204,true);
+    choice(Op::Read,0,504,14,154,"Done",true);
+    p.fill(30,106,624,3);
+    p.fill(30,429,624,2);
+    if (!fontReady) p.type(Label(),30,471,"Source Serif is filling in for this section.",624,true);
+    const char* presets[] = {"Compact","Classic","Open"};
+    for (size_t i=0; i<3; ++i) {
+        auto config = books::adjusted(f,{Op::Preset,i},edition);
+        choice(Op::Preset,i,30+208*i,482,208,presets[i],config==f);
+    }
+    p.fill(30,585,624,1);
+    for (int i=0; i<2; ++i) {
+        int x = 30+i*312;
+        p.type(Serif(35,true),x,640,i ? "Page" : "Type",312,true);
+        p.controls.push_back({x,586,312,82,Action::Typography,{}});
+        p.controls.back().book = {Op::Page,size_t(i)};
+    }
+    p.fill(30,663,624,1);
+    p.fill(page ? 342 : 30,658,312,6);
+    auto row = [&](Op op, const char* name, int y, int selected, std::initializer_list<const char*> values) {
+        p.type(SmallBold(),30,y+50,name,186);
+        int i = 0, w = 438/int(values.size());
+        for (auto value : values) {
+            choice(op,i,216+w*i,y,w,value,selected==i);
+            ++i;
+        }
+    };
+    if (!page) {
+        if (edition) row(Op::Fonts,"Typeface",701,!f.font.empty(),{"Serif","Grotesk"});
+        else {
+            p.type(SmallBold(),30,751,"Typeface",186);
+            std::string face = f.font.empty() ? "Source Serif" : f.font;
+            choice(Op::Fonts,0,216,701,438,face+"   >",false);
+        }
+        p.type(SmallBold(),30,877,"Size",156);
+        constexpr int sizes[] = {3,0,1,2,4};
+        for (int i=0; i<5; ++i) {
+            books::Format option{sizes[i]};
+            choice(Op::Size,sizes[i],194+92*i,827,92,std::to_string(option.pixels()),f.size==sizes[i]);
+        }
+        row(Op::Weight,"Ink",953,f.heavier,{"Regular","Darker"});
+        row(Op::Leading,"Line space",1079,f.leading,{"Tight","Normal","Open"});
+    } else {
+        int gap = edition ? 126 : 103;
+        row(Op::Margin,"Margins",692,f.margin,{"Slim","Normal","Wide"});
+        row(Op::Justify,"Alignment",692+gap,f.justified,{"Left","Justified"});
+        row(Op::Paragraph,"Paragraph",692+2*gap,f.paragraph,{"None","Small","Open"});
+        row(Op::Indent,"First line",692+3*gap,f.indent,{"Flush","Indent","Deep"});
+        if (!edition) row(Op::Hyphens,"Hyphens",692+4*gap,f.hyphens,{"Off","Book"});
+    }
+}
+
+void bookPage(Panel& p, const books::View& view, const Snapshot& state, bool pageOptions) {
     using books::Op;
     using books::Mode;
     auto area = [&](Op op, int x, int y, int w, int h, size_t index = 0) {
@@ -465,7 +589,11 @@ void bookPage(Panel& p, const books::View& view, const Snapshot& state) {
     if (view.mode == Mode::Reading && view.sheet) {
         static_assert(Screen::bytes == books::Sheet::stride*books::Sheet::height);
         std::memcpy(p.pixels,view.sheet->ink.data(),Screen::bytes);
-        p.type(Label(),76,40,view.page ? view.chapter : view.title,532,true);
+        p.type(Label(),104,40,view.page ? view.chapter : view.title,476,true);
+        if (!view.canReturn) {
+            p.type(SmallBold(),0,43,"Aa",100,true);
+            area(Op::Type,0,0,104,68);
+        }
         if (view.canReturn) link(Op::Return,"<",0,0,76);
         if (view.marked) {
             p.fill(614,0,30,37);
@@ -499,6 +627,18 @@ void bookPage(Panel& p, const books::View& view, const Snapshot& state) {
         p.type(Title(),36,586,"Opening library...",612,true);
         return;
     }
+    if (view.mode == Mode::Type) {
+        if (view.sheet) {
+            // Cut between lines so descenders and diacritics stay intact.
+            auto start = view.sheet->ink.data()+60*Screen::stride;
+            int h = 294;
+            while (h>218 && std::any_of(start+h*Screen::stride,start+(h+1)*Screen::stride,
+                                         [](uint8_t byte) { return byte != 0; })) --h;
+            std::memcpy(p.pixels+121*Screen::stride,start,(h==218 ? 294 : h)*Screen::stride);
+        }
+        typography(p,view.format,false,pageOptions,view.fontReady);
+        return;
+    }
     bool shelf = view.mode == Mode::Shelf;
     if (shelf && !view.folder.empty()) link(Op::Parent,"< Up",12,12,145);
     else if (shelf || view.mode == Mode::Menu) setting(p,Action::Home,"< Home",12,12,145);
@@ -529,33 +669,6 @@ void bookPage(Panel& p, const books::View& view, const Snapshot& state) {
         if (view.canReturn) row(Op::Return,934,"Return to passage");
         p.type(Label(),36,1090,view.error.empty() ? "Turn pages with the side keys or tap the edges." : view.error,612,true);
         p.type(Label(),36,1138,"Tap the page number to clean the screen.",612,true);
-        return;
-    }
-    if (view.mode == Mode::Type) {
-        auto f = view.format;
-        if (view.sheet)
-            std::memcpy(p.pixels+1030*books::Sheet::stride, view.sheet->ink.data()+1030*books::Sheet::stride,
-                        145*books::Sheet::stride);
-        p.type(Title(),34,176,"Reading settings");
-        p.type(Bold(),36,256,"Typeface");
-        p.type(Book(),214,256,f.font.empty() ? "Source Serif" : f.font,376,true);
-        p.type(Bold(),598,256,">",48,true);
-        p.fill(36,292,612,1);
-        area(Op::Fonts,24,200,636,94);
-        auto choice = [&](Op op, const char* name, int y, int selected, std::initializer_list<const char*> labels) {
-            p.type(Bold(),36,y,name);
-            int i = 0, w = 612/int(labels.size());
-            for (auto label : labels) {
-                link(op,label,36+i*w,y+24,w,i==selected,i);
-                ++i;
-            }
-            p.fill(36,y+111,612,1);
-        };
-        choice(Op::Size,"Text size",348,f.size,{"Small","Regular","Large"});
-        choice(Op::Leading,"Line spacing",519,f.leading,{"Close","Normal","Open"});
-        choice(Op::Margin,"Margins",690,f.margin,{"Narrow","Normal","Wide"});
-        choice(Op::Justify,"Alignment",861,f.justified,{"Left","Justified"});
-        if (!view.fontReady) p.type(Label(),36,1013,"Using Source Serif for this section",612,true);
         return;
     }
     auto title = shelf ? (view.folder.empty() ? "Library" : view.folder.substr(0,view.folder.size()-1)) :
@@ -651,8 +764,119 @@ std::string coverage(const Section& section) {
     return count + (section.count == 1 ? " article" : " articles");
 }
 
-void editionPage(Panel& p, const Issue& issue, bool online, std::string& articleId,
-                 std::vector<Line>& lines, size_t& page, size_t& pages, size_t& returnPage) {
+void composeArticle(Panel& p, EditionLayout& layout, const books::Format& f, const std::string& key,
+                    const std::string& title, const std::string& text, const Section* section,
+                    size_t& page, size_t& returnOffset) {
+    bool same = layout.key == key;
+    if (same && layout.format == f) {
+        if (page != layout.shown && page < layout.starts.size()) {
+            layout.anchor = layout.positions[layout.starts[page]].offset;
+            layout.shown = page;
+        }
+        return;
+    }
+    // Anchor the first visible byte across repeated size changes and trips
+    // through a linked source. A page number has no meaning after reflow.
+    size_t anchor = same ? layout.anchor : section ? returnOffset : 0;
+    if (!same && section) returnOffset = 0;
+    layout = {};
+    layout.key = key;
+    layout.format = f;
+    layout.anchor = anchor;
+    auto& lines = layout.lines;
+    auto& pos = layout.positions;
+    wrap(p.font,title,lines,Style::Heading,{},true,false,nullptr,&layout);
+    std::vector<Line> blocks;
+    if (section && parseMarkdown(text,blocks)) {
+        for (auto& block : blocks) {
+            if (block.style == Style::Rule) {
+                pos.push_back({pos.empty() ? 0 : pos.back().offset+lines.back().text.size()+1,textMargin(f),0,0});
+                lines.push_back(block);
+            } else wrap(p.font,block.text,lines,block.style,block.marks,true,false,&block.citations,&layout);
+        }
+    } else wrap(p.font,text,lines,Style::Body,{},true,false,nullptr,&layout);
+    if (section && section->kind=="story") {
+        size_t at = pos.empty() ? 0 : pos.back().offset+lines.back().text.size()+1;
+        for (size_t i=0; i<section->credits.size(); ++i) pos.push_back({at+i,20,i==0 ? 12 : 0,0});
+    }
+    const int height = section ? 724 : 810;
+    int y = 0;
+    page = 0;
+    layout.starts.push_back(0);
+    for (size_t i=0; i<pos.size(); ++i) {
+        bool credit = i>=lines.size(), heading = !credit && lines[i].style==Style::Heading;
+        int px = credit ? 0 : readingFace(p.font,lines[i].style,0,false,&f).spec().pixels;
+        int advance = credit ? 80 : px+7+5*f.leading;
+        int gap = y ? pos[i].top : 0;
+        int keep = heading && i+1<lines.size() ? f.pixels()+22+5*f.leading : 0;
+        if (y && y+gap+advance+keep>height) {
+            layout.starts.push_back(i);
+            y = gap = 0;
+            if (pos[i].offset <= anchor) page = layout.starts.size()-1;
+        }
+        pos[i].top = y+gap;
+        y += gap+advance;
+    }
+    layout.shown = page;
+}
+
+void drawArticle(Panel& p, const EditionLayout& layout, const Section* section, size_t page, bool preview) {
+    const auto& f = layout.format;
+    size_t end = page+1<layout.starts.size() ? layout.starts[page+1] : layout.positions.size();
+    for (size_t i=layout.starts[page]; i<end; ++i) {
+        const auto& pos = layout.positions[i];
+        int y = (preview ? 119 : section ? 285 : 188)+pos.top;
+        if (i<layout.lines.size()) {
+            const auto& line = layout.lines[i];
+            int px = readingFace(p.font,line.style,0,false,&f).spec().pixels;
+            if (preview && y+px+10>420) break;
+            if (line.style == Style::Quote) p.fill(pos.x-24,y+4,3,px+3);
+            p.transcript(pos.x,y+px-2,line,false,section,&f,pos.extra);
+        } else if (section) {
+            if (preview && y+80>420) break;
+            size_t index = i-layout.lines.size();
+            if (index >= section->credits.size()) break;
+            const auto& credit = section->credits[index];
+            p.fill(20,y,644,1);
+            p.type(Label(),20,y+29,credit.outlet,588);
+            p.type(Label(),618,y+29,">",44,true);
+            p.type(SmallBold(),20,y+65,credit.title,644);
+            p.controls.push_back({12,y,660,80,Action::News,{}});
+            p.controls.back().news = {News::Citation,index};
+        }
+    }
+    if (preview) p.controls.clear();
+}
+
+void editionPage(Panel& p, const Issue& issue, bool online, EditionLayout& layout,
+                 size_t& page, size_t& pages, size_t& returnOffset, const books::Format& f,
+                 bool& editing, bool pageOptions) {
+    bool readable = issue.paired && !issue.storage &&
+                    (issue.article || (issue.front && issue.contents==News::None && issue.brief()));
+    if (!readable) editing = false;
+    if (readable) {
+        const Section* section = issue.article ? nullptr : issue.brief();
+        if (issue.article) {
+            const auto& article = *issue.article;
+            const auto key = "article/"+article.id+"/"+article.title+"/"+
+                             std::to_string(std::hash<std::string>{}(article.text));
+            if (issue.front && layout.key != key) returnOffset = layout.anchor;
+            composeArticle(p,layout,f,key,article.title,article.text,nullptr,page,returnOffset);
+        } else {
+            auto key = "paper/"+issue.paper->date+"/"+std::to_string(issue.section)+"/"+section->title+
+                       "/"+section->kind+"/"+std::to_string(section->credits.size())+
+                       "/"+std::to_string(std::hash<std::string>{}(section->text));
+            composeArticle(p,layout,f,key,section->title,section->text,section,page,returnOffset);
+        }
+        if (editing) {
+            drawArticle(p,layout,section,page,true);
+            typography(p,f,true,pageOptions);
+            return;
+        }
+        p.type(SmallBold(),428,64,"Aa",84,true);
+        p.controls.push_back({428,13,84,80,Action::Typography,{}});
+        p.controls.back().book = {books::Op::Type};
+    }
     auto link = [&](News action, const std::string& label, int x, int y, int width, bool solid = false, size_t value = 0) {
         if (solid) p.fill(x, y+4, width, 72);
         p.type(Label(), x+4, y+49, label, width-8, true, !solid);
@@ -738,21 +962,10 @@ void editionPage(Panel& p, const Issue& issue, bool online, std::string& article
     }
     if (issue.article) {
         auto& article = *issue.article;
-        constexpr size_t perPage = 18;
-        if (articleId != article.id || lines.empty()) {
-            if (issue.front) returnPage = page;
-            articleId = article.id;
-            page = 0;
-            lines.clear();
-            wrap(p.font, article.title, lines, Style::Heading, {}, true);
-            lines.push_back({});
-            wrap(p.font, article.text, lines, Style::Body, {}, true);
-        }
-        pages = (lines.size()+perPage-1)/perPage;
+        pages = layout.starts.size();
         p.type(Label(), 36, 163, article.source, 386);
         p.type(Label(), 458, 163, article.date, 190, true);
-        for (size_t i = 0; i < perPage && page*perPage+i < lines.size(); ++i)
-            p.transcript(36, 232+int(i)*44, lines[page*perPage+i]);
+        drawArticle(p,layout,nullptr,page,false);
         p.fill(36, 1013, 612, 1);
         p.fill(36, 1013, int(612*(page+1)/pages), 6);
         if (!online && issue.local && issue.error.empty()) notice.clear();
@@ -778,50 +991,14 @@ void editionPage(Panel& p, const Issue& issue, bool online, std::string& article
         const auto& paper = *issue.paper;
         const auto& section = *issue.brief();
         const bool lead = section.kind == "lead", story = section.kind == "story";
-        const auto key = "paper/"+paper.date+"/"+std::to_string(issue.section)+"/"+section.title+
-                         "/"+std::to_string(std::hash<std::string>{}(section.text));
-        if (articleId != key || lines.empty()) {
-            articleId = key;
-            page = story ? returnPage : 0;
-            returnPage = 0;
-            lines.clear();
-            wrap(p.font,section.title,lines,Style::Heading,{},true,story);
-            if (!story) lines.push_back({});
-            std::vector<Line> blocks;
-            if (parseMarkdown(section.text,blocks)) {
-                for (auto& block : blocks) {
-                    if (block.style == Style::Rule) lines.push_back(block);
-                    else wrap(p.font,block.text,lines,block.style,block.marks,true,story,&block.citations);
-                }
-            } else wrap(p.font,section.text,lines,Style::Body,{},true,story);
-        }
-        const size_t height = story ? 18 : 16;
-        const size_t creditStart = lines.size() + lines.size()%2;
-        const size_t total = story ? creditStart+2*section.credits.size() : lines.size();
-        pages = std::max(size_t(1),(total+height-1)/height);
-        page = std::min(page,pages-1);
+        pages = layout.starts.size();
         std::string label = lead ? "FRONT PAGE" : story ? topicName(section) : "TOPIC";
         if (section.count && !story) label += "   /   "+coverage(section);
         const int x = story ? 20 : 36;
         p.type(Label(),x,254,label,417);
         p.type(Label(),451,254,story ? coverage(section) : paper.date,217,true);
         p.fill(x,276,684-2*x,2);
-        for (size_t i=0; i<height; ++i) {
-            size_t n = page*height+i;
-            if (n < lines.size()) {
-                p.transcript(x,story ? 314+int(i)*40 : 333+int(i)*44,lines[n],story,story ? &section : nullptr);
-            } else if (story && n >= creditStart && n < total && n%2 == 0) {
-                size_t index = (n-creditStart)/2;
-                auto& credit = section.credits[index];
-                int y = 286+int(i)*40;
-                p.fill(x,y,644,1);
-                p.type(Label(),x,y+29,credit.outlet,588);
-                p.type(Label(),618,y+29,">",44,true);
-                p.type(SmallBold(),x,y+65,credit.title,644);
-                p.controls.push_back({12,y,660,80,Action::News,{}});
-                p.controls.back().news = {News::Citation,index};
-            }
-        }
+        drawArticle(p,layout,&section,page,false);
         if (issue.busy) p.controls.clear();
         p.fill(36,1022,612,1);
         p.fill(36,1022,int(612*(page+1)/pages),5);
@@ -838,8 +1015,8 @@ void editionPage(Panel& p, const Issue& issue, bool online, std::string& article
         }
         return;
     }
-    articleId.clear();
-    lines.clear();
+    layout = {};
+    returnOffset = 0;
     if (issue.front) {
         if (!issue.paper || issue.paper->sections.empty()) {
             p.type(Title(),36,436,"Front page",612,true);
@@ -1187,11 +1364,12 @@ void Screen::draw(const plus_font::Font& font, uint8_t* pixels, const Snapshot& 
         return;
     }
     if (booksVisible() && state.books) {
-        bookPage(panel, *state.books, state);
+        bookPage(panel, *state.books, state, pageOptions);
         return;
     }
     if (page == Page::Edition && state.issue) {
-        editionPage(panel, *state.issue, online, articleId, articleLines, articlePage, articlePages, storyPage);
+        editionPage(panel, *state.issue, online, article, articlePage, articlePages, storyOffset,
+                    editionStyle, editingEdition, pageOptions);
         return;
     }
     if (paired && view->loadingModels) {
@@ -1666,6 +1844,7 @@ Action Screen::scroll(int steps) {
         return Action::None;
     }
     if (editionVisible() && steps) {
+        if (editingEdition) return Action::None;
         if (articlePages) {
             if (steps > 0 && articlePage) {
                 --articlePage;
@@ -1728,7 +1907,18 @@ Action Screen::touch(int x, int y, Profile& request) {
             case Action::Home: page = Page::Home; break;
             case Action::Evener: page = Page::Status; break;
             case Action::Books: page = Page::Books; break;
-            case Action::Book: bookRequest = b.book; break;
+            case Action::Book:
+                if (b.book.op == books::Op::Type) pageOptions = false;
+                bookRequest = b.book;
+                break;
+            case Action::Typography:
+                if (b.book.op == books::Op::Type) {
+                    editingEdition = true;
+                    pageOptions = false;
+                } else if (b.book.op == books::Op::Read) editingEdition = false;
+                else if (b.book.op == books::Op::Page) pageOptions = b.book.index != 0;
+                else editionStyle = books::adjusted(editionStyle,b.book,true);
+                break;
             case Action::Edition: page = Page::Edition; break;
             case Action::PageNext: if (editionVisible() && articlePage+1 < articlePages) ++articlePage; break;
             case Action::News: newsRequest = b.news; break;

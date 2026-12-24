@@ -1,6 +1,6 @@
 # Distraction
 
-Distraction is experimental firmware for the **Metalio E-Ink 4 Plus** (ESP32-S31). Pick a book, catch up on the news, or check in on a coding session. The side keys turn pages in all three apps.
+Distraction is experimental firmware for the **Metalio E-Ink 4 Plus** (ESP32-S31). Pick a book, catch up on the news, or check in on a coding session. The side keys turn pages in all three apps. In Books and Edition, tap **Aa** to preview a new reading style on the current passage. Each app remembers its own settings.
 
 ![Edition front page, stories grouped by topic and a story with its sources](docs/stories.png)
 

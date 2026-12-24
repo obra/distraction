@@ -4,6 +4,8 @@
 
 namespace evener {
 void startRadio();
+bool loadEditionStyle(books::Format& format);
+void saveEditionStyle(const books::Format& format);
 #ifdef EVENER_HOME
 bool homeReady();
 #endif

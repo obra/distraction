@@ -13,6 +13,12 @@ Open **Edition** from Home. On first use tap **Get sign-in code**. On a phone wi
 - **Save** adds the current article to **Saved**. **Unsave** removes it. Opening, paging and going back leave read status alone. **Read & next** marks just the displayed article read and advances.
 - **Home** keeps your open article during the current boot. Return to **Evener** for sessions and dictation.
 
+## Make the paper yours
+
+Tap **Aa** while reading the paper, a story or a source. Try **Compact**, **Classic** or **Open** on the passage you have open. Each preset keeps your chosen face. **Type** offers serif or Grotesk, five sizes, two ink weights and three line spacings. **Page** sets margins, left or justified alignment, paragraph spacing and first-line indent.
+
+Tap **Done** to keep reading. The page number can change with the new line breaks. The reader keeps the start of your previous page in view, preserves in-text links and leaves read state alone. Edition saves its own settings in internal flash independently of Books. Menus and story lists keep their compact layout.
+
 ## Sync
 
 Insert a microSD card before boot. Tap **Sync** at the top right and choose a storage limit. **Done** returns to reading. The latest paper arrives first. Articles arrive in batches while you read. The Plus checks for updates when it reconnects and every 15 minutes while awake. Use **Sync now** for an extra check.

@@ -10,7 +10,7 @@
 #include <map>
 
 namespace evener {
-enum class Action { None, Home, Evener, Edition, News, Books, Book, Settings, Brightness, Warmth, Timeout, Feedback, Taildrop, Standby, CleanScreen, Hubs, RemoveHub,
+enum class Action { None, Home, Evener, Edition, News, Books, Book, Typography, Settings, Brightness, Warmth, Timeout, Feedback, Taildrop, Standby, CleanScreen, Hubs, RemoveHub,
                     Scan, Select, Back, Next, Previous, Key, Shift, Symbols, Erase, Join, Retry, Reader, Network, Sessions, PageBack, PageNext,
                     Approve, Chirp, Listen, Play, Compose, CloseDraft, Talk, Send, CancelAudio, UndoWord, DraftEarlier, DraftLater,
                     SelectWord, KeepDraft, ResumeDraft, RetryAudio, DropAudio, SwitchHub, ForgetHub, CrossPoint, RestartCrossPoint };
@@ -79,12 +79,26 @@ struct Snapshot {
     bool needsRefresh(const Snapshot& displayed) const;
 };
 
+struct EditionLayout {
+    struct Position {
+        size_t offset;
+        int x, top, extra;
+    };
+    std::string key;
+    books::Format format;
+    std::vector<Line> lines;
+    std::vector<Position> positions;
+    std::vector<size_t> starts;
+    size_t anchor = 0, shown = 0;
+};
+
 class Screen {
 public:
     static constexpr int width = 684, height = 1216, stride = (width + 7) / 8;
     static constexpr size_t bytes = stride * height;
     static constexpr size_t nativeBytes = width * height / 8;
     DeviceSettings settings;
+    books::Format editionStyle = books::editionDefaults();
     bool settingsError = false;
     static bool rotate(const uint8_t* pixels, uint8_t* native);
     void draw(const plus_font::Font& font, uint8_t* pixels, const Snapshot& state);
@@ -115,12 +129,12 @@ public:
     const std::vector<Button>& controls() const { return buttons; }
 
 private:
+    bool pageOptions = false, editingEdition = false;
     NewsRequest newsRequest;
     books::Request bookRequest;
     bool hasHome = false;
-    std::string articleId;
-    size_t articlePage = 0, articlePages = 0, storyPage = 0;
-    std::vector<Line> articleLines;
+    EditionLayout article;
+    size_t articlePage = 0, articlePages = 0, storyOffset = 0;
     Request selected;
     std::string bookmarkHub;
     std::shared_ptr<const Conversation> displayed;

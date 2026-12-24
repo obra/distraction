@@ -70,6 +70,7 @@ void run(const plus_font::Font& font, uint8_t* portrait, uint8_t* native) {
     int64_t turnStart = 0, displayed = 0;
 #endif
     screen.settingsError = !loadSettings(screen.settings);
+    if (!loadEditionStyle(screen.editionStyle)) screen.settingsError = true;
     if (!applySettings(screen.settings)) screen.settingsError = true;
     IdleTimer idle;
     bool clean = false;
@@ -223,6 +224,7 @@ void run(const plus_font::Font& font, uint8_t* portrait, uint8_t* native) {
             } else if (touch()) {
                 Profile request;
                 const auto previous = screen.settings;
+                const auto style = screen.editionStyle;
                 const Action action = screen.touch(x, y, request);
 #ifdef EVENER_READING_CHECK
                 if (action == Action::Book &&
@@ -235,7 +237,9 @@ void run(const plus_font::Font& font, uint8_t* portrait, uint8_t* native) {
                     newsAt = esp_timer_get_time();
                 }
                 if (action != Action::Key && action != Action::Erase) plus_hal::InvalidateTouches();
-                if (previous != screen.settings) {
+                if (action == Action::Typography) {
+                    if (style != screen.editionStyle) saveEditionStyle(screen.editionStyle);
+                } else if (previous != screen.settings) {
                     screen.settingsError = !applySettings(screen.settings) || !requestSettingsSave(screen.settings);
                 } else if (action == Action::Standby) {
                     if (enterStandby(plus_hal::LastUserActivityUs())) continue;

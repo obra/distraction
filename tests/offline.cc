@@ -100,6 +100,45 @@ int main(int argc, char** argv) {
     draw();
     assert(screen.scroll(1)==Action::PageBack);
     assert(screen.scroll(-1)==Action::PageNext);
+    auto style = [&](books::Op op, size_t index = 0) {
+        draw();
+        Profile profile;
+        for (const auto& b : screen.controls()) {
+            if (b.action != Action::Typography || b.book.op != op || b.book.index != index) continue;
+            assert(screen.touch(b.x+b.width/2,b.y+b.height/2,profile) == Action::Typography);
+            return;
+        }
+        assert(false && "Expected reading control");
+    };
+    auto beforeStyle = app.view();
+    style(books::Op::Type);
+    preview("edition-type");
+    assert(screen.scroll(1)==Action::None);
+    style(books::Op::Size,4);
+    style(books::Op::Weight,1);
+    style(books::Op::Fonts,1);
+    style(books::Op::Page,1);
+    style(books::Op::Justify,1);
+    style(books::Op::Margin,2);
+    style(books::Op::Paragraph,2);
+    preview("edition-page");
+    auto savedStyle = books::ReadingSettings(screen.editionStyle);
+    books::Format restored;
+    assert(savedStyle.restore(restored) && restored == screen.editionStyle);
+    assert(restored.size==4 && restored.heavier && restored.margin==2 && restored.justified);
+    assert(restored.font=="Grotesk" && restored.paragraph==2);
+    savedStyle.size = 255;
+    assert(!savedStyle.restore(restored));
+    style(books::Op::Read);
+    preview("edition-large");
+    draw();
+    assert(screen.scroll(1)==Action::PageBack);
+    assert(app.view()==beforeStyle);
+    style(books::Op::Type);
+    style(books::Op::Preset,1);
+    style(books::Op::Fonts,0);
+    style(books::Op::Read);
+    assert(screen.editionStyle == books::editionDefaults());
     tap(Action::News,News::Topics);
     preview("topics");
     draw();
@@ -142,8 +181,25 @@ int main(int argc, char** argv) {
     }
     // Two source rows and a direct link within the paragraph.
     assert(citations >= 3);
+    // The same overview can be republished with a different source list.
+    auto changed = std::make_shared<Issue>(*state.issue);
+    auto paper = std::make_shared<Paper>(*changed->paper);
+    paper->sections[changed->section].credits.clear();
+    changed->paper = paper;
+    state.issue = changed;
+    screen.draw(font,pixels.data(),state);
+    for (const auto& b : screen.controls()) assert(b.news.action != News::Citation);
     tap(Action::News,News::Citation,1);
     assert(app.view()->article && app.view()->article->id == first && !app.view()->article->read);
+    preview("source");
+    style(books::Op::Type);
+    style(books::Op::Preset,0);
+    style(books::Op::Read);
+    preview("source-compact");
+    assert(!app.view()->article->read);
+    style(books::Op::Type);
+    style(books::Op::Preset,1);
+    style(books::Op::Read);
     tap(Action::News,News::Back);
     assert(app.view()->front && app.view()->section==8 && !app.view()->article);
     tap(Action::News,News::Citation,0);
