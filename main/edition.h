@@ -95,6 +95,8 @@ public:
     Edition(const Wire& wire, Hub server, std::string site, bool (*save)(const Hub&));
     void submit(NewsRequest request);
     void configure(std::string root, unsigned mib, bool (*write)(unsigned));
+    bool restorePaper();
+    void openCatalog();
     void interrupt() { interrupted = true; }
     void work(bool online, int64_t now, bool foreground = true);
     std::shared_ptr<const Issue> view();

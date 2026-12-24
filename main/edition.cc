@@ -140,14 +140,7 @@ void Edition::work(bool online, int64_t now, bool foreground) {
         request = pending;
         pending = {};
     }
-    if (mountNeeded && server.valid()) {
-        mountNeeded = false;
-        if (mount(budget)) {
-            Issue first;
-            first.paired = first.local = first.front = true;
-            publish(first);
-        }
-    }
+    openCatalog();
     if (request.action == News::None && deviceCode.empty()) {
         if (cache && server.valid()) background(online,now,foreground);
         else if (foreground && online && server.valid()) {
@@ -250,6 +243,39 @@ void Edition::configure(std::string root, unsigned mib, bool (*write)(unsigned))
     writeBudget = write;
     budget = mib;
     mountNeeded = budget != 0;
+}
+
+bool Edition::restorePaper() {
+    if (!mountNeeded || !server.valid()) return false;
+    Issue first;
+    first.paper = Archive::savedPaper(cardRoot,server);
+    if (!first.brief() || first.brief()->kind!="lead" ||
+        (first.brief()->title.empty() && first.brief()->text.empty())) return false;
+    first.paired = first.local = first.front = true;
+    publish(first);
+    return true;
+}
+
+void Edition::openCatalog() {
+    if (!mountNeeded || !server.valid()) return;
+    mountNeeded = false;
+    bool mounted = mount(budget);
+    // A reader can already be turning pages. Keep that immutable issue and
+    // any queued card action in place when the full catalog becomes usable.
+    std::lock_guard lock(mutex);
+    if (current->paper) {
+        if (mounted) latest = cache->paper;
+        else {
+            auto reading = std::make_shared<Issue>(*current);
+            reading->local = false;
+            current = std::move(reading);
+        }
+    } else if (mounted) {
+        auto first = std::make_shared<Issue>();
+        first->paired = first->local = first->front = true;
+        first->paper = cache->paper;
+        current = std::move(first);
+    }
 }
 
 bool Edition::mount(unsigned mib) {

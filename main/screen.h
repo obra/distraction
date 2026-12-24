@@ -144,6 +144,7 @@ public:
     NewsRequest news() const { return newsRequest; }
     books::Request book() const { return bookRequest; }
     bool booksVisible() const { return page == Page::Books; }
+    void openEdition() { hasHome = true; page = Page::Edition; }
     bool homeVisible() const { return page == Page::Home; }
     bool editionVisible() const { return page == Page::Edition; }
     Request command() const { return selected; }

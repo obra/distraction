@@ -130,6 +130,36 @@ int main(int argc, char** argv) {
     tap(Action::News,News::Back);
     assert(app.view()->front && app.view()->paper && app.view()->paper->sections.size()==12);
     preview("newspaper");
+    {
+        // The first display has the same typeset lead as opening the mounted paper.
+        draw();
+        Edition opening(wire,server,"reader.invalid",owner);
+        opening.configure(argv[2],0,storeBudget);
+        assert(!opening.restorePaper());
+        opening.configure(argv[2],16,storeBudget);
+        assert(opening.restorePaper());
+        Snapshot fresh;
+        fresh.issue = opening.view();
+        Screen launch;
+        launch.openEdition();
+        std::vector<uint8_t> firstFrame(Screen::bytes);
+        launch.draw(font,firstFrame.data(),fresh);
+        assert(launch.editionVisible() && pixels==firstFrame);
+        auto lead = fresh.issue;
+        opening.submit({News::Topics});
+        auto sections = opening.view();
+        assert(sections!=lead && sections->contents==News::Topics);
+        opening.submit({News::Topic,3});
+        opening.openCatalog();
+        assert(opening.view()==sections);
+        opening.work(false,20);
+        assert(opening.view()->topic && opening.view()->topicIndex==3);
+        Profile request;
+        assert(launch.touch(55,39,request)==Action::Home);
+        fresh.issue = opening.view();
+        launch.draw(font,firstFrame.data(),fresh);
+        assert(launch.homeVisible());
+    }
     auto turn = [&](int step, News expected) {
         draw();
         assert(screen.scroll(step)==Action::News && screen.news().action==expected);

@@ -2167,7 +2167,7 @@ Action Screen::touch(int x, int y, Profile& request) {
                 else if (b.book.op == books::Op::Page) pageOptions = b.book.index != 0;
                 else editionStyle = books::adjusted(editionStyle,b.book,true);
                 break;
-            case Action::Edition: page = Page::Edition; break;
+            case Action::Edition: openEdition(); break;
             case Action::PageNext: if (editionVisible() && articlePage+1 < articlePages) ++articlePage; break;
             case Action::News: editionMenu = false; newsRequest = b.news; break;
             case Action::Settings:
