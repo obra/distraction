@@ -1,0 +1,4 @@
+dependencies:
+  idf: "==6.1.0"
+  camm2325/microlink: "==2.3.0"
+  espressif/libsodium: "==1.0.22~1"
