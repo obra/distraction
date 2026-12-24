@@ -69,7 +69,7 @@ public:
     std::map<uint64_t,Summary> posts;
     Reads pending;
 private:
-    std::string folder, key;
+    std::string folder, flatBodies, key;
     size_t topicBytes = 0;
     size_t paperBytes = 0, cluster = 4096, catalogBytes = 0, readsBytes = 0;
     unsigned paperNumber = 0, catalogNumber = 0, readsNumber = 0;

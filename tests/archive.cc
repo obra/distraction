@@ -148,6 +148,7 @@ void importCatalog(const std::string& card, const Hub& account) {
     assert(restored.text("72")=="ink" && restored.find("72")->saved);
 
     // Populate both body layouts, ranked pages, a picture and a partial transfer.
+    assert(restored.required(*restored.find("72"))>0 && restored.resize(32,{}));
     Post recent;
     recent.id = "90";
     recent.version = "recent";
@@ -174,11 +175,11 @@ void importCatalog(const std::string& card, const Hub& account) {
     std::ofstream(dir/"topic-notes") << "keep";
     std::ofstream(active/"part") << "conflict";
     Archive again;
-    assert(!again.mount(card,account,16));
+    assert(!again.mount(card,account,32));
     assert(fs::exists(dir/"part") && fs::file_size(active/"part")==8);
     fs::remove(active/"part");
     for (int i=0;i<2;++i) {
-        assert(again.mount(card,account,16) && again.used()==allocated);
+        assert(again.mount(card,account,32) && again.used()==allocated);
         assert(again.posts.size()==21 && again.pending.at("72")==9 && again.offset(recent)==2);
         assert(again.text("72")=="ink" && again.text("90")=="tide");
         assert(again.paper && again.paper->sections.size()==1);

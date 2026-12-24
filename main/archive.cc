@@ -29,15 +29,19 @@ std::string digest(const std::string& data, const std::string& key = {}) {
     return hex;
 }
 
+int entryInfo(const std::string& path, struct stat& info) {
+#ifdef ESP_PLATFORM
+    return stat(path.c_str(),&info);
+#else
+    return lstat(path.c_str(),&info);
+#endif
+}
+
 bool directory(const std::string& path) {
     if (!mkdir(path.c_str(),0700)) return true;
     if (errno != EEXIST) return false;
     struct stat info{};
-#ifdef ESP_PLATFORM
-    return !stat(path.c_str(),&info) && S_ISDIR(info.st_mode);
-#else
-    return !lstat(path.c_str(),&info) && S_ISDIR(info.st_mode);
-#endif
+    return !entryInfo(path,info) && S_ISDIR(info.st_mode);
 }
 
 bool writeCard(const std::string& path, const std::string& data, bool append = false) {
@@ -107,6 +111,46 @@ std::shared_ptr<const InkImage> decodeImage(const std::string& version, const st
     return image;
 }
 #endif
+// Only these names belong to sync. The card may also hold unrelated files.
+bool syncEntry(const std::string& name, bool dir) {
+    if (dir) return name=="catalog" || (name.size()==3 && name.starts_with("b-") &&
+                                        std::strchr("0123456789abcdef",name.back()));
+    if (name=="part") return true;
+#if !FREEINK_DEVICE_X4
+    if (name.starts_with("i-")) return imageVersion(name.substr(2));
+#endif
+    if (!name.ends_with("0") && !name.ends_with("1")) return false;
+    auto base = name.substr(0,name.size()-1);
+    if (base=="index" || base=="reads" || base=="paper") return true;
+    if (!base.starts_with("topic-")) return false;
+    for (unsigned slot=1; slot<=Archive::topicSlots; ++slot)
+        if (base=="topic-"+std::to_string(slot)+"-") return true;
+    return false;
+}
+
+struct CardEntry {
+    std::string name;
+    size_t bytes;
+    bool dir;
+};
+
+// A same-volume rename keeps the file data in place. The remaining source
+// entries are the work list after a restart. Never replace a conflicting copy.
+bool moveSyncEntries(const std::string& source, const std::string& dest,
+                     const std::vector<CardEntry>& entries) {
+    struct stat info{};
+    for (auto& entry : entries)
+        if (!entryInfo(dest+entry.name,info) || errno!=ENOENT) return false;
+    for (auto& entry : entries) {
+        auto target = dest+entry.name;
+        if (rename((source+entry.name).c_str(),target.c_str()) || entryInfo(target,info)) return false;
+        if (entry.dir) {
+            if (!S_ISDIR(info.st_mode)) return false;
+        } else if (!S_ISREG(info.st_mode) || size_t(info.st_size)!=entry.bytes) return false;
+    }
+    return true;
+}
+
 }
 
 // Each file has two generations. A failed write can only damage the inactive
@@ -265,12 +309,13 @@ bool Archive::mount(const std::string& root, const Hub& account, unsigned mib) {
 #endif
     key = digest(account.authority()+"\n"+account.token);
     auto parent = root+"/.edition";
-    folder = parent+"/"+digest("folder",key).substr(0,24);
-    if (!directory(parent) || !directory(folder)) return false;
+    flatBodies = parent+"/"+digest("folder",key).substr(0,24);
+    // Keep the catalog, body buckets and sync state beside the large flat
+    // directory. FatFs scans the parent from the start on every path lookup.
+    folder = flatBodies+"-sync";
+    if (!directory(parent) || !directory(flatBodies) || !directory(folder)) return false;
+    flatBodies += "/";
     folder += "/";
-    if (!directory(folder+"catalog")) return false;
-    std::string data;
-    if (!load("index",catalogNumber,data,catalogBytes)) return false;
     // FAT resolves a long filename by scanning the directory. Walk each
     // bucket once and keep binary hashes instead of allocating full paths.
     struct BodyFile {
@@ -279,48 +324,67 @@ bool Archive::mount(const std::string& root, const Hub& account, unsigned mib) {
         bool root;
     };
     std::vector<BodyFile> bodies;
-    auto record = [&](const std::string& bucket, const std::string& name, size_t size) {
-        if (bucket.empty()) {
-            if (name.starts_with("topic-")) topicBytes += cost(size);
+    std::vector<CardEntry> moves;
+    auto scan = [&](const std::string& path, const std::string& bucket) {
+        const bool flat = path==flatBodies;
+        auto record = [&](const std::string& name, size_t size, bool dir) {
+            if (flat && !name.starts_with("p-") && syncEntry(name,dir))
+                moves.push_back({name,size,dir});
+            if (dir) return;
+            if (!flat && bucket.empty()) {
+                if (name.starts_with("topic-")) topicBytes += cost(size);
 #if !FREEINK_DEVICE_X4
-            if (name.starts_with("i-") && imageVersion(name.substr(2))) {
-                images.emplace(name.substr(2),cost(size));
-                imageBytes += cost(size);
-            }
+                if (name.starts_with("i-") && imageVersion(name.substr(2))) {
+                    images.emplace(name.substr(2),cost(size));
+                    imageBytes += cost(size);
+                }
 #endif
-        }
-        if (name.size()==66 && name.starts_with("p-") && (bucket.empty() || name[2]==bucket.back())) {
-            BodyFile file{{},uint32_t(size),bucket.empty()};
-            if (!sodium_hex2bin(file.hash.data(),32,name.c_str()+2,64,nullptr,nullptr,nullptr))
-                bodies.push_back(file);
-        }
-    };
-    auto scan = [&](const std::string& bucket) {
-        std::string path = folder+bucket;
+                return;
+            }
+            if (name.size()==66 && name.starts_with("p-") && (flat || name[2]==bucket.back())) {
+                BodyFile file{{},uint32_t(size),flat};
+                if (!sodium_hex2bin(file.hash.data(),32,name.c_str()+2,64,nullptr,nullptr,nullptr))
+                    bodies.push_back(file);
+            }
+        };
 #ifdef ESP_PLATFORM
         FF_DIR dir{};
         auto fat = "0:"+path.substr(std::string("/sdcard").size());
         if (f_opendir(&dir,fat.c_str()) != FR_OK) return false;
         FILINFO entry{};
         FRESULT result;
-        while ((result = f_readdir(&dir,&entry)) == FR_OK && entry.fname[0])
-            if (!(entry.fattrib & AM_DIR)) record(bucket,entry.fname,entry.fsize);
+        while ((result = f_readdir(&dir,&entry)) == FR_OK && entry.fname[0]) {
+            // Short FAT names may be reported in uppercase on a removable card.
+            if (flat) for (char* c=entry.fname; *c; ++c)
+                if (*c>='A' && *c<='Z') *c += 'a'-'A';
+            record(entry.fname,entry.fsize,entry.fattrib & AM_DIR);
+        }
         return f_closedir(&dir)==FR_OK && result==FR_OK;
 #else
         DIR* dir = opendir(path.c_str());
         if (!dir) return false;
         while (auto entry = readdir(dir)) {
             struct stat info{};
-            if (!lstat((path+"/"+entry->d_name).c_str(),&info) && S_ISREG(info.st_mode))
-                record(bucket,entry->d_name,info.st_size);
+            if (entryInfo(path+"/"+entry->d_name,info)) {
+                closedir(dir);
+                return false;
+            }
+            if (S_ISREG(info.st_mode) || S_ISDIR(info.st_mode))
+                record(entry->d_name,info.st_size,S_ISDIR(info.st_mode));
         }
         return !closedir(dir);
 #endif
     };
-    if (!scan({})) return false;
+    if (!scan(flatBodies,{}) || !moveSyncEntries(flatBodies,folder,moves)) return false;
+#ifdef ESP_PLATFORM
+    ESP_LOGI("Evener","layout_ms=%u moved=%u",unsigned((esp_timer_get_time()-mountStart)/1000),unsigned(moves.size()));
+#endif
+    std::string data;
+    if (!directory(folder+"catalog") || !load("index",catalogNumber,data,catalogBytes) ||
+        !scan(folder,{})) return false;
     for (char digit : std::string("0123456789abcdef")) {
         auto bucket = std::string("b-")+digit;
-        if (!directory(folder+bucket) || !scan(bucket)) return false;
+        if (!directory(folder+bucket) || !scan(folder+bucket,bucket)) return false;
     }
     std::sort(bodies.begin(),bodies.end(),[](auto& a, auto& b){ return a.hash<b.hash; });
     auto present = [&](const Post& post) {
@@ -370,7 +434,12 @@ bool Archive::mount(const std::string& root, const Hub& account, unsigned mib) {
                 if (present(post)) {
                     if (posts.count(id)) return false;
                     catalog(post,page);
-                } else dirty.insert(page);
+                } else {
+                    // A missing bucket during relocation must not turn into
+                    // a published catalog that forgets downloaded articles.
+                    if (!moves.empty()) return false;
+                    dirty.insert(page);
+                }
             }
         } else return false;
     }
@@ -391,7 +460,7 @@ bool Archive::mount(const std::string& root, const Hub& account, unsigned mib) {
     for (const auto& file : bodies) if (file.size!=UINT32_MAX) {
         char hex[65];
         sodium_bin2hex(hex,sizeof hex,file.hash.data(),file.hash.size());
-        obsolete.insert((file.root ? folder : folder+"b-"+hex[0]+"/")+"p-"+hex);
+        obsolete.insert((file.root ? flatBodies : folder+"b-"+hex[0]+"/")+"p-"+hex);
     }
     if ((!dirty.empty() || !obsolete.empty()) && !commit()) return false;
     if (importing) {
@@ -619,7 +688,7 @@ bool Archive::acknowledge(const std::vector<std::string>& ids) {
 
 std::string Archive::body(const Post& post) const {
     auto name = digest(post.version);
-    return (post.rootBody ? folder : folder+"b-"+name[0]+"/")+"p-"+name;
+    return (post.rootBody ? flatBodies : folder+"b-"+name[0]+"/")+"p-"+name;
 }
 size_t Archive::cost(size_t bytes) const { return (bytes+cluster-1)/cluster*cluster; }
 size_t Archive::space(unsigned mib) const {
