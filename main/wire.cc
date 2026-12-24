@@ -214,7 +214,7 @@ public:
 
     // Go streams large HTTP/1.0 responses without a length. Read until
     // the server closes the connection, within the same absolute deadline.
-    Json edition(const std::string& request, int& status) {
+    Json edition(const std::string& request, int& status, bool sections) {
         Json failed(nullptr, cJSON_Delete);
         std::string length;
         bool compressed = false;
@@ -222,7 +222,7 @@ public:
 #if FREEINK_DEVICE_X4
         if (compressed) return failed;
 #endif
-        constexpr size_t limit = editionLimit;
+        const size_t limit = sections ? std::min(editionLimit, Wire::sectionReplyBytes) : editionLimit;
         if (!length.empty()) {
             if (length.size() > 6 || length.find_first_not_of("0123456789") != std::string::npos) return failed;
             size_t size = std::strtoul(length.c_str(), nullptr, 10);
@@ -233,7 +233,7 @@ public:
             // the inflater tables off the radio worker's small internal stack.
             auto state = std::make_unique<tinfl_decompressor>();
             tinfl_init(state.get());
-            size_t input = size, output = 64*1024;
+            size_t input = size, output = sections ? limit : 64*1024;
             std::string decoded(output,0);
             auto dest = reinterpret_cast<mz_uint8*>(decoded.data());
             auto result = tinfl_decompress(state.get(),reinterpret_cast<const mz_uint8*>(response.data()),
@@ -382,7 +382,7 @@ Json Wire::edition(const Hub& server, const std::string& path, const std::string
     if (!auth) request += "Authorization: Bearer " + server.token + "\r\n";
     if (!body.empty())
         request += "Content-Type: application/json\r\nContent-Length: " + std::to_string(body.size()) + "\r\n";
-    return socket.edition(request + "\r\n" + body, status);
+    return socket.edition(request + "\r\n" + body, status, path == "/api/offline/topics");
 }
 
 std::string Wire::claim(const Pairing& pair) const {

@@ -213,7 +213,7 @@ void EditionSync::step(Archive& cache, const Wire& wire, const Hub& server,
             break;
 #endif
         }
-        body += "],\"known_versions\":["+versions+"]}";
+        body += "],\"known_versions\":["+versions+"],\"max_bytes\":"+std::to_string(Wire::sectionReplyBytes)+"}";
     }
 #if !FREEINK_DEVICE_X4
     else if (request == Images) {

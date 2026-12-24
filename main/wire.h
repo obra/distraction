@@ -14,6 +14,12 @@ std::string threadHeader(const std::string& ref);
 Json latestTurns(Subscription& subscription, const std::string& ref, const std::string& params);
 
 struct Wire {
+    // The Plus can decode several complete section pages together in PSRAM.
+#if FREEINK_DEVICE_X4 || FREEINK_DEVICE_EEGO_A4
+    static constexpr size_t sectionReplyBytes = 64 * 1024;
+#else
+    static constexpr size_t sectionReplyBytes = 256 * 1024;
+#endif
 #ifndef ESP_PLATFORM
     // The desktop transport always connects to loopback. For a live Hub,
     // also require the invitation to identify this Mac's advertised endpoint.

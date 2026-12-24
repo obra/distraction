@@ -1,6 +1,6 @@
 # Edition sync on the Plus
 
-The Plus uses Edition’s Google Reader adapter for subscriptions and item IDs. The same device credential works with the native endpoints for the newspaper, resumable text, library identity and conditional reads. See [Edition’s sync protocol](https://github.com/obra/edition/blob/e3c232975b79a1e5478bd6cfa4ae3d06f4238a2c/docs/offline-reader.md), [Google Reader API](https://github.com/obra/edition/blob/e3c232975b79a1e5478bd6cfa4ae3d06f4238a2c/docs/google-reader.md) and [tested server checkout](edition.md#building-and-testing).
+The Plus uses Edition’s Google Reader adapter for subscriptions and item IDs. The same device credential works with the native endpoints for the newspaper, resumable text, library identity and conditional reads. See [Edition’s sync protocol](https://github.com/obra/edition/blob/1b8d6baf90ba9bdc468bb191c98d31414a6fbf19/docs/offline-reader.md), [Google Reader API](https://github.com/obra/edition/blob/1b8d6baf90ba9bdc468bb191c98d31414a6fbf19/docs/google-reader.md) and [tested server checkout](edition.md#building-and-testing).
 
 ## On the Plus
 
@@ -48,7 +48,7 @@ The live Plus check also showed why offline browsing must remain responsive. On 
 | `POST /api/offline/revalidate` | Send up to 16 IDs with matching `known_versions` entries. An empty version requests missing text. Validate identity, status, byte length and metadata. Retire missing stories only on an authoritative response. |
 | `POST /api/offline/read` | Send up to 16 explicit decisions with their original read revisions. Keep later unread choices intact. |
 
-The native offline responses fit in 64 KiB. The subscription list must fit the reader’s 768 KiB transport limit. A new database has its own generation. After restoring a database snapshot, an operator must rotate the generation as described in Edition’s wire reference before clients reconnect.
+Native offline responses fit in 64 KiB except when the Plus requests a larger section batch. The subscription list must fit the reader’s 768 KiB transport limit. A new database has its own generation. After restoring a database snapshot, an operator must rotate the generation as described in Edition’s wire reference before clients reconnect.
 
 ## Reconciliation rules
 
@@ -79,7 +79,7 @@ The quota replaces the 3,072-post ceiling. The old index rewrote every title and
 
 The quota includes the catalog, read journal, paper, sections, pictures and article bodies. The reader reserves headroom for updates and up to 64 pictures, so sync can stop short of the displayed limit. Opening an existing card within budget does not evict articles for future reservations. The number of articles varies with article sizes, filesystem allocation units and available space. Memory still grows with the number of numeric summaries. A single article is limited to 384 KiB of UTF-8 text and the subscription list to 2,048 feeds.
 
-Upgrade Edition before the reader. On its first sync the reader stores each section’s version together with its authenticated page. Later syncs send those versions in one request for up to 16 active sections. A matching section needs no new page body or card write. Its saved sources and pictures still participate in sync. A missing or damaged page requests a complete replacement. If the changed pages exceed the 64 KiB response budget, the reader checks the remaining sections in the next request.
+Upgrade Edition before the reader. On its first sync the reader stores each section’s version together with its authenticated page. Later syncs send those versions in one request for up to 16 active sections. A matching section needs no new page body or card write. Its saved sources and pictures still participate in sync. A missing or damaged page requests a complete replacement. The Plus requests up to 256 KiB per decoded section batch to fit several changed pages together. The A4 and X4 retain the 64 KiB server default. If the changed pages exceed the reply budget, the reader checks the remaining sections in the next request.
 
 For each of the first 16 brief positions, sync caches the first ranked page for an active, unmuted topic. Each page holds up to 50 entries and fits in 64 KiB. Later pages are fetched on demand while connected. Edition resumes at the first unseen story when earlier items have been marked read. If that story has disappeared, or the card still holds an older cursor, the server uses the saved position. The card stores the first pages within the selected quota. Each page must match the library, generation and topic ID. Reordering topics cannot redirect a link to another stream.
 

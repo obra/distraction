@@ -683,7 +683,7 @@ int main(int argc, char** argv) {
     sync.start();
     for (int i=0; i<12 && !expanded(4); ++i) sync.step(reloaded,wire,server,stop,{});
     assert(sync.error.empty() && expanded(3) && expanded(4) && section(2)->version==original->version);
-    std::cout << "split" << std::endl;
+    std::cout << "expanded" << std::endl;
     std::cin >> command;
     assert(command == "warm");
     assert(reloaded.mount(library,server,64));
