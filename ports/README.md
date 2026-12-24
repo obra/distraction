@@ -27,12 +27,12 @@ Credentials in internal flash and book text, articles and invitations on the car
 
 ## What fits
 
-These figures come from ESP-IDF builds of `ba255aa` with an Edition peer configured. The app and bootloader for each target passed chip ID, checksum and validation hash checks. The remaining internal memory comes from the linker map before startup allocations. It is **not** a measurement of free heap on a running device.
+These figures come from ESP-IDF builds of `89879f3` with an Edition peer configured. The app and bootloader for each target passed chip ID, checksum and validation hash checks. The remaining internal memory comes from the linker map before startup allocations. It is **not** a measurement of free heap on a running device.
 
 | Target | Portrait | App bytes | Bootloader bytes | Internal bytes remaining | PSRAM |
 | --- | --- | ---: | ---: | ---: | ---: |
-| [EEGO A4](https://github.com/Free-Ink/freeink-sdk/blob/3b5b9b60ec6ef086498862cbbd8784c8eeda6c80/docs/eego-a4-support.md) · ESP32-S3 | 552 × 768 | 1,932,864 | 20,640 | 209,542 | 8 MiB |
-| [Original Xteink X4](https://github.com/open-x4-epaper/sample-firmware) · ESP32-C3 | 480 × 800 | 1,981,120 | 20,704 | 213,005 | None |
+| [EEGO A4](https://github.com/Free-Ink/freeink-sdk/blob/3b5b9b60ec6ef086498862cbbd8784c8eeda6c80/docs/eego-a4-support.md) · ESP32-S3 | 552 × 768 | 1,932,912 | 20,640 | 209,542 | 8 MiB |
+| [Original Xteink X4](https://github.com/open-x4-epaper/sample-firmware) · ESP32-C3 | 480 × 800 | 1,981,184 | 20,704 | 213,005 | None |
 
 On X4, subtract a 48,000-byte display buffer, a 20,480-byte main stack and the 144,096-byte [MicroLink startup threshold](main/link.cc) from 213,005 bytes. That leaves 429 bytes **before** the 6,144-byte link worker, Wi-Fi, the RTOS and filesystem. Expect **Not enough RAM for Tailscale**. Treat Evener, Edition and Taildrop as unavailable on that board. A successful host run exercises the app protocol over loopback without the embedded tunnel. The next hardware measurements are free and largest heap blocks before and after Wi-Fi, task stack high-water marks and card import peaks. Reducing the workload is required before relaxing any startup checks.
 
@@ -73,4 +73,4 @@ BOARD=a4 sh ports/tests/run.sh
 python3 -B ports/tests/volume.py
 ```
 
-The tests cover the controls, page boundaries, reading position, typeface restore and saved Wi-Fi selection. With both service fixtures enabled they follow a paper to a source and check its read state, pair with a Hub, open a session and verify that a 165-character draft arrives only after review and Send. Real touch calibration, button thresholds, power and wake, SD timing, enrollment and transfer over the radio still need device trials.
+The tests cover the controls, page boundaries, reading position, typeface restore and saved Wi-Fi selection. With both service fixtures enabled they follow a paper to a source and check its read state, pair with a Hub, walk a ten-prompt conversation in both directions and verify that a 165-character draft arrives only after review and Send. Real touch calibration, button thresholds, power and wake, SD timing, enrollment and transfer over the radio still need device trials.
