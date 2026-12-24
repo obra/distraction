@@ -106,14 +106,21 @@ The harbor master expects a busy afternoon. Fishing boats have the early tide, l
 **On the islands**
 
 Three boats are bringing books to the little libraries along the coast. The last one is due at the north pier before sunset. Volunteers will be there with carts to carry the boxes up the hill.`)
-	execSQL("INSERT INTO edition_topic_briefs(edition_id,topic_name,topic_slug,summary_md,summary_html,cited_article_ids,story_count) SELECT id,'World','world','Morning news from the coast.','',json_array(?),1 FROM editions", first)
+	execSQL("INSERT INTO edition_topic_briefs(edition_id,topic_name,topic_slug,summary_md,summary_html,cited_article_ids,story_count) SELECT id,'World','world','The fog has lifted across the coast. Fishing boats from three countries have arrived for the opening of the winter market.','',json_array(?),1 FROM editions", first)
 	for i, name := range []string{"Science and the sea", "Transport", "Arts and letters", "Sport", "Fishing", "Local government"} {
 		execSQL("INSERT INTO edition_topic_briefs(edition_id,topic_name,topic_slug,sort_order,summary_md,summary_html,cited_article_ids,story_count) SELECT id,?,?,?,'A dispatch from the harbor.','',json_array(?),? FROM editions", name, fmt.Sprintf("topic-%d", i), i+1, second, 2+i)
 	}
 	coast := app.seedTopic(t, ctx, "transport", "Transport")
 	app.assignTopic(t, ctx, first, coast)
 	execSQL("UPDATE edition_topic_briefs SET topic_id=? WHERE topic_name='Transport'", coast)
+	execSQL("UPDATE edition_topic_briefs SET summary_md='**Ferry services resume.** The first train will wait for passengers crossing the bay, and night services will follow a new timetable.' WHERE topic_id=?", coast)
 	app.assignTopic(t, ctx, articles[2], coast)
+	execSQL("UPDATE edition_topic_briefs SET summary_md='Scientists are mapping a network of tidal channels. Their instruments trace how salt water moves through the marshes.' WHERE topic_name='Science and the sea'")
+	science := app.seedTopic(t, ctx, "science", "Science and the sea")
+	execSQL("UPDATE edition_topic_briefs SET topic_id=? WHERE topic_name='Science and the sea'", science)
+	for _, id := range articles[55:120] {
+		app.assignTopic(t, ctx, id, science)
+	}
 	arts := app.seedTopic(t, ctx, "arts", "Arts and letters")
 	app.assignTopic(t, ctx, second, arts)
 	execSQL("UPDATE edition_topic_briefs SET topic_id=? WHERE topic_name='Arts and letters'", arts)

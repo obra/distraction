@@ -222,7 +222,11 @@ void Desk::news() {
         if (!menu) return;
         for (size_t i=0;i<s.credits.size();++i)
             link(s.credits[i].title,News::Citation,i,s.credits[i].outlet);
-        if (issue->section+1<issue->paper->sections.size()) link("Next section",News::Section,issue->section+1);
+        if (s.topicID) link("Open topic",News::Topic,issue->section,std::to_string(s.unread)+" unread");
+        if (issue->topic) link("Back to topic",News::TopicBack);
+        auto& sections=issue->publication()->sections;
+        auto next=issue->section+1;
+        if (next<sections.size()) link("Next section",sections[next].kind=="article" ? News::Single : News::Section,next);
     }
     link("Paper",News::Paper);
     link("Stories",News::Stories);
@@ -233,11 +237,16 @@ void Desk::news() {
     link("Sync",News::Storage);
     size_t nav=items.size();
     if (issue->front && issue->paper && issue->contents!=News::None) {
-        for (size_t i=0;i<issue->paper->sections.size();++i) {
-            auto& s=issue->paper->sections[i];
-            if (s.kind==(issue->contents==News::Topics ? "topic" : "story"))
-                link(s.title,News::Section,i,s.topic);
+        auto& sections=issue->publication()->sections;
+        if (issue->topic) title=issue->paper->sections[issue->topicIndex].title;
+        for (size_t i=0;i<sections.size();++i) {
+            auto& s=sections[i];
+            if (!issue->topic && s.kind!=(issue->contents==News::Topics ? "topic" : "story")) continue;
+            auto detail=s.topicID ? std::to_string(s.unread)+" unread" : s.topic;
+            link(s.title,s.kind=="article" ? News::Single : News::Section,i,detail);
         }
+        if (issue->topic && !issue->topic->next.empty()) link("More",News::TopicNext);
+        if (issue->topic && !issue->pages.empty()) link("Previous",News::TopicPrevious);
     } else if (!issue->front) {
         auto start=issue->offset;
         if (issue->directory) {

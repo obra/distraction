@@ -43,6 +43,10 @@ int main(int argc, char** argv) {
         for (auto& [id,p] : card.posts) assert(card.text(id).size() == p.bytes);
     }
     run();
+    assert(card.paper && card.paper->sections[3].topicID && card.paper->sections[4].topicID);
+    auto transport = card.topic(3,card.paper->sections[3].topicID);
+    auto arts = card.topic(4,card.paper->sections[4].topicID);
+    assert(transport && transport->sections.size()==3 && arts && arts->sections.size()==3);
     assert(card.feeds.size() == 2 && card.posts.size() == 132 && card.completed);
     assert(card.find(first)->saved && card.find(first)->headline == "Offshore weather");
     assert(card.text(first).size() == 22500 && card.text(second) == "A short dispatch.");
@@ -173,19 +177,85 @@ int main(int argc, char** argv) {
     draw();
     assert(screen.scroll(-1) == Action::News);
     app.submit(screen.news());
-    assert(app.view()->offset == Issue::pageSize);
+    assert(app.view()->offset == Issue::storyRows);
     draw();
     assert(screen.scroll(1) == Action::News);
     app.submit(screen.news());
     assert(app.view()->offset == 0);
+    // The paper includes two Transport overviews, two Arts overviews and
+    // no World overview. Editorial coverage counts are independent.
+    auto sections = [&] {
+        draw();
+        std::vector<size_t> rows;
+        for (const auto& b : screen.controls())
+            if (b.news.action == News::Section && (rows.empty() || rows.back()!=b.news.row))
+                rows.push_back(b.news.row);
+        return rows;
+    };
+    assert(sections() == std::vector<size_t>({1,2,3}));
     tap(Action::News,News::Section,1);
     assert(app.view()->section==1);
     tap(Action::News,News::Sources);
     assert(app.view()->stories.size()==1 && app.view()->stories[0].id == first);
     tap(Action::News,News::Back);
     assert(app.view()->brief()->kind == "topic");
+    tap(Action::News,News::Topics);
+    tap(Action::News,News::Topic,2);
+    assert(app.view()->topic && app.view()->topic->sections.size()==50 && !app.view()->topic->next.empty());
+    for (size_t i=0; i<16; ++i) {
+        draw();
+        assert(screen.scroll(-1)==Action::News && screen.news().action==News::Next);
+        app.submit(screen.news());
+    }
+    assert(app.view()->offset==48);
+    preview("science");
+    draw();
+    assert(screen.scroll(-1)==Action::None);
+    state.tailnet.stage=Stage::Online;
+    state.wifi.connected = true;
+    draw();
+    assert(screen.scroll(-1)==Action::News && screen.news().action==News::TopicNext);
+    app.submit(screen.news());
+    app.work(true,12);
+    assert(app.view()->topic->sections.size()==15 && app.view()->pages.size()==1 && !app.view()->offset);
+    draw();
+    assert(screen.scroll(1)==Action::News && screen.news().action==News::TopicPrevious);
+    app.submit(screen.news());
+    app.work(false,13);
+    assert(app.view()->offset==48 && app.view()->pages.empty());
+    state.tailnet.stage=Stage::Offline;
+    state.wifi.connected=false;
+    tap(Action::News,News::Topics);
+    tap(Action::News,News::Topic,3);
+    assert(app.view()->contents==News::Topic && app.view()->topic->sections.size()==3);
+    preview("transport");
+    auto topic = app.view()->topic;
+    for (size_t i=0; i<topic->sections.size(); ++i) {
+        auto& item = topic->sections[i];
+        if (item.kind=="article") {
+            tap(Action::News,News::Single,i);
+            assert(app.view()->article && app.view()->article->id==item.sources[0]);
+            tap(Action::News,News::Back);
+        } else {
+            tap(Action::News,News::Section,i);
+            assert(app.view()->brief()->title==item.title);
+            tap(Action::News,News::Citation,0);
+            assert(app.view()->article && app.view()->article->id==item.sources[0]);
+            tap(Action::News,News::Back);
+            tap(Action::News,News::TopicBack);
+        }
+        assert(app.view()->topic==topic && app.view()->contents==News::Topic && !app.view()->article);
+    }
+    tap(Action::News,News::Topics);
+    tap(Action::News,News::Next,3);
+    tap(Action::News,News::Section,4);
+    tap(Action::News,News::Topic,4);
+    assert(app.view()->topic && app.view()->topic->sections.size()==3);
+    assert(sections()==std::vector<size_t>({0,1,2}));
+    tap(Action::News,News::Topics);
+    assert(app.view()->offset==3);
     tap(Action::News,News::Stories);
-    assert(app.view()->paper->sections[8].topic == "Transport");
+    assert(!app.view()->topic && app.view()->paper->sections[8].topic == "Transport");
     preview("stories");
     tap(Action::News,News::Next,3);
     tap(Action::News,News::Section,11);
@@ -281,6 +351,11 @@ int main(int argc, char** argv) {
     reboot.configure(argv[2],preference,storeBudget);
     reboot.work(false,899);
     assert(reboot.view()->front && reboot.view()->brief() && reboot.view()->brief()->kind == "lead");
+    reboot.submit({News::Topic,3});
+    reboot.work(false,900);
+    // The shared cluster has both members marked read, including pending reads.
+    assert(reboot.view()->topic && reboot.view()->topic->sections.size()==2);
+    reboot.submit({News::Paper});
     reboot.submit({News::Inbox});
     reboot.work(false,25);
     assert(reboot.view()->local && reboot.view()->stories.front().sources.empty());

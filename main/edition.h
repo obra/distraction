@@ -9,7 +9,8 @@ struct Wire;
 class Archive;
 class EditionSync;
 enum class News { None, Pair, Cancel, Inbox, Feeds, Saved, Unread, All, Open, Back, Previous, Next, Refresh, Save, ReadNext, NextFeed,
-                  Storage, Budget, Sync, Paper, Topics, Stories, Section, Sources, Citation };
+                  Storage, Budget, Sync, Paper, Topics, Stories, Section, Sources, Citation,
+                  Topic, TopicBack, TopicNext, TopicPrevious, Single };
 struct NewsRequest {
     News action = News::None;
     size_t row = 0;
@@ -50,12 +51,15 @@ struct Paper {
     std::string next, library, generation;
 };
 struct Issue {
-    std::shared_ptr<const Paper> paper;
+    std::shared_ptr<const Paper> paper, topic;
+    size_t topicIndex = 0;
+    const Paper* publication() const { return topic ? topic.get() : paper.get(); }
     bool front = false;
     News contents = News::None;
     size_t section = 0;
     const Section* brief() const {
-        return paper && section < paper->sections.size() ? &paper->sections[section] : nullptr;
+        auto issue = publication();
+        return issue && section < issue->sections.size() ? &issue->sections[section] : nullptr;
     }
     static constexpr size_t pageSize = 5, feedRows = 9, storyRows = 3;
     std::string url, code, error;
@@ -119,6 +123,7 @@ private:
     bool polling(Issue& issue, int64_t now);
     void navigate(Issue& issue, NewsRequest request, int64_t now);
     void fetchPaper(Issue& issue);
+    void openTopic(Issue& issue, NewsRequest request, bool online);
     bool stream(Issue& issue);
     void open(Issue& issue, size_t row);
     void change(Issue& issue, bool saveArticle);

@@ -61,7 +61,7 @@ void Edition::publish(const Issue& issue) {
 }
 
 static bool paperTurn(const Issue& issue, News action) {
-    return action == News::Paper || action == News::Topics || action == News::Stories ||
+    return (action == News::TopicBack && issue.topic) || action == News::Paper || action == News::Topics || action == News::Stories ||
            action == News::Section || (issue.front && (action == News::Previous || action == News::Next)) ||
            (issue.scope == "sources" && !issue.article && action == News::Back);
 }
@@ -74,9 +74,25 @@ static void turnPaper(Issue& issue, NewsRequest request) {
         issue.offset = request.row;
         return;
     }
+    if (issue.topic && (action == News::TopicBack || action == News::Section)) {
+        if (action == News::TopicBack) {
+            issue.contents = News::Topic;
+            issue.offset = issue.section / Issue::storyRows * Issue::storyRows;
+        } else if (request.row < issue.topic->sections.size()) {
+            issue.contents = News::None;
+            issue.section = request.row;
+        }
+        issue.error.clear();
+        return;
+    }
     auto paper = issue.paper;
     size_t offset = 0;
-    if (action == News::Stories && issue.front && issue.brief() && issue.brief()->kind == "story") {
+    if (action == News::Topics && issue.front && paper) {
+        auto index = issue.topic ? issue.topicIndex : issue.section;
+        if (index && index < paper->sections.size() && paper->sections[index].kind=="topic")
+            offset = (index-1) / Issue::storyRows * Issue::storyRows;
+    }
+    if (action == News::Stories && issue.front && !issue.topic && issue.brief() && issue.brief()->kind == "story") {
         for (size_t i=0; i<issue.section; ++i)
             if (paper->sections[i].kind == "story") ++offset;
         offset -= offset%Issue::storyRows;
@@ -144,7 +160,18 @@ void Edition::work(bool online, int64_t now, bool foreground) {
     } else if (issue.paired && paperTurn(issue,request.action)) {
         if (!cache && !issue.paper && online) fetchPaper(issue);
         if (issue.paired && issue.error.empty()) turnPaper(issue,request);
-    } else if (request.action == News::Citation) {
+    } else if (request.action == News::Topic || request.action == News::TopicNext ||
+               request.action == News::TopicPrevious) {
+        openTopic(issue,request,online);
+    } else if (request.action == News::Citation || request.action == News::Single) {
+        if (request.action == News::Single) {
+            if (!issue.topic || issue.article || request.row>=issue.topic->sections.size() ||
+                issue.topic->sections[request.row].kind!="article") return;
+            issue.section = request.row;
+            issue.contents = News::Topic;
+            issue.offset = issue.section / Issue::storyRows * Issue::storyRows;
+            request.row = 0;
+        }
         if (!issue.front || issue.article || !issue.brief() || request.row >= issue.brief()->credits.size()) return;
         const auto& section = *issue.brief();
         Story source;
@@ -485,6 +512,62 @@ bool Edition::polling(Issue& issue, int64_t now) {
     issue = {};
     issue.error = now >= expires ? "Code expired." : "Sign-in was not approved.";
     return true;
+}
+
+void Edition::openTopic(Issue& issue, NewsRequest request, bool online) {
+    if (!issue.front || !issue.paper || issue.article || !issue.paired) return;
+    auto index = request.action == News::Topic ? request.row : issue.topicIndex;
+    if (!index || index>=issue.paper->sections.size()) return;
+    const auto& brief = issue.paper->sections[index];
+    if (!brief.topicID || brief.kind!="topic") return;
+    auto history = issue.pages;
+    bool previous = request.action == News::TopicPrevious;
+    if (request.action == News::Topic) history.clear();
+    else if (previous && !history.empty()) history.pop_back();
+    else if (!previous && issue.topic && !issue.topic->next.empty()) history.push_back(issue.topic->next);
+    else return;
+
+    // A cached first page is immediately usable even during a sync. The web
+    // cursor continues beyond it on demand without evicting that first page.
+    bool stored = cache && history.empty() && index<=Archive::topicSlots;
+    auto page = stored ? cache->topic(index,brief.topicID) : nullptr;
+    if (!page) {
+        if (!online) {
+            issue.error = "Connect to load this topic.";
+            return;
+        }
+        issue.busy = true;
+        publish(issue);
+        issue.busy = false;
+        auto path = "/api/offline/topics/"+std::to_string(brief.topicID);
+        if (!history.empty()) path += "?cursor="+history.back();
+        int status = 0;
+        auto data = wire.edition(server,path,{},status);
+        if (status!=200 || !data) return failure(issue,status);
+        auto encoded = cJSON_PrintUnformatted(data.get());
+        Archive memory;
+        memory.identify(issue.paper->library,issue.paper->generation);
+        if (encoded) page = stored ? cache->topic(index,brief.topicID,encoded) :
+                                     memory.decodePaper(encoded,brief.topicID);
+        cJSON_free(encoded);
+        if (!page) return failure(issue,200);
+    }
+    // An offline read can finish a cluster in several topics. Hide the item
+    // only when every source is known to be read, never for a missing body.
+    if (cache) std::erase_if(page->sections,[&](const Section& item) {
+        return std::all_of(item.sources.begin(),item.sources.end(),[&](const auto& id) {
+            auto post = cache->find(id);
+            return cache->pending.count(id) || (post && post->read);
+        });
+    });
+    for (auto& item : page->sections) item.topic = brief.title;
+    issue.contents = News::Topic;
+    issue.topicIndex = index;
+    issue.topic = std::move(page);
+    issue.pages = std::move(history);
+    issue.section = issue.offset = 0;
+    if (previous && !issue.topic->sections.empty())
+        issue.offset = (issue.topic->sections.size()-1)/Issue::storyRows*Issue::storyRows;
 }
 
 void Edition::fetchPaper(Issue& issue) {

@@ -261,7 +261,10 @@ std::shared_ptr<Paper> Archive::topic(size_t slot, uint64_t id, const std::strin
     auto page = decodePaper(data,id);
     if (!page || data == prior) return page;
     auto old = bytes;
-    if (!store(name,sequence,data,bytes)) return {};
+    if (!store(name,sequence,data,bytes)) {
+        topicBytes = topicBytes - old + cost(length(folder+name+"0")) + cost(length(folder+name+"1"));
+        return {};
+    }
     topicBytes = topicBytes - old + bytes;
     return page;
 }
@@ -340,7 +343,8 @@ bool Archive::acknowledge(const std::vector<std::string>& ids) {
 std::string Archive::body(const Post& post) const { return folder+"p-"+digest(post.version); }
 size_t Archive::cost(size_t bytes) const { return (bytes+cluster-1)/cluster*cluster; }
 size_t Archive::space(unsigned mib) const {
-    // Reserve both index slots, both read journals, a partial file, and FAT directory entries.
+    // Reserve both generations of every journal and page, a partial body
+    // and FAT directory entries before selecting article bodies.
     size_t reserve = 2*(cost(catalogLimit)+cost(journalLimit)+(1+topicSlots)*cost(65536+128))+cost(maxText+128)+cost(768*1024);
     size_t budget = size_t(mib)*1024*1024;
     return budget > reserve ? budget-reserve : 0;
