@@ -850,8 +850,9 @@ void composeSections(Panel& p, const std::shared_ptr<const Paper>& paper, Sectio
     }
 }
 
-void drawBrief(Panel& p, const Section& story, const SectionIndex::Brief& brief, int y) {
+void drawBrief(Panel& p, const Issue& issue, const SectionIndex::Brief& brief, int y) {
     size_t index = brief.index;
+    const auto& story = issue.paper->sections[index];
     int height = brief.height();
     p.fill(20,y,644,1);
     int baseline = y+43;
@@ -859,18 +860,27 @@ void drawBrief(Panel& p, const Section& story, const SectionIndex::Brief& brief,
         p.transcript(20,baseline,line,true);
         baseline += 37;
     }
-    p.type(Label(),20,y+height-18,story.dimmed ? "Muted   /   Read brief" : "Read brief  >",360);
-    p.controls.push_back({12,y,660,height,Action::News,{}});
-    p.controls.back().news = {News::Section,index};
-    if (story.topicID) {
-        // Keep the two hit areas disjoint, including on short briefs.
-        p.controls.back().height -= 60;
-        p.controls.push_back({12,y+height-60,348,60,Action::News,{}});
-        p.controls.back().news = {News::Section,index};
-        p.type(Label(),360,y+height-18,std::to_string(story.unread)+" unread  >",304,true);
-        p.controls.push_back({360,y+height-60,312,60,Action::News,{}});
-        p.controls.back().news = {News::Topic,index};
+    int footer = y+height-60;
+    if (!story.topicID) {
+        bool sources = issue.local && !story.sources.empty();
+        std::string label = story.dimmed ? "Muted   /   " : "";
+        p.type(Label(),20,footer+42,label+(sources ? "Brief sources  >" : "Brief only"));
+        if (sources) {
+            p.controls.push_back({0,footer,320,60,Action::News,{}});
+            p.controls.back().news = {News::Sources,index};
+        }
+        return;
     }
+    // Only the First story link is outside the brief's story list target.
+    std::string label = story.dimmed ? "Muted   /   " : "Story list   /   ";
+    p.type(Label(),20,footer+42,label+std::to_string(story.unread)+" unread  >",414);
+    p.type(Label(),444,footer+42,"First story  >",240,true);
+    p.controls.push_back({0,y,Screen::width,footer-y,Action::News,{}});
+    p.controls.back().news = {News::Topic,index};
+    p.controls.push_back({0,footer,444,60,Action::News,{}});
+    p.controls.back().news = {News::Topic,index};
+    p.controls.push_back({444,footer,240,60,Action::News,{}});
+    p.controls.back().news = {News::Full,index};
 }
 
 void composeArticle(Panel& p, EditionLayout& layout, const books::Format& f, const std::string& key,
@@ -1104,7 +1114,6 @@ void editionPage(Panel& p, const Issue& issue, bool online, SectionIndex& index,
     if (readable || sectionList) {
         const Section* section = readable && !issue.article ? issue.brief() : nullptr;
         bool lead = section && section->kind=="lead";
-        bool brief = section && section->kind=="topic";
         bool single = issue.topic && issue.article && issue.contents==News::Topic;
         bool list = !readable && issue.topic && !issue.topic->sections.empty();
         std::string context;
@@ -1117,9 +1126,9 @@ void editionPage(Panel& p, const Issue& issue, bool online, SectionIndex& index,
         } else if (sectionList && !issue.topic) {
             link(News::Paper,"< Paper",0,0,152);
             context = "Sections";
-        } else if (sectionList || brief) {
+        } else if (sectionList) {
             link(News::Topics,"< Sections",0,0,170);
-            context = brief ? "Brief   /   "+issue.paper->date : issue.paper->sections[issue.topicIndex].title;
+            context = issue.paper->sections[issue.topicIndex].title;
         } else {
             link(issue.topic ? News::TopicBack : News::Stories,issue.topic ? "< Story list" : "< Stories",0,0,170);
             context = topicName(*section);
@@ -1169,19 +1178,16 @@ void editionPage(Panel& p, const Issue& issue, bool online, SectionIndex& index,
                 const auto& paper = *issue.publication();
                 const auto next = issue.section+1;
                 if (lead && more) link(News::Topics,"Sections",0,readingFooter,220);
-                else if (brief && section->topicID) link(News::Topic,"Story list",0,readingFooter,226,false,issue.section);
                 else if (issue.local && section->credits.empty() && !section->sources.empty())
                     link(News::Sources,"Sources",0,readingFooter,220);
                 else if (section->count) p.type(Label(),20,readingFooter+49,coverage(*section),218);
                 if (more) nextPage();
-                else if (brief && section->topicID)
-                    link(News::Full,"First story  >",444,readingFooter,240,false,issue.section);
-                else if (lead && next<paper.sections.size() && paper.sections[next].kind=="topic") {
+                else if (next<paper.sections.size() && paper.sections[next].kind=="topic") {
                     link(News::Topics,"Sections  >",444,readingFooter,240);
                 } else if (next<paper.sections.size()) {
-                    const auto& kind = paper.sections[next].kind;
-                    auto label = kind=="story" ? "Next story  >" : kind=="article" ? "Next post  >" : "Next brief  >";
-                    link(kind=="article" ? News::Single : News::Section,label,444,readingFooter,240,false,next);
+                    bool post = paper.sections[next].kind=="article";
+                    link(post ? News::Single : News::Section,post ? "Next post  >" : "Next story  >",
+                         444,readingFooter,240,false,next);
                 }
             }
             if (issue.busy) p.controls.clear();
@@ -1242,7 +1248,7 @@ void editionPage(Panel& p, const Issue& issue, bool online, SectionIndex& index,
             else {
                 size_t current = std::min(issue.offset,count-1);
                 for (const auto& part : index.pages[current]) {
-                    drawBrief(p,issue.paper->sections[part.index],part,y);
+                    drawBrief(p,issue,part,y);
                     y += part.height();
                 }
                 p.type(Label(),218,readingFooter+49,std::to_string(current+1)+"  /  "+std::to_string(count),248,true);

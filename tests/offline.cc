@@ -229,9 +229,14 @@ int main(int argc, char** argv) {
     assert(screen.editionStyle == books::editionDefaults());
     tap(Action::News,News::Topics);
     preview("topics");
+    auto checkTap = [&](int x, int y, News action, size_t row) {
+        assert(screen.touch(x,y,profile)==Action::News);
+        assert(screen.news().action==action && screen.news().row==row);
+    };
     // The last words of a multi-page brief are part of the front page.
     auto finalBriefPage = [&](const std::string& closing) {
         auto longPaper = std::make_shared<Paper>(*app.view()->paper);
+        longPaper->sections[1] = longPaper->sections[2];
         longPaper->sections.resize(2);
         auto& text = longPaper->sections[1].text;
         for (int i=0;i<18;++i) text += "\n\nFerries leave every hour from the northern shore.";
@@ -242,6 +247,17 @@ int main(int argc, char** argv) {
         size_t turns = 0;
         for (;;) {
             screen.draw(font,pixels.data(),state);
+            // Both the heading and the text on every continuation open the list.
+            checkTap(36,120,News::Topic,1);
+            checkTap(635,160,News::Topic,1);
+            auto& controls = screen.controls();
+            auto firstStory = std::find_if(controls.begin(),controls.end(),[](const Button& b) {
+                return b.news.action==News::Full;
+            });
+            assert(firstStory!=controls.end());
+            int footer = firstStory->y+firstStory->height/2;
+            checkTap(36,footer,News::Topic,1);
+            checkTap(560,footer,News::Full,1);
             if (screen.scroll(-1)==Action::None) break;
             assert(screen.news().action==News::Next && screen.news().row>issue->offset);
             issue->offset = screen.news().row;
@@ -261,24 +277,28 @@ int main(int argc, char** argv) {
     assert(screen.scroll(1) == Action::News);
     app.submit(screen.news());
     assert(app.view()->offset == 0);
-    // The paper includes two Transport overviews, two Arts overviews and
-    // no World overview. Editorial coverage counts are independent.
-    auto sections = [&] {
+    auto rowsFor = [&](News action) {
         draw();
         std::vector<size_t> rows;
         for (const auto& b : screen.controls())
-            if (b.news.action == News::Section && (rows.empty() || rows.back()!=b.news.row))
+            if (b.news.action==action && (rows.empty() || rows.back()!=b.news.row))
                 rows.push_back(b.news.row);
         return rows;
     };
-    assert(sections() == std::vector<size_t>({1,2,3,4,5}));
-    tap(Action::News,News::Section,1);
-    assert(app.view()->section==1);
-    tap(Action::News,News::Sources);
+    // World and Sport have cited sources but no ranked stream.
+    assert(rowsFor(News::Section).empty());
+    assert(rowsFor(News::Topic)==std::vector<size_t>({2,3,4}));
+    assert(rowsFor(News::Full)==std::vector<size_t>({2,3,4}));
+    auto uncached = std::make_shared<Issue>(*app.view());
+    uncached->local = false;
+    state.issue = uncached;
+    screen.draw(font,pixels.data(),state);
+    assert(screen.touch(36,120,profile)==Action::None);
+    for (const auto& b : screen.controls()) assert(b.news.action!=News::Sources);
+    tap(Action::News,News::Sources,1);
     assert(app.view()->stories.size()==1 && app.view()->stories[0].id == first);
     tap(Action::News,News::Back);
-    assert(app.view()->brief()->kind == "topic");
-    tap(Action::News,News::Topics);
+    assert(app.view()->contents==News::Topics && !app.view()->offset);
     tap(Action::News,News::Topic,2);
     assert(app.view()->topic && app.view()->topic->sections.size()==50 && !app.view()->topic->next.empty());
     for (size_t i=0; i<48/Issue::sectionRows; ++i) {
@@ -315,8 +335,8 @@ int main(int argc, char** argv) {
     state.tailnet.stage=Stage::Offline;
     state.wifi.connected=false;
     tap(Action::News,News::Topics);
-    tap(Action::News,News::Section,3);
-    preview("transport-brief");
+    tap(Action::News,News::Full,3);
+    assert(app.view()->topicIndex==3 && app.view()->section==0);
     auto advance = [&] {
         draw();
         Action action;
@@ -326,7 +346,6 @@ int main(int argc, char** argv) {
         app.submit(request);
         app.work(false,16);
     };
-    advance();
     for (size_t i=0;i<3;++i) {
         auto opened = app.view();
         assert(opened->topic && opened->section==i);
@@ -364,15 +383,17 @@ int main(int argc, char** argv) {
     }
     tap(Action::News,News::Topics);
     tap(Action::News,News::Next,1);
-    tap(Action::News,News::Section,6);
-    tap(Action::News,News::Topics);
-    assert(app.view()->offset==1);
+    tap(Action::News,News::Sources,6);
+    assert(app.view()->stories.size()==1 && app.view()->stories[0].id==second);
+    tap(Action::News,News::Open,0);
+    assert(app.view()->article && app.view()->article->id==second);
+    tap(Action::News,News::Back);
+    tap(Action::News,News::Back);
+    assert(app.view()->contents==News::Topics && app.view()->offset==1);
     turn(1,News::Previous);
-    tap(Action::News,News::Section,4);
-    preview("brief");
     tap(Action::News,News::Topic,4);
-    assert(app.view()->topic && app.view()->topic->sections.size()==3);
-    assert(sections()==std::vector<size_t>({0,1,2}));
+    assert(app.view()->contents==News::Topic && app.view()->topicIndex==4);
+    assert(rowsFor(News::Section)==std::vector<size_t>({0,1,2}));
     tap(Action::News,News::Section,2);
     draw();
     assert(screen.scroll(-1)==Action::PageNext);

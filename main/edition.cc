@@ -89,7 +89,8 @@ static void turnPaper(Issue& issue, NewsRequest request) {
     }
     auto paper = issue.paper;
     size_t offset = 0;
-    size_t briefPage = issue.contents==News::Topics ? issue.offset : issue.briefPage;
+    size_t briefPage = issue.front && issue.contents==News::Topics ? issue.offset : issue.briefPage;
+    if (action == News::Back && issue.contents==News::Topics) action = News::Topics;
     if (action == News::Topics) offset = briefPage;
     if (action == News::Stories && issue.front && !issue.topic && issue.brief() && issue.brief()->kind == "story") {
         for (size_t i=0; i<issue.section; ++i)
@@ -177,6 +178,11 @@ void Edition::work(bool online, int64_t now, bool foreground) {
             request.row>=issue.brief()->credits.size())) return;
         readStory(issue,request,online);
     } else if (request.action == News::Sources && cache && issue.brief()) {
+        if (issue.contents==News::Topics) {
+            if (request.row>=issue.paper->sections.size() || issue.paper->sections[request.row].kind!="topic") return;
+            issue.briefPage = issue.offset;
+            issue.section = request.row;
+        }
         issue.front = false;
         issue.scope = "sources";
         issue.name = "Sources";
