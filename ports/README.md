@@ -12,7 +12,7 @@ These are experimental native builds for firmware developers. Both profiles pass
 
 - On the **X4**, use Up and Down to move through a list, Left and Right to jump by six rows, OK to select and Back to return. In a book or conversation, use the side keys to turn pages. OK opens the menu. Choose **Reading style** to change the page or **Reply** to start typing.
 - On the **A4**, tap a row to open it. In a passage, use the outer thirds or the page buttons to turn pages. Tap **Menu**, **Aa** or **Reply** along the bottom. The **Network** screen also offers brightness steps on units equipped with a lamp.
-- Put DRM-free EPUBs in the root of a writable microSD card. The shelf lists up to 95 files and a sample. Even the sample uses the card. The [streaming reader](tests/volume.md) extracts one book in reading order to `.distraction/volume.txt`. It renders UTF-8 text with two built-in faces. Images, CSS, embedded fonts and link navigation remain outside this renderer. The most recently opened book and its byte offset are saved when leaving the book or sleeping. Books and Edition remember their typography independently.
+- Put DRM-free EPUBs in the root of a writable microSD card. The shelf lists up to 95 files and a sample. Even the sample uses the card. The [streaming reader](tests/volume.md) extracts one book in reading order to `.distraction/volume.txt`. It renders UTF-8 text with four built-in faces. Images, CSS, embedded fonts and link navigation remain outside this renderer. The most recently opened book and its byte offset are saved when leaving the book or sleeping. Books and Edition remember their typography independently.
 - Both profiles skip identical frames and request a full refresh every tenth changed frame. Actual contrast, ghosting and turn latency need panel measurements.
 
 ## Connected features
@@ -27,14 +27,14 @@ Credentials in internal flash and book text, articles and invitations on the car
 
 ## What fits
 
-These figures come from ESP-IDF builds of `89879f3` with an Edition peer configured. The app and bootloader for each target passed chip ID, checksum and validation hash checks. The remaining internal memory comes from the linker map before startup allocations. It is **not** a measurement of free heap on a running device.
+These figures come from ESP-IDF builds of `8600ae8` with an Edition peer configured. The app and bootloader for each target passed chip ID, checksum and validation hash checks. The remaining internal memory comes from the linker map before startup allocations. It is **not** a measurement of free heap on a running device.
 
 | Target | Portrait | App bytes | Bootloader bytes | Internal bytes remaining | PSRAM |
 | --- | --- | ---: | ---: | ---: | ---: |
-| [EEGO A4](https://github.com/Free-Ink/freeink-sdk/blob/3b5b9b60ec6ef086498862cbbd8784c8eeda6c80/docs/eego-a4-support.md) · ESP32-S3 | 552 × 768 | 1,932,912 | 20,640 | 209,542 | 8 MiB |
-| [Original Xteink X4](https://github.com/open-x4-epaper/sample-firmware) · ESP32-C3 | 480 × 800 | 1,981,184 | 20,704 | 213,005 | None |
+| [EEGO A4](https://github.com/Free-Ink/freeink-sdk/blob/3b5b9b60ec6ef086498862cbbd8784c8eeda6c80/docs/eego-a4-support.md) · ESP32-S3 | 552 × 768 | 2,096,736 | 20,640 | 209,222 | 8 MiB |
+| [Original Xteink X4](https://github.com/open-x4-epaper/sample-firmware) · ESP32-C3 | 480 × 800 | 2,145,200 | 20,704 | 212,725 | None |
 
-On X4, subtract a 48,000-byte display buffer, a 20,480-byte main stack and the 144,096-byte [MicroLink startup threshold](main/link.cc) from 213,005 bytes. That leaves 429 bytes **before** the 6,144-byte link worker, Wi-Fi, the RTOS and filesystem. Expect **Not enough RAM for Tailscale**. Treat Evener, Edition and Taildrop as unavailable on that board. A successful host run exercises the app protocol over loopback without the embedded tunnel. The next hardware measurements are free and largest heap blocks before and after Wi-Fi, task stack high-water marks and card import peaks. Reducing the workload is required before relaxing any startup checks.
+On X4, subtract a 48,000-byte display buffer, a 20,480-byte main stack and the 144,096-byte [MicroLink startup threshold](main/link.cc) from 212,725 bytes. That leaves 149 bytes **before** the 6,144-byte link worker, Wi-Fi, the RTOS and filesystem. Expect **Not enough RAM for Tailscale**. Treat Evener, Edition and Taildrop as unavailable on that board. A successful host run exercises the app protocol over loopback without the embedded tunnel. The next hardware measurements are free and largest heap blocks before and after Wi-Fi, task stack high-water marks and card import peaks. Reducing the workload is required before relaxing any startup checks.
 
 X4 caps each inbound WebSocket message and Edition response at 12 KiB, with no compressed Edition reply expansion. The Hub test originally returned a 13,187-byte transcript. Requesting two turns, one lookahead turn and a 2,048-byte message limit brought that fixture to 4,676 bytes. Larger responses can still exceed the cap. A4 retains the larger Plus response limits. Both profiles bound the core EPUB import allocations to 68 KiB, excluding paths, stdio and task stacks.
 

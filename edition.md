@@ -15,7 +15,11 @@ Open **Edition** from Home. On first use tap **Get sign-in code**. On a phone wi
 
 ## Make the paper yours
 
-Tap **Aa** while reading the paper, a story or a source. Try **Compact**, **Classic** or **Open** on the passage you have open. Each preset keeps your chosen face. **Type** offers serif or Grotesk, five sizes, two ink weights and three line spacings. **Page** sets margins, left or justified alignment, paragraph spacing and first-line indent.
+Tap **Aa** while reading the paper, a story or a source. Try **Compact**, **Classic** or **Open** on the passage you have open. Each preset keeps your chosen face. **Type** offers Source Serif, Grotesk, Literata and Atkinson Hyperlegible Next, five sizes, two ink weights and three line spacings. **Page** sets margins, left or justified alignment, paragraph spacing and first-line indent.
+
+![A passage previewed in Literata and Atkinson in Edition](docs/edition-faces.png)
+
+*The sample keeps the current passage in view as the text reflows.*
 
 Tap **Done** to keep reading. The page number can change with the new line breaks. The reader keeps the start of your previous page in view, preserves in-text links and leaves read state alone. Edition saves its own settings in internal flash independently of Books. Menus and story lists keep their compact layout.
 

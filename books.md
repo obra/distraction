@@ -33,9 +33,15 @@ Your choices apply across Books. Edition keeps its own settings. The controls wo
 
 ### Choose a font
 
-Open **Reading settings → Typeface**. Choose **Source Serif** for the book face, **Grotesk** for a sans serif, or **Publisher** to use fonts embedded in the EPUB. Put TTF, OTF or TTC files in a folder named `Fonts` at the root of the microSD card. Reopen the picker to scan the folder. Select a file by name. The first face of a collection is used. If the reader cannot open the font, it keeps the preference and uses Source Serif for that section.
+Open a book and choose **Aa → Type → Typeface**. The four built-in faces are **Source Serif**, **Grotesk**, **Literata** and **Atkinson**. Try Literata at 35 px for a novel, or Atkinson Hyperlegible Next at 30 px for distinct letter and number shapes. Choose **Publisher** to use fonts embedded in the EPUB.
 
-The picker lists up to 61 files with names up to 120 bytes. Each section can load up to eight publisher faces, 2.5 MiB per file and 3.5 MiB combined. Local CSS URLs resolve from their own stylesheet. The reader does not contact font servers. The Japanese fallback includes kana, half-width forms and both JIS X 0208 kanji levels. Coverage beyond those sets depends on the selected face.
+![The same opening page in Literata and Atkinson](docs/reading-pair.png)
+
+*Literata on the left and Atkinson on the right. These pages were rendered from the full upright TrueType faces on a simulated card.*
+
+Put TTF, OTF or TTC files in a folder named `Fonts` at the root of the microSD card. Reopen the picker to scan the folder. Select a file by name. The first face of a collection is used. If the reader cannot open the font, it keeps the preference and uses Source Serif for that section.
+
+The picker lists up to 59 files with names up to 120 bytes. Each section can load up to eight publisher faces, 2.5 MiB per file and 3.5 MiB combined. Local CSS URLs resolve from their own stylesheet. The reader does not contact font servers. The Japanese fallback includes kana, half-width forms and both JIS X 0208 kanji levels. Coverage beyond those sets depends on the selected face.
 
 Books keeps text locations, bookmarks and reading settings in internal NVS. Each location refers to a spine item, paragraph and byte offset. This lets the reader reflow text without relying on a fixed page number. Replacing a file at the same path can invalidate old locations. The progress bar and page numbers apply to the current chapter. The chapter counter follows the spine, which may include front matter or notes.
 
@@ -115,6 +121,13 @@ To compare on the glass, open **Books** and turn several pages. Return to **Libr
 The build uses [FreeType 2.14.3](vendor/freetype/docs/FTL.TXT), [pngle](vendor/pngle), [ChaN’s TJpgDec](vendor/tjpgd/src/tjpgd.c) and [stb_image](vendor/stb/stb_image.h). Portions of this software are copyright © 2026 The FreeType Project (www.freetype.org). All rights reserved. [Font notices and SIL OFL](fonts/OFL.txt) accompany the built-in fonts. Source packs are checked in so the build is offline after submodule setup.
 
 To reproduce the additional reading faces, use the FontTools environment from the typeface generator and run `tools/reader_fonts.py` with [Noto Sans JP](https://github.com/google/fonts/tree/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/notosansjp) and the Evener web font `schibsted-grotesk-latin-wght-normal.woff2` as arguments. The source TTF SHA-256 is `c2f3b4d463500a2ddcd3849cded1fceeb9fd6d1c32e6cbecd568453ba50fc68f`.
+
+For the two other faces, start with the upright variable TTFs from [Literata](https://github.com/google/fonts/tree/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/literata) and [Atkinson Hyperlegible Next](https://github.com/google/fonts/tree/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/atkinsonhyperlegiblenext). These examples use FontTools 4.69.1, Pillow 13.0.0 and Brotli. Run from the repository root with the path to the Evener web font directory containing the three original families. The firmware uses a Latin subset with Literata at weight 450 and optical size 12, and Atkinson at weight 460. Larger character sets can be loaded from a card.
+
+```sh
+python3 tools/reader_fonts.py --pair '/path/to/Literata[opsz,wght].ttf' '/path/to/AtkinsonHyperlegibleNext[wght].ttf'
+python3 tools/typefaces.py /path/to/node_modules/@fontsource-variable
+```
 
 ## Verification
 

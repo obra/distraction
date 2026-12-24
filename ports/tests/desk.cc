@@ -226,19 +226,23 @@ int main(int argc,char** argv) {
         next.draw();
         assert(next.reading() && pixels==second);
         auto press=[&](Input key){assert(next.input(key));next.draw();};
-        press({Key::Confirm});
-        selectRow(press,0);
-        selectRow(press,1);
-        press({Key::Back});
-        assert(next.reading() && pixels!=second);
-        auto styled=pixels;
-        assert(records.contains("bookType") && !records.contains("paperType"));
-        Desk restored({w,height},root);
-        restored.draw();
-        assert(restored.input({Key::Confirm}));
-        restored.draw();
-        assert(restored.input({Key::Confirm}));
-        restored.draw();
-        assert(restored.reading() && pixels==styled);
+        auto prior=second;
+        for (int i=1;i<=4;++i) {
+            press({Key::Confirm});
+            selectRow(press,0);
+            selectRow(press,1);
+            press({Key::Back});
+            assert(next.reading() && pixels!=prior);
+            assert((pixels==second)==(i==4));
+            prior=pixels;
+            assert(records.contains("bookType") && !records.contains("paperType"));
+            Desk restored({w,height},root);
+            restored.draw();
+            assert(restored.input({Key::Confirm}));
+            restored.draw();
+            assert(restored.input({Key::Confirm}));
+            restored.draw();
+            assert(restored.reading() && pixels==prior);
+        }
     }
 }
