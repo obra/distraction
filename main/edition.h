@@ -45,6 +45,10 @@ struct Section {
     uint64_t topicID = 0;
     int unread = 0;
     bool dimmed = false;
+#if !FREEINK_DEVICE_X4
+    uint64_t imageArticle = 0;
+    std::string imageVersion;
+#endif
 };
 struct Paper {
     std::string date;
