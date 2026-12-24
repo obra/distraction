@@ -34,3 +34,6 @@
 	path = vendor/freetype
 	url = https://github.com/freetype/freetype.git
 	shallow = true
+[submodule "vendor/freeink-sdk"]
+	path = vendor/freeink-sdk
+	url = https://github.com/Free-Ink/freeink-sdk.git
