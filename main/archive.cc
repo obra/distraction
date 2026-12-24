@@ -400,7 +400,9 @@ bool Archive::mount(const std::string& root, const Hub& account, unsigned mib) {
         if (!commit()) return false;
         report("imported");
     }
-    if (!resize(mib,{})) return false;
+    // Opening a card must not evict articles to reserve space for future
+    // downloads. Apply those reserves when admitting new items or resizing.
+    if (used()>size_t(mib)*1024*1024 && !resize(mib,{})) return false;
 #ifdef ESP_PLATFORM
     ESP_LOGI("Evener","catalog_ms=%u pages=%u used=%u budget=%u psram=%u",
              unsigned((esp_timer_get_time()-mountStart)/1000),unsigned(blocks.size()),

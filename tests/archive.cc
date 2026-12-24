@@ -114,24 +114,36 @@ void importCatalog(const std::string& card, const Hub& account) {
         std::ofstream(dir/(name+"1")) << hash(name+content,key) << content;
     };
     std::ofstream(dir/("p-"+hash("version"))) << "ink";
-    record("index","[\"library\",\"library\",\"generation\",23]\n"
+    std::string index = "[\"library\",\"library\",\"generation\",23]\n"
                    "[\"feed\",\"8\",\"Harbor\",\"Water\",1]\n"
                    "[\"post\",\"72\",\"8\",\"Old port\",\"2026-12-24\",\"\",\"\",\"version\",\""+
-                   hash("ink",key)+"\",9,3,0,1]\n");
+                   hash("ink",key)+"\",9,3,0,1]\n";
+    // A previous issue may occupy space earmarked for future pictures.
+    const std::string article(Archive::maxText,'p');
+    for (int i=1; i<=19; ++i) {
+        auto id = std::to_string(i);
+        auto version = "port-"+id;
+        std::ofstream(dir/("p-"+hash(version))) << article;
+        index += "[\"post\",\""+id+"\",\"8\",\"Port\",\"2026-12-24\",\"\",\"\",\""+version+"\",\""+
+                 hash(article,key)+"\",1,"+std::to_string(article.size())+",1,0]\n";
+    }
+    record("index",index);
     record("reads",R"({"library":"library","generation":"generation","reads":[["72",9]]})");
     Archive cache;
     // A card error writing the first page cannot invalidate the only catalog.
-    assert(!cache.mount(card,account,64));
+    assert(!cache.mount(card,account,16));
     assert(fs::exists(dir/"index1") && !fs::exists(dir/"index0"));
     fs::remove(dir/"catalog"/"0.1");
-    assert(cache.mount(card,account,64) && cache.pending.at("72")==9);
+    assert(cache.mount(card,account,16) && cache.pending.at("72")==9);
     assert(cache.text("72")=="ink" && cache.completed==23 && cache.find("72")->saved);
+    assert(cache.posts.size()==20 && cache.used()<16*1024*1024);
     assert(cache.feeds.size()==1 && cache.feeds.front().name=="Harbor");
     assert(fs::exists(dir/"index0") && fs::exists(dir/"catalog"/"0.1"));
     // A damaged later root must leave the verified paged copy readable.
     std::ofstream(dir/"index1",std::ios::trunc) << "torn";
     Archive restored;
-    assert(restored.mount(card,account,64) && restored.pending.at("72")==9);
+    assert(restored.mount(card,account,16) && restored.pending.at("72")==9);
+    for (int i=1; i<=19; ++i) assert(restored.text(std::to_string(i))==article);
     assert(restored.text("72")=="ink" && restored.find("72")->saved);
 }
 
