@@ -2,6 +2,8 @@
 #include "plus_font.h"
 
 namespace evener {
+const plus_font::Font& Serif(int pixels, bool bold = false, bool italic = false);
+const plus_font::Font& Sans(int pixels, bool bold = false);
 const plus_font::Font& Book();
 const plus_font::Font& Bold();
 const plus_font::Font& Italic();

@@ -8,10 +8,25 @@ root = Path("fonts")
 sys.path.insert(0, "vendor/metalio/tools/firmware-pocket-skill/metalio-plus-firmware/skills/font-support/scripts")
 from font_format import decode, encode
 
+sizes = {26: "Tiny", 30: "Small", 35: "", 42: "Large", 49: "Huge"}
+threshold = 112
+
+
+def faces():
+    for pixels, prefix in sizes.items():
+        yield prefix+"Book", "source-serif-4", pixels, 460 if pixels <= 30 else 450
+        yield prefix+"Bold", "source-serif-4", pixels, 700
+        yield prefix+"Italic", "source-serif-4", pixels, 460
+        yield prefix+"SansBook", "schibsted-grotesk", pixels, 470
+        yield prefix+"SansBold", "schibsted-grotesk", pixels, 700
+    yield "Title", "source-serif-4", 46, 700
+    yield "Label", "schibsted-grotesk", 24, 560
+    yield "Mono", "jetbrains-mono", 28, 510
+
 
 def prepare(folder):
     from fontTools.ttLib import TTFont
-    from PIL import ImageFont
+    from PIL import Image, ImageFont
 
     # Both the upstream OFL file and the embedded Noto Sans JP name table
     # carry Adobe's notice. Preserve both in the generated firmware.
@@ -19,20 +34,7 @@ def prepare(folder):
         "Copyright 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'",
         "(c) 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'.",
     ]
-    for face, family, pixels, weight in [
-        ("Book", "source-serif-4", 35, 450),
-        ("Bold", "source-serif-4", 35, 700),
-        ("Italic", "source-serif-4", 35, 460),
-        ("SmallBook", "source-serif-4", 30, 460),
-        ("SmallBold", "source-serif-4", 30, 700),
-        ("SmallItalic", "source-serif-4", 30, 460),
-        ("LargeBook", "source-serif-4", 42, 450),
-        ("LargeBold", "source-serif-4", 42, 700),
-        ("LargeItalic", "source-serif-4", 42, 460),
-        ("Title", "source-serif-4", 46, 700),
-        ("Label", "schibsted-grotesk", 24, 560),
-        ("Mono", "jetbrains-mono", 28, 510),
-    ]:
+    for face, family, pixels, weight in faces():
         style = "italic" if face.endswith("Italic") else "normal"
         src = folder / family
         web = TTFont(src / "files" / f"{family}-latin-wght-{style}.woff2")
@@ -51,15 +53,24 @@ def prepare(folder):
                 continue
             ch = chr(cp)
             mask, (x, y) = font.getmask2(ch, mode="L", anchor="ls")
-            width, height = mask.size
+            ink = Image.frombytes("L", mask.size, bytes(mask)).point(lambda v: int(v >= threshold))
+            # Omit blank borders to fit the extra reading sizes in flash.
+            # Adjust the origin so spacing and ink positions stay identical.
+            if pixels in (26, 49) or "Sans" in face:
+                bounds = ink.getbbox()
+                if bounds:
+                    x += bounds[0]
+                    y += bounds[1]
+                    ink = ink.crop(bounds)
+            width, height = ink.size
             data = bytearray((width*height + 7)//8)
-            for i, value in enumerate(bytes(mask)):
-                if value >= 112:
+            for i, value in enumerate(ink.tobytes()):
+                if value:
                     data[i//8] |= 128 >> (i%8)
             glyphs.append((cp, width, height, x, y, round(font.getlength(ch)), data))
         ascent = max(-g[4] for g in glyphs)
         descent = max(g[4]+g[2] for g in glyphs)
-        packed = encode((pixels, weight, 112, ascent, descent, ascent+descent), glyphs)
+        packed = encode((pixels, weight, threshold, ascent, descent, ascent+descent), glyphs)
         (root / f"{face}.ntf.zlib").write_bytes(zlib.compress(packed, 9))
     license = (src / "LICENSE").read_text()
     (root / "OFL.txt").write_text("\n".join(notices) + "\n\n" + license[license.index("This Font Software"):].rstrip() + "\n")
@@ -80,6 +91,15 @@ def generate():
             for offset in range(0, len(data), 24):
                 out.write(",".join(map(str, data[offset:offset+24])) + ",\n")
             out.write("};\nstatic const auto font = [] { plus_font::Font f; f.Open(data, sizeof(data)); return f; }();\nreturn font;\n}\n")
+        for signature, select in [
+            ("Serif(int pixels, bool bold, bool italic)", "bold ? {0}Bold() : italic ? {0}Italic() : {0}Book()"),
+            ("Sans(int pixels, bool bold)", "bold ? {0}SansBold() : {0}SansBook()"),
+        ]:
+            out.write(f"const plus_font::Font& {signature} {{\nswitch (pixels) {{\n")
+            for pixels, prefix in sizes.items():
+                case = "default" if pixels == 35 else f"case {pixels}"
+                out.write(f"{case}: return {select.format(prefix)};\n")
+            out.write("}\n}\n")
         out.write("}\n")
 
 
