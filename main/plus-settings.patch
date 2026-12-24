@@ -199,7 +199,7 @@
 @@ -585,4 +710,38 @@
      unsigned partials = 0;
 +    bool binary = false;
-+    evener::Paper paper;
++    evener::PanelRefresh paper;
      for (;;) {
 -        ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
 +        TickType_t wait = portMAX_DELAY;

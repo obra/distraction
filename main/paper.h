@@ -40,7 +40,7 @@ inline unsigned erasedPaper(const uint8_t* before, const uint8_t* after, size_t 
 
 // Owned by the display worker. A superseding frame replaces both deadlines.
 // A full clean is part of a substantial frame change, never an idle event.
-class Paper {
+class PanelRefresh {
     static constexpr unsigned substantial = 10;
     // The Plus also grays under repeated small changes. Bound the number
     // of scans as well as the estimated area of ink erased.
@@ -48,7 +48,8 @@ class Paper {
     unsigned erased = 0, scans = 0;
     int64_t settleAt = 0, releaseAt = 0;
 public:
-    bool clean(unsigned amount) const {
+    bool clean(unsigned amount, uint8_t interval = 0) const {
+        if (interval) return scans+1 >= interval;
         return amount >= substantial && (erased + amount >= cleanAfter || scans >= 7);
     }
 
@@ -57,7 +58,7 @@ public:
             erased = scans = 0;
         } else {
             if (erased < cleanAfter) erased += amount;
-            if (scans < 7) ++scans;
+            if (scans < UINT8_MAX) ++scans;
         }
         settleAt = !full && amount >= substantial ? now + 250000 : 0;
         releaseAt = now + 650000;

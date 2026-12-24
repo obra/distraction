@@ -33,7 +33,7 @@ int main() {
             assert(erasedPaper(&before, &after, 1) == 500u * (left + right));
         }
     }
-    Paper paper;
+    PanelRefresh paper;
     paper.presented(0, 100, false);
     assert(!paper.settle(249999));
     paper.presented(200000, 50, false);
@@ -62,5 +62,23 @@ int main() {
     }
     assert(paper.clean(15));
     assert(!paper.clean(1));
+    // Count visible changes, including very small updates. A manual clear
+    // starts a fresh cycle, and the adaptive policy remains available.
+    for (unsigned interval : {1u, 3u, 8u, 20u, 255u}) {
+        paper.presented(0,0,true);
+        for (int cycle=0; cycle<2; ++cycle) {
+            for (unsigned step=1; step<interval; ++step) {
+                auto amount = step%2 ? 500 : 0;
+                assert(!paper.clean(amount,interval));
+                paper.presented(0,amount,false);
+            }
+            assert(paper.clean(0,interval));
+            paper.presented(0,0,true);
+        }
+    }
+    paper.presented(0,450,false);
+    assert(paper.clean(10,0) && !paper.clean(10,10));
+    paper.presented(0,0,true);
+    assert(!paper.clean(10,0));
     puts("Plus ink checks passed");
 }
