@@ -23,6 +23,10 @@ int main(int argc, char** argv) {
     Archive card;
     EditionSync sync;
     std::atomic<bool> stop = false;
+    auto pictureCount = [](const Archive& archive, const Paper& page) {
+        return std::count_if(page.sections.begin(),page.sections.end(),
+            [&](const Section& item) { return bool(archive.image(item)); });
+    };
     auto run = [&] {
         sync.start();
         for (int i=0; i<400 && sync.running(); ++i)
@@ -54,8 +58,7 @@ int main(int argc, char** argv) {
                 assert(science && transport && card.topic(4,card.paper->sections[4].topicID));
                 assert(card.image(transport->sections.front()));
                 assert(card.find(science->sections.front().sources.front()));
-                assert(std::count_if(science->sections.begin(),science->sections.end(),
-                    [&](const Section& item) { return bool(card.image(item)); })==1);
+                assert(pictureCount(card,*science)==1);
             }
         }
         assert(sync.error.empty());
@@ -69,10 +72,7 @@ int main(int argc, char** argv) {
     auto arts = card.topic(4,card.paper->sections[4].topicID);
     assert(transport && transport->sections.size()==3 && arts && arts->sections.size()==3);
     auto science = card.topic(2,card.paper->sections[2].topicID);
-    assert(science);
-    size_t plates = 0;
-    for (const auto& entry : science->sections) if (card.image(entry)) ++plates;
-    assert(plates==4);
+    assert(science && pictureCount(card,*science)==4);
     auto image = card.image(transport->sections.front());
     assert(image && image->width==576 && image->height==180);
     auto standalone = card.image(transport->sections.back());
@@ -580,6 +580,27 @@ int main(int argc, char** argv) {
     assert(!sync.running() && sync.error.empty() && card.posts.size()==681);
     assert(card.mark(first,1));
     std::cout << "downloaded" << std::endl;
+    std::cin >> command;
+    assert(command == "long");
+    // A paper made entirely of long sources should yield a readable article
+    // before subscriptions and still let the rest of discovery proceed.
+    Archive longForm;
+    auto folder = std::string(argv[2])+"/long";
+    assert(!mkdir(folder.c_str(),0700) && longForm.mount(folder,server,16));
+    sync.start();
+    for (int i=0; i<15 && longForm.posts.empty(); ++i) sync.step(longForm,wire,server,stop,{});
+    Archive checkpoint;
+    assert(longForm.feeds.empty() && checkpoint.mount(folder,server,16));
+    assert(checkpoint.text(first).size()==15000);
+    assert(checkpoint.paper && checkpoint.paper->sections.size()>3);
+    auto ferry = checkpoint.topic(3,checkpoint.paper->sections[3].topicID);
+    auto sea = checkpoint.topic(2,checkpoint.paper->sections[2].topicID);
+    assert(ferry && !ferry->sections.empty() && checkpoint.image(ferry->sections.back()));
+    assert(ferry->sections.front().imageVersion!=ferry->sections.back().imageVersion);
+    assert(sea && pictureCount(checkpoint,*sea)==1);
+    for (int i=0; i<15 && longForm.feeds.empty(); ++i) sync.step(longForm,wire,server,stop,{});
+    assert(!longForm.feeds.empty() && longForm.posts.size()==1);
+    std::cout << "lead" << std::endl;
     std::cin >> command;
     assert(command == "revoked");
     sync.start();

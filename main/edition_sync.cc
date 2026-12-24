@@ -191,7 +191,7 @@ void EditionSync::step(Archive& cache, const Wire& wire, const Hub& server,
 #if !FREEINK_DEVICE_X4
     // Give the paper and each ranked page one picture before text.
     // Alternate later rounds with text batches, keeping page order on ties.
-    if (phase != Reads && !images.empty() &&
+    if (phase != Reads && phase != FirstSource && !images.empty() &&
         (images.begin()->first == 0 || (resume == Idle && (imageTurn || phase == Plan)))) {
         if (cache.imageRoom(images.begin()->second.first)) request = Images;
         else if (phase == Plan) {
@@ -291,7 +291,7 @@ void EditionSync::step(Archive& cache, const Wire& wire, const Hub& server,
     }
     imageTurn = phase == Details;
 #endif
-    if (status == 409 && phase != Bodies) return fail(different);
+    if (status == 409 && phase != Bodies && phase != FirstSource) return fail(different);
     if (status == 404 || status == 409) return fail("Sync unavailable. Try again.");
     if (status != 200 || !reply) return fail("Sync paused. Will retry.");
     auto root = reply.get();
@@ -375,6 +375,7 @@ void EditionSync::step(Archive& cache, const Wire& wire, const Hub& server,
         auto results = get(root,"results");
         if (!cJSON_IsArray(results) || cJSON_GetArraySize(results) != int(batch.size())) return fail(invalid);
         const auto before = cache.posts.size();
+        const auto batchStart = candidates.size();
         [[maybe_unused]] unsigned applied = 0;
         for (size_t i=0; i<batch.size(); ++i) {
             // Leave the unprocessed IDs queued if a tap arrives during SD writes.
@@ -436,6 +437,17 @@ void EditionSync::step(Archive& cache, const Wire& wire, const Hub& server,
                 if (!cache.commit()) return fail(cardError);
                 cache.report("checkpoint");
             }
+            // When no source fits inline, finish one readable article
+            // without waiting for discovery or committing to the whole batch.
+            if (afterDetails == Subscriptions && cache.posts.empty()) {
+                auto first = std::find_if(candidates.begin()+batchStart,candidates.end(),
+                    [&](const Post& p) { return cache.fits(p); });
+                if (first != candidates.end()) {
+                    position = first-candidates.begin();
+                    phase = FirstSource;
+                    return;
+                }
+            }
             if (queue.empty()) {
                 if (afterDetails != Idle) phase = afterDetails;
                 else phase = Plan;
@@ -456,9 +468,13 @@ void EditionSync::step(Archive& cache, const Wire& wire, const Hub& server,
     if (next == int64_t(p.bytes)) {
         ++position;
         // Checkpoint the first article immediately, then amortize card writes.
-        if (position == 1 || position%16 == 0) {
+        if (phase == FirstSource || position == 1 || position%16 == 0) {
             if (!cache.commit()) return fail(cardError);
             cache.report("checkpoint");
+        }
+        if (phase == FirstSource) {
+            phase = queue.empty() ? Subscriptions : Details;
+            position = 0;
         }
     }
 }

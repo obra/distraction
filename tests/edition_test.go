@@ -250,6 +250,12 @@ Three boats are bringing books to the little libraries along the coast. The last
 	if app.articleReadState(t, ctx, first) || !app.articleReadState(t, ctx, second) {
 		t.Fatal("failed to reconcile independent reads")
 	}
+	// Nothing in this edition fits inline in the revalidation response.
+	execSQL("UPDATE articles SET extracted_text=?", strings.Repeat("Storm warning. ", 1000))
+	// Transport also has its own illustration beyond the shared paper lead.
+	execSQL("UPDATE articles SET content_html=? WHERE id=?", "<img src='https://images.example/railway.png?ferry'>", articles[2])
+	fmt.Fprintln(input, "long")
+	expect("lead")
 	if err = s.tokens.DeleteToken(ctx, token.ID, user.ID); err != nil {
 		t.Fatal(err)
 	}

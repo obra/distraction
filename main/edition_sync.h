@@ -15,7 +15,7 @@ public:
     std::string error;
     bool revoked = false, conflict = false;
 private:
-    enum Phase { Idle, Identity, Reads, Topics, Subscriptions, Unread, Stars, Recent, Details, Images, Plan, Bodies };
+    enum Phase { Idle, Identity, Reads, Topics, FirstSource, Subscriptions, Unread, Stars, Recent, Details, Images, Plan, Bodies };
     Phase phase = Idle, resume = Idle, afterDetails = Idle, afterReads = Idle;
     std::deque<std::string> cached;
     std::string cursor;
