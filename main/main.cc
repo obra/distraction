@@ -2,7 +2,7 @@
 #ifdef EVENER_READING_CHECK
 #include "../trial/reading_check.h"
 #endif
-#include "generated/body/font.h"
+#include "typefaces.h"
 #include "plus_hal.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
@@ -377,8 +377,8 @@ extern "C" void app_main() {
     edition_card_benchmark();
     return;
 #endif
-    plus_font::Font font;
-    if (!font.Open(plus_font_data, plus_font_data_size)) {
+    const auto& font = evener::BodyFont();
+    if (!font.valid()) {
         ESP_LOGE("Evener", "Cannot open font");
         return;
     }

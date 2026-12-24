@@ -2,24 +2,11 @@
 #include FT_SYNTHESIS_H
 #include <algorithm>
 
-#ifdef ESP_PLATFORM
-extern const unsigned char jpStart[] asm("_binary_Japanese_ttf_start");
-extern const unsigned char jpEnd[] asm("_binary_Japanese_ttf_end");
-extern const unsigned char sansStart[] asm("_binary_Grotesk_ttf_start");
-extern const unsigned char sansEnd[] asm("_binary_Grotesk_ttf_end");
-extern const unsigned char literataStart[] asm("_binary_Literata_ttf_start");
-extern const unsigned char literataEnd[] asm("_binary_Literata_ttf_end");
-extern const unsigned char atkinsonStart[] asm("_binary_Atkinson_ttf_start");
-extern const unsigned char atkinsonEnd[] asm("_binary_Atkinson_ttf_end");
-#endif
-
 namespace books {
 Fonts::Fonts(const Chapter& chapter, const std::string& choice, Publication* book, const std::string& root)
     : publisher(choice == "Publisher") {
     if (FT_Init_FreeType(&engine)) return;
-#ifdef ESP_PLATFORM
-    FT_New_Memory_Face(engine,jpStart,jpEnd-jpStart,0,&japanese);
-#else
+#ifndef EVENER_PACKED_ASSETS
     FT_New_Face(engine,"fonts/Japanese.ttf",0,&japanese);
 #endif
     if (choice.empty()) {
@@ -48,13 +35,13 @@ Fonts::Fonts(const Chapter& chapter, const std::string& choice, Publication* boo
     } else if (!publisher) {
         auto& slot = faces.emplace_back();
         if (auto id = faceIndex(choice)) {
-#ifdef ESP_PLATFORM
-            static const struct { const unsigned char* start; const unsigned char* end; } files[] = {
-                {sansStart,sansEnd}, {literataStart,literataEnd}, {atkinsonStart,atkinsonEnd}
-            };
+#ifdef EVENER_PACKED_ASSETS
+            using namespace evener::assets;
+            static const Packed* const files[] = {&Grotesk, &Literata, &Atkinson};
             static_assert(std::size(files)+1 == readingFaces.size());
-            auto file = files[id-1];
-            FT_New_Memory_Face(engine,file.start,file.end-file.start,0,&slot.face);
+            const auto& file = *files[id-1];
+            selectedData = file.unpack();
+            if (selectedData) FT_New_Memory_Face(engine,selectedData.get(),file.size,0,&slot.face);
 #else
             FT_New_Face(engine,("fonts/"+std::string(readingFaces[id])+".ttf").c_str(),0,&slot.face);
 #endif
@@ -102,7 +89,19 @@ const Glyph* Fonts::lookup(const Block& b, size_t offset, size_t length, int pix
     if (cache.size() >= 768) cache.clear();
     auto& glyph = cache[key];
     FT_Face face = index == faces.size() ? nullptr : faces[index].face;
-    if (!face || !FT_Get_Char_Index(face,cp)) face = cp >= 0x2460 ? japanese : nullptr;
+    if (!face || !FT_Get_Char_Index(face,cp)) {
+        if (cp < 0x2460) return nullptr;
+#ifdef EVENER_PACKED_ASSETS
+        // Keep the large fallback out of chapters covered by the selected font.
+        if (!triedJapanese && engine) {
+            triedJapanese = true;
+            const auto& file = evener::assets::Japanese;
+            japaneseData = file.unpack();
+            if (japaneseData) FT_New_Memory_Face(engine,japaneseData.get(),file.size,0,&japanese);
+        }
+#endif
+        face = japanese;
+    }
     if (!face || !FT_Get_Char_Index(face,cp) || FT_Set_Pixel_Sizes(face,0,pixels) ||
         FT_Load_Char(face,cp,FT_LOAD_NO_BITMAP|FT_LOAD_NO_HINTING)) return nullptr;
     auto slot = face->glyph;

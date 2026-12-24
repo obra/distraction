@@ -1,5 +1,8 @@
 #pragma once
 #include "layout.h"
+#ifdef EVENER_PACKED_ASSETS
+#include "packed.h"
+#endif
 #include <ft2build.h>
 #include FT_FREETYPE_H
 
@@ -28,6 +31,10 @@ private:
     };
     std::vector<Face> faces;
     FT_Face japanese = nullptr;
+#ifdef EVENER_PACKED_ASSETS
+    evener::assets::Buffer selectedData, japaneseData;
+    bool triedJapanese = false;
+#endif
     bool publisher;
     std::map<uint64_t,Glyph> cache;
 };

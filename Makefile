@@ -43,7 +43,7 @@ main/generated/app_assets.h: tools/app_assets.h tools/power.cc main/screen.h $(P
 	$(HOST)/power
 	cp tools/app_assets.h $@
 
-test: assets
+test: assets packed-check
 	mkdir -p $(HOST)
 	$(CXX) $(CXXFLAGS) $(SANITIZE) -isystem $(HAL)/../epdiy tests/ink.cc -o $(HOST)/ink
 	$(HOST)/ink
@@ -211,7 +211,7 @@ packed-check: assets $(HOST)/codec.o
 
 .PHONY: books-check
 books-check: assets $(TYPELIB) $(HOST)/images.o $(HOST)/codec.o $(HOST)/xml.o main/generated/railway.cc
-	$(CXX) $(CXXFLAGS) $(BOOKFLAGS) $(SANITIZE) tests/books.cc $(BOOKS) $(PANEL) $(HOST)/images.o $(HOST)/codec.o $(HOST)/xml.o $(TYPELIB) -o $(HOST)/books-test
+	$(CXX) $(CXXFLAGS) $(BOOKFLAGS) $(SANITIZE) -DEVENER_PACKED_ASSETS tests/books.cc $(BOOKS) main/panel.cc $(PACKED) $(HOST)/images.o $(HOST)/xml.o $(TYPELIB) -o $(HOST)/books-test
 	python3 -B tests/epub_cases.py
 	$(HOST)/books-test main/generated/railway.epub $(wildcard $(HOST)/public-books/*.epub)
 	$(CC) -std=c99 $(SANITIZE) -c $(QR)/qrcodegen.c -o $(HOST)/library-qr.o

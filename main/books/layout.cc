@@ -1,7 +1,9 @@
 #include "layout.h"
 #include "type.h"
 #include "typefaces.h"
+#ifndef EVENER_PACKED_ASSETS
 #include "generated/body/font.h"
+#endif
 #include "images.h"
 #include <cstdlib>
 #include <algorithm>
@@ -31,12 +33,16 @@ size_t after(const std::string& s, size_t pos) {
 }
 
 const Font& fallback() {
+#ifdef EVENER_PACKED_ASSETS
+    return BodyFont();
+#else
     static const auto other = [] {
         Font font;
         font.Open(plus_font_data, plus_font_data_size);
         return font;
     }();
     return other;
+#endif
 }
 
 // The chapter pass measures each ASCII glyph once per face. Layout keeps

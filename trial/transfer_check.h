@@ -4,8 +4,7 @@
 #endif
 #include "books/sample.h"
 #include "esp_log.h"
-extern const unsigned char sansStart[] asm("_binary_Grotesk_ttf_start");
-extern const unsigned char sansEnd[] asm("_binary_Grotesk_ttf_end");
+#include "packed.h"
 
 namespace books::fixture {
 inline bool matches(const std::string& path, const unsigned char* data, size_t size) {
@@ -29,7 +28,8 @@ inline void verify(const std::string& directory) {
     auto book = directory + "/railway.epub";
     auto fonts = directory + "/Fonts";
     auto font = fonts + "/Grotesk.ttf";
-    bool valid = matches(book, railway, railwaySize) && matches(font, sansStart, size_t(sansEnd - sansStart));
+    auto data = evener::assets::Grotesk.unpack();
+    bool valid = matches(book, railway, railwaySize) && data && matches(font, data.get(), evener::assets::Grotesk.size);
     unlink(book.c_str());
     unlink(font.c_str());
     rmdir(fonts.c_str());
