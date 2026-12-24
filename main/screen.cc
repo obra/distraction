@@ -35,6 +35,31 @@ struct Panel {
     const plus_font::Font& font;
     uint8_t* pixels;
     std::vector<Button>& controls;
+    bool night;
+
+    // Invert pictures and scan codes once here to cancel the final page
+    // inversion. Preserve their exact edges, even in a shared byte.
+    void keepContrast(int x, int y, int w, int h) {
+        if (!night) return;
+        int left = std::max(x,0), right = std::min(x+w,Screen::width);
+        for (int row=std::max(0,y); row<std::min(y+h,Screen::height); ++row) {
+            auto dst = pixels+row*Screen::stride;
+            for (int col=left; col<right;) {
+                int count = std::min(8-col%8,right-col);
+                dst[col/8] ^= (0xff >> (8-count)) << (8-col%8-count);
+                col += count;
+            }
+        }
+    }
+
+    void sheet(const books::Sheet& page, int from=0, int to=0, int height=Screen::height) {
+        static_assert(Screen::bytes == books::Sheet::stride*books::Sheet::height);
+        std::memcpy(pixels+to*Screen::stride,page.ink.data()+from*Screen::stride,height*Screen::stride);
+        if (night) for (auto& rect : page.pictures) {
+            int top = std::max(rect.top,from), bottom = std::min(rect.bottom,from+height);
+            if (bottom>top) keepContrast(rect.left,to+top-from,rect.right-rect.left,bottom-top);
+        }
+    }
 
     void fill(int x, int y, int w, int h) {
         const int bottom = std::min(Screen::height,y+h), right = std::min(Screen::width,x+w);
@@ -53,6 +78,7 @@ struct Panel {
             for (int i=0; i<image.width; ++i)
                 if (src[i/8] & (128>>(i%8))) dst[(x+i)/8] |= 128>>((x+i)%8);
         }
+        keepContrast(x,y,image.width,image.height);
     }
 
     void type(const plus_font::Font& face, int x, int baseline, std::string value, int width = 612,
@@ -223,6 +249,7 @@ struct Panel {
         for (int y = 0; y < size; ++y)
             for (int x = 0; x < size; ++x)
                 if (qrcodegen_getModule(qr, x, y)) fill(left + x * scale, top + y * scale, scale, scale);
+        keepContrast(left-4*scale,top-4*scale,(size+8)*scale,(size+8)*scale);
     }
 };
 
@@ -612,13 +639,12 @@ void bookPage(Panel& p, const books::View& view, const Snapshot& state, bool pag
         return;
     }
     if (view.mode == Mode::Illustration && view.sheet) {
-        std::memcpy(p.pixels,view.sheet->ink.data(),Screen::bytes);
+        p.sheet(*view.sheet);
         area(Op::Read,0,0,684,1216);
         return;
     }
     if (view.mode == Mode::Reading && view.sheet) {
-        static_assert(Screen::bytes == books::Sheet::stride*books::Sheet::height);
-        std::memcpy(p.pixels,view.sheet->ink.data(),Screen::bytes);
+        p.sheet(*view.sheet);
         p.type(Label(),104,40,view.page ? view.chapter : view.title,476,true);
         if (!view.canReturn) {
             p.type(SmallBold(),0,43,"Aa",100,true);
@@ -664,7 +690,7 @@ void bookPage(Panel& p, const books::View& view, const Snapshot& state, bool pag
             int h = 294;
             while (h>218 && std::any_of(start+h*Screen::stride,start+(h+1)*Screen::stride,
                                          [](uint8_t byte) { return byte != 0; })) --h;
-            std::memcpy(p.pixels+121*Screen::stride,start,(h==218 ? 294 : h)*Screen::stride);
+            p.sheet(*view.sheet,60,121,h==218 ? 294 : h);
         }
         typography(p,view.format,false,pageOptions,view.fontReady);
         return;
@@ -1375,19 +1401,32 @@ void lightControl(Panel& panel, Action action, const char* title, int value, int
     }
 }
 
-void settingsPage(Panel& panel, const Snapshot& state, const DeviceSettings& settings, bool failed) {
+void settingsPage(Panel& panel, const Snapshot& state, DeviceSettings settings, DisplaySettings display, bool failed) {
     panel.type(Title(), 34, 134, "Settings");
-    panel.fill(36, 158, 612, 2);
-    lightControl(panel, Action::Brightness, "Brightness", settings.brightness, 215);
-    lightControl(panel, Action::Warmth, "Light temperature", settings.warmth, 367);
-    panel.type(Bold(), 36, 524, "Sleep after");
+    panel.type(Book(), 297, 134, "Night mode", 232);
+    panel.button(Action::NightMode, display.night ? "On" : "Off", 538, 82, 110, 72, display.night);
+    panel.controls.back().x = 285;
+    panel.controls.back().width = 363;
+    panel.fill(36, 162, 612, 2);
+    lightControl(panel, Action::Brightness, "Brightness", settings.brightness, 202);
+    lightControl(panel, Action::Warmth, "Light temperature", settings.warmth, 333);
+    panel.type(Bold(), 36, 467, "Full refresh every");
+    auto count = display.interval;
+    auto cadence = !count ? "Automatic" : count==1 ? "Every change" : std::to_string(count)+" changes";
+    panel.type(Label(), 442, 467, cadence, 206, true);
     int x = 36;
+    for (unsigned n : refreshOptions) {
+        setting(panel, Action::RefreshEvery, n ? std::to_string(n) : "Auto",
+                x, 479, 102, std::to_string(n), n==count);
+        x += 102;
+    }
+    panel.type(Bold(), 36, 595, "Sleep after");
+    x = 36;
     for (unsigned minutes : sleepOptions) {
         setting(panel, Action::Timeout, minutes ? std::to_string(minutes)+" min" : "Never",
-                x, 542, 120, std::to_string(minutes), minutes == settings.sleepMinutes);
+                x, 605, 120, std::to_string(minutes), minutes == settings.sleepMinutes);
         x += 123;
     }
-    panel.type(Label(), 36, 656, "Sleep keeps Wi-Fi and drafts. Press power to wake.");
     panel.fill(36, 688, 612, 1);
     panel.type(Book(), 36, 748, "Vibration", 175);
     setting(panel, Action::Feedback, settings.feedback ? "On" : "Off", 212, 697, 98, {}, settings.feedback);
@@ -1575,10 +1614,18 @@ bool Snapshot::needsRefresh(const Snapshot& displayed) const {
 }
 
 void Screen::draw(const plus_font::Font& font, uint8_t* pixels, const Snapshot& state) {
+    compose(font,pixels,state);
+    if (display.night) {
+        for (size_t i=0; i<bytes; ++i) pixels[i] = ~pixels[i];
+        for (int y=0; y<height; ++y) pixels[(y+1)*stride-1] &= 0xf0;
+    }
+}
+
+void Screen::compose(const plus_font::Font& font, uint8_t* pixels, const Snapshot& state) {
     buttons.clear();
     browsing = paging = false;
     std::memset(pixels, 0, bytes);
-    Panel panel{font, pixels, buttons};
+    Panel panel{font, pixels, buttons, bool(display.night)};
     const auto& wifi = state.wifi;
     if (!state.review) selectedWord = std::string::npos;
     auto view = state.reading.get();
@@ -1651,7 +1698,7 @@ void Screen::draw(const plus_font::Font& font, uint8_t* pixels, const Snapshot& 
         setting(panel, settingsPageOpen ? Action::Sessions : Action::Settings,
                 settingsPageOpen ? "< Back" : "< Settings", 14, 5, 177);
         if (state.battery >= 0) panel.type(Label(), 536, 55, std::to_string(state.battery)+"%", 112, true);
-        if (settingsPageOpen) settingsPage(panel, state, settings, settingsError);
+        if (settingsPageOpen) settingsPage(panel, state, display.active(settings), display, settingsError);
         else hubsPage(panel, state, online, page == Page::RemoveHub ? removingHub : "");
         return;
     }
@@ -2187,8 +2234,14 @@ Action Screen::touch(int x, int y, Profile& request) {
                 selected = {Operation::ForgetHub, b.value};
                 page = Page::Hubs;
                 break;
-            case Action::Brightness: settings.brightness = std::atoi(b.value.c_str()); break;
-            case Action::Warmth: settings.warmth = std::atoi(b.value.c_str()); break;
+            case Action::NightMode: display.toggle(settings); break;
+            case Action::RefreshEvery: display.interval = std::atoi(b.value.c_str()); break;
+            case Action::Brightness:
+                (display.night ? display.brightness : settings.brightness) = std::atoi(b.value.c_str());
+                break;
+            case Action::Warmth:
+                (display.night ? display.warmth : settings.warmth) = std::atoi(b.value.c_str());
+                break;
             case Action::Timeout: settings.sleepMinutes = std::atoi(b.value.c_str()); break;
             case Action::Feedback: settings.feedback = !settings.feedback; break;
             case Action::Network: page = Page::Network; break;

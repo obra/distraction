@@ -11,7 +11,7 @@
 #include <map>
 
 namespace evener {
-enum class Action { None, Home, Evener, Edition, EditionMenu, News, Books, Book, Typography, Settings, Brightness, Warmth, Timeout, Feedback, Taildrop, Standby, CleanScreen, Hubs, RemoveHub,
+enum class Action { None, Home, Evener, Edition, EditionMenu, News, Books, Book, Typography, Settings, Brightness, Warmth, NightMode, RefreshEvery, Timeout, Feedback, Taildrop, Standby, CleanScreen, Hubs, RemoveHub,
                     Scan, Select, Back, Next, Previous, Key, Shift, Symbols, Erase, Join, Retry, Reader, Network, Sessions, PageBack, PageNext,
                     Approve, Chirp, Listen, Play, Compose, CloseDraft, Talk, Send, CancelAudio, UndoWord, DraftEarlier, DraftLater,
                     SelectWord, KeepDraft, ResumeDraft, RetryAudio, DropAudio, SwitchHub, ForgetHub, CrossPoint, RestartCrossPoint };
@@ -158,6 +158,7 @@ public:
     const std::vector<Button>& controls() const { return buttons; }
 
 private:
+    void compose(const plus_font::Font& font, uint8_t* pixels, const Snapshot& state);
     bool pageOptions = false, editingEdition = false, editionMenu = false;
     NewsRequest newsRequest;
     books::Request bookRequest;

@@ -92,7 +92,7 @@ On the Plus, scanning the screen repeatedly can darken even areas that stay whit
 
 The [display policy](main/paper.h) applies to all the apps. It estimates ink erased by sampling pairs of pixels. A change that clears at least 1% of the panel schedules one cleanup after 250 ms of quiet. Only the latest page qualifies. The waveform uses **every** pixel in that page's transition map. It drives white on both kinds of white destination, leaves text alone and ends with three neutral phases. Only the panel worker can start this pass, with the rails already on. Lock, standby, flash access and new page requests take precedence.
 
-A substantial change that reaches 45% accumulated erased area or follows seven partial scans uses one full-panel GC16 cycle instead. This slower clean runs as part of the change. No periodic timer redraws a static page. For a stubborn afterimage tap the page number for the longer manual clear.
+In [Settings → Full refresh every](firmware.md#device-settings), choose **Auto** or a fixed number of visible changes. In Auto, a substantial change that reaches 45% accumulated erased area or follows seven partial scans uses one full-panel GC16 cycle instead. This slower clean runs as part of the change. No periodic timer redraws a static page. For a stubborn afterimage tap the page number for the longer manual clear.
 
 ### Checking paper while idle
 

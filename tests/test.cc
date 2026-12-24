@@ -238,6 +238,17 @@ static void setupOnThePanel() {
     auto image = std::make_shared<books::Sheet>();
     image->links.push_back({504,530,552,575,"note"});
     shelf->sheet = image;
+    image->pictures.push_back({19,100,30,101,"test"});
+    image->ink[100*Screen::stride+2] = 0x18;
+    auto ink = image->ink;
+    screen.display.night = 1;
+    draw();
+    assert(pixels[100*Screen::stride+2]==0xf8 && pixels[100*Screen::stride+3]==0x03);
+    shelf->mode = books::Mode::Illustration;
+    draw();
+    assert(pixels[100*Screen::stride+2]==0xf8 && image->ink==ink);
+    screen.display.night = 0;
+    shelf->mode = books::Mode::Reading;
     draw();
     assert(screen.scroll(-1) == Action::Book && screen.book().op == books::Op::Next);
     assert(screen.scroll(1) == Action::None);
@@ -260,6 +271,15 @@ static void setupOnThePanel() {
     paper->code = "PD7F-X3K9";
     paper->url = "https://edition.example/device?code=" + paper->code;
     preview("edition-qr");
+    auto code = pixels;
+    screen.display.night = 1;
+    preview("edition-qr-night");
+    assert(pixels.front()!=code.front());
+    for (int y=500; y<860; ++y) {
+        auto start = y*Screen::stride+21;
+        assert(std::equal(code.begin()+start,code.begin()+start+44,pixels.begin()+start));
+    }
+    screen.display.night = 0;
     assert(screen.showsLogin(state));
     assert(state.holdAwake());
     *paper = {};
@@ -301,6 +321,16 @@ static void setupOnThePanel() {
     article->text += article->text;
     paper->article = article;
     preview("edition-article");
+    auto day = pixels;
+    screen.display.night = 1;
+    preview("edition-article-night");
+    for (int y=0; y<Screen::height; ++y) {
+        for (int x=0; x<Screen::stride; ++x) {
+            auto i = y*Screen::stride+x;
+            assert((pixels[i]^day[i])==(x==Screen::stride-1 ? 0xf0 : 0xff));
+        }
+    }
+    screen.display.night = 0;
     // The image width need not be a multiple of eight. Exercise both edge
     // pixels on the first row and the interior of the row below.
     auto photo = std::make_shared<InkImage>(InkImage{13,2,{0x80,0x08,0x7f,0xf0}});
@@ -317,6 +347,14 @@ static void setupOnThePanel() {
         assert(dot(left+x,88)==(x==0 || x==12));
         assert(dot(left+x,89)==(x>0 && x<12));
     }
+    screen.display.night = 1;
+    draw();
+    assert(dot(left-1,88) && dot(left+13,88));
+    for (int x=0; x<13; ++x) {
+        assert(dot(left+x,88)==(x==0 || x==12));
+        assert(dot(left+x,89)==(x>0 && x<12));
+    }
+    screen.display.night = 0;
     assert(screen.scroll(-1)==Action::PageNext);
     draw();
     assert(!dot(left,88));

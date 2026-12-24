@@ -17,11 +17,15 @@ The target is the 4G and camera Plus, using Wi-Fi only. The [one-boot hardware t
 
 ## Device settings
 
-Open the three-line menu in Sessions or a conversation. **Brightness** runs from Off to 100% of the board's frontlight limit. **Light temperature** blends the cool and warm LEDs. Tap the bar for ten-point steps or use minus and plus for finer control. **Touch vibration** toggles key feedback. **Clean screen** requests a full panel refresh.
+Open **Settings** from Home or the three-line menu in Sessions or a conversation. **Brightness** runs from Off to 100% of the board's frontlight limit. **Light temperature** blends the cool and warm LEDs. Tap the bar for ten-point steps or use minus and plus for finer control. **Touch vibration** toggles key feedback. **Clean screen** requests a full panel refresh.
+
+**Night mode** uses light text on a dark background across Home and the apps. Photos, illustrations and QR codes keep their original contrast. The first time you turn it on, brightness drops to one third of your daytime level rounded up, capped at 15%. An unlit screen stays unlit. Warmth starts at 85% or your daytime setting if warmer. Adjust either control while in night mode to save a separate night preference. Switching modes clears the panel and restores that mode’s light levels.
+
+**Full refresh every** defaults to **Auto**, which adapts to the amount of ink erased and the number of partial updates. Choose **1**, **3**, **5**, **10** or **20** to use that many visible app changes per full refresh. Smaller numbers clear ghosting more often. A page that stays put never triggers a periodic redraw. Manual clears, startup, mode changes, credential concealment and error recovery can still refresh sooner.
 
 Choose **Sleep after** 1, 5, 10 or 30 minutes, or **Never**. **Sleep now** and the timeout use the same standby screen as a short power press. Press power to resume. Wi-Fi stays active and drafts stay in RAM. Recording, sound setup and pending submissions defer the idle timer. The trial still returns to CrossPoint on the next normal reset.
 
-Defaults are 2% brightness, 0% warmth, vibration on and automatic sleep off. The reader stores these four preferences together under `evener/device` in internal NVS. A settings warning indicates a failed load, application or save.
+Defaults are 2% brightness, 0% warmth, vibration on and automatic sleep off. The reader stores these four preferences together under `evener/device` in internal NVS. The refresh interval, active mode and night light levels live under `evener/display`. A settings warning indicates a failed load, application or save.
 
 **Network** shows Wi-Fi and Tailscale status, reconnection and network selection. **Evener Hubs** lists up to four saved tailnet addresses. Tap a different address to switch. The list stays open until the reader saves your selection. A different host can briefly reconnect Tailscale to reserve a peer slot. Switching keeps each Hub's drafts separate. Re-pairing a saved address replaces its credential and clears its in-memory drafts. To remove a pairing, switch to another Hub, tap **Forget**, and confirm. This deletes local access and drops kept drafts for that address. The Hub's shared credential remains valid elsewhere.
 

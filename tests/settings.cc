@@ -142,6 +142,25 @@ void deviceSettings(const plus_font::Font& font) {
     state.taildrop = true;
     assert((screen.settings == DeviceSettings{60,70,10,0}));
     preview("settings");
+    auto original = pixels;
+    auto daytime = screen.settings;
+    tap(Action::NightMode);
+    assert(screen.display.night && screen.display.active(daytime).brightness==15);
+    tap(Action::Brightness, "10");
+    tap(Action::Warmth, "90");
+    for (auto interval : refreshOptions) {
+        tap(Action::RefreshEvery, std::to_string(interval));
+        assert(screen.display.valid() && screen.display.interval==interval);
+    }
+    tap(Action::RefreshEvery, "5");
+    preview("settings-night");
+    assert(screen.settings==daytime && pixels.front()==0xff);
+    assert(screen.display.active(daytime)==(DeviceSettings{10,90,10,0}));
+    tap(Action::NightMode);
+    assert(!screen.display.night && screen.display.interval==5 && screen.display.active(daytime)==daytime);
+    tap(Action::RefreshEvery, "0");
+    draw();
+    assert(original==pixels);
     auto saved = pixels;
     state.storageError = true;
     draw();
