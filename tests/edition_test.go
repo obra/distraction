@@ -3,14 +3,25 @@
 package api_test
 
 import (
+	"archive/zip"
 	"bufio"
+	"bytes"
 	"context"
 	"fmt"
+	"io"
+	"io/fs"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/obra/edition/internal/api"
+	"github.com/obra/edition/internal/service"
 )
 
 func TestMetalioEdition(t *testing.T) {
@@ -66,6 +77,21 @@ func TestMetalioEdition(t *testing.T) {
 
 func TestMetalioOffline(t *testing.T)  { exerciseNewspaper(t, false) }
 func TestMetalioPortable(t *testing.T) { exerciseNewspaper(t, true) }
+
+// Use the same picture in a cluster and a standalone item. Edition must
+// convert the PNG, and the reader can reuse one copy for both stories.
+type railwayPublisher struct {
+	picture  []byte
+	requests atomic.Int32
+}
+
+func (p *railwayPublisher) RoundTrip(req *http.Request) (*http.Response, error) {
+	if req.URL.String() != "https://images.example/railway.png" {
+		return nil, fmt.Errorf("unexpected image request")
+	}
+	p.requests.Add(1)
+	return &http.Response{StatusCode: http.StatusOK, Header: http.Header{"Content-Type": {"image/png"}}, Body: io.NopCloser(bytes.NewReader(p.picture))}, nil
+}
 
 func exerciseNewspaper(t *testing.T, portable bool) {
 	s := newAuthTestServer(t, false)
@@ -146,7 +172,28 @@ Three boats are bringing books to the little libraries along the coast. The last
 	for i, title := range []string{"The lighthouse keeper’s winter log", "Mapping the shallow channels", "When the ferry stopped at every island", "A new home for the boatyard"} {
 		execSQL("UPDATE articles SET title=? WHERE guid=?", title, fmt.Sprintf("story-%03d", i))
 	}
-	cmd := exec.Command(os.Getenv("METALIO_TEST"), strings.TrimPrefix(s.server.URL, "http://127.0.0.1:"), t.TempDir())
+	site := s.server
+	publisher := &railwayPublisher{}
+	if !portable {
+		path := filepath.Join(filepath.Dir(os.Getenv("METALIO_TEST")), "..", "main", "generated", "railway.epub")
+		book, err := zip.OpenReader(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer book.Close()
+		publisher.picture, err = fs.ReadFile(&book.Reader, "Book/railway.png")
+		if err != nil {
+			t.Fatal(err)
+		}
+		execSQL("UPDATE articles SET content_html=? WHERE id IN (?,?)", "<img src='https://images.example/railway.png'>", first, articles[2])
+		stream := service.NewStreamService(s.db).WithOfflineImageTransport(publisher)
+		site = httptest.NewServer(api.NewRouter(api.RouterDeps{
+			Auth: s.auth, Stream: stream, Mutations: service.NewMutationService(s.db, nil),
+			Feeds: service.NewFeedService(s.db, nil, nil, nil), Tokens: s.tokens,
+		}))
+		defer site.Close()
+	}
+	cmd := exec.Command(os.Getenv("METALIO_TEST"), strings.TrimPrefix(site.URL, "http://127.0.0.1:"), t.TempDir())
 	input, err := cmd.StdinPipe()
 	if err != nil {
 		t.Fatal(err)
@@ -179,6 +226,9 @@ Three boats are bringing books to the little libraries along the coast. The last
 		}
 	}
 	expect("offline")
+	if n := publisher.requests.Load(); n != 1 {
+		t.Fatalf("first card made %d image requests, want 1", n)
+	}
 	// An explicit later unread must survive even when the old value was false.
 	execSQL("UPDATE articles SET is_read=0 WHERE id=?", first)
 	execSQL("UPDATE articles SET is_read=1 WHERE guid='story-024'")

@@ -47,6 +47,10 @@ int main(int argc, char** argv) {
     auto transport = card.topic(3,card.paper->sections[3].topicID);
     auto arts = card.topic(4,card.paper->sections[4].topicID);
     assert(transport && transport->sections.size()==3 && arts && arts->sections.size()==3);
+    auto image = card.image(transport->sections.front());
+    assert(image && image->width==576 && image->height==180);
+    auto standalone = card.image(transport->sections.back());
+    assert(standalone && standalone->bits==image->bits);
     assert(card.feeds.size() == 2 && card.posts.size() == 132 && card.completed);
     assert(card.find(first)->saved && card.find(first)->headline == "Offshore weather");
     assert(card.text(first).size() == 22500 && card.text(second) == "A short dispatch.");
@@ -78,7 +82,8 @@ int main(int argc, char** argv) {
             if (action == Action::News) {
                 auto old = app.view();
                 app.submit(screen.news());
-                if (news==News::Topics || news==News::Stories || news==News::Section)
+                if (news==News::Topics || news==News::Stories ||
+                    (news==News::Section && old->publication()->sections[row].imageVersion.empty()))
                     assert(app.view() != old && app.view()->front);
                 app.work(false,10);
                 assert(app.view()->error.empty());
@@ -299,6 +304,8 @@ int main(int argc, char** argv) {
         bool single = opened->brief()->kind=="article";
         if (single) assert(opened->article && !opened->article->read);
         else assert(opened->contents==News::None && !opened->article);
+        if (i==0 || single) assert(opened->image && opened->image->bits==image->bits);
+        else assert(!opened->image);
         if (!i) preview("transport-full");
         tap(Action::News,single ? News::Back : News::TopicBack);
         assert(app.view()->contents==News::Topic && !app.view()->article);
@@ -370,6 +377,7 @@ int main(int argc, char** argv) {
     assert(app.view()->offset == 3);
     tap(Action::News,News::Previous);
     tap(Action::News,News::Section,8);
+    assert(app.view()->image && app.view()->image->bits==image->bits);
     preview("overview");
     draw();
     size_t citations = 0;

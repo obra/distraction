@@ -76,6 +76,7 @@ static void turnPaper(Issue& issue, NewsRequest request) {
         return;
     }
     if (issue.topic && (action == News::TopicBack || action == News::Section)) {
+        issue.image.reset();
         if (action == News::TopicBack) {
             issue.contents = News::Topic;
             issue.offset = issue.section / Issue::sectionRows * Issue::sectionRows;
@@ -111,7 +112,14 @@ static void turnPaper(Issue& issue, NewsRequest request) {
 void Edition::submit(NewsRequest request) {
     std::lock_guard lock(mutex);
     if (pending.action == News::None && !current->busy) {
-        if (current->paper && !current->storage && paperTurn(*current,request.action)) {
+        bool cardImage = false;
+#if !FREEINK_DEVICE_X4
+        if (request.action==News::Section && current->publication()) {
+            const auto& items = current->publication()->sections;
+            cardImage = request.row<items.size() && !items[request.row].imageVersion.empty();
+        }
+#endif
+        if (!cardImage && current->paper && !current->storage && paperTurn(*current,request.action)) {
             auto next = std::make_shared<Issue>(*current);
             if (request.action == News::Paper && latest) next->paper = latest;
             turnPaper(*next,request);
@@ -204,6 +212,13 @@ void Edition::work(bool online, int64_t now, bool foreground) {
         sync.reset();
         mountNeeded = budget != 0;
     }
+#if !FREEINK_DEVICE_X4
+    // Only the worker touches the card. Publish text and art together so a
+    // slow or missing image cannot cause a second refresh behind a reader.
+    if ((request.action==News::Section || request.action==News::Full || request.action==News::Single) &&
+        issue.front && issue.brief() && cache)
+        issue.image = cache->image(*issue.brief());
+#endif
     if (issue.storage) describe(issue);
     if (issue.directory) feedOffset = issue.offset;
     issue.nextFeed = std::string::npos;
@@ -501,6 +516,7 @@ void Edition::readStory(Issue& issue, NewsRequest request, bool online) {
         }
         if (!issue.topic || request.row>=issue.topic->sections.size()) return;
         issue.article.reset();
+        issue.image.reset();
         issue.stories.clear();
         issue.local = bool(cache);
         issue.section = request.row;
@@ -588,6 +604,7 @@ void Edition::openTopic(Issue& issue, NewsRequest request, bool online) {
     if (issue.contents==News::Topics) issue.briefPage = issue.offset;
     issue.contents = News::Topic;
     issue.article.reset();
+    issue.image.reset();
     issue.stories.clear();
     issue.local = bool(cache);
     issue.topicIndex = index;
