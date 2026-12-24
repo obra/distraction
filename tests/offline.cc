@@ -682,10 +682,10 @@ int main(int argc, char** argv) {
     for (size_t i=0; i*newer.bytes<=16*1024*1024; ++i) {
         newer.id = std::to_string(100000+i);
         newer.version = "newer-"+newer.id;
-        if (!limited.fits(newer)) break;
+        if (limited.required(newer)>0) break;
         assert(limited.append(newer,0,article));
     }
-    assert(!limited.posts.empty() && !limited.fits(newer) && limited.commit());
+    assert(!limited.posts.empty() && limited.required(newer)>0 && limited.commit());
     sync.start();
     for (int i=0; i<100 && sync.running(); ++i) sync.step(limited,wire,server,stop,{});
     assert(!sync.running() && sync.error.empty());
