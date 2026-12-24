@@ -12,6 +12,8 @@
 #ifdef ESP_PLATFORM
 #include "ff.h"
 #include "esp_log.h"
+#include "esp_timer.h"
+#include "esp_heap_caps.h"
 #endif
 
 namespace evener {
@@ -250,6 +252,7 @@ bool Archive::mount(const std::string& root, const Hub& account, unsigned mib) {
     if (root.empty() || account.token.empty() || !mib) return false;
     *this = {};
 #ifdef ESP_PLATFORM
+    auto mountStart = esp_timer_get_time();
     FATFS* fs = nullptr;
     DWORD freeClusters;
     if (f_getfree("0:",&freeClusters,&fs) != FR_OK || !fs) return false;
@@ -397,7 +400,13 @@ bool Archive::mount(const std::string& root, const Hub& account, unsigned mib) {
         if (!commit()) return false;
         report("imported");
     }
-    return resize(mib,{});
+    if (!resize(mib,{})) return false;
+#ifdef ESP_PLATFORM
+    ESP_LOGI("Evener","catalog_ms=%u pages=%u used=%u budget=%u psram=%u",
+             unsigned((esp_timer_get_time()-mountStart)/1000),unsigned(blocks.size()),
+             unsigned(used()),mib,unsigned(heap_caps_get_free_size(MALLOC_CAP_SPIRAM)));
+#endif
+    return true;
 }
 
 std::shared_ptr<Paper> Archive::decodePaper(const std::string& data, uint64_t topicID) const {
@@ -677,14 +686,19 @@ bool Archive::resize(unsigned mib, const std::string& held) {
             if (a.read != b.read) return a.read;
             return a.date < b.date;
         });
-        std::vector<std::string> evict;
+        size_t count = 0;
         for (auto p : victims) {
-            evict.push_back(std::to_string(p));
+            ++count;
             bytes -= cost(posts.at(p).bytes);
             if (bytes <= bodyBudget(mib)) break;
         }
         if (bytes > space(mib)) return false;
-        for (auto& id : evict) if (!discard(id)) return false;
+        // Visit each affected page once, independent of publication order.
+        victims.resize(count);
+        std::sort(victims.begin(),victims.end(),[&](auto a, auto b) {
+            return posts.at(a).page < posts.at(b).page;
+        });
+        for (auto id : victims) if (!discard(std::to_string(id))) return false;
         if (!commit()) return false;
     }
     limit = mib;

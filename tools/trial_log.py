@@ -62,8 +62,11 @@ def status(line):
     pictures = re.search(r"Evener: (images=\d{1,3} downloaded=\d{1,3} hits=\d{1,3} skipped=\d{1,3})\b", line)
     if pictures:
         return pictures[1]
-    cache = re.search(r"Evener: ((?:cache=(?:mounted|imported|checkpoint|updated) posts=\d{1,4}|"
-                      r"reads=\d{1,2} applied=\d{1,2}) waiting=\d{1,4}(?: text=\d{1,4})?)\b", line)
+    catalog = re.search(r"Evener: (catalog_ms=\d{1,8} pages=\d{1,6} used=\d{1,10} budget=\d{1,4} psram=\d{1,9})\b", line)
+    if catalog:
+        return catalog[1]
+    cache = re.search(r"Evener: ((?:cache=(?:mounted|imported|checkpoint|updated) posts=\d{1,6}|"
+                      r"reads=\d{1,2} applied=\d{1,2}) waiting=\d{1,4}(?: text=\d{1,6})?)\b", line)
     if cache:
         return cache[1]
     edition = re.search(r"Evener: (edition=(?:home|signin|approval|inbox|feeds|article|failed) rows=[0-9])\b", line)
