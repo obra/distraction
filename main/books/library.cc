@@ -36,9 +36,15 @@ bool safe(const std::string& path) {
 std::string Library::progress() const {
     auto& f = view.format;
     std::string bytes = "BK1";
-    bytes += char(f.size + 4*f.leading + 16*f.margin + 64*f.justified);
+    // Size code 3 reserves two more bytes for extended typography. Book
+    // positions and the optional card font remain independent of text size.
+    bool extended = f.size>2 || f.paragraph!=1 || f.indent!=1 || f.heavier || !f.hyphens;
+    bytes += char((extended ? 3 : f.size) + 4*f.leading + 16*f.margin + 64*f.justified + 128*!f.font.empty());
+    if (extended) {
+        bytes += char(f.size);
+        bytes += char(f.paragraph + 4*f.indent + 16*f.heavier + 32*f.hyphens);
+    }
     if (!f.font.empty()) {
-        bytes.back() |= 128;
         bytes += char(f.font.size());
         bytes += f.font;
     }
@@ -67,8 +73,18 @@ bool Library::restore(const std::string& bytes) {
     if (!bytes.starts_with("BK1") || bytes.size()<4 || bytes.size()>2000) return false;
     unsigned char f = bytes[3];
     Format format{f&3, (f>>2)&3, (f>>4)&3, bool(f&64)};
-    if (format.size>2 || format.leading>2 || format.margin>2) return false;
+    if (format.leading>2 || format.margin>2) return false;
     size_t i = 4;
+    if (format.size == 3) {
+        if (bytes.size()-i < 2) return false;
+        format.size = uint8_t(bytes[i++]);
+        unsigned options = uint8_t(bytes[i++]);
+        format.paragraph = options&3;
+        format.indent = (options>>2)&3;
+        format.heavier = options&16;
+        format.hyphens = options&32;
+        if (format.size>4 || options>63 || format.paragraph>2 || format.indent>2) return false;
+    }
     if (f&128) {
         if (i==bytes.size()) return false;
         size_t length = uint8_t(bytes[i++]);
@@ -345,7 +361,8 @@ void Library::typesetting() {
     view.mode = Mode::Type;
     view.previous = view.next = false;
     view.rows.clear();
-    view.sheet = layout.specimen(*book);
+    auto current = cache.find(view.page);
+    if (current != cache.end()) view.sheet = current->second;
 }
 
 void Library::reflow(Format format) {
@@ -436,14 +453,7 @@ View Library::act(Request request) {
             }
             view.marked = !view.marked;
         }
-        auto format = view.format;
-        if (arg<=2) {
-            if (op == Op::Size) format.size = arg;
-            if (op == Op::Margin) format.margin = arg;
-            if (op == Op::Leading) format.leading = arg;
-            if (op == Op::Justify) format.justified = arg != 0;
-        }
-        reflow(format);
+        reflow(adjusted(view.format,request,false));
     }
     return view;
 }
