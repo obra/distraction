@@ -1,6 +1,6 @@
 # Edition sync on the Plus
 
-The Plus uses Edition’s Google Reader adapter for subscriptions and item IDs. The same device credential works with the native endpoints for the newspaper, resumable text, library identity and conditional reads. See [Edition’s sync protocol](https://github.com/obra/edition/blob/47d6b740cf9c04518663ab1eb88aad833ff62c17/docs/offline-reader.md), [Google Reader API](https://github.com/obra/edition/blob/47d6b740cf9c04518663ab1eb88aad833ff62c17/docs/google-reader.md) and [tested server checkout](edition.md#building-and-testing).
+The Plus uses Edition’s Google Reader adapter for subscriptions and item IDs. The same device credential works with the native endpoints for the newspaper, resumable text, library identity and conditional reads. See [Edition’s sync protocol](https://github.com/obra/edition/blob/35db51479fa65b7c853dc1f0d6e39d98b1b75810/docs/offline-reader.md), [Google Reader API](https://github.com/obra/edition/blob/35db51479fa65b7c853dc1f0d6e39d98b1b75810/docs/google-reader.md) and [tested server checkout](edition.md#building-and-testing).
 
 ## On the Plus
 
@@ -71,7 +71,7 @@ The quota applies to the current pairing. It reserves space for both copies, a t
 
 The cache selects up to 3,072 posts, with up to 384 KiB of UTF-8 text per source and 2,048 subscriptions. Discovery scans about 2,048 unread IDs, then fills the remaining window with starred and recent IDs. It also revalidates existing entries and favors saved and unread posts, rotating among feeds within each priority. A large subscription can still dominate the server’s initial window.
 
-For each of the first 16 brief positions, sync caches the first ranked page for an active, unmuted topic. Each page holds up to 50 entries and fits in 64 KiB. Later pages are fetched on demand while connected. The card stores the first pages within the selected quota. Each page must match the library, generation and topic ID. Reordering topics cannot redirect a link to another stream.
+For each of the first 16 brief positions, sync caches the first ranked page for an active, unmuted topic. Each page holds up to 50 entries and fits in 64 KiB. Later pages are fetched on demand while connected. Edition resumes at the first unseen story when earlier items have been marked read. If that story has disappeared, or the card still holds an older cursor, the server uses the saved position. The card stores the first pages within the selected quota. Each page must match the library, generation and topic ID. Reordering topics cannot redirect a link to another stream.
 
 Sync selects up to 64 different lead pictures within the same quota. The paper gets first choice of 16, then each cached section gets three. Spare slots go to other stories. If the same picture appears more than once, it uses a single file. The server uses the image URL and rendering settings for its version. If a publisher replaces an image at the same URL, the reader can keep the old version.
 

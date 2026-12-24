@@ -275,6 +275,7 @@ int main(int argc, char** argv) {
     app.submit(screen.news());
     app.work(true,12);
     assert(app.view()->topic->sections.size()==15 && app.view()->pages.size()==1 && !app.view()->offset);
+    auto firstUnseen = app.view()->topic->sections.front().sources.front();
     draw();
     assert(screen.scroll(1)==Action::News && screen.news().action==News::TopicPrevious);
     app.submit(screen.news());
@@ -287,6 +288,7 @@ int main(int argc, char** argv) {
     app.submit(screen.news());
     app.work(true,15);
     assert(app.view()->pages.size()==1 && app.view()->section==0 && app.view()->article);
+    assert(app.view()->article->id==firstUnseen);
     tap(Action::News,News::Back);
     state.tailnet.stage=Stage::Offline;
     state.wifi.connected=false;
