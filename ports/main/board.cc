@@ -1,0 +1,304 @@
+#include "board.h"
+#include "board_input.h"
+#include <FreeInkDisplay.h>
+#if FREEINK_DEVICE_X4
+#include <XteinkDetect.h>
+#include "esp_adc/adc_oneshot.h"
+#else
+#include <EegoDeviceId.h>
+#include <EegoUnlitUnits.h>
+#include <gsl/EegoA4GslFirmware.h>
+#include "driver/i2c_master.h"
+#endif
+#include "driver/sdspi_host.h"
+#include "driver/spi_master.h"
+#include "esp_sleep.h"
+#include "esp_vfs_fat.h"
+#include "sdmmc_cmd.h"
+#include "esp_log.h"
+
+namespace pocketboard {
+namespace {
+using Display = freeink::FreeInkDisplay;
+Display panel(0,0,0,0,0,0);
+sdmmc_card_t* mounted = nullptr;
+Press press;
+bool powerReleased = false;
+
+#if FREEINK_DEVICE_X4
+constexpr auto profile = BoardConfig::XTEINK_X4;
+constexpr auto cardBus = SPI2_HOST;
+adc_oneshot_unit_handle_t adc = nullptr;
+
+bool beginKeys() {
+    adc_oneshot_unit_init_cfg_t config{};
+    config.unit_id = ADC_UNIT_1;
+    if (adc_oneshot_new_unit(&config,&adc)!=ESP_OK) return false;
+    adc_oneshot_chan_cfg_t ladder{};
+    ladder.bitwidth = ADC_BITWIDTH_12;
+    ladder.atten = ADC_ATTEN_DB_12;
+    return adc_oneshot_config_channel(adc,ADC_CHANNEL_1,&ladder)==ESP_OK &&
+           adc_oneshot_config_channel(adc,ADC_CHANNEL_2,&ladder)==ESP_OK;
+}
+
+Key buttons() {
+    int front, side;
+    if (adc_oneshot_read(adc,ADC_CHANNEL_1,&front)!=ESP_OK ||
+        adc_oneshot_read(adc,ADC_CHANNEL_2,&side)!=ESP_OK) return Key::None;
+    return ladder(front,side);
+}
+#else
+constexpr auto profile = BoardConfig::EEGO_A4;
+constexpr auto cardBus = SPI3_HOST;
+i2c_master_bus_handle_t bus = nullptr;
+i2c_master_dev_handle_t touch = nullptr, lamp = nullptr;
+bool touching = false, lit = false;
+constexpr int resetPin = 3, lightPin = 12;
+
+i2c_master_dev_handle_t connect(uint8_t address) {
+    if (!bus || i2c_master_probe(bus,address,50)!=ESP_OK) return nullptr;
+    i2c_device_config_t device{};
+    device.dev_addr_length = I2C_ADDR_BIT_LEN_7;
+    device.device_address = address;
+    device.scl_speed_hz = 400000;
+    i2c_master_dev_handle_t handle = nullptr;
+    if (i2c_master_bus_add_device(bus,&device,&handle)!=ESP_OK) return nullptr;
+    return handle;
+}
+
+bool writeReg(i2c_master_dev_handle_t device, uint8_t reg, uint8_t value, int wait = 0) {
+    uint8_t data[] = {reg,value};
+    if (i2c_master_transmit(device,data,sizeof(data),50)!=ESP_OK) return false;
+    if (wait) delay(wait);
+    return true;
+}
+
+bool readReg(i2c_master_dev_handle_t device, uint8_t reg, uint8_t* data, size_t size) {
+    return i2c_master_transmit_receive(device,&reg,1,data,size,50)==ESP_OK;
+}
+
+// The GSL digitizer has volatile program memory. Its firmware contains page
+// selects and little-endian words that can be written in contiguous bursts.
+bool uploadTouch() {
+    constexpr auto& words = freeink::EEGO_A4_GSL_FIRMWARE;
+    for (size_t i=0; i<freeink::EEGO_A4_GSL_FIRMWARE_LEN;) {
+        if (words[i].reg==0xf0) {
+            if (!writeReg(touch,0xf0,words[i].value)) return false;
+            ++i;
+            continue;
+        }
+        uint8_t packet[65] = {words[i].reg};
+        size_t bytes = 1;
+        while (i<freeink::EEGO_A4_GSL_FIRMWARE_LEN && bytes<sizeof(packet) && words[i].reg!=0xf0 &&
+               words[i].reg==packet[0]+bytes-1) {
+            for (int shift=0; shift<32; shift+=8) packet[bytes++] = words[i].value>>shift;
+            ++i;
+        }
+        if (i2c_master_transmit(touch,packet,bytes,50)!=ESP_OK) return false;
+    }
+    return true;
+}
+
+bool beginTouch() {
+    gpio_hold_dis(GPIO_NUM_3);
+    pinMode(resetPin,OUTPUT);
+    digitalWrite(resetPin,LOW);
+    delay(20);
+    digitalWrite(resetPin,HIGH);
+    delay(50);
+    touch = connect(0x40);
+    if (!touch) return false;
+
+    auto reset = [] {
+        return writeReg(touch,0xe0,0x88,20) && writeReg(touch,0x80,3,5) &&
+               writeReg(touch,0xe4,4,5) && writeReg(touch,0xe0,0,20);
+    };
+    auto clearRegs = [] {
+        uint8_t clear[] = {0xbc,0,0,0,0};
+        if (!writeReg(touch,0xe0,0x88,20) || !writeReg(touch,0xe4,4,10) ||
+            i2c_master_transmit(touch,clear,sizeof(clear),50)!=ESP_OK) return false;
+        delay(10);
+        return true;
+    };
+    if (!reset() || !clearRegs() || !clearRegs() || !reset() || !clearRegs() ||
+        !uploadTouch() || !writeReg(touch,0xe0,0,10)) return false;
+    for (int attempt=0; attempt<2; ++attempt) {
+        if (!clearRegs() || !writeReg(touch,0xe0,0,40)) return false;
+        uint32_t check = 0;
+        if (readReg(touch,0xb0,reinterpret_cast<uint8_t*>(&check),4) && check==0x5a5a5a5a) return true;
+    }
+    return false;
+}
+
+Input finger() {
+    uint8_t data[8];
+    if (!readReg(touch,0x80,data,sizeof(data))) return {};
+    bool wasDown = touching;
+    touching = data[0]!=0;
+    if (wasDown || data[0]!=1) return {};
+    return glass(data[6]+256*data[7],data[4]+256*data[5]);
+}
+
+bool configureLamp() {
+    digitalWrite(lightPin,HIGH);
+    delay(2);
+    if (!lamp) lamp = connect(0x36);
+    auto update = [](uint8_t reg, uint8_t mask, uint8_t value) {
+        uint8_t current;
+        return readReg(lamp,reg,&current,1) && writeReg(lamp,reg,(current & ~mask) | value);
+    };
+    return lamp && writeReg(lamp,0x50,3) && update(1,7,0) && writeReg(lamp,2,0x38) &&
+           update(5,0x1f,0x10) && update(6,0x1f,0x10) && update(0,0x9f,0);
+}
+
+bool beginKeys() {
+    pinMode(profile.input.up,INPUT_PULLUP);
+    pinMode(profile.input.down,INPUT_PULLUP);
+    pinMode(lightPin,OUTPUT);
+    digitalWrite(lightPin,LOW);
+    i2c_master_bus_config_t config{};
+    config.i2c_port = I2C_NUM_0;
+    config.sda_io_num = GPIO_NUM_2;
+    config.scl_io_num = GPIO_NUM_1;
+    config.clk_source = I2C_CLK_SRC_DEFAULT;
+    config.glitch_ignore_cnt = 7;
+    config.flags.enable_internal_pullup = true;
+    if (i2c_new_master_bus(&config,&bus)!=ESP_OK) return false;
+    // GPIO6 controls active-low card power only on boards with a CW2015.
+    // Earlier boards require it high for the battery ADC.
+    if (i2c_master_probe(bus,0x62,50)==ESP_OK) {
+        digitalWrite(6,LOW);
+        delay(20);
+    }
+    return beginTouch();
+}
+
+Key buttons() {
+    if (!digitalRead(profile.input.up)) return Key::Up;
+    if (!digitalRead(profile.input.down)) return Key::Down;
+    return Key::None;
+}
+#endif
+
+bool powerDown() {
+    return digitalRead(profile.input.power)==profile.input.powerActiveHigh;
+}
+
+bool startCardBus() {
+    spi_bus_config_t config{};
+    config.sclk_io_num = profile.sd.separateSpi ? profile.sd.sclk : profile.display.sclk;
+    config.mosi_io_num = profile.sd.separateSpi ? profile.sd.mosi : profile.display.mosi;
+    config.miso_io_num = profile.sd.miso;
+    config.quadwp_io_num = config.quadhd_io_num = -1;
+    config.max_transfer_sz = 4092;
+    return spi_bus_initialize(cardBus,&config,SPI_DMA_CH_AUTO)==ESP_OK;
+}
+
+void mountCard() {
+    sdmmc_host_t host = SDSPI_HOST_DEFAULT();
+    host.slot = cardBus;
+    sdspi_device_config_t device = SDSPI_DEVICE_CONFIG_DEFAULT();
+    device.host_id = cardBus;
+    device.gpio_cs = static_cast<gpio_num_t>(profile.sd.cs);
+    esp_vfs_fat_sdmmc_mount_config_t config{};
+    config.format_if_mount_failed = false;
+    config.max_files = 8;
+    if (esp_vfs_fat_sdspi_mount("/sdcard",&host,&device,&config,&mounted)!=ESP_OK)
+        ESP_LOGW("board","No readable card");
+}
+}
+
+bool begin() {
+    BoardConfig::holdPowerRails();
+    pinMode(profile.input.power,profile.input.powerActiveHigh ? INPUT_PULLDOWN : INPUT_PULLUP);
+    pinMode(profile.sd.cs,OUTPUT);
+    digitalWrite(profile.sd.cs,HIGH);
+#if FREEINK_DEVICE_X4
+    // Probe before assigning the half-duplex pins to SPI. Keep both CS lines
+    // idle and put the card in SPI mode before any shared-bus panel writes.
+    freeink::applyXteinkDisplayController();
+    pinMode(profile.display.cs,OUTPUT);
+    digitalWrite(profile.display.cs,HIGH);
+    if (!startCardBus()) return false;
+    mountCard();
+#endif
+    panel.begin();
+    if (!panel.framebufferReady() || panel.getDisplayWidth()!=profile.displayWidth ||
+        panel.getDisplayHeight()!=profile.displayHeight) return false;
+    if (!beginKeys()) {
+        ESP_LOGE("board","Input unavailable");
+        return false;
+    }
+#if FREEINK_DEVICE_EEGO_A4
+    if (startCardBus()) mountCard();
+#endif
+    powerReleased = !powerDown();
+    return true;
+}
+
+bool card() { return mounted!=nullptr; }
+
+Input poll() {
+    bool power = powerDown();
+    if (!power) powerReleased = true;
+    auto key = press.update(power && powerReleased ? Key::Power : buttons(),millis());
+    if (key!=Key::None) return {key};
+#if FREEINK_DEVICE_EEGO_A4
+    if (!power) return finger();
+#endif
+    return {};
+}
+
+void pixel(int x, int y, bool black) {
+    ink(panel.getFrameBuffer(),profile.displayHeight,profile.displayWidth,x,y,black);
+}
+
+void clear() {
+    panel.clearScreen(0xff);
+}
+
+void present(bool full) {
+    panel.displayBuffer(full ? Display::FULL_REFRESH : Display::FAST_REFRESH,true);
+}
+
+void light(int percent) {
+#if FREEINK_DEVICE_EEGO_A4
+    uint32_t uid;
+    if (freeink::readEegoA4Uid(uid) && freeink::eegoA4UidHasNoFrontlight(uid)) return;
+    if (percent>0 && (lit || configureLamp())) {
+        // The banks use exponential brightness. Subtracting 25 codes halves
+        // each bank's output for an even warm and cool mix.
+        int level = std::max(4,std::min(percent,100)*255/100-25);
+        delay(2);
+        if (writeReg(lamp,3,level) && writeReg(lamp,4,level) && writeReg(lamp,0,6)) {
+            lit = true;
+            return;
+        }
+    }
+    digitalWrite(lightPin,LOW);
+    lit = false;
+#else
+    (void)percent;
+#endif
+}
+
+void sleep() {
+    while (powerDown()) delay(20);
+    if (mounted && esp_vfs_fat_sdcard_unmount("/sdcard",mounted)!=ESP_OK) return;
+    mounted = nullptr;
+    light(0);
+    panel.deepSleep();
+#if FREEINK_DEVICE_EEGO_A4
+    writeReg(touch,0xe0,0x88,20);
+    digitalWrite(resetPin,LOW);
+    gpio_hold_en(GPIO_NUM_3);
+    digitalWrite(6,HIGH);
+    esp_sleep_enable_ext0_wakeup(GPIO_NUM_8,1);
+#else
+    esp_sleep_enable_gpio_wakeup_on_hp_periph_powerdown(1ULL<<3,ESP_GPIO_WAKEUP_GPIO_LOW);
+#endif
+    gpio_hold_en(static_cast<gpio_num_t>(profile.power.latch0));
+    gpio_deep_sleep_hold_en();
+    esp_deep_sleep_start();
+}
+}
