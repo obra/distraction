@@ -18,8 +18,10 @@ sodium=build-host/sodium/install
 json=managed_components/espressif__cjson/cJSON
 cc -std=c99 -c "$json/cJSON.c" -o build-host/folio-json.o
 cc -std=c99 -c vendor/md4c/src/md4c.c -o build-host/folio-md.o
-c++ $flags -I main -I main/books -I ports/main -I tools -I vendor/qr/c -I "$font/include" -I "$wifi" -I "$json" -I "$sodium/include" -I vendor/md4c/src \
+c++ $flags -DEDITION_HOST='"100.64.0.8"' -DEDITION_SITE='"edition.example"' -I main -I main/books -I ports/main -I tools -I vendor/qr/c -I "$font/include" -I "$wifi" -I "$json" -I "$sodium/include" -I vendor/md4c/src \
   ports/tests/desk.cc ports/main/folio.cc ports/main/desk.cc ports/main/volume.cc main/generated/railway.cc main/generated/reading.cc \
   "$font/plus_font.cc" main/reader.cc main/pairing.cc main/wire.cc main/edition.cc main/archive.cc main/edition_sync.cc main/markdown.cc tools/draft.cc \
   build-host/folio-json.o build-host/folio-md.o build-host/folio-qr.o build-host/codec.o "$sodium/lib/libsodium.a" -o build-host/desk-test
 build-host/desk-test
+if [ -n "${EDITION_SOURCE:-}" ]; then sh tests/edition.sh "$EDITION_SOURCE" Portable; fi
+if [ -n "${EVENER_SOURCE:-}" ]; then bash tests/disposable.sh desk-test; fi

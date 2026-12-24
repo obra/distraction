@@ -90,8 +90,43 @@ static void exerciseHub(uint16_t port) {
     std::cout<<"Button draft, full review and explicit send passed"<<std::endl;
 }
 
+static void exercisePaper(uint16_t port,const std::string& root) {
+    std::string token;
+    std::cin>>token;
+    records["edition"]=evener::Hub{EDITION_HOST,8080,token}.stored();
+    connected=true;
+    width=552;
+    pixels.assign(width*768/8,0);
+    Desk desk({width,768},root,evener::Wire{port});
+    auto press=[&](Input key) {assert(desk.input(key));desk.draw();};
+    auto tap=[&](int index){ press({Key::Tap,52,122+94*index}); };
+    desk.draw();
+    tap(1);
+    assert(desk.tick(2000));
+    desk.draw();
+    assert(desk.reading());
+    auto lead=pixels;
+    press({Key::Down});
+    assert(pixels!=lead);
+    press({Key::Up});
+    assert(pixels==lead);
+    press({Key::Confirm});
+    tap(3);
+    assert(!desk.reading());
+    tap(0);
+    assert(desk.reading() && pixels!=lead);
+    auto story=pixels;
+    press({Key::Confirm});
+    tap(1);
+    assert(desk.reading() && pixels!=story);
+    press({Key::Confirm});
+    tap(3);
+    assert(desk.reading());
+}
+
 int main(int argc,char** argv) {
     assert(sodium_init()>=0);
+    if (argc==3) { exercisePaper(std::stoi(argv[1]),argv[2]); return 0; }
     if (argc==2) { exerciseHub(std::stoi(argv[1])); return 0; }
     std::string root="build-host/desk-card";
     std::filesystem::create_directories(root);

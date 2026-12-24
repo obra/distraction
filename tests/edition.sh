@@ -4,6 +4,7 @@ root=$(pwd)
 test_name=${2:-Edition}
 export METALIO_TEST="$root/build-host/edition-test"
 if [ "$test_name" = Offline ]; then export METALIO_TEST="$root/build-host/offline-test"; fi
+if [ "$test_name" = Portable ]; then export METALIO_TEST="$root/build-host/desk-test"; fi
 cd "$1"
 overlay=$(mktemp)
 trap 'rm -f "$overlay"' EXIT

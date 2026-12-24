@@ -64,7 +64,10 @@ func TestMetalioEdition(t *testing.T) {
 	}
 }
 
-func TestMetalioOffline(t *testing.T) {
+func TestMetalioOffline(t *testing.T)  { exerciseNewspaper(t, false) }
+func TestMetalioPortable(t *testing.T) { exerciseNewspaper(t, true) }
+
+func exerciseNewspaper(t *testing.T, portable bool) {
 	s := newAuthTestServer(t, false)
 	ctx := context.Background()
 	user, err := s.authService.SetupOwner(ctx, "reader", "local-only disposable account")
@@ -149,6 +152,16 @@ Three boats are bringing books to the little libraries along the coast. The last
 	}
 	defer cmd.Process.Kill()
 	fmt.Fprintln(input, raw, first, second)
+	if portable {
+		input.Close()
+		if err = cmd.Wait(); err != nil {
+			t.Fatal(err)
+		}
+		if app.articleReadState(t, ctx, first) || !app.articleReadState(t, ctx, second) {
+			t.Fatal("expected a read on just the source selected in the article menu")
+		}
+		return
+	}
 	reader := bufio.NewScanner(output)
 	expect := func(name string) {
 		t.Helper()
