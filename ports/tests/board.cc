@@ -1,0 +1,51 @@
+#include "board_input.h"
+#include <algorithm>
+#include <cassert>
+#include <vector>
+
+using namespace pocketboard;
+
+int main() {
+    for (auto [w,h] : {std::pair{552,768},std::pair{480,800}}) {
+        std::vector<unsigned char> bits(w*h/8,0xff);
+        ink(bits.data(),w,h,-1,0,true);
+        ink(bits.data(),w,h,0,h,true);
+        ink(bits.data(),w,h,w,0,true);
+        ink(bits.data(),w,h,0,-1,true);
+        assert(std::all_of(bits.begin(),bits.end(),[](int v) { return v == 255; }));
+        ink(bits.data(),w,h,w-1,0,true);
+        ink(bits.data(),w,h,0,h-1,true);
+        assert(bits.front()==0x7f && bits.back()==0xfe);
+        ink(bits.data(),w,h,w-1,0,false);
+        assert(bits.front()==0xff);
+        for (int x=0; x<w; ++x)
+            for (int y=0; y<h; ++y) ink(bits.data(),w,h,x,y,true);
+        assert(std::all_of(bits.begin(),bits.end(),[](int v) { return v == 0; }));
+    }
+    assert(ladder(4095,4095)==Key::None);
+    assert(ladder(3600,4095)==Key::Back);
+    assert(ladder(2900,4095)==Key::Confirm);
+    assert(ladder(1800,4095)==Key::Left);
+    assert(ladder(40,4095)==Key::Right);
+    assert(ladder(4095,3100)==Key::Up);
+    assert(ladder(4095,50)==Key::Down);
+    assert(ladder(2800,500)==Key::None);
+    assert(ladder(-1,4095)==Key::None);
+    Press press;
+    assert(press.update(Key::None,0)==Key::None);
+    assert(press.update(Key::Right,12)==Key::None);
+    assert(press.update(Key::Confirm,17)==Key::None);
+    assert(press.update(Key::Confirm,47)==Key::Confirm);
+    assert(press.update(Key::Confirm,527)==Key::None);
+    assert(press.update(Key::None,537)==Key::None);
+    assert(press.update(Key::None,567)==Key::None);
+    assert(press.update(Key::Confirm,598)==Key::None);
+    assert(press.update(Key::Confirm,628)==Key::Confirm);
+    assert(glass(0,0).key==Key::None);
+    assert(glass(0x03a0,0x1020).key==Key::Back);
+    auto middle = glass(0x11cc,340);
+    assert(middle.key==Key::Tap && middle.x>248 && middle.x<305 && middle.y>340 && middle.y<397);
+    auto left = glass(919,0), right = glass(1,680);
+    assert(left.key==Key::Tap && left.x>=0 && left.x<4 && left.y==0);
+    assert(right.key==Key::Tap && right.x==551 && right.y<768 && right.y>740);
+}
