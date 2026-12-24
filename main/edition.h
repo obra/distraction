@@ -53,7 +53,7 @@ struct Section {
 struct Paper {
     std::string date;
     std::vector<Section> sections;
-    std::string next, library, generation;
+    std::string next, library, generation, version;
 };
 struct Issue {
     std::shared_ptr<const Paper> paper, topic;

@@ -490,6 +490,7 @@ std::shared_ptr<Paper> Archive::decodePaper(const std::string& data, uint64_t to
     next->library = library;
     next->generation = generation;
     next->next = field(doc.get(),"next_cursor");
+    if (topicID) next->version = field(doc.get(),"sync_version");
     if (next->next.size()>128 || next->next.find_first_not_of(
         "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_") != std::string::npos) return {};
     next->date = field(doc.get(),"date");

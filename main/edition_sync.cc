@@ -143,39 +143,28 @@ void EditionSync::step(Archive& cache, const Wire& wire, const Hub& server,
         phase = queue.empty() ? Plan : Details;
     }
     const bool firstPage = cache.posts.empty() && cursor.empty();
-    uint64_t topicID = 0;
-    if (phase == Topics) {
-        while (cache.paper && topicSlot<=Archive::topicSlots && topicSlot<cache.paper->sections.size()) {
-            auto& brief = cache.paper->sections[topicSlot];
-            if (brief.topicID && !brief.dimmed) {
-                topicID = brief.topicID;
-                break;
-            }
-            ++topicSlot;
-        }
-        if (!topicID) {
+    if (phase == Topics && topics==sections.size()) {
 #if !FREEINK_DEVICE_X4
-            // Give every section its share before a busy section uses the
-            // remaining slots. Keep just the references, never a full page.
-            for (auto& [version,id] : extraImages) {
-                if (imageVersions.size()==Archive::maxImages) break;
-                if (imageVersions.count(version)) continue;
-                Section item;
-                item.imageVersion = version;
-                item.imageArticle = id;
-                selectImage(cache,item,Archive::paperImages);
-            }
-            extraImages.clear();
-            // Only a complete set of pages can retire the previous selection.
-            cache.keepImages(imageVersions);
-            if (images.empty()) reportImages();
+        // Give every section its share before a busy section uses the
+        // remaining slots. Keep just the references, never a full page.
+        for (auto& [version,id] : extraImages) {
+            if (imageVersions.size()==Archive::maxImages) break;
+            if (imageVersions.count(version)) continue;
+            Section item;
+            item.imageVersion = version;
+            item.imageArticle = id;
+            selectImage(cache,item,Archive::paperImages);
+        }
+        extraImages.clear();
+        // Only a complete set of pages can retire the previous selection.
+        cache.keepImages(imageVersions);
+        if (images.empty()) reportImages();
 #endif
-            // Revalidate missing newspaper sources before scanning feeds.
-            phase = Subscriptions;
-            if (!queue.empty()) {
-                phase = Details;
-                afterDetails = Subscriptions;
-            }
+        // Revalidate missing newspaper sources before scanning feeds.
+        phase = Subscriptions;
+        if (!queue.empty()) {
+            phase = Details;
+            afterDetails = Subscriptions;
         }
     }
     auto request = phase;
@@ -194,7 +183,38 @@ void EditionSync::step(Archive& cache, const Wire& wire, const Hub& server,
     }
 #endif
 
-    if (request == Topics) path = "/api/offline/topics/"+std::to_string(topicID);
+#ifdef ESP_PLATFORM
+    auto preparing = esp_timer_get_time();
+#endif
+    size_t requested = 0;
+    if (request == Topics) {
+        path = "/api/offline/topics";
+        body = "{\"library_id\":"+quote(cache.library)+",\"generation\":"+quote(cache.generation)+",\"topic_ids\":[";
+        std::string versions;
+        std::set<uint64_t> ids;
+        for (size_t i=topics; i<sections.size(); ++i) {
+            auto& item = sections[i];
+            if (stop) return;
+            if (!ids.insert(item.id).second) break;
+            if (!item.checked) {
+                auto page = cache.topic(item.slot,item.id);
+                if (page) item.version = page->version;
+                item.checked = true;
+            }
+            if (requested) {
+                body += ',';
+                versions += ',';
+            }
+            body += std::to_string(item.id);
+            versions += quote(item.version);
+            ++requested;
+#if FREEINK_DEVICE_X4
+            // Keep single responses small on boards without external RAM.
+            break;
+#endif
+        }
+        body += "],\"known_versions\":["+versions+"]}";
+    }
 #if !FREEINK_DEVICE_X4
     else if (request == Images) {
         auto& [version,id] = images.begin()->second;
@@ -340,17 +360,42 @@ void EditionSync::step(Archive& cache, const Wire& wire, const Hub& server,
     bool newLibrary = cache.library.empty();
     if (!cache.identify(field(root,"library_id"),field(root,"generation"))) return fail(different);
     if (phase == Topics) {
-        auto encoded = cJSON_PrintUnformatted(root);
-        auto page = encoded ? cache.topic(topicSlot,topicID,encoded) : nullptr;
-        cJSON_free(encoded);
-        if (!page) return fail(cardError);
-        ++topics;
-        includePage(cache,*page);
+        auto results = get(root,"results");
+        if (!cJSON_IsArray(results) || !results->child || size_t(cJSON_GetArraySize(results))>requested)
+            return fail(invalid);
+        [[maybe_unused]] unsigned downloaded = 0, reused = 0, rows = 0;
+        cJSON* result;
+        cJSON_ArrayForEach(result,results) {
+            if (stop) return;
+            auto& item = sections[topics];
+            auto version = field(result,"version");
+            if (integer(result,"topic_id")!=int64_t(item.id) || version.empty() || version.size()>128)
+                return fail(invalid);
+            std::shared_ptr<Paper> page;
+            if (auto content = get(result,"page")) {
+                if (!cJSON_IsObject(content) || get(content,"sync_version") ||
+                    !cJSON_AddStringToObject(content,"sync_version",version.c_str())) return fail(invalid);
+                auto encoded = cJSON_PrintUnformatted(content);
+                if (encoded) page = cache.topic(item.slot,item.id,encoded);
+                cJSON_free(encoded);
+                ++downloaded;
+            } else {
+                if (version!=item.version) return fail(invalid);
+                page = cache.topic(item.slot,item.id);
+                ++reused;
+            }
+            if (!page || page->version!=version) return fail(cardError);
+            // A matching page still supplies sources and pictures to the
+            // new issue, including any downloads interrupted last time.
+            includePage(cache,*page);
+            rows += page->sections.size();
+            ++topics;
+        }
 #ifdef ESP_PLATFORM
-        ESP_LOGI("Evener","topic=cached rows=%u request_ms=%u apply_ms=%u",unsigned(page->sections.size()),
+        ESP_LOGI("Evener","topic_batch=%u changed=%u reused=%u rows=%u prepare_ms=%u request_ms=%u apply_ms=%u",
+                 downloaded+reused,downloaded,reused,rows,unsigned((sent-preparing)/1000),
                  unsigned((received-sent)/1000),unsigned((esp_timer_get_time()-received)/1000));
 #endif
-        ++topicSlot;
         return;
     }
     if (phase == Identity) {
@@ -362,6 +407,10 @@ void EditionSync::step(Archive& cache, const Wire& wire, const Hub& server,
         if (!saved || (newLibrary && !cache.commit())) return fail(cardError);
         for (auto& row : cache.posts) row.second.checked = false;
         includePage(cache,*cache.paper);
+        for (size_t slot=1; slot<=Archive::topicSlots && slot<cache.paper->sections.size(); ++slot) {
+            const auto& brief = cache.paper->sections[slot];
+            if (brief.topicID && !brief.dimmed) sections.push_back({slot,brief.topicID,{}});
+        }
         phase = Topics;
         return;
     }

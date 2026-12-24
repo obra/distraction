@@ -41,7 +41,9 @@ int main(int argc, char** argv) {
     for (int pass = 0; pass < 2; ++pass) {
         auto before = card.posts.size();
         sync.start();
-        for (int i = 0; i < 9 && sync.running(); ++i) {
+        // Restart as soon as a full batch of new bodies is available.
+        // A faster first pass can otherwise consume most of the newspaper.
+        for (int i = 0; i < 9 && sync.running() && card.posts.size()<before+16; ++i) {
             bool empty = card.posts.empty();
             sync.step(card,wire,server,stop,{});
             if (!pass && !i) {

@@ -25,7 +25,14 @@ private:
     std::deque<std::string> queue;
     std::vector<Post> candidates;
     Archive::Evictions victims;
-    size_t position = 0, topicSlot = 1, topics = 0;
+    struct Topic {
+        size_t slot;
+        uint64_t id;
+        std::string version;
+        bool checked = false;
+    };
+    std::vector<Topic> sections;
+    size_t position = 0, topics = 0;
     std::set<std::string> topicSources;
 #if !FREEINK_DEVICE_X4
     std::set<std::string> imageVersions;

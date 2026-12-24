@@ -56,7 +56,8 @@ def status(line):
     if book:
         return book[1]
     paper = re.search(r"Evener: (paper=(?:saved|restored|visible) sections=\d{1,3}|news_ms=\d{1,6}|"
-                      r"topic=cached rows=\d{1,2}(?: request_ms=\d{1,8} apply_ms=\d{1,8})?|topics=\d{1,2} sources=\d{1,4} present=\d{1,4})\b", line)
+                      r"topic_batch=\d{1,2} changed=\d{1,2} reused=\d{1,2} rows=\d{1,3} prepare_ms=\d{1,8} request_ms=\d{1,8} apply_ms=\d{1,8}|"
+                      r"topics=\d{1,2} sources=\d{1,4} present=\d{1,4})\b", line)
     if paper:
         return paper[1]
     pictures = re.search(r"Evener: (images=\d{1,3} downloaded=\d{1,3} hits=\d{1,3} skipped=\d{1,3})\b", line)
