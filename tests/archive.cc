@@ -108,6 +108,7 @@ void importCatalog(const std::string& card, const Hub& account) {
     };
     auto key = hash(account.authority()+"\n"+account.token);
     auto dir = fs::path(card)/".edition"/hash("folder",key).substr(0,24);
+    auto active = fs::path(dir.string()+"-sync");
     fs::create_directories(dir/"catalog"/"0.1");
     auto record = [&](std::string name, std::string data) {
         std::string content = "1\n"+data;
@@ -132,19 +133,60 @@ void importCatalog(const std::string& card, const Hub& account) {
     Archive cache;
     // A card error writing the first page cannot invalidate the only catalog.
     assert(!cache.mount(card,account,16));
-    assert(fs::exists(dir/"index1") && !fs::exists(dir/"index0"));
-    fs::remove(dir/"catalog"/"0.1");
+    assert(fs::exists(active/"index1") && !fs::exists(active/"index0"));
+    fs::remove(active/"catalog"/"0.1");
     assert(cache.mount(card,account,16) && cache.pending.at("72")==9);
     assert(cache.text("72")=="ink" && cache.completed==23 && cache.find("72")->saved);
     assert(cache.posts.size()==20 && cache.used()<16*1024*1024);
     assert(cache.feeds.size()==1 && cache.feeds.front().name=="Harbor");
-    assert(fs::exists(dir/"index0") && fs::exists(dir/"catalog"/"0.1"));
+    assert(fs::exists(active/"index0") && fs::exists(active/"catalog"/"0.1"));
     // A damaged later root must leave the verified paged copy readable.
-    std::ofstream(dir/"index1",std::ios::trunc) << "torn";
+    std::ofstream(active/"index1",std::ios::trunc) << "torn";
     Archive restored;
     assert(restored.mount(card,account,16) && restored.pending.at("72")==9);
     for (int i=1; i<=19; ++i) assert(restored.text(std::to_string(i))==article);
     assert(restored.text("72")=="ink" && restored.find("72")->saved);
+
+    // Populate both body layouts, ranked pages, a picture and a partial transfer.
+    Post recent;
+    recent.id = "90";
+    recent.version = "recent";
+    recent.bytes = 4;
+    assert(restored.append(recent,0,"tide") && restored.commit());
+    recent.id = "91";
+    recent.version = "in-flight";
+    assert(restored.append(recent,0,"ha") && restored.offset(recent)==2);
+    auto paper = R"({"library_id":"library","generation":"generation","sections":[{"kind":"lead","title":"Harbor"}]})";
+    auto stories = R"({"library_id":"library","generation":"generation","topic_id":12,"sections":[{"kind":"article","sources":[90],"credits":[{}],"image":{"article_id":90,"version":"0123456789abcdef0123456789abcdef"}}]})";
+    assert(restored.updatePaper(paper));
+    auto page = restored.topic(16,12,stories);
+    assert(page && restored.saveImage(page->sections.front().imageVersion,
+           R"({"width":8,"height":1,"bits":"AA==","version":"0123456789abcdef0123456789abcdef"})"));
+    auto allocated = restored.used();
+    auto flatBody = dir/("p-"+hash("version"));
+    assert(fs::exists(flatBody));
+    // Recreate a paged library interrupted between directory moves. The
+    // journal is already in its destination, while the catalog is not.
+    std::vector<fs::path> remaining;
+    for (auto& e : fs::directory_iterator(active))
+        if (e.path().filename()!="reads1") remaining.push_back(e.path());
+    for (auto& path : remaining) fs::rename(path,dir/path.filename());
+    std::ofstream(dir/"topic-notes") << "keep";
+    std::ofstream(active/"part") << "conflict";
+    Archive again;
+    assert(!again.mount(card,account,16));
+    assert(fs::exists(dir/"part") && fs::file_size(active/"part")==8);
+    fs::remove(active/"part");
+    for (int i=0;i<2;++i) {
+        assert(again.mount(card,account,16) && again.used()==allocated);
+        assert(again.posts.size()==21 && again.pending.at("72")==9 && again.offset(recent)==2);
+        assert(again.text("72")=="ink" && again.text("90")=="tide");
+        assert(again.paper && again.paper->sections.size()==1);
+        page = again.topic(16,12);
+        assert(page && again.image(page->sections.front()));
+        assert(fs::exists(flatBody) && fs::exists(dir/"topic-notes") && !fs::exists(dir/"catalog"));
+    }
+    assert(again.append(recent,2,"ze") && again.commit() && again.text("91")=="haze");
 }
 
 void replacement(const std::string& root, const Hub& account) {
