@@ -44,6 +44,8 @@ test: assets
 	mkdir -p $(HOST)
 	$(CXX) $(CXXFLAGS) $(SANITIZE) -isystem $(HAL)/../epdiy tests/ink.cc -o $(HOST)/ink
 	$(HOST)/ink
+	$(CXX) $(CXXFLAGS) $(SANITIZE) tests/typefaces.cc $(FONT)/components/plus_font/plus_font.cc main/generated/reading.cc -o $(HOST)/typefaces
+	$(HOST)/typefaces
 	$(CC) -std=c99 $(SANITIZE) -c $(QR)/qrcodegen.c -o $(HOST)/qr.o
 	$(CC) -std=c99 $(SANITIZE) -c $(MD)/md4c.c -o $(HOST)/md4c.o
 	$(CXX) $(CXXFLAGS) -I $(HAL) $(SANITIZE) tests/test.cc tests/settings.cc main/screen.cc main/markdown.cc main/network.cc \
