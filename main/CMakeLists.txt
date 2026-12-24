@@ -24,6 +24,9 @@ if(NOT CMAKE_BUILD_EARLY_EXPANSION)
                 -o "${WIFI_SOURCE}" "${WIFI}/pocket_wifi_connection.cc"
         DEPENDS "${WIFI}/pocket_wifi_connection.cc" "${CMAKE_CURRENT_SOURCE_DIR}/wifi-target.patch" VERBATIM)
 endif()
+if(NOT EVENER_CARD_SQLITE)
+    set(JAPANESE_FONT "../fonts/Japanese.ttf")
+endif()
 idf_component_register(
     SRCS "books/type.cc" "books/codec.c" "books/images.c" "books/layout.cc" "books/epub.cc" "books/library.cc"
          "generated/railway.cc" "../vendor/pugixml/src/pugixml.cpp"
@@ -35,10 +38,24 @@ idf_component_register(
     PRIV_INCLUDE_DIRS "books" "../vendor/pugixml/src" "${CHIRP_HEADERS}" "${PROJECT_DIR}/vendor/metalio/main/boards" "../vendor/md4c/src"
     PRIV_REQUIRES fatfs esp_driver_gpio esp_driver_i2s esp_driver_uart
     EMBED_FILES "../fonts/Grotesk.ttf" "../fonts/Literata.ttf" "../fonts/Atkinson.ttf"
-                "../fonts/Japanese.ttf" "assets/app_lockscreen.bin" "assets/app_deep_sleep.bin")
+                ${JAPANESE_FONT} "assets/app_lockscreen.bin" "assets/app_deep_sleep.bin")
 add_subdirectory(books/fonts)
 target_link_libraries(${COMPONENT_LIB} PRIVATE book_type)
 target_compile_definitions(${COMPONENT_LIB} PRIVATE PUGIXML_NO_XPATH)
 # The panel driver references these after the main archive has been searched.
 target_link_libraries(${COMPONENT_LIB} INTERFACE
     "-u _binary_app_lockscreen_bin_start" "-u _binary_app_deep_sleep_bin_start" "-u evener_font_license")
+
+
+if(EVENER_CARD_SQLITE AND NOT CMAKE_BUILD_EARLY_EXPANSION)
+    set(sqlite "${EVENER_CARD_SQLITE}/sqlite3.c")
+    file(SHA256 "${sqlite}" amalgamation)
+    if(NOT amalgamation STREQUAL "c01235302fe80da901fb70c7622c39147e29d9f29b7f6eb746b23517f320c90d")
+        message(FATAL_ERROR "Expected SQLite 3.46.0 amalgamation for the benchmark")
+    endif()
+    target_compile_definitions(${COMPONENT_LIB} PRIVATE EVENER_CARD_BENCH SQLITE_OS_OTHER=1
+        SQLITE_THREADSAFE=0 SQLITE_OMIT_LOAD_EXTENSION SQLITE_OMIT_WAL SQLITE_TEMP_STORE=3)
+    target_sources(${COMPONENT_LIB} PRIVATE "../trial/card_bench.cc" "../trial/card_sqlite.c" "${sqlite}")
+    target_include_directories(${COMPONENT_LIB} PRIVATE "${EVENER_CARD_SQLITE}")
+    set_source_files_properties("${sqlite}" PROPERTIES COMPILE_OPTIONS "-w")
+endif()

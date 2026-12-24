@@ -87,7 +87,7 @@ def selector(sequence, state):
     return record.ljust(SECTOR, b"\xff")
 
 
-def verify_app(app, elf, crosspoint, *, home=False):
+def verify_app(app, elf, crosspoint, *, home=False, card=False):
     require(0 < len(app) <= END - APP1, "Trial does not fit app1")
     image = LoadFirmwareImage("esp32s31", app)
     require(image.chip_id == 32 and image.min_rev_full == 0 and
@@ -121,13 +121,18 @@ def verify_app(app, elf, crosspoint, *, home=False):
         require(any(0x2f000000 <= seg.addr < 0x2f080000 and code in seg.data
                     for seg in fallback.segments), "S31 memory setup differs from installed CrossPoint")
         symbols = {s.name for s in table.iter_symbols() if s["st_shndx"] != "SHN_UNDEF"}
-    require("books_inflate" in symbols,
-            "Missing EPUB inflater. The ESP32-S31 ROM inflater has a different state layout.")
     require({"esp_ota_get_state_partition", "esp_restart"} <= symbols, "Missing trial boot checks")
-    require({"nvs_flash_init", "nvs_get_blob", "nvs_set_blob", "nvs_commit"} <= symbols,
-            "Missing internal settings storage")
-    require({"uart_read_bytes", "i2s_channel_read", "chirp_feed", "chirp_complete"} <= symbols,
-            "Missing microphone setup sound receiver")
+    require(("edition_card_benchmark" in symbols) == card, "Unexpected card benchmark mode")
+    if card:
+        require(not home and {"sqlite3_open_v2", "sqlite3_os_init"} <= symbols and
+                not {"nvs_set_blob", "microlink_start"} & symbols, "Expected isolated SQLite benchmark")
+    else:
+        require("books_inflate" in symbols,
+                "Missing EPUB inflater. The ESP32-S31 ROM inflater has a different state layout.")
+        require({"nvs_flash_init", "nvs_get_blob", "nvs_set_blob", "nvs_commit"} <= symbols,
+                "Missing internal settings storage")
+        require({"uart_read_bytes", "i2s_channel_read", "chirp_feed", "chirp_complete"} <= symbols,
+                "Missing microphone setup sound receiver")
     require(("esp_ota_mark_app_valid_cancel_rollback" in symbols) == home,
             "Startup confirmation capability differs from the requested boot policy")
     if home:
@@ -165,10 +170,13 @@ def main():
     parser.add_argument("backup", type=Path)
     parser.add_argument("--output", type=Path, help="New private directory for verified trial files")
     parser.add_argument("--home", action="store_true", help="Verify persistent Home instead of a one-boot trial")
+    parser.add_argument("--card", action="store_true", help="Verify the isolated card benchmark trial")
     args = parser.parse_args()
+    if args.card and args.home:
+        parser.error("Card benchmark requires a one-boot image")
     if args.home and args.output:
         parser.error("Trial artifacts require a one-boot image")
-    build = Path("build-home") if args.home else BUILD
+    build = Path("build-home") if args.home else Path("build-card") if args.card else BUILD
     require(args.backup.is_file(), "Pass the verified local backup file as BACKUP")
     data = args.backup.read_bytes()
     digest = sha256(data).hexdigest()
@@ -176,7 +184,7 @@ def main():
     require(f"{digest}  {args.backup.name}" in manifest, "Backup checksum mismatch")
     verify_baseline(data, (build / "partition_table/partition-table.bin").read_bytes())
     app = (build / "metalio_agent.bin").read_bytes()
-    verify_app(app, build / "metalio_agent.elf", data[0x10000:APP1], home=args.home)
+    verify_app(app, build / "metalio_agent.elf", data[0x10000:APP1], home=args.home, card=args.card)
     diagnostics = (b"drop_fields=", b"drop_map=", b"drop_peer=", b"transfer=authorized")
     if any(line.startswith("EVENER_TRANSFER_CHECK:") and line.endswith("=ON")
            for line in (build / "CMakeCache.txt").read_text().splitlines()):

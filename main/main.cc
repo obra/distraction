@@ -319,6 +319,10 @@ void run(const plus_font::Font& font, uint8_t* portrait, uint8_t* native) {
 }
 }
 
+#ifdef EVENER_CARD_BENCH
+extern "C" void edition_card_benchmark();
+#endif
+
 extern "C" void app_main() {
 #ifdef EVENER_TRIAL
     if (!validTrialBoot()) {
@@ -345,6 +349,14 @@ extern "C" void app_main() {
         ESP_LOGE("Evener", "Board init failed (%s)", error.c_str());
         return;
     }
+#ifdef EVENER_CARD_BENCH
+    if (!plus_hal::TfMounted()) {
+        ESP_LOGE("Evener", "cardbench missing");
+        return;
+    }
+    edition_card_benchmark();
+    return;
+#endif
     plus_font::Font font;
     if (!font.Open(plus_font_data, plus_font_data_size)) {
         ESP_LOGE("Evener", "Cannot open font");
