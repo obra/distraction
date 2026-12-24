@@ -1,6 +1,7 @@
 #include "desk.h"
 #include <cassert>
 #include <fstream>
+#include <functional>
 #include <filesystem>
 #include <map>
 #include <iostream>
@@ -33,6 +34,13 @@ std::string folio::load(const char* name) { return records[name]; }
 bool folio::save(const char* name,const std::string& data) { records[name]=data; return true; }
 void folio::receive(bool) {}
 std::string folio::transfer() { return {}; }
+static void selectRow(const std::function<void(Input)>& press,int row) {
+    if (FREEINK_DEVICE_X4) {
+        for (int i=0;i<row;++i) press({Key::Down});
+        press({Key::Confirm});
+    } else press({Key::Tap,52,122+94*row});
+}
+
 // Only the isolated loopback Hub learns the synthetic prompt.
 static void exerciseHub(uint16_t port) {
     using namespace evener;
@@ -52,23 +60,32 @@ static void exerciseHub(uint16_t port) {
     pairing.work(true,1600);
     assert(pairing.view()->paired && pairing.view()->sessions.size()==1);
     auto ref=pairing.view()->sessions[0].ref;
-    Desk desk({480,800},".",wire);
-    width=480;
-    pixels.assign(480*800/8,0);
+    width=FREEINK_DEVICE_X4 ? 480 : 552;
+    int height=width==480 ? 800 : 768;
+    Desk desk({width,height},".",wire);
+    pixels.assign(width*height/8,0);
     desk.draw();
     auto press=[&](Input input) {
         assert(desk.input(input));
         desk.draw();
     };
-    press({Key::Tap,45,310});
+    selectRow(press,2);
     assert(desk.tick(2000));
     desk.draw();
-    press({Key::Tap,60,220});
+    selectRow(press,1);
     assert(desk.reading());
-    press({Key::Confirm});
-    press({Key::Confirm});
-    for (int i=0;i<165;++i) press({Key::Confirm});
-    press({Key::Tap,437,743});
+    if (FREEINK_DEVICE_X4) {
+        press({Key::Confirm});
+        press({Key::Confirm});
+        for (int i=0;i<165;++i) press({Key::Confirm});
+        press({Key::Up});
+        press({Key::Left});
+        press({Key::Confirm});
+    } else {
+        press({Key::Tap,width/2,height-40});
+        for (int i=0;i<165;++i) press({Key::Tap,32,height-390});
+        press({Key::Tap,width-52,height-52});
+    }
     assert(desk.reading());
     auto latest=[&] {
         pairing.submit({Operation::Open,ref});
@@ -81,13 +98,11 @@ static void exerciseHub(uint16_t port) {
     };
     std::string prompt(165,'q');
     assert(latest()!=prompt);
-    while (desk.reading()) press({Key::Confirm});
+    while (desk.reading()) press(FREEINK_DEVICE_X4 ? Input{Key::Confirm} : Input{Key::Tap,width-55,height-40});
     assert(latest()!=prompt);
-    press({Key::Down});
-    press({Key::Down});
-    press({Key::Confirm});
+    selectRow(press,2);
     assert(latest()==prompt);
-    std::cout<<"Button draft, full review and explicit send passed"<<std::endl;
+    std::cout<<(FREEINK_DEVICE_X4 ? "Button" : "Touch")<<" draft, full review and explicit send passed"<<std::endl;
 }
 
 static void exercisePaper(uint16_t port,const std::string& root) {
@@ -95,13 +110,13 @@ static void exercisePaper(uint16_t port,const std::string& root) {
     std::cin>>token;
     records["edition"]=evener::Hub{EDITION_HOST,8080,token}.stored();
     connected=true;
-    width=552;
-    pixels.assign(width*768/8,0);
-    Desk desk({width,768},root,evener::Wire{port});
+    width=FREEINK_DEVICE_X4 ? 480 : 552;
+    int height=width==480 ? 800 : 768;
+    pixels.assign(width*height/8,0);
+    Desk desk({width,height},root,evener::Wire{port});
     auto press=[&](Input key) {assert(desk.input(key));desk.draw();};
-    auto tap=[&](int index){ press({Key::Tap,52,122+94*index}); };
     desk.draw();
-    tap(1);
+    selectRow(press,1);
     assert(desk.tick(2000));
     desk.draw();
     assert(desk.reading());
@@ -111,16 +126,16 @@ static void exercisePaper(uint16_t port,const std::string& root) {
     press({Key::Up});
     assert(pixels==lead);
     press({Key::Confirm});
-    tap(3);
+    selectRow(press,3);
     assert(!desk.reading());
-    tap(0);
+    selectRow(press,0);
     assert(desk.reading() && pixels!=lead);
     auto story=pixels;
     press({Key::Confirm});
-    tap(1);
+    selectRow(press,1);
     assert(desk.reading() && pixels!=story);
     press({Key::Confirm});
-    tap(3);
+    selectRow(press,3);
     assert(desk.reading());
 }
 

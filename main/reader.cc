@@ -9,6 +9,15 @@
 namespace evener {
 namespace {
 constexpr int pageSize = LaunchMenu::rows;
+#if FREEINK_DEVICE_X4
+constexpr int transcriptRows = 2;
+constexpr int messageBytes = 2048;
+constexpr int windowBudget = 16 * 1024;
+#else
+constexpr int transcriptRows = 8;
+constexpr int messageBytes = 32768;
+constexpr int windowBudget = 65536;
+#endif
 int count(const cJSON* object, const char* key) {
     auto item = get(object, key);
     return cJSON_IsNumber(item) ? item->valueint : 0;
@@ -177,8 +186,8 @@ std::shared_ptr<Conversation> transcript(const cJSON* result, const Session& ses
     auto page = std::make_shared<Conversation>();
     page->session = session;
     // withheldTurns only counts budget cuts inside the requested window.
-    // Request one extra turn to detect history outside a full eight-turn page.
-    const bool extra = cJSON_GetArraySize(turns) > 8;
+    // Request one extra turn to detect history outside a full page.
+    const bool extra = cJSON_GetArraySize(turns) > transcriptRows;
     auto first = cJSON_GetArrayItem(turns, extra ? 1 : 0);
     if (extra || count(window, "withheldTurns") > 0) page->older = field(first, "id");
     for (auto turn = first; turn; turn = turn->next) {
@@ -200,7 +209,8 @@ std::shared_ptr<Conversation> transcript(const cJSON* result, const Session& ses
 
 std::string turnPage(const std::string& ref, const std::string& window) {
     return R"({"ref":)" + quote(ref) + R"(,"turnWindow":)" + window +
-        R"(,"itemTypes":["messages"],"messageBytes":32768,"windowBudgetBytes":65536})";
+        R"(,"itemTypes":["messages"],"messageBytes":)" + std::to_string(messageBytes) +
+        R"(,"windowBudgetBytes":)" + std::to_string(windowBudget) + "}";
 }
 
 // Keep the subscription and its bounded first page on one authenticated socket.
@@ -358,10 +368,11 @@ void Reader::load(Reading& next, const Request& command, std::string before) {
         if (op == Operation::Newer && boundaries.size() > 1) before = boundaries[boundaries.size()-2];
         std::shared_ptr<Conversation> chat;
         if (before.empty()) {
-            chat = latestPage(wire, hub, selected, next, subscribe ? &watch : nullptr, 9);
+            chat = latestPage(wire, hub, selected, next, subscribe ? &watch : nullptr, transcriptRows + 1);
             if (chat) next.updates = false;
         } else {
-            auto window = R"({"before":{"turnId":)" + quote(before) + R"(,"limit":9}})";
+            auto window = R"({"before":{"turnId":)" + quote(before) + R"(,"limit":)" +
+                std::to_string(transcriptRows + 1) + "}}";
             auto result = wire.call(hub, "thread/turns/list", turnPage(selected.ref, window),
                                     nullptr, nullptr, &next.canTranscribe);
             chat = transcript(result.get(), selected);
