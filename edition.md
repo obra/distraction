@@ -1,6 +1,6 @@
 # Home and Edition on the Plus
 
-**Server requirement.** The newspaper, offline sync and integration tests depend on local changes to [Edition](https://github.com/obra/edition). Those changes are outside this repository and have not been published upstream. A stock checkout lacks the full [reader API](edition-offline.md#server-contract). You can build Distraction without configuring an Edition server.
+**Server requirement.** The newspaper, article sync and integration tests use [Edition `812da5b`](https://github.com/obra/edition/tree/812da5bbc912cfbdbca6c36bf76b65f43e49b3ce) or a later build with the same [reader API](https://github.com/obra/edition/blob/812da5bbc912cfbdbca6c36bf76b65f43e49b3ce/docs/offline-reader.md) and [Google Reader adapter](https://github.com/obra/edition/blob/812da5bbc912cfbdbca6c36bf76b65f43e49b3ce/docs/google-reader.md). Check the commit in `edition version`. The version number alone does not identify the reader changes. You can build Distraction without configuring an Edition server.
 
 ## Reading
 
@@ -37,11 +37,14 @@ python3 -B tests/trial.py "$BACKUP"
 
 The node name must match exactly one Tailscale peer. The image contains its private address and DNS name. Rebuild if the node changes. API sockets bind to WireGuard. The device code never appears on the panel. The QR uses the pinned HTTPS hostname and short user code. Edition has a separate access record in unencrypted internal NVS shared with CrossPoint. The token is scoped locally to the selected server address. No Edition requests go through the Evener Hub.
 
-Use a local checkout of Edition with the reader changes to run the host tests. The overlay starts a disposable Go test server on loopback. The tests drive the real C++ screens, use a temporary owner and verify the resulting server state. No production credentials or live feeds are needed.
+To reproduce the integration tests, start in Distraction with the ESP-IDF environment and Playdate path from the [build instructions](README.md#build-the-firmware). Configure the project once so the component manager fetches libsodium and cJSON. Use a C++20 compiler and the Go toolchain from [Edition’s go.mod](https://github.com/obra/edition/blob/812da5bbc912cfbdbca6c36bf76b65f43e49b3ce/go.mod). The overlay starts a disposable Go test server on loopback. The tests drive the real C++ screens, use a temporary owner and verify the resulting server state. No production credentials or live feeds are needed.
 
 ```sh
-make edition-check EDITION_SOURCE=/path/to/edition
-make archive-check offline-check EDITION_SOURCE=/path/to/edition
+make assets
+cmake -S . -B build -G Ninja
+git clone https://github.com/obra/edition.git ../edition-reader
+git -C ../edition-reader checkout --detach 812da5bbc912cfbdbca6c36bf76b65f43e49b3ce
+make edition-check archive-check offline-check EDITION_SOURCE=../edition-reader
 make test
 build-host/voice/bin/python -B tests/qr.py
 ```

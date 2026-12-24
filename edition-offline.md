@@ -1,6 +1,6 @@
 # Edition sync on the Plus
 
-The Plus uses Edition’s Google Reader adapter for subscriptions and item IDs. The same device credential works with the native endpoints for the newspaper, resumable text, library identity and conditional reads. The server used for these checks included unpublished changes to Edition. See the [server requirements](edition.md) before trying the integration tests.
+The Plus uses Edition’s Google Reader adapter for subscriptions and item IDs. The same device credential works with the native endpoints for the newspaper, resumable text, library identity and conditional reads. See [Edition’s sync protocol](https://github.com/obra/edition/blob/812da5bbc912cfbdbca6c36bf76b65f43e49b3ce/docs/offline-reader.md), [Google Reader API](https://github.com/obra/edition/blob/812da5bbc912cfbdbca6c36bf76b65f43e49b3ce/docs/google-reader.md) and [tested server checkout](edition.md#building-and-testing).
 
 ## On the Plus
 
