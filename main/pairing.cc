@@ -139,7 +139,7 @@ bool Pairing::begin(const std::string& text, Secret key) {
 }
 
 std::string Pairing::request() const {
-    return R"({"client":"Evener Metalio","invitation":")" + invitation + R"(","publicKey":")" + publicKey + R"("})";
+    return R"({"client":)" + quote(pairingClient) + R"(,"invitation":")" + invitation + R"(","publicKey":")" + publicKey + R"("})";
 }
 
 Claim Pairing::receive(const std::string& response, Hub& result) const {

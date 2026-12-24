@@ -5,6 +5,16 @@
 #include <vector>
 
 namespace evener {
+#ifdef POCKETLINK_DEVICE_NAME
+inline constexpr char editionClient[] = POCKETLINK_DEVICE_NAME;
+inline constexpr char pairingClient[] = POCKETLINK_DEVICE_NAME;
+inline constexpr char wireClient[] = POCKETLINK_DEVICE_NAME;
+#else
+inline constexpr char editionClient[] = "Metalio Plus";
+inline constexpr char pairingClient[] = "Evener Metalio";
+inline constexpr char wireClient[] = "metalio";
+#endif
+
 struct ProjectTarget {
     std::string source, cwd;
     std::string provider{}, model{};

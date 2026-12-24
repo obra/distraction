@@ -96,7 +96,7 @@ extern "C" void app_main() {
 #if FREEINK_DEVICE_EEGO_A4
     pocketlink::begin();
 #endif
-    unsigned frames=0;
+    bool first=true;
     bool dirty=true;
     while (true) {
         pocketlink::tick();
@@ -105,7 +105,8 @@ extern "C" void app_main() {
         dirty |= desk.tick(esp_timer_get_time()/1000);
         if (dirty) {
             desk.draw();
-            present(frames++%10==0);
+            present(first);
+            first=false;
             dirty=false;
             ESP_LOGI("Distraction","heap=%u largest=%u stack=%u",
                      unsigned(esp_get_free_heap_size()),unsigned(heap_caps_get_largest_free_block(MALLOC_CAP_8BIT)),

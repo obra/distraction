@@ -661,7 +661,7 @@ void Edition::navigate(Issue& issue, NewsRequest request, int64_t now) {
     auto action = request.action;
     int status;
     if (action == News::Pair) {
-        auto start = wire.edition(server, "/api/auth/device/start", R"({"client_name":"Metalio Plus"})", status);
+        auto start = wire.edition(server, "/api/auth/device/start", R"({"client_name":)" + quote(editionClient) + "}", status);
         auto code = field(start.get(), "user_code");
         auto secret = field(start.get(), "device_code");
         int seconds = number(start.get(), "expires_in"), delay = number(start.get(), "interval");

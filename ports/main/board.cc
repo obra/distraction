@@ -1,5 +1,6 @@
 #include "board.h"
 #include "board_input.h"
+#include "esp_rom_crc.h"
 #include <FreeInkDisplay.h>
 #if FREEINK_DEVICE_X4
 #include <XteinkDetect.h>
@@ -269,7 +270,16 @@ void clear() {
 }
 
 void present(bool full) {
+    // Background sync can publish many status snapshots while the visible
+    // page stays identical. Count actual panel drives toward the next clear.
+    static uint32_t prior = 0;
+    static int turns = 0;
+    auto current = esp_rom_crc32_le(0,panel.getFrameBuffer(),profile.displayWidth*profile.displayHeight/8);
+    if (!full && current==prior) return;
+    full = full || turns>=9;
     panel.displayBuffer(full ? Display::FULL_REFRESH : Display::FAST_REFRESH,true);
+    prior = current;
+    turns = full ? 0 : turns+1;
 }
 
 void light(int percent) {

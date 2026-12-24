@@ -84,9 +84,9 @@ void Desk::sleep() {
 void Desk::back() {
     if (view==View::Review && !menu) { menu=true;focus=0;return; }
     if (menu) { menu=false; focus=0; return; }
+    if (!url.empty() && view==View::Edition) news(News::Cancel);
     if (view==View::Type) show(origin);
     else if (view==View::Books) show(View::Library);
-    else if (view==View::Review) show(View::Evener);
     else if (view==View::Evener && (reader.view()->conversation || reader.view()->picker))
         session(Operation::Back);
     else if (view==View::Edition && edition && (edition->view()->article || edition->view()->storage ||

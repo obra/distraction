@@ -21,7 +21,15 @@
 namespace evener {
 namespace {
 using Clock = std::chrono::steady_clock;
+#if FREEINK_DEVICE_X4
+// The C3 has no external heap. Frames coexist with the decoded JSON tree,
+// Wi-Fi buffers and the panel. Decline oversized replies before buffering.
+constexpr size_t maxMessage = 12 * 1024;
+constexpr size_t editionLimit = 12 * 1024;
+#else
 constexpr size_t maxMessage = 192 * 1024;
+constexpr size_t editionLimit = 768 * 1024;
+#endif
 
 std::string base64(const unsigned char* bytes, size_t length) {
     constexpr int variant = sodium_base64_VARIANT_ORIGINAL;
@@ -211,7 +219,10 @@ public:
         std::string length;
         bool compressed = false;
         if (!write(request) || !headers(0, length, &status, &compressed)) return failed;
-        constexpr size_t limit = 768 * 1024;
+#if FREEINK_DEVICE_X4
+        if (compressed) return failed;
+#endif
+        constexpr size_t limit = editionLimit;
         if (!length.empty()) {
             if (length.size() > 6 || length.find_first_not_of("0123456789") != std::string::npos) return failed;
             size_t size = std::strtoul(length.c_str(), nullptr, 10);
@@ -237,6 +248,7 @@ public:
             auto n = recv(fd, block, sizeof(block), 0);
             if (!n) return parse(pending);
             if (n < 0) break;
+            if (size_t(n)>limit-pending.size()) return failed;
             pending.append(block, n);
         }
         return failed;
@@ -364,7 +376,9 @@ Json Wire::edition(const Hub& server, const std::string& path, const std::string
         !socket.open(*this, server, 20, cancel)) return {nullptr, cJSON_Delete};
     auto request = (body.empty() ? "GET " : "POST ") + path + " HTTP/1.0\r\nHost: " +
         server.authority() + "\r\nConnection: close\r\nAccept: application/json\r\n";
+#if !FREEINK_DEVICE_X4
     if (path.starts_with("/api/offline/")) request += "Accept-Encoding: deflate\r\n";
+#endif
     if (!auth) request += "Authorization: Bearer " + server.token + "\r\n";
     if (!body.empty())
         request += "Content-Type: application/json\r\nContent-Length: " + std::to_string(body.size()) + "\r\n";
@@ -447,7 +461,7 @@ std::shared_ptr<Subscription> Wire::initialize(const Hub& hub, bool* canTranscri
     auto connection = std::make_shared<Subscription>();
     auto& socket = connection->socket;
     if (!hub.valid() || !socket.open(*this, hub, 12, cancel) || !socket.upgrade(hub) ||
-        !socket.frame(R"({"id":1,"method":"initialize","params":{"protocolVersion":"evener-appwire-v7","clientInfo":{"name":"metalio","version":"0.1.0"},"capabilities":{"experimentalApi":false}}})"))
+        !socket.frame(R"({"id":1,"method":"initialize","params":{"protocolVersion":"evener-appwire-v7","clientInfo":{"name":)" + quote(wireClient) + R"(,"version":"0.1.0"},"capabilities":{"experimentalApi":false}}})"))
         return {};
     auto hello = socket.response(1);
     if (field(hello.get(), "protocolVersion") != "evener-appwire-v7") return {};
