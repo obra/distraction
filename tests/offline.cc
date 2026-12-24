@@ -669,6 +669,37 @@ int main(int argc, char** argv) {
     assert(reloaded.find(read) && reloaded.find(read)->read);
     std::cout << "archived" << std::endl;
     std::cin >> command;
+    assert(command == "sections");
+    auto section = [&](size_t slot) {
+        return reloaded.topic(slot,reloaded.paper->sections[slot].topicID);
+    };
+    auto original = section(2);
+    assert(original && !original->version.empty());
+    auto expanded = [&](size_t slot) {
+        auto page = section(slot);
+        return page && std::any_of(page->sections.begin(),page->sections.end(),
+            [](const Section& story) { return story.text.size()==40000; });
+    };
+    sync.start();
+    for (int i=0; i<12 && !expanded(4); ++i) sync.step(reloaded,wire,server,stop,{});
+    assert(sync.error.empty() && expanded(3) && expanded(4) && section(2)->version==original->version);
+    std::cout << "split" << std::endl;
+    std::cin >> command;
+    assert(command == "warm");
+    assert(reloaded.mount(library,server,64));
+    auto snapshots = [&] {
+        std::map<std::string,std::filesystem::file_time_type> result;
+        for (auto& file : std::filesystem::recursive_directory_iterator(library))
+            if (file.path().filename().string().starts_with("topic-"))
+                result.emplace(file.path().string(),file.last_write_time());
+        return result;
+    };
+    auto written = snapshots();
+    sync.start();
+    for (int i=0; i<8; ++i) sync.step(reloaded,wire,server,stop,{});
+    assert(sync.error.empty() && !written.empty() && snapshots()==written && expanded(3) && expanded(4));
+    std::cout << "reused" << std::endl;
+    std::cin >> command;
     assert(command == "limited");
     // Fill a smaller card with newer unread articles. Saved sources can
     // displace them even if the final unread page exhausts the card.

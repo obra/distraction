@@ -297,6 +297,20 @@ Three boats are bringing books to the little libraries along the coast. The last
 	execSQL("UPDATE articles SET extracted_text=guid")
 	fmt.Fprintln(input, "archive", oldest, read, dispatches+1)
 	expect("archived")
+	// Two independent changes exceed a single 64 KiB response.
+	execSQL("UPDATE story_clusters SET overview_md=? WHERE headline IN ('The last train to the ferry','A bookshop for the outer islands')", strings.Repeat("harbor. ", 5000))
+	batches.Store(0)
+	fmt.Fprintln(input, "sections")
+	expect("split")
+	if n := batches.Load(); n != 2 {
+		t.Fatalf("needed two bounded section requests, got %d", n)
+	}
+	batches.Store(0)
+	fmt.Fprintln(input, "warm")
+	expect("reused")
+	if n := batches.Load(); n != 1 {
+		t.Fatalf("expected one warm request, got %d", n)
+	}
 	// A single unread body will not fit. The last saved item is on a
 	// second page, well beyond the newest items in the recent stream.
 	execSQL("DELETE FROM edition_topic_briefs")
