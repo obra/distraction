@@ -136,6 +136,25 @@ uv run --with pillow --with zxing-cpp tests/qr.py
 uv run --with pillow --with zxing-cpp tests/invitation.py
 ```
 
+## Plus flash and memory budget
+
+The Home image measured **4,421,312 bytes** in the 6,553,600-byte second app slot, leaving **2,132,288 bytes** for firmware growth. The same configuration at [ce47476](https://github.com/obra/distraction/commit/ce47476293bd815a6ec680512d0fa123e84d21ef) used 6,530,464 bytes. The partition table, CrossPoint recovery slot, settings space and microSD capacity stay the same.
+
+| Embedded data | Original bytes | Packed bytes |
+| --- | ---: | ---: |
+| Japanese TrueType fallback | 2,204,304 | 1,311,272 |
+| Multilingual UI bitmap font | 995,783 | 412,489 |
+| 38 reading and interface bitmap faces | 675,223 | 285,155 |
+| Lock and sleep screens | 207,936 | 3,278 |
+| Grotesk, Literata and Atkinson TrueType files | 100,380 | 58,612 |
+| **Total** | **4,183,626** | **2,070,806** |
+
+The [generator](tools/typefaces.py) compresses each asset separately. Consecutive glyph records use byte deltas so repeated metrics compress well. The [decoder](main/packed.cc) uses the same inflater as EPUBs, checks the checksum and lengths, and restores the records in place. All 45 payloads extracted from the measured firmware matched their original bytes. The complete image shrank by 2,109,152 bytes including code, data and alignment.
+
+The tradeoff is PSRAM. At startup the shared fallback font and both power screens take 1,203,719 bytes. Locking and sleeping require no additional decoder allocation. Each bitmap face stays available after first use, up to 675,223 bytes for all 38. Books holds the selected TrueType data for the current layout and expands the 2,204,304-byte Japanese font only when a character needs that fallback. The A4 and X4 still use their directly mapped bitmap fonts.
+
+Run `make packed-check books-check` for decoder, typography and EPUB coverage. After a Home build, measure `build-home/metalio_agent.bin` with `wc -c` and inspect the largest linked objects with `riscv32-esp-elf-nm -S --size-sort -C build-home/metalio_agent.elf`. The ELF contains debugging information, so use the binary length for slot capacity.
+
 ## Native dictation and device settings checks
 
 The one-boot image at `bc5f8b5` is 3,120,144 bytes with 52% of its slot free. The regular image is 3,211,728 bytes with 39% free. The [offline bootloader rehearsal](trial/README.md) selected the trial once and returned to CrossPoint. Restoring the staged regions reproduced every byte of the 16 MiB backup.
