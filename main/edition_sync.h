@@ -32,6 +32,7 @@ private:
         bool checked = false;
     };
     std::vector<Topic> sections;
+    size_t sectionBytes = Wire::sectionReplyBytes;
     size_t position = 0, topics = 0;
     std::set<std::string> topicSources;
 #if !FREEINK_DEVICE_X4

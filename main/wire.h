@@ -14,6 +14,7 @@ std::string threadHeader(const std::string& ref);
 Json latestTurns(Subscription& subscription, const std::string& ref, const std::string& params);
 
 struct Wire {
+    static constexpr int editionSeconds = 20;
     // The Plus can decode several complete section pages together in PSRAM.
 #if FREEINK_DEVICE_X4 || FREEINK_DEVICE_EEGO_A4
     static constexpr size_t sectionReplyBytes = 64 * 1024;

@@ -1,5 +1,6 @@
 #include "edition_sync.h"
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <ctime>
 #ifdef ESP_PLATFORM
@@ -213,7 +214,7 @@ void EditionSync::step(Archive& cache, const Wire& wire, const Hub& server,
             break;
 #endif
         }
-        body += "],\"known_versions\":["+versions+"],\"max_bytes\":"+std::to_string(Wire::sectionReplyBytes)+"}";
+        body += "],\"known_versions\":["+versions+"],\"max_bytes\":"+std::to_string(sectionBytes)+"}";
     }
 #if !FREEINK_DEVICE_X4
     else if (request == Images) {
@@ -289,11 +290,23 @@ void EditionSync::step(Archive& cache, const Wire& wire, const Hub& server,
 #ifdef ESP_PLATFORM
     auto sent = esp_timer_get_time();
 #endif
+    auto started = std::chrono::steady_clock::now();
     auto reply = wire.edition(server,path,body,status,&stop);
 #ifdef ESP_PLATFORM
     auto received = esp_timer_get_time();
 #endif
     if (stop) return;
+    // The paper and each ranked page share a 64 KiB limit. If the paper
+    // consumed a quarter of the request time, leave room for link variation.
+    auto elapsed = std::chrono::steady_clock::now()-started;
+    if (request == Identity && elapsed >= std::chrono::seconds(Wire::editionSeconds/4))
+        sectionBytes = std::min<size_t>(sectionBytes,128*1024);
+    // A short HTTP 200 has not committed any section. Request fewer bytes
+    // from the same position, down to one page, without restarting sync.
+    if (request == Topics && status == 200 && !reply && sectionBytes > 64*1024) {
+        sectionBytes /= 2;
+        return;
+    }
     if (status == 401 || status == 403) {
         fail("Sign in to Edition again.");
         revoked = true;

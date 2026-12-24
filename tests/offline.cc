@@ -700,6 +700,12 @@ int main(int argc, char** argv) {
     assert(sync.error.empty() && !written.empty() && snapshots()==written && expanded(3) && expanded(4));
     std::cout << "reused" << std::endl;
     std::cin >> command;
+    assert(command == "slow");
+    sync.start();
+    for (int i=0; i<8 && sync.running(); ++i) sync.step(reloaded,wire,server,stop,{});
+    assert(sync.error.empty() && snapshots()==written && expanded(3) && expanded(4));
+    std::cout << "recovered" << std::endl;
+    std::cin >> command;
     assert(command == "limited");
     // Fill a smaller card with newer unread articles. Saved sources can
     // displace them even if the final unread page exhausts the card.

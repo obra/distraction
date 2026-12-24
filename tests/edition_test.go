@@ -176,6 +176,7 @@ Three boats are bringing books to the little libraries along the coast. The last
 	site := s.server
 	publisher := &railwayPublisher{}
 	var recentContinuations, batches, warmBatches atomic.Int32
+	var slow atomic.Bool
 	if !portable {
 		path := filepath.Join(filepath.Dir(os.Getenv("METALIO_TEST")), "..", "main", "generated", "railway.epub")
 		book, err := zip.OpenReader(path)
@@ -197,15 +198,32 @@ Three boats are bringing books to the little libraries along the coast. The last
 			Feeds: service.NewFeedService(s.db, nil, nil, nil), Tokens: s.tokens,
 		})
 		site = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if slow.Load() && r.URL.Path == "/api/offline/paper" {
+				time.Sleep(5100 * time.Millisecond)
+			}
 			if r.URL.Path == "/api/offline/topics" && r.Method == "POST" {
-				batches.Add(1)
+				attempt := batches.Add(1)
 				body, err := io.ReadAll(r.Body)
 				var input struct {
 					IDs      []int64  `json:"topic_ids"`
+					MaxBytes int      `json:"max_bytes"`
 					Versions []string `json:"known_versions"`
 				}
 				if err != nil || json.Unmarshal(body, &input) != nil {
 					t.Error("invalid section request")
+				}
+				if slow.Load() {
+					if attempt == 1 {
+						if input.MaxBytes != 128*1024 {
+							t.Errorf("slow paper requested %d bytes", input.MaxBytes)
+						}
+						w.Header().Set("Content-Length", "512")
+						io.WriteString(w, "{")
+						return
+					}
+					if input.MaxBytes != 64*1024 {
+						t.Errorf("short read did not reduce reply size, got %d bytes", input.MaxBytes)
+					}
 				}
 				r.Body = io.NopCloser(bytes.NewReader(body))
 				if len(input.IDs) == 3 && len(input.Versions) == 3 && input.Versions[0] != "" && input.Versions[1] != "" && input.Versions[2] != "" {
@@ -310,6 +328,15 @@ Three boats are bringing books to the little libraries along the coast. The last
 	expect("reused")
 	if n := batches.Load(); n != 1 {
 		t.Fatalf("expected one warm request, got %d", n)
+	}
+	// A slow paper followed by a truncated reply must not restart the paper or lose the saved versions.
+	batches.Store(0)
+	slow.Store(true)
+	fmt.Fprintln(input, "slow")
+	expect("recovered")
+	slow.Store(false)
+	if n := batches.Load(); n != 2 {
+		t.Fatalf("expected a short read and a smaller complete reply, got %d requests", n)
 	}
 	// A single unread body will not fit. The last saved item is on a
 	// second page, well beyond the newest items in the recent stream.

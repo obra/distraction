@@ -373,7 +373,7 @@ Json Wire::edition(const Hub& server, const std::string& path, const std::string
     Socket socket;
     if (!server.port || !tailnetAddress(server.host) || (!auth && !server.valid()) ||
         !path.starts_with("/api/") || path.find_first_of(" \r\n") != std::string::npos ||
-        !socket.open(*this, server, 20, cancel)) return {nullptr, cJSON_Delete};
+        !socket.open(*this, server, editionSeconds, cancel)) return {nullptr, cJSON_Delete};
     auto request = (body.empty() ? "GET " : "POST ") + path + " HTTP/1.0\r\nHost: " +
         server.authority() + "\r\nConnection: close\r\nAccept: application/json\r\n";
 #if !FREEINK_DEVICE_X4
