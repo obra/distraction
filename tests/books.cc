@@ -1,4 +1,5 @@
 #include "books/layout.h"
+#include "typefaces.h"
 #include "books/images.h"
 #include <cstdlib>
 #include <fstream>
@@ -146,6 +147,12 @@ int main(int argc, char** argv) {
     assert(serif->ink != publisher->ink);
     layout.compose(poem,{.font="Grotesk"});
     assert(layout.fontReady() && layout.render(book,poem,0)->ink == publisher->ink);
+    Chapter accents;
+    accents.blocks.emplace_back().text = "g";
+    accents.blocks.emplace_back().text = "Å";
+    layout.compose(accents,{.size=4,.leading=0,.font="Grotesk",.paragraph=0,.indent=0});
+    const auto& rows = layout.pages.front().lines;
+    assert(rows.size()==2 && rows[1].y-rows[0].y >= evener::Sans(49,true).metrics().line_height);
     Chapter japanese;
     japanese.blocks.emplace_back().text = "日本語の本";
     layout.compose(japanese,{});

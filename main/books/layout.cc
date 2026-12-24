@@ -127,7 +127,8 @@ void Layout::compose(const Chapter& chapter, Format format, size_t section,
     Widths widths;
     int y = top;
     const int em = style.pixels(), margin = margins[style.margin];
-    const int bodyLeading = em+6+style.leading*6;
+    const auto& body = style.font=="Grotesk" ? Sans(em,true) : Serif(em,true);
+    const int bodyLeading = std::max<int>(body.metrics().line_height,em+6+style.leading*6);
     const int gap = style.paragraph == 2 ? em/2 : style.paragraph*6;
     const int indent = style.indent == 2 ? em*3/2 : style.indent*em;
     auto place = [&](Line line) {

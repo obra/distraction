@@ -81,12 +81,18 @@ struct Snapshot {
 
 struct EditionLayout {
     struct Position {
-        size_t offset;
-        int x, top, extra;
+        uint32_t offset;
+        uint16_t x, top, extra, length;
+        Position(size_t at, int left, int gap, int stretch, size_t bytes = 0)
+            : offset(at), x(left), top(gap), extra(stretch), length(bytes) {}
     };
     std::string key;
     books::Format format;
     std::vector<Line> lines;
+    // Plain articles retain just byte ranges into the current issue. This
+    // avoids allocating a string, marks and citations for each short line.
+    std::string bodyMarks;
+    size_t bodyStart = 0;
     std::vector<Position> positions;
     std::vector<size_t> starts;
     size_t anchor = 0, shown = 0;

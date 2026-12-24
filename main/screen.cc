@@ -214,11 +214,17 @@ constexpr size_t linesPerPage = 18;
 
 void wrap(const plus_font::Font& font, const std::string& text, std::vector<Line>& lines,
           Style style = Style::Body, std::string marks = {}, bool article = false,
-          bool small = false, const std::vector<Citation>* citations = nullptr, EditionLayout* layout = nullptr) {
+          bool small = false, const std::vector<Citation>* citations = nullptr, EditionLayout* layout = nullptr,
+          bool plain = false) {
     const auto* f = layout ? &layout->format : nullptr;
     const int margin = f ? textMargin(*f) : 0;
     const bool indent = f && style == Style::Body && !lines.empty() && lines.back().style == Style::Body;
     const size_t base = layout && !lines.empty() ? layout->positions.back().offset+lines.back().text.size()+1 : 0;
+    if (plain) {
+        layout->bodyStart = base;
+        auto estimate = std::count(text.begin(),text.end(),'\n')+text.size()/32;
+        layout->positions.reserve(lines.size()+std::min(text.size()/2,estimate)+1);
+    }
     for (size_t start = 0; start < text.size();) {
         int width = 0, spaceWidth = 0;
         int x = margin;
@@ -239,7 +245,7 @@ void wrap(const plus_font::Font& font, const std::string& text, std::vector<Line
                 std::fill(marks.begin()+at, marks.begin()+end, mask | fallback);
                 glyph = plus_font::MeasureText(font, text.data()+at, end-at);
             }
-            if (width+glyph.width > limit && at > start) {
+            if ((width+glyph.width > limit || (plain && end-start>UINT16_MAX)) && at > start) {
                 if (space > start && (!layout || text[at]!=' ')) {
                     at = space;
                     width = spaceWidth;
@@ -269,8 +275,12 @@ void wrap(const plus_font::Font& font, const std::string& text, std::vector<Line
             }
             // Use the gap until pagination assigns the final baseline.
             int gap = first ? f->paragraph*f->pixels()/4 : 0;
-            if (!lines.empty() && lines.back().style==Style::Heading && first) gap = std::max(gap,12);
-            layout->positions.push_back({offset,x,gap,extra});
+            if (!lines.empty() && lines.back().style==Style::Heading && !start) gap = std::max(gap,12);
+            layout->positions.emplace_back(offset,x,gap,extra,last-start);
+            if (plain) {
+                start = at + (at<text.size() && text[at]=='\n');
+                continue;
+            }
         }
         lines.push_back({text.substr(start, last-start), style,
                          marks.empty() ? std::string{} : std::string(marks.substr(start, last-start))});
@@ -281,6 +291,7 @@ void wrap(const plus_font::Font& font, const std::string& text, std::vector<Line
         if (style == Style::Bullet) style = Style::Indent;
         start = at + (at < text.size() && text[at] == '\n');
     }
+    if (plain) layout->bodyMarks = std::move(marks);
 }
 
 void markdown(const plus_font::Font& font, const Message& item, std::vector<Line>& lines) {
@@ -764,6 +775,11 @@ std::string coverage(const Section& section) {
     return count + (section.count == 1 ? " article" : " articles");
 }
 
+int lineAdvance(const books::Format& f, Style style) {
+    auto& face = readingFace(Book(),style,Strong,false,&f);
+    return std::max<int>(face.metrics().line_height,face.spec().pixels+7+5*f.leading);
+}
+
 void composeArticle(Panel& p, EditionLayout& layout, const books::Format& f, const std::string& key,
                     const std::string& title, const std::string& text, const Section* section,
                     size_t& page, size_t& returnOffset) {
@@ -794,21 +810,22 @@ void composeArticle(Panel& p, EditionLayout& layout, const books::Format& f, con
                 lines.push_back(block);
             } else wrap(p.font,block.text,lines,block.style,block.marks,true,false,&block.citations,&layout);
         }
-    } else wrap(p.font,text,lines,Style::Body,{},true,false,nullptr,&layout);
+    } else wrap(p.font,text,lines,Style::Body,{},true,false,nullptr,&layout,!section);
     if (section && section->kind=="story") {
         size_t at = pos.empty() ? 0 : pos.back().offset+lines.back().text.size()+1;
         for (size_t i=0; i<section->credits.size(); ++i) pos.push_back({at+i,20,i==0 ? 12 : 0,0});
     }
     const int height = section ? 724 : 810;
+    const int bodyAdvance = lineAdvance(f,Style::Body);
     int y = 0;
     page = 0;
     layout.starts.push_back(0);
     for (size_t i=0; i<pos.size(); ++i) {
-        bool credit = i>=lines.size(), heading = !credit && lines[i].style==Style::Heading;
-        int px = credit ? 0 : readingFace(p.font,lines[i].style,0,false,&f).spec().pixels;
-        int advance = credit ? 80 : px+7+5*f.leading;
+        bool credit = section && i>=lines.size();
+        Style style = i<lines.size() ? lines[i].style : Style::Body;
+        int advance = credit ? 80 : style==Style::Body ? bodyAdvance : lineAdvance(f,style);
         int gap = y ? pos[i].top : 0;
-        int keep = heading && i+1<lines.size() ? f.pixels()+22+5*f.leading : 0;
+        int keep = style==Style::Heading && i+1<pos.size() ? bodyAdvance+12 : 0;
         if (y && y+gap+advance+keep>height) {
             layout.starts.push_back(i);
             y = gap = 0;
@@ -820,14 +837,21 @@ void composeArticle(Panel& p, EditionLayout& layout, const books::Format& f, con
     layout.shown = page;
 }
 
-void drawArticle(Panel& p, const EditionLayout& layout, const Section* section, size_t page, bool preview) {
+void drawArticle(Panel& p, const EditionLayout& layout, const Section* section, size_t page, bool preview,
+                 const Story* source = nullptr) {
     const auto& f = layout.format;
     size_t end = page+1<layout.starts.size() ? layout.starts[page+1] : layout.positions.size();
     for (size_t i=layout.starts[page]; i<end; ++i) {
         const auto& pos = layout.positions[i];
         int y = (preview ? 119 : section ? 285 : 188)+pos.top;
-        if (i<layout.lines.size()) {
-            const auto& line = layout.lines[i];
+        if (i<layout.lines.size() || source) {
+            Line body;
+            if (source && i>=layout.lines.size()) {
+                size_t start = pos.offset-layout.bodyStart;
+                body.text = source->text.substr(start,pos.length);
+                if (!layout.bodyMarks.empty()) body.marks = layout.bodyMarks.substr(start,pos.length);
+            }
+            const auto& line = i<layout.lines.size() ? layout.lines[i] : body;
             int px = readingFace(p.font,line.style,0,false,&f).spec().pixels;
             if (preview && y+px+10>420) break;
             if (line.style == Style::Quote) p.fill(pos.x-24,y+4,3,px+3);
@@ -854,6 +878,10 @@ void editionPage(Panel& p, const Issue& issue, bool online, EditionLayout& layou
     bool readable = issue.paired && !issue.storage &&
                     (issue.article || (issue.front && issue.contents==News::None && issue.brief()));
     if (!readable) editing = false;
+    if (!issue.paired) {
+        layout = {};
+        returnOffset = 0;
+    }
     if (readable) {
         const Section* section = issue.article ? nullptr : issue.brief();
         if (issue.article) {
@@ -869,7 +897,7 @@ void editionPage(Panel& p, const Issue& issue, bool online, EditionLayout& layou
             composeArticle(p,layout,f,key,section->title,section->text,section,page,returnOffset);
         }
         if (editing) {
-            drawArticle(p,layout,section,page,true);
+            drawArticle(p,layout,section,page,true,issue.article.get());
             typography(p,f,true,pageOptions);
             return;
         }
@@ -965,7 +993,7 @@ void editionPage(Panel& p, const Issue& issue, bool online, EditionLayout& layou
         pages = layout.starts.size();
         p.type(Label(), 36, 163, article.source, 386);
         p.type(Label(), 458, 163, article.date, 190, true);
-        drawArticle(p,layout,nullptr,page,false);
+        drawArticle(p,layout,nullptr,page,false,&article);
         p.fill(36, 1013, 612, 1);
         p.fill(36, 1013, int(612*(page+1)/pages), 6);
         if (!online && issue.local && issue.error.empty()) notice.clear();

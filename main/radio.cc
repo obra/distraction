@@ -10,7 +10,6 @@
 #include "esp_timer.h"
 #include <sodium.h>
 #include <cstdio>
-#include <cstring>
 #include <sys/stat.h>
 #include <unistd.h>
 #include "plus_hal.h"
@@ -810,13 +809,21 @@ void soundDisplayed(Sound prompt) {
     displayedSound = prompt;
 }
 
+template<class Settings>
+bool loadPreference(const char* key, Settings& stored) {
+    nvs_handle_t handle;
+    auto result = nvs_open("evener", NVS_READONLY, &handle);
+    if (result == ESP_ERR_NVS_NOT_FOUND) return true;
+    if (result != ESP_OK) return false;
+    size_t length = sizeof(stored);
+    result = nvs_get_blob(handle,key,&stored,&length);
+    nvs_close(handle);
+    return result == ESP_ERR_NVS_NOT_FOUND || (result == ESP_OK && length == sizeof(stored));
+}
+
 bool loadEditionStyle(books::Format& format) {
-    auto record = readSettings("editionType");
-    if (record.empty()) return true;
-    books::ReadingSettings settings;
-    if (record.size() != sizeof(settings)) return false;
-    std::memcpy(&settings,record.data(),sizeof(settings));
-    return settings.restore(format);
+    books::ReadingSettings stored(format);
+    return loadPreference("editionType",stored) && stored.restore(format);
 }
 
 void saveEditionStyle(const books::Format& format) {
@@ -824,16 +831,8 @@ void saveEditionStyle(const books::Format& format) {
 }
 
 bool loadSettings(DeviceSettings& settings) {
-    nvs_handle_t handle;
-    auto result = nvs_open("evener", NVS_READONLY, &handle);
-    if (result == ESP_ERR_NVS_NOT_FOUND) return true;
-    if (result != ESP_OK) return false;
-    DeviceSettings stored;
-    size_t length = sizeof(stored);
-    result = nvs_get_blob(handle, "device", &stored, &length);
-    nvs_close(handle);
-    if (result == ESP_ERR_NVS_NOT_FOUND) return true;
-    if (result != ESP_OK || length != sizeof(stored) || !stored.valid()) return false;
+    auto stored = settings;
+    if (!loadPreference("device",stored) || !stored.valid()) return false;
     settings = stored;
     return true;
 }
