@@ -24,8 +24,7 @@ const plus_font::Font& readingFace(const plus_font::Font& standard, Style style,
         bool bold = style == Style::Heading || (mask & Strong);
         int pixels = f->pixels();
         if (style == Style::Heading) pixels = pixels<35 ? 35 : pixels==35 ? 42 : 49;
-        if (f->font == "Grotesk") return Sans(pixels,bold);
-        return Serif(pixels,bold,style == Style::Quote || (mask & Emphasis));
+        return bodyFace(f->font,pixels,bold,style == Style::Quote || (mask & Emphasis));
     }
     if (style == Style::Heading || (mask & Strong)) return small ? SmallBold() : Bold();
     if (mask & Emphasis) return small ? SmallItalic() : Italic();
@@ -104,7 +103,12 @@ struct Panel {
             bool code = mask & InlineCode;
             if (code) fill(x, y-29, width, 36);
             type(face, x, y, run, width, false, !code);
-            if (f && f->heavier && !code) type(face,x+1,y,run,width);
+            if (f && !code) {
+                // The single-weight faces use a second strike for emphasis.
+                bool strong = line.style == Style::Heading || (mask & Strong);
+                if (f->heavier || (strong && face.spec().weight < 600)) type(face,x+1,y,run,width);
+                if (f->heavier && strong && face.spec().weight < 600) type(face,x,y+1,run,width);
+            }
             if (gaps && line.text[end-1]==' ') {
                 int add = extra/gaps--;
                 width += add;
@@ -522,8 +526,11 @@ void typography(Panel& p, const books::Format& f, bool edition, bool page, bool 
         }
     };
     if (!page) {
-        if (edition) row(Op::Fonts,"Typeface",701,!f.font.empty(),{"Serif","Grotesk"});
-        else {
+        if (edition) {
+            p.type(Label(),30,709,"Typeface",624,true);
+            for (size_t i=0;i<books::readingFaces.size();++i)
+                choice(Op::Fonts,i,30+156*i,722,156,i ? books::readingFaces[i] : "Serif",books::faceIndex(f.font)==i);
+        } else {
             p.type(SmallBold(),30,751,"Typeface",186);
             std::string face = f.font.empty() ? "Source Serif" : f.font;
             choice(Op::Fonts,0,216,701,438,face+"   >",false);
@@ -840,10 +847,12 @@ void composeArticle(Panel& p, EditionLayout& layout, const books::Format& f, con
 void drawArticle(Panel& p, const EditionLayout& layout, const Section* section, size_t page, bool preview,
                  const Story* source = nullptr) {
     const auto& f = layout.format;
-    size_t end = page+1<layout.starts.size() ? layout.starts[page+1] : layout.positions.size();
-    for (size_t i=layout.starts[page]; i<end; ++i) {
+    size_t first = preview ? layout.sampleStart() : layout.starts[page];
+    size_t end = !preview && page+1<layout.starts.size() ? layout.starts[page+1] : layout.positions.size();
+    int sampleY = 119;
+    for (size_t i=first; i<end; ++i) {
         const auto& pos = layout.positions[i];
-        int y = (preview ? 119 : section ? 285 : 188)+pos.top;
+        int y = preview ? sampleY : (section ? 285 : 188)+pos.top;
         if (i<layout.lines.size() || source) {
             Line body;
             if (source && i>=layout.lines.size()) {
@@ -853,11 +862,18 @@ void drawArticle(Panel& p, const EditionLayout& layout, const Section* section, 
             }
             const auto& line = i<layout.lines.size() ? layout.lines[i] : body;
             int px = readingFace(p.font,line.style,0,false,&f).spec().pixels;
-            if (preview && y+px+10>420) break;
+            if (preview) {
+                if (y+px+10>420) break;
+                // Positions restart at the top on each page. Join those
+                // pages without losing the paragraph gaps within a page.
+                sampleY += i+1<end && layout.positions[i+1].top>pos.top
+                    ? layout.positions[i+1].top-pos.top : lineAdvance(f,line.style);
+            }
             if (line.style == Style::Quote) p.fill(pos.x-24,y+4,3,px+3);
             p.transcript(pos.x,y+px-2,line,false,section,&f,pos.extra);
         } else if (section) {
             if (preview && y+80>420) break;
+            sampleY += 80;
             size_t index = i-layout.lines.size();
             if (index >= section->credits.size()) break;
             const auto& credit = section->credits[index];

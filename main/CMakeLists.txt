@@ -34,7 +34,8 @@ idf_component_register(
              app_update mbedtls lwip camm2325__microlink espressif__cjson espressif__libsodium
     PRIV_INCLUDE_DIRS "books" "../vendor/pugixml/src" "${CHIRP_HEADERS}" "${PROJECT_DIR}/vendor/metalio/main/boards" "../vendor/md4c/src"
     PRIV_REQUIRES fatfs esp_driver_gpio esp_driver_i2s esp_driver_uart
-    EMBED_FILES "../fonts/Grotesk.ttf" "../fonts/Japanese.ttf" "assets/app_lockscreen.bin" "assets/app_deep_sleep.bin")
+    EMBED_FILES "../fonts/Grotesk.ttf" "../fonts/Literata.ttf" "../fonts/Atkinson.ttf"
+                "../fonts/Japanese.ttf" "assets/app_lockscreen.bin" "assets/app_deep_sleep.bin")
 add_subdirectory(books/fonts)
 target_link_libraries(${COMPONENT_LIB} PRIVATE book_type)
 target_compile_definitions(${COMPONENT_LIB} PRIVATE PUGIXML_NO_XPATH)

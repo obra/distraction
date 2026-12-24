@@ -75,7 +75,7 @@ size_t Canvas::passage(const std::string& title, std::string_view content, const
     text(Sans(26),width-96,39,std::to_string(percent)+"%",82,true);
     fill(18,56,width-36,1);
     fill(18,54,(width-36)*int(std::min(100u,percent))/100,4);
-    const auto& face = f.font.empty() ? Serif(f.pixels()) : Sans(f.pixels());
+    const auto& face = bodyFace(f.font,f.pixels());
     const int margin = 14+14*f.margin;
     const int advance = std::max<int>(face.metrics().line_height,f.pixels()+6)+f.leading*4;
     int y = 72;

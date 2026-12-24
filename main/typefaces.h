@@ -1,11 +1,18 @@
 #pragma once
 #include "plus_font.h"
+#include <string_view>
 
 namespace evener {
 const plus_font::Font& Serif(int pixels, bool bold = false, bool italic = false);
 const plus_font::Font& Sans(int pixels, bool bold = false);
 const plus_font::Font& Literata(int pixels);
 const plus_font::Font& Atkinson(int pixels);
+inline const plus_font::Font& bodyFace(std::string_view name, int pixels, bool bold=false, bool italic=false) {
+    if (name=="Literata") return Literata(pixels);
+    if (name=="Atkinson") return Atkinson(pixels);
+    if (name=="Grotesk") return Sans(pixels,bold);
+    return Serif(pixels,bold,italic);
+}
 const plus_font::Font& Book();
 const plus_font::Font& Bold();
 const plus_font::Font& Italic();

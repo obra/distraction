@@ -7,6 +7,10 @@ extern const unsigned char jpStart[] asm("_binary_Japanese_ttf_start");
 extern const unsigned char jpEnd[] asm("_binary_Japanese_ttf_end");
 extern const unsigned char sansStart[] asm("_binary_Grotesk_ttf_start");
 extern const unsigned char sansEnd[] asm("_binary_Grotesk_ttf_end");
+extern const unsigned char literataStart[] asm("_binary_Literata_ttf_start");
+extern const unsigned char literataEnd[] asm("_binary_Literata_ttf_end");
+extern const unsigned char atkinsonStart[] asm("_binary_Atkinson_ttf_start");
+extern const unsigned char atkinsonEnd[] asm("_binary_Atkinson_ttf_end");
 #endif
 
 namespace books {
@@ -43,11 +47,16 @@ Fonts::Fonts(const Chapter& chapter, const std::string& choice, Publication* boo
         }
     } else if (!publisher) {
         auto& slot = faces.emplace_back();
-        if (choice == "Grotesk") {
+        if (auto id = faceIndex(choice)) {
 #ifdef ESP_PLATFORM
-            FT_New_Memory_Face(engine,sansStart,sansEnd-sansStart,0,&slot.face);
+            static const struct { const unsigned char* start; const unsigned char* end; } files[] = {
+                {sansStart,sansEnd}, {literataStart,literataEnd}, {atkinsonStart,atkinsonEnd}
+            };
+            static_assert(std::size(files)+1 == readingFaces.size());
+            auto file = files[id-1];
+            FT_New_Memory_Face(engine,file.start,file.end-file.start,0,&slot.face);
 #else
-            FT_New_Face(engine,"fonts/Grotesk.ttf",0,&slot.face);
+            FT_New_Face(engine,("fonts/"+std::string(readingFaces[id])+".ttf").c_str(),0,&slot.face);
 #endif
         } else if (!root.empty() && choice.front() != '.' && choice.find_first_of("/\\:") == choice.npos) {
             FT_New_Face(engine,(root+"/Fonts/"+choice).c_str(),0,&slot.face);

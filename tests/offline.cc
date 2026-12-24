@@ -114,6 +114,13 @@ int main(int argc, char** argv) {
     style(books::Op::Type);
     preview("edition-type");
     assert(screen.scroll(1)==Action::None);
+    for (auto [index,name] : {std::pair{2,"Literata"},std::pair{3,"Atkinson"}}) {
+        style(books::Op::Fonts,index);
+        assert(screen.editionStyle.font==name);
+        books::Format chosen;
+        assert(books::ReadingSettings(screen.editionStyle).restore(chosen) && chosen==screen.editionStyle);
+        preview(name);
+    }
     style(books::Op::Size,4);
     style(books::Op::Weight,1);
     style(books::Op::Fonts,1);

@@ -90,7 +90,7 @@ bool Library::restore(const std::string& bytes) {
         size_t length = uint8_t(bytes[i++]);
         if (length>bytes.size()-i) return false;
         format.font = bytes.substr(i,length);
-        if (format.font!="Grotesk" && format.font!="Publisher" && !cardFont(format.font)) return false;
+        if (!faceIndex(format.font) && format.font!="Publisher" && !cardFont(format.font)) return false;
         i += length;
     }
     auto word = [&]() -> size_t {
@@ -201,7 +201,9 @@ void Library::scan() {
 }
 
 void Library::scanFonts() {
-    typefaces = {"","Grotesk","Publisher"};
+    typefaces.assign(readingFaces.begin(),readingFaces.end());
+    typefaces.push_back("Publisher");
+    const auto cardStart = typefaces.size();
     auto dir = root.empty() ? nullptr : opendir((root+"/Fonts").c_str());
     if (!dir) return;
     while (auto* item = readdir(dir)) {
@@ -209,7 +211,7 @@ void Library::scanFonts() {
         if (typefaces.size() >= 64) break;
     }
     closedir(dir);
-    std::sort(typefaces.begin()+3,typefaces.end());
+    std::sort(typefaces.begin()+cardStart,typefaces.end());
 }
 
 void Library::list(Mode mode, size_t offset) {
@@ -242,8 +244,10 @@ void Library::list(Mode mode, size_t offset) {
         } else if (mode == Mode::Fonts) {
             row.title = typefaces[i].empty() ? "Source Serif" : typefaces[i];
             row.recent = typefaces[i] == view.format.font;
-            row.detail = i == 0 ? "Classic serif" : i == 1 ? "Schibsted Grotesk" :
-                         i == 2 ? "Fonts embedded in the book" : "From your card";
+            constexpr const char* details[] = {"Classic serif", "Schibsted Grotesk",
+                                              "Literata for books", "Atkinson Hyperlegible Next",
+                                              "Fonts embedded in the book"};
+            row.detail = i < std::size(details) ? details[i] : "From your card";
             if (row.recent) row.detail = "Selected   /   "+row.detail;
         } else if (mode == Mode::Contents) {
             auto& item = book->contents[i];

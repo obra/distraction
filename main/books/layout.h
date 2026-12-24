@@ -1,7 +1,16 @@
 #pragma once
 #include "epub.h"
+#include <array>
 
 namespace books {
+// Indices are the face IDs stored in the reading settings.
+inline constexpr std::array<const char*,4> readingFaces{"","Grotesk","Literata","Atkinson"};
+inline size_t faceIndex(const std::string& name) {
+    for (size_t i=1;i<readingFaces.size();++i)
+        if (name==readingFaces[i]) return i;
+    return 0;
+}
+
 struct Format {
     int size = 1, leading = 1, margin = 1;
     bool justified = true;

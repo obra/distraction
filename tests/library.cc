@@ -134,8 +134,17 @@ int main() {
     Library truncated;
     assert(!truncated.catalog(root.string(),reopened.progress().substr(0,5)).error.empty());
     auto fonts = reopened.act({Op::Fonts});
-    assert(fonts.mode == Mode::Fonts && fonts.rows.size()==4 && fonts.rows.front().recent);
-    assert(reopened.act({Op::Select,3}).format.font == "My Type.ttf");
+    assert(fonts.mode == Mode::Fonts && fonts.rows.size()==6 && fonts.rows.front().recent);
+    for (size_t i : {2,3}) {
+        auto selected = reopened.act({Op::Select,i});
+        assert(selected.fontReady && selected.format.font == (i==2 ? "Literata" : "Atkinson"));
+        Library restored;
+        restored.catalog(root.string(),reopened.progress());
+        auto again = restored.act({Op::Select,0});
+        assert(again.fontReady && again.format == selected.format && again.marked);
+        reopened.act({Op::Fonts});
+    }
+    assert(reopened.act({Op::Select,5}).format.font == "My Type.ttf");
     auto custom = reopened.act({Op::Read});
     assert(custom.marked && custom.sheet->ink != page.sheet->ink);
     Library resumedFont;

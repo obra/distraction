@@ -194,8 +194,9 @@ $(HOST)/xml.o: vendor/pugixml/src/pugixml.cpp
 
 .PHONY: books-font-check
 books-font-check: books-check
-	METALIO_CHECK_FONT=Grotesk $(HOST)/books-test main/generated/railway.epub $(wildcard $(HOST)/public-books/*.epub)
-	METALIO_CHECK_FONT=Publisher $(HOST)/books-test main/generated/railway.epub $(wildcard $(HOST)/public-books/*.epub)
+	for face in Grotesk Literata Atkinson Publisher; do \
+		METALIO_CHECK_FONT=$$face $(HOST)/books-test main/generated/railway.epub $(wildcard $(HOST)/public-books/*.epub) || exit 1; \
+	done
 
 .PHONY: books-check
 books-check: assets $(TYPELIB) $(HOST)/images.o $(HOST)/codec.o $(HOST)/xml.o main/generated/railway.cc

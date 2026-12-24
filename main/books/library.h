@@ -30,7 +30,7 @@ inline Format adjusted(Format f, Request request, bool edition) {
             f.justified = false;
         }
     }
-    if (op == Op::Fonts && edition && n < 2) f.font = n ? "Grotesk" : "";
+    if (op == Op::Fonts && edition && n < readingFaces.size()) f.font = readingFaces[n];
     if (op == Op::Size && n < 5) f.size = n;
     if (op == Op::Leading && n < 3) f.leading = n;
     if (op == Op::Margin && n < 3) f.margin = n;
@@ -48,12 +48,12 @@ struct ReadingSettings {
     ReadingSettings() = default;
     explicit ReadingSettings(const Format& f)
         : size(f.size), spacing(f.leading + 4*f.margin), paragraph(f.paragraph + 4*f.indent),
-          flags(f.justified + 2*f.heavier + 4*f.hyphens + 8*(f.font=="Grotesk")) {}
+          flags(f.justified + 2*f.heavier + 4*f.hyphens + 8*faceIndex(f.font)) {}
 
     bool restore(Format& f) const {
-        if (size>4 || spacing%4>2 || spacing/4>2 || paragraph%4>2 || paragraph/4>2 || flags>15)
+        if (size>4 || spacing%4>2 || spacing/4>2 || paragraph%4>2 || paragraph/4>2 || flags/8>=readingFaces.size())
             return false;
-        f = {size,spacing%4,spacing/4,bool(flags&1),flags&8 ? "Grotesk" : "",
+        f = {size,spacing%4,spacing/4,bool(flags&1),readingFaces[flags/8],
              paragraph%4,paragraph/4,bool(flags&2),bool(flags&4)};
         return true;
     }

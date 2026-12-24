@@ -178,6 +178,17 @@ static void setupOnThePanel() {
     plus_font::Font font;
     assert(font.Open(plus_font_data, plus_font_data_size));
     deviceSettings(font);
+    EditionLayout layout;
+    for (unsigned row=0;row<20;++row) layout.positions.emplace_back(row*60,20,0,0);
+    layout.starts = {0,17};
+    assert(layout.sampleStart()==0);
+    layout.anchor=16*60+31;
+    auto excerpt=layout.sampleStart();
+    assert(excerpt>=14 && excerpt<=16);
+    layout.starts = {0,16};
+    assert(layout.sampleStart()==excerpt);
+    layout.anchor=17*60;
+    assert(layout.sampleStart()<17);
     for (auto face : {Book, Italic, Bold, Label, Mono, Title}) {
         assert(face().valid());
         assert(!plus_font::MeasureText(face(), "A9.", 3).missing_glyphs);

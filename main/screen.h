@@ -7,6 +7,7 @@
 #include "books/library.h"
 #include "plus_font.h"
 #include "markdown.h"
+#include <algorithm>
 #include <map>
 
 namespace evener {
@@ -96,6 +97,15 @@ struct EditionLayout {
     std::vector<Position> positions;
     std::vector<size_t> starts;
     size_t anchor = 0, shown = 0;
+
+    // Show up to two lines of context above the saved byte. A change of
+    // face can move that byte across a page boundary.
+    size_t sampleStart() const {
+        auto after = std::upper_bound(positions.begin(), positions.end(), anchor,
+            [](size_t byte, const Position& pos) { return byte < pos.offset; });
+        size_t count = after-positions.begin();
+        return count>3 ? count-3 : 0;
+    }
 };
 
 class Screen {

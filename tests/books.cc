@@ -147,6 +147,12 @@ int main(int argc, char** argv) {
     assert(serif->ink != publisher->ink);
     layout.compose(poem,{.font="Grotesk"});
     assert(layout.fontReady() && layout.render(book,poem,0)->ink == publisher->ink);
+    for (auto name : {"Literata","Atkinson"}) {
+        layout.compose(poem,{.font=name});
+        assert(layout.fontReady());
+        auto page = layout.render(book,poem,0);
+        assert(page->ink != serif->ink && page->ink != publisher->ink);
+    }
     Chapter accents;
     accents.blocks.emplace_back().text = "g";
     accents.blocks.emplace_back().text = "Å";
@@ -201,7 +207,8 @@ int main(int argc, char** argv) {
     Format reading;
     if (auto* choice = std::getenv("METALIO_CHECK_FONT")) {
         reading.font = choice;
-        assert(reading.font == "Grotesk" || reading.font == "Publisher");
+        assert(reading.font == "Grotesk" || reading.font == "Publisher" ||
+               reading.font == "Literata" || reading.font == "Atkinson");
         std::cout << "Reading with " << reading.font << std::endl;
     }
     for (int i = 2; i < argc; ++i) {
@@ -224,7 +231,7 @@ int main(int argc, char** argv) {
                 }
             }
             layout.compose(chapter,reading,n,&book);
-            if (reading.font == "Grotesk") assert(layout.fontReady());
+            if (!reading.font.empty() && reading.font != "Publisher") assert(layout.fontReady());
             for (size_t p = 0; p < layout.pages.size(); ++p) {
                 assert(layout.pageAt(layout.pages[p].start) == p);
                 auto frame = layout.render(book,chapter,p);
