@@ -12,19 +12,15 @@ namespace {
 using namespace evener;
 using namespace plus_font;
 constexpr int top = 66, bottom = 1140;
-constexpr int sizes[] = {30, 35, 42};
 constexpr int margins[] = {26, 42, 64};
 
-const Font& face(const Block& b, size_t offset, int size) {
+const Font& face(const Block& b, size_t offset, int em) {
     if (!b.baseline.empty() && b.baseline[offset]) return Label();
     const int mark = b.marks.empty() ? 0 : b.marks[offset];
-    if (b.style == Style::Heading) return Title();
+    if (b.style == Style::Heading) return em > Title().spec().pixels ? Serif(em,true) : Title();
     if (mark & Code) return Mono();
-    if (b.style == Style::Subheading || mark & Strong)
-        return size == 0 ? SmallBold() : size == 1 ? Bold() : LargeBold();
-    if (b.style == Style::Quote || b.style == Style::Caption || mark & Emphasis)
-        return size == 0 ? SmallItalic() : size == 1 ? Italic() : LargeItalic();
-    return size == 0 ? SmallBook() : size == 1 ? Book() : LargeBook();
+    return Serif(em, b.style == Style::Subheading || (mark & Strong),
+                 b.style == Style::Quote || b.style == Style::Caption || (mark & Emphasis));
 }
 
 size_t after(const std::string& s, size_t pos) {
@@ -129,7 +125,7 @@ void Layout::compose(const Chapter& chapter, Format format, size_t section,
     style = format;
     Widths widths;
     int y = top;
-    const int em = sizes[style.size], margin = margins[style.margin];
+    const int em = style.pixels(), margin = margins[style.margin];
     const int gap = style.paragraph == 2 ? em/2 : style.paragraph*6;
     const int indent = style.indent == 2 ? em*3/2 : style.indent*em;
     auto place = [&](Line line) {
@@ -169,7 +165,7 @@ void Layout::compose(const Chapter& chapter, Format format, size_t section,
                 auto token = std::string_view(b.text).substr(end,next-end);
                 if (token == "\u00ad") {
                     if (style.hyphens && used) {
-                        int width = widths(face(b,end,style.size),"-",1);
+                        int width = widths(face(b,end,em),"-",1);
                         if (used+width<=room) {
                             cut = next;
                             fit = used+width;
@@ -193,8 +189,9 @@ void Layout::compose(const Chapter& chapter, Format format, size_t section,
                 opening = wide && std::string_view("（「『【").find(token) != token.npos;
                 eastAsian = wide;
                 if (token == " ") ++spaces;
-                auto* glyph = fonts->lookup(b,end,next-end,face(b,end,style.size).spec().pixels);
-                int w = glyph ? glyph->advance : widths(face(b,end,style.size),b.text.data()+end,next-end);
+                const auto& font = face(b,end,em);
+                auto* glyph = fonts->lookup(b,end,next-end,font.spec().pixels);
+                int w = glyph ? glyph->advance : widths(font,b.text.data()+end,next-end);
                 if (used+w > room && end != start) break;
                 used += w;
                 end = next;
@@ -245,15 +242,15 @@ std::shared_ptr<Sheet> Layout::specimen(Publication& book) const {
     Layout preview;
     preview.style = style;
     preview.fonts = fonts;
-    int leading = sizes[style.size]+6+style.leading*6;
+    const int em = style.pixels(), leading = em+6+style.leading*6;
     Page page{};
     for (size_t i=0; i<sample.blocks.size(); ++i) {
         auto& b = sample.blocks[i];
         int width = 0;
         Widths widths;
         for (size_t j=0; j<b.text.size(); ++j) {
-            auto glyph = fonts->lookup(b,j,1,sizes[style.size]);
-            width += glyph ? glyph->advance : widths(face(b,j,style.size),b.text.data()+j,1);
+            auto glyph = fonts->lookup(b,j,1,em);
+            width += glyph ? glyph->advance : widths(face(b,j,em),b.text.data()+j,1);
         }
         page.lines.push_back({i,0,b.text.size(),std::max(0,(Sheet::width-width)/2),1080+int(i)*leading,0,0});
     }
@@ -270,16 +267,17 @@ size_t Layout::pageAt(Location location) const {
 std::shared_ptr<Sheet> Layout::render(Publication& book, const Chapter& chapter, size_t page) const {
     auto sheet = std::make_shared<Sheet>();
     if (page >= pages.size()) return sheet;
+    const int em = style.pixels();
     Surface1bpp surface{sheet->ink.data(), sheet->ink.size(), Sheet::width, Sheet::height, Sheet::stride, true};
     for (auto& line : pages[page].lines) {
         auto& b = chapter.blocks[line.block];
         if (!b.media.empty()) continue;
         int x = line.x, spaces = 0;
         if (b.style == Style::Quote)
-            for (int y = line.y-sizes[style.size]; y <= line.y+7; ++y)
+            for (int y = line.y-em; y <= line.y+7; ++y)
                 for (int j = 0; j < 3; ++j) dot(*sheet, margins[style.margin]+j, y);
         for (size_t start = line.first; start < line.end;) {
-            const auto& font = face(b, start, style.size);
+            const auto& font = face(b, start, em);
             const char* text = b.text.data()+start;
             size_t end = after(b.text, start);
             if (std::string_view(text,end-start) == "\u00ad") {
@@ -291,7 +289,7 @@ std::shared_ptr<Sheet> Layout::render(Publication& book, const Chapter& chapter,
             if (end > start+1 && MeasureText(font, text, end-start).missing_glyphs) run = &fallback();
             int left = x;
             int shift = b.baseline.empty() ? 0 : b.baseline[start];
-            int baseline = line.y - (shift > 0 ? sizes[style.size]/3 : shift < 0 ? -6 : 0);
+            int baseline = line.y - (shift > 0 ? em/3 : shift < 0 ? -6 : 0);
             if (auto* glyph = fonts->lookup(b,start,end-start,font.spec().pixels)) {
                 glyph->paint(*sheet,x,baseline);
                 x += glyph->advance;
@@ -307,13 +305,13 @@ std::shared_ptr<Sheet> Layout::render(Publication& book, const Chapter& chapter,
                     auto& links = sheet->links;
                     if (!links.empty() && links.back().target == link.target && links.back().bottom == line.y+12)
                         links.back().right = x;
-                    else links.push_back({left, line.y-sizes[style.size], x, line.y+12, link.target});
+                    else links.push_back({left, line.y-em, x, line.y+12, link.target});
                     break;
                 }
             }
             start = end;
         }
-        if (line.hyphen) DrawText(face(b,line.end-1,style.size),surface,"-",1,x,line.y);
+        if (line.hyphen) DrawText(face(b,line.end-1,em),surface,"-",1,x,line.y);
     }
     // Extend strokes one pixel to the right before painting illustrations.
     // This keeps the original advances and emphasis in every typeface.

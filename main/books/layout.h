@@ -8,6 +8,10 @@ struct Format {
     std::string font{};
     int paragraph = 1, indent = 1;
     bool heavier = false, hyphens = true;
+    int pixels() const {
+        constexpr int sizes[] = {30, 35, 42, 26, 49};
+        return sizes[size];
+    }
     bool operator==(const Format&) const = default;
 };
 struct Hit {

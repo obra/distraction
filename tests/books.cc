@@ -9,6 +9,28 @@
 using namespace books;
 using Clock = std::chrono::steady_clock;
 
+void checkSizes(Publication& book) {
+    Chapter chapter;
+    auto& block = chapter.blocks.emplace_back();
+    for (int i=0; i<100; ++i) block.text += "One wave follows another. ";
+    block.marks.assign(block.text.size(),Reference);
+    chapter.links.push_back({0,0,block.text.size(),"#waves"});
+    Layout layout;
+    size_t previous = 0;
+    for (int size : {3,0,1,2,4}) {
+        layout.compose(chapter,{.size=size,.leading=2,.margin=2,.heavier=true});
+        assert(layout.pages.size() > previous);
+        previous = layout.pages.size();
+        Location bookmark{0,0,1000};
+        const auto& lines = layout.pages[layout.pageAt(bookmark)].lines;
+        assert(lines.front().first <= bookmark.byte && lines.back().end >= bookmark.byte);
+        auto page = layout.render(book,chapter,0);
+        assert(!page->links.empty());
+        for (auto& link : page->links)
+            assert(link.left >= 64 && link.right <= Sheet::width-64 && link.bottom <= Sheet::height);
+    }
+}
+
 void checkParagraphs(Publication& book) {
     Chapter prose;
     prose.blocks.emplace_back().text = "The light on the water";
@@ -129,6 +151,7 @@ int main(int argc, char** argv) {
     layout.compose(art,{.heavier=true});
     assert(layout.render(book,art,0)->ink == plate->ink);
     checkParagraphs(book);
+    checkSizes(book);
 
     Chapter paragraph;
     auto& words = paragraph.blocks.emplace_back().text;
