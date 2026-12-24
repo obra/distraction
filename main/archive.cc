@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cerrno>
 #include <cstdio>
+#include <cstring>
 #include <dirent.h>
 #include <sodium.h>
 #include <sys/stat.h>
@@ -69,6 +70,40 @@ int64_t number(const cJSON* row, int n) {
     auto data = cJSON_GetArrayItem(row,n);
     return cJSON_IsNumber(data) ? int64_t(data->valuedouble) : 0;
 }
+
+uint64_t positive(const cJSON* row, const char* name) {
+    double n = cJSON_GetNumberValue(get(row,name));
+    return n>=1 && n<=9007199254740991. && uint64_t(n)==n ? uint64_t(n) : 0;
+}
+
+#if !FREEINK_DEVICE_X4
+constexpr size_t imageLimit = 32*1024;
+
+bool imageVersion(const std::string& version) {
+    return version.size()==32 && version.find_first_not_of("0123456789abcdef")==version.npos;
+}
+
+std::shared_ptr<const InkImage> decodeImage(const std::string& version, const std::string& data) {
+    auto doc = parse(data);
+    auto width = positive(doc.get(),"width"), height = positive(doc.get(),"height");
+    auto bits = cJSON_GetStringValue(get(doc.get(),"bits"));
+    if (!width || width>576 || !height || height>288 || !bits || field(doc.get(),"version")!=version) return {};
+    size_t stride = (width+7)/8, bytes = stride*height;
+    auto encoded = std::strlen(bits);
+    if (encoded!=sodium_base64_encoded_len(bytes,sodium_base64_VARIANT_ORIGINAL)-1) return {};
+    auto image = std::make_shared<InkImage>();
+    image->width = width;
+    image->height = height;
+    image->bits.resize(bytes);
+    size_t decoded = 0;
+    if (sodium_base642bin(image->bits.data(),bytes,bits,encoded,nullptr,&decoded,nullptr,
+                          sodium_base64_VARIANT_ORIGINAL) || decoded!=bytes) return {};
+    unsigned padding = (1u<<(stride*8-width))-1;
+    for (size_t end=stride; end<=bytes; end+=stride)
+        if (image->bits[end-1]&padding) return {};
+    return image;
+}
+#endif
 }
 
 // Each file has two generations. A failed write can only damage the inactive
@@ -134,6 +169,12 @@ bool Archive::mount(const std::string& root, const Hub& account, unsigned mib) {
     std::map<std::string,size_t> bodies;
     auto record = [&](const std::string& name, size_t size) {
         if (name.starts_with("topic-")) topicBytes += cost(size);
+#if !FREEINK_DEVICE_X4
+        if (name.starts_with("i-") && imageVersion(name.substr(2))) {
+            images.emplace(name.substr(2),cost(size));
+            imageBytes += cost(size);
+        }
+#endif
         if (name.size() == 66 && name.starts_with("p-") &&
             name.find_first_not_of("0123456789abcdef",2) == name.npos)
             bodies.emplace(folder+name,size);
@@ -206,11 +247,7 @@ std::shared_ptr<Paper> Archive::decodePaper(const std::string& data, uint64_t to
     auto sections = get(doc.get(),"sections");
     if (!cJSON_IsArray(sections) || field(doc.get(),"library_id") != library ||
         field(doc.get(),"generation") != generation || data.size()>65536) return {};
-    auto id = [](const cJSON* row) -> uint64_t {
-        double n = cJSON_GetNumberValue(get(row,"topic_id"));
-        return n>=1 && n<=9007199254740991. && uint64_t(n)==n ? uint64_t(n) : 0;
-    };
-    if (id(doc.get()) != topicID) return {};
+    if (positive(doc.get(),"topic_id") != topicID) return {};
     auto next = std::make_shared<Paper>();
     next->library = library;
     next->generation = generation;
@@ -224,7 +261,7 @@ std::shared_ptr<Paper> Archive::decodePaper(const std::string& data, uint64_t to
         s.kind = field(item,"kind");
         if (topicID ? s.kind!="story" && s.kind!="article" :
                       s.kind!="lead" && s.kind!="story" && s.kind!="topic") return {};
-        s.topicID = id(item);
+        s.topicID = positive(item,"topic_id");
         if (auto unread = get(item,"unread_count"); cJSON_IsNumber(unread)) s.unread = unread->valueint;
         s.dimmed = cJSON_IsTrue(get(item,"is_dimmed"));
         s.title = field(item,"title");
@@ -242,11 +279,63 @@ std::shared_ptr<Paper> Archive::decodePaper(const std::string& data, uint64_t to
             s.credits.push_back({field(source,"outlet"),field(source,"title")});
         if (!s.credits.empty() && s.credits.size()!=s.sources.size()) return {};
         if (topicID && (s.credits.empty() || (s.kind=="article" && s.sources.size()!=1))) return {};
+#if !FREEINK_DEVICE_X4
+        if (auto ref = get(item,"image"); ref && (topicID || s.kind=="story")) {
+            auto article = positive(ref,"article_id");
+            auto version = field(ref,"version");
+            if (article && imageVersion(version) &&
+                std::find(s.sources.begin(),s.sources.end(),std::to_string(article))!=s.sources.end()) {
+                s.imageArticle = article;
+                s.imageVersion = std::move(version);
+            }
+        }
+#endif
         next->sections.push_back(std::move(s));
     }
     if (next->sections.empty() && !next->next.empty()) return {};
     return next;
 }
+
+#if !FREEINK_DEVICE_X4
+// A torn image is disposable. Authenticate the file against the pairing and
+// version so a damaged or swapped card entry can only produce a missing image.
+std::shared_ptr<const InkImage> Archive::image(const Section& section) const {
+    const auto& version = section.imageVersion;
+    if (!images.count(version)) return {};
+    auto data = readCard(folder+"i-"+version,imageLimit);
+    if (data.size()<=64 || data.compare(0,64,digest("i-"+version+data.substr(64),key))) return {};
+    return decodeImage(version,data.substr(64));
+}
+
+bool Archive::imageRoom() const {
+    return images.size()<maxImages && bodyBytes()+cost(1)<=space(limit);
+}
+
+bool Archive::saveImage(const std::string& version, const std::string& data) {
+    if (!limit || !imageVersion(version) || data.size()>imageLimit-64 || !decodeImage(version,data)) return false;
+    auto prior = images.find(version);
+    if (prior==images.end() && images.size()>=maxImages) return false;
+    auto old = prior==images.end() ? 0 : prior->second;
+    if (bodyBytes()+cost(data.size()+64)>space(limit)+old) return false;
+    auto path = folder+"i-"+version;
+    auto ok = writeCard(path,digest("i-"+version+data,key)+data);
+    auto bytes = ok ? cost(data.size()+64) : cost(length(path));
+    imageBytes = imageBytes-old+bytes;
+    if (bytes) images[version] = bytes;
+    else images.erase(version);
+    return ok;
+}
+
+void Archive::keepImages(const std::set<std::string>& versions) {
+    for (auto it=images.begin(); it!=images.end();) {
+        auto file = it++;
+        if (versions.count(file->first)) continue;
+        if (unlink((folder+"i-"+file->first).c_str()) && errno!=ENOENT) continue;
+        imageBytes -= file->second;
+        images.erase(file);
+    }
+}
+#endif
 
 // Slots follow the published order. A changed order cannot open a different
 // topic because each signed page must also match the requested topic ID.
@@ -346,13 +435,24 @@ size_t Archive::space(unsigned mib) const {
     // Reserve both generations of every journal and page, a partial body
     // and FAT directory entries before selecting article bodies.
     size_t reserve = 2*(cost(catalogLimit)+cost(journalLimit)+(1+topicSlots)*cost(65536+128))+cost(maxText+128)+cost(768*1024);
+#if !FREEINK_DEVICE_X4
+    reserve += imageBytes;
+#endif
     size_t budget = size_t(mib)*1024*1024;
     return budget > reserve ? budget-reserve : 0;
 }
 
-size_t Archive::used() const {
-    size_t count = catalogBytes + readsBytes + paperBytes + topicBytes + cost(length(folder+"part"));
+size_t Archive::bodyBytes() const {
+    size_t count = 0;
     for (auto& [id,p] : posts) count += cost(p.bytes);
+    return count;
+}
+
+size_t Archive::used() const {
+    size_t count = catalogBytes + readsBytes + paperBytes + topicBytes + cost(length(folder+"part")) + bodyBytes();
+#if !FREEINK_DEVICE_X4
+    count += imageBytes;
+#endif
     return count;
 }
 
@@ -371,6 +471,9 @@ bool Archive::resize(unsigned mib, const std::string& held) {
         bytes += cost(p.bytes);
         if (id != held && !pending.count(id)) victims.push_back(&p);
     }
+#if !FREEINK_DEVICE_X4
+    if (bytes > space(mib)) keepImages({});
+#endif
     if (bytes > space(mib)) {
         std::sort(victims.begin(),victims.end(),[](auto a, auto b) {
             if (a->saved != b->saved) return b->saved;

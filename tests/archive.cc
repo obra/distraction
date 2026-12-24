@@ -9,11 +9,60 @@
 using namespace evener;
 namespace fs = std::filesystem;
 
+void pictures(const std::string& card, const Hub& account) {
+    Archive cache;
+    assert(cache.mount(card,account,16) && cache.identify("library","generation"));
+    assert(cache.commit());
+    auto page = R"({"library_id":"library","generation":"generation","topic_id":24,"sections":[
+        {"kind":"article","sources":[12],"credits":[{}],"image":{"article_id":12,"version":"0123456789abcdef0123456789abcdef"}},
+        {"kind":"story","sources":[13,12],"credits":[{},{}],"image":{"article_id":12,"version":"0123456789abcdef0123456789abcdef"}},
+        {"kind":"article","sources":[15],"credits":[{}],"image":{"article_id":12,"version":"0123456789abcdef0123456789abcdef"}},
+        {"kind":"article","sources":[16],"credits":[{}],"image":{"article_id":16,"version":"../reads0"}},
+        {"kind":"article","sources":[17],"credits":[{}],"image":{"article_id":17.5,"version":"0123456789abcdef0123456789abcdef"}}
+    ]})";
+    auto topic = cache.topic(1,24,page);
+    assert(topic && topic->sections.size()==5);
+    auto& story = topic->sections[1];
+    assert(story.imageArticle==12 && story.imageVersion=="0123456789abcdef0123456789abcdef");
+    for (size_t i=2; i<5; ++i) assert(topic->sections[i].imageVersion.empty());
+    auto bitmap = R"({"width":9,"height":2,"bits":"gIAAQA==","version":"0123456789abcdef0123456789abcdef"})";
+    auto before = cache.used();
+    assert(!cache.image(story));
+    assert(!cache.saveImage(story.imageVersion,bitmap)); // Nonzero row padding.
+    assert(!cache.saveImage(story.imageVersion,R"({"width":9,"height":2,"bits":"gIA=","version":"0123456789abcdef0123456789abcdef"})"));
+    assert(!cache.saveImage(story.imageVersion,R"({"width":577,"height":1,"bits":"?","version":"0123456789abcdef0123456789abcdef"})"));
+    assert(!cache.saveImage(story.imageVersion,R"({"width":8,"height":1,"bits":"gA==","version":"fedcba9876543210fedcba9876543210"})"));
+    assert(cache.used()==before);
+    auto valid = R"({"width":9,"height":2,"bits":"gIAAAA==","version":"0123456789abcdef0123456789abcdef"})";
+    assert(cache.saveImage(story.imageVersion,valid));
+    assert(cache.used()==before+cache.cost(1));
+    assert(cache.mount(card,account,16) && cache.used()==before+cache.cost(1));
+    auto restored = cache.topic(1,24);
+    assert(restored);
+    auto image = cache.image(restored->sections[0]);
+    assert(image && image->width==9 && image->height==2 && image->bits==std::vector<uint8_t>({128,128,0,0}));
+    auto different = account;
+    different.token += "-other";
+    Archive other;
+    assert(other.mount(card,different,16) && !other.image(story));
+    cache.keepImages({story.imageVersion});
+    assert(cache.image(story));
+    for (auto& file : fs::recursive_directory_iterator(card))
+        if (file.path().filename()=="i-"+story.imageVersion)
+            std::ofstream(file.path(),std::ios::trunc) << "torn";
+    assert(!cache.image(story) && cache.topic(1,24));
+    assert(cache.saveImage(story.imageVersion,valid) && cache.image(story));
+    cache.keepImages({});
+    assert(!cache.image(story) && cache.used()==before);
+}
+
 int main() {
     assert(sodium_init() >= 0);
     char card[] = "/tmp/edition-card-XXXXXX";
     assert(mkdtemp(card));
     Hub account{"100.64.0.6", 8080, "personal-test-pairing"};
+    pictures(card,account);
+    fs::remove_all(fs::path(card)/".edition");
     Post post;
     post.id = "12";
     post.feed = "8";

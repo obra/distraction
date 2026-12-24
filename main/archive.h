@@ -24,6 +24,14 @@ public:
     static constexpr size_t topicSlots = 16;
     std::shared_ptr<Paper> topic(size_t slot, uint64_t id, const std::string& data = {});
     std::shared_ptr<Paper> decodePaper(const std::string& data, uint64_t topicID) const;
+#if !FREEINK_DEVICE_X4
+    static constexpr size_t paperImages = 16, topicImages = 3;
+    static constexpr size_t maxImages = paperImages + topicImages*topicSlots;
+    std::shared_ptr<const InkImage> image(const Section& section) const;
+    bool saveImage(const std::string& version, const std::string& data);
+    void keepImages(const std::set<std::string>& versions);
+    bool imageRoom() const;
+#endif
     std::shared_ptr<const Paper> paper;
     void report(const char* stage) const;
     bool mark(const std::string& id, int64_t revision);
@@ -51,6 +59,11 @@ private:
     size_t paperBytes = 0, cluster = 4096, catalogBytes = 0, readsBytes = 0;
     unsigned paperNumber = 0, catalogNumber = 0, readsNumber = 0;
     std::set<std::string> obsolete;
+#if !FREEINK_DEVICE_X4
+    std::map<std::string,size_t> images;
+    size_t imageBytes = 0;
+#endif
+    size_t bodyBytes() const;
     std::string body(const Post& post) const;
     bool saveReads(const Reads& reads);
     bool load(const std::string& name, unsigned& sequence, std::string& data, size_t& size) const;
