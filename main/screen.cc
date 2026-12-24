@@ -739,11 +739,22 @@ std::string topicName(const Section& story) {
 void sectionPreview(Panel& p, const Section& story, size_t index, int y, bool heading, int height) {
     p.fill(20,y,644,heading ? 3 : 1);
     if (heading) p.type(Label(),20,y+32,topicName(story),644);
+    auto continued = [&](const plus_font::Font& face, int baseline, std::string line) {
+        // Leave the last whole word visible. The panel can still clip an
+        // unbroken string at a UTF-8 boundary when it fills the entire row.
+        int available = 644 - plus_font::MeasureText(face,"...",3).width;
+        while (plus_font::MeasureText(face,line.data(),line.size()).width > available) {
+            auto space = line.rfind(' ');
+            if (space == line.npos || !space) break;
+            line.resize(space);
+        }
+        p.type(face,20,baseline,line+"...",644);
+    };
     std::vector<Line> title, blocks, teaser;
     wrap(p.font,story.title,title,Style::Heading,{},true,true);
     int baseline = y + (heading ? 75 : 50);
     for (size_t i=0; i<title.size() && i<2; ++i) {
-        if (i == 1 && title.size()>2) p.type(SmallBold(),20,baseline,title[i].text+"...",644);
+        if (i == 1 && title.size()>2) continued(SmallBold(),baseline,title[i].text);
         else p.transcript(20,baseline,title[i],true);
         baseline += 36;
     }
@@ -759,7 +770,7 @@ void sectionPreview(Panel& p, const Section& story, size_t index, int y, bool he
     wrap(p.font,text,teaser,Style::Body,{},true,true);
     baseline += title.size() > 1 ? 2 : 8;
     for (size_t i=0; i<teaser.size() && i<3; ++i) {
-        if (i == 2 && teaser.size()>3) p.type(SmallBook(),20,baseline,teaser[i].text+"...",644);
+        if (i == 2 && teaser.size()>3) continued(SmallBook(),baseline,teaser[i].text);
         else p.transcript(20,baseline,teaser[i],true);
         baseline += 37;
     }
