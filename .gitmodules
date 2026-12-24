@@ -1,0 +1,36 @@
+[submodule "vendor/qr"]
+	path = vendor/qr
+	url = https://github.com/nayuki/QR-Code-generator.git
+	shallow = true
+[submodule "vendor/metalio"]
+	path = vendor/metalio
+	url = https://github.com/CloudZao/Metalio-E-INK4-Plus.git
+	shallow = true
+[submodule "vendor/md4c"]
+	path = vendor/md4c
+	url = https://github.com/mity/md4c.git
+	shallow = true
+[submodule "vendor/miniz"]
+	path = vendor/miniz
+	url = https://github.com/richgel999/miniz.git
+	shallow = true
+[submodule "vendor/pugixml"]
+	path = vendor/pugixml
+	url = https://github.com/zeux/pugixml.git
+	shallow = true
+[submodule "vendor/stb"]
+	path = vendor/stb
+	url = https://github.com/nothings/stb.git
+	shallow = true
+[submodule "vendor/pngle"]
+	path = vendor/pngle
+	url = https://github.com/kikuchan/pngle.git
+	shallow = true
+[submodule "vendor/tjpgd"]
+	path = vendor/tjpgd
+	url = https://github.com/Bodmer/TJpg_Decoder.git
+	shallow = true
+[submodule "vendor/freetype"]
+	path = vendor/freetype
+	url = https://github.com/freetype/freetype.git
+	shallow = true

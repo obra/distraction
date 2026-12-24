@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+    <key>CFBundleIdentifier</key><string>local.evener.metalio.simulator</string>
+    <key>CFBundleName</key><string>Metalio Simulator</string>
+    <key>NSMicrophoneUsageDescription</key>
+    <string>Listen for a Hub setup chirp or dictate a draft while you hold the talk control.</string>
+</dict></plist>

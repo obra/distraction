@@ -1,0 +1,450 @@
+#include "library.h"
+#include <algorithm>
+#include <dirent.h>
+#include <sys/stat.h>
+#include <strings.h>
+
+namespace books {
+namespace {
+constexpr size_t maxRecent = 16, maxMarks = 32, maxPath = 768;
+const std::string sample = ":railway";
+
+bool epub(const std::string& path) {
+    return path.size() > 5 && strcasecmp(path.c_str()+path.size()-5, ".epub") == 0;
+}
+
+std::string name(const std::string& path) {
+    return path.substr(path.rfind('/')+1);
+}
+
+bool cardFont(const std::string& file) {
+    if (file.size()<5 || file.size()>120 || file.front()=='.' ||
+        file.find_first_of("\\/:") != file.npos || file.find('\0') != file.npos) return false;
+    const char* ext = file.c_str()+file.size()-4;
+    return !strcasecmp(ext,".ttf") || !strcasecmp(ext,".otf") || !strcasecmp(ext,".ttc");
+}
+
+bool safe(const std::string& path) {
+    return path == sample || (epub(path) && path[0] != '/' && path[0] != '.' &&
+        path.find("/.") == path.npos && path.find_first_of("\\:") == path.npos &&
+        path.find('\0') == path.npos);
+}
+}
+
+// Explicit field widths keep the simulator and RV32 records identical. Keep
+// sources relative to the card, never opening a path supplied by an EPUB.
+std::string Library::progress() const {
+    auto& f = view.format;
+    std::string bytes = "BK1";
+    bytes += char(f.size + 4*f.leading + 16*f.margin + 64*f.justified);
+    if (!f.font.empty()) {
+        bytes.back() |= 128;
+        bytes += char(f.font.size());
+        bytes += f.font;
+    }
+    auto word = [&](size_t w) {
+        bytes += char(w);
+        bytes += char(w>>8);
+    };
+    auto position = [&](Location at) {
+        word(at.section);
+        word(at.block);
+        word(at.byte);
+        word(at.byte>>16);
+    };
+    for (auto& r : recent) {
+        if (bytes.size()+11+r.path.size()+8*r.marks.size() > 2000) break;
+        word(r.path.size());
+        bytes += r.path;
+        position(r.at);
+        bytes += char(r.marks.size());
+        for (auto m : r.marks) position(m);
+    }
+    return bytes;
+}
+
+bool Library::restore(const std::string& bytes) {
+    if (!bytes.starts_with("BK1") || bytes.size()<4 || bytes.size()>2000) return false;
+    unsigned char f = bytes[3];
+    Format format{f&3, (f>>2)&3, (f>>4)&3, bool(f&64)};
+    if (format.size>2 || format.leading>2 || format.margin>2) return false;
+    size_t i = 4;
+    if (f&128) {
+        if (i==bytes.size()) return false;
+        size_t length = uint8_t(bytes[i++]);
+        if (length>bytes.size()-i) return false;
+        format.font = bytes.substr(i,length);
+        if (format.font!="Grotesk" && format.font!="Publisher" && !cardFont(format.font)) return false;
+        i += length;
+    }
+    auto word = [&]() -> size_t {
+        size_t w = uint8_t(bytes[i]) + 256u*uint8_t(bytes[i+1]);
+        i += 2;
+        return w;
+    };
+    auto position = [&] {
+        Location at{word(), word(), word()};
+        at.byte += word()<<16;
+        return at;
+    };
+    std::vector<Record> records;
+    while (i<bytes.size()) {
+        if (bytes.size()-i < 11 || records.size() >= maxRecent) return false;
+        auto length = word();
+        if (length > maxPath || bytes.size()-i < length+9) return false;
+        auto path = bytes.substr(i,length);
+        if (!safe(path)) return false;
+        i += length;
+        auto& r = records.emplace_back(Record{path,position(),{}});
+        size_t count = uint8_t(bytes[i++]);
+        if (count > maxMarks || bytes.size()-i < 8*count) return false;
+        while (count--) r.marks.push_back(position());
+    }
+    view.format = format;
+    recent = std::move(records);
+    return true;
+}
+
+std::string Library::filename(const std::string& path) const {
+    return path == sample ? path : root+"/"+path;
+}
+
+View Library::catalog(std::string directory, const std::string& saved) {
+    root = std::move(directory);
+    view.card = !root.empty();
+    if (!saved.empty() && !restore(saved)) view.error = "Reading history unavailable";
+    scan();
+    return view;
+}
+
+// Incoming books surface on the next visit to the shelf. They enter
+// reading history only when the reader actually opens them.
+void Library::received(const std::string& file) {
+    if (!epub(file)) return;
+    std::erase(arrivals,file);
+    arrivals.insert(arrivals.begin(),file);
+    if (arrivals.size() > 3) arrivals.pop_back();
+}
+
+void Library::scan() {
+    entries.clear();
+    auto parent = root+"/"+folder;
+    auto* dir = root.empty() ? nullptr : opendir(parent.c_str());
+    if (dir) {
+        while (auto* item = readdir(dir)) {
+            if (item->d_name[0] == '.') continue;
+            std::string path = folder+item->d_name;
+            if (path.size()>maxPath || !strcasecmp(path.c_str(),"Fonts")) continue;
+            bool directory = item->d_type == DT_DIR;
+            if (item->d_type == DT_UNKNOWN) {
+                struct stat st{};
+                directory = !stat(filename(path).c_str(), &st) && S_ISDIR(st.st_mode);
+            }
+            if (directory || safe(path)) entries.push_back({path,directory,false});
+            if (entries.size() >= 4096) {
+                view.error = "Showing the first 4096 entries";
+                break;
+            }
+        }
+        closedir(dir);
+    } else if (!root.empty()) view.error = "Card unavailable";
+    std::sort(entries.begin(), entries.end(), [](const Entry& a, const Entry& b) {
+        if (a.folder != b.folder) return a.folder;
+        return strcasecmp(a.path.c_str(),b.path.c_str())<0;
+    });
+    if (folder.empty()) {
+        entries.push_back({sample,false,false});
+        size_t front = 0;
+        for (const auto& file : arrivals) {
+            auto it = std::find_if(entries.begin()+front, entries.end(),
+                [&](auto& e) { return !e.folder && e.path == file; });
+            if (it != entries.end()) {
+                std::rotate(entries.begin()+front,it,it+1);
+                ++front;
+            }
+        }
+        auto limit = front+3;
+        for (auto& r : recent) {
+            if (front == limit) break;
+            if (r.path != sample && root.empty()) continue;
+            if (r.path.find('/') != r.path.npos) {
+                struct stat st{};
+                if (stat(filename(r.path).c_str(), &st) != 0 || !S_ISREG(st.st_mode)) continue;
+                entries.insert(entries.begin()+front, {r.path,false,true});
+            } else {
+                auto it = std::find_if(entries.begin()+front, entries.end(),
+                    [&](auto& e) { return e.path == r.path; });
+                if (it == entries.end()) continue;
+                it->recent = true;
+                std::rotate(entries.begin()+front,it,it+1);
+            }
+            ++front;
+        }
+    }
+    list(Mode::Shelf);
+}
+
+void Library::scanFonts() {
+    typefaces = {"","Grotesk","Publisher"};
+    auto dir = root.empty() ? nullptr : opendir((root+"/Fonts").c_str());
+    if (!dir) return;
+    while (auto* item = readdir(dir)) {
+        if (item->d_type != DT_DIR && cardFont(item->d_name)) typefaces.emplace_back(item->d_name);
+        if (typefaces.size() >= 64) break;
+    }
+    closedir(dir);
+    std::sort(typefaces.begin()+3,typefaces.end());
+}
+
+void Library::list(Mode mode, size_t offset) {
+    view.mode = mode;
+    view.rows.clear();
+    view.folder = folder;
+    view.offset = offset;
+    view.total = mode == Mode::Fonts ? typefaces.size() : mode == Mode::Shelf ? entries.size() :
+                 mode == Mode::Marks ? recent.front().marks.size() : book->contents.size();
+    view.previous = offset>0;
+    view.next = offset+perPage<view.total;
+    for (size_t i=offset; i<std::min(view.total,offset+perPage); ++i) {
+        auto& row = view.rows.emplace_back();
+        if (mode == Mode::Shelf) {
+            auto& entry = entries[i];
+            row.title = name(entry.path);
+            row.recent = entry.recent;
+            row.folder = entry.folder;
+            row.detail = "Folder";
+            if (!row.folder) {
+                Publication preview;
+                if (preview.open(filename(entry.path))) {
+                    row.title = preview.title;
+                    row.detail = preview.author.empty() ? "EPUB" : preview.author;
+                    if (row.recent) row.detail = "Continue   /   "+row.detail;
+                    else if (std::find(arrivals.begin(),arrivals.end(),entry.path) != arrivals.end())
+                        row.detail = "Taildrop   /   "+row.detail;
+                } else row.detail = "Unable to open";
+            }
+        } else if (mode == Mode::Fonts) {
+            row.title = typefaces[i].empty() ? "Source Serif" : typefaces[i];
+            row.recent = typefaces[i] == view.format.font;
+            row.detail = i == 0 ? "Classic serif" : i == 1 ? "Schibsted Grotesk" :
+                         i == 2 ? "Fonts embedded in the book" : "From your card";
+            if (row.recent) row.detail = "Selected   /   "+row.detail;
+        } else if (mode == Mode::Contents) {
+            auto& item = book->contents[i];
+            row.title = item.label;
+            row.recent = book->index(item.path) == view.section;
+            row.detail = row.recent ? "Current section" : "Chapter "+std::to_string(i+1);
+        } else {
+            auto place = recent.front().marks[i];
+            row.title = place.section < book->spine.size() ? book->spine[place.section].label : "Unavailable";
+            row.detail = "Paragraph "+std::to_string(place.block+1);
+        }
+    }
+}
+
+void Library::open(const std::string& path) {
+    auto candidate = std::make_unique<Publication>();
+    if (!candidate->open(filename(path))) {
+        view.error = candidate->error;
+        return;
+    }
+    std::erase(arrivals,path);
+    book = std::move(candidate);
+    view.title = book->title;
+    view.author = book->author;
+    view.sections = book->spine.size();
+    history.clear();
+    auto record = std::find_if(recent.begin(), recent.end(), [&](auto& r) { return r.path == path; });
+    if (record == recent.end()) {
+        if (recent.size() == maxRecent) recent.pop_back();
+        recent.insert(recent.begin(), Record{path, {}, {}});
+    } else std::rotate(recent.begin(),record,record+1);
+    auto at = recent.front().at;
+    if (at.section >= view.sections) at = {};
+    view.section = view.sections;
+    move(at);
+}
+
+size_t Library::adjacent(bool forward) const {
+    auto idx = view.section;
+    while (forward ? ++idx < view.sections : idx-- > 0)
+        if (book->spine[idx].linear) return idx;
+    return view.sections;
+}
+
+void Library::move(Location at, bool end) {
+    if (at.section >= view.sections) return;
+    if (view.section != at.section) {
+        cache.clear();
+        view.sheet.reset();
+        chapter = {};
+        chapter = book->chapter(at.section);
+        view.chapter = book->spine[at.section].label;
+        view.section = at.section;
+        if (!chapter.error.empty() || chapter.blocks.empty()) {
+            auto message = chapter.error.empty() ? "This section contains no text." : chapter.error;
+            chapter.blocks.clear();
+            chapter.blocks.emplace_back().text = message;
+        }
+        layout.compose(chapter,view.format,at.section,book.get(),root);
+        view.fontReady = layout.fontReady();
+    }
+    if (layout.pages.empty()) {
+        view.error = "Empty chapter";
+        return;
+    }
+    display(end ? layout.pages.size()-1 : layout.pageAt(at));
+    if (!end && at >= layout.pages.front().start && at.block < chapter.blocks.size())
+        recent.front().at = at;
+}
+
+void Library::display(size_t page) {
+    view.mode = Mode::Reading;
+    view.rows.clear();
+    view.pages = layout.pages.size();
+    view.page = page;
+    view.previous = page || adjacent(false)<view.sections;
+    view.next = page+1<view.pages || adjacent(true)<view.sections;
+    view.canReturn = !history.empty();
+    auto& record = recent.front();
+    record.at = layout.pages[page].start;
+    view.marked = std::any_of(record.marks.begin(),record.marks.end(),[&](Location at) {
+        return at.section == view.section && layout.pageAt(at) == page;
+    });
+    for (auto it=cache.begin(); it!=cache.end();) {
+        if (it->first+1<page || it->first>page+1) it = cache.erase(it);
+        else ++it;
+    }
+    hit = cache.count(page);
+    if (!hit) cache[page] = layout.render(*book,chapter,page);
+    view.sheet = cache[page];
+}
+
+void Library::prepare() {
+    if (view.mode != Mode::Reading || !view.next || view.page+1 >= view.pages) return;
+    auto page = view.page+1;
+    if (!cache.count(page)) cache[page] = layout.render(*book,chapter,page);
+}
+
+void Library::follow(const std::string& path) {
+    auto idx = book->index(path);
+    if (idx >= view.sections) {
+        view.error = "Link outside the book";
+        return;
+    }
+    if (history.size()>=16) history.erase(history.begin());
+    history.push_back(recent.front().at);
+    auto hash = path.find('#');
+    if (hash == path.npos) return move({idx});
+    if (view.section != idx) move({idx});
+    auto anchor = chapter.anchors.find(path.substr(hash+1));
+    move(anchor == chapter.anchors.end() ? Location{idx} : anchor->second);
+}
+
+void Library::typesetting() {
+    view.mode = Mode::Type;
+    view.previous = view.next = false;
+    view.rows.clear();
+    view.sheet = layout.specimen(*book);
+}
+
+void Library::reflow(Format format) {
+    if (format == view.format) return;
+    bool picker = view.mode == Mode::Type || view.mode == Mode::Fonts;
+    view.format = std::move(format);
+    cache.clear();
+    layout.compose(chapter,view.format,view.section,book.get(),root);
+    view.fontReady = layout.fontReady();
+    move(recent.front().at);
+    if (picker) typesetting();
+}
+
+View Library::act(Request request) {
+    hit = false;
+    view.error.clear();
+    const auto op = request.op;
+    size_t arg = request.index;
+    if (op == Op::Sample) {
+        open(sample);
+    } else if (op == Op::Shelf || op == Op::Parent || op == Op::Refresh) {
+        if (op == Op::Shelf) folder.clear();
+        if (op == Op::Parent && !folder.empty()) {
+            folder.pop_back();
+            folder.resize(folder.rfind('/')+1);
+        }
+        scan();
+    } else if (op == Op::Select && arg < view.rows.size()) {
+        auto i = view.offset+arg;
+        if (view.mode == Mode::Shelf) {
+            auto& entry = entries[i];
+            if (entry.folder) {
+                folder = entry.path+"/";
+                scan();
+            } else open(entry.path);
+        } else if (view.mode == Mode::Fonts) {
+            auto format = view.format;
+            format.font = typefaces[i];
+            if (format == view.format) typesetting();
+            else reflow(format);
+        } else if (view.mode == Mode::Contents) follow(book->contents[i].path);
+        else if (view.mode == Mode::Marks) move(recent.front().marks[i]);
+    } else if ((op == Op::Next && view.next) || (op == Op::Previous && view.previous)) {
+        bool forward = op == Op::Next;
+        if (view.mode != Mode::Reading) list(view.mode,forward ? view.offset+perPage : view.offset-perPage);
+        else if (forward && view.page+1 == view.pages) move({adjacent(true)});
+        else if (!forward && !view.page) move({adjacent(false)},true);
+        else display(forward ? view.page+1 : view.page-1);
+    } else if (book) {
+        if (op == Op::Type) typesetting();
+        if (op == Op::Fonts) {
+            scanFonts();
+            list(Mode::Fonts);
+        }
+        if (op == Op::Menu) {
+            view.mode = Mode::Menu;
+            view.previous = view.next = false;
+        }
+        if (op == Op::Illustration && view.mode == Mode::Reading && view.sheet && arg < view.sheet->pictures.size()) {
+            auto image = layout.illustration(*book,view.sheet->pictures[arg].target);
+            if (image) {
+                view.sheet = std::move(image);
+                view.mode = Mode::Illustration;
+                view.previous = view.next = false;
+            } else view.error = "Image unavailable";
+        }
+        if (op == Op::Read) move(recent.front().at);
+        if (op == Op::Contents) list(Mode::Contents);
+        if (op == Op::Marks) list(Mode::Marks);
+        if (op == Op::Follow && view.sheet && arg<view.sheet->links.size()) follow(view.sheet->links[arg].target);
+        if (op == Op::Return && !history.empty()) {
+            auto location = history.back();
+            history.pop_back();
+            move(location);
+        }
+        if (op == Op::ToggleMark) {
+            auto& marks = recent.front().marks;
+            if (view.marked) {
+                std::erase_if(marks,[&](Location at) {
+                    return at.section == view.section && layout.pageAt(at) == view.page;
+                });
+            } else if (marks.size()<maxMarks) {
+                marks.push_back(recent.front().at);
+                std::sort(marks.begin(),marks.end());
+            } else {
+                view.error = "All 32 bookmarks are in use";
+                return view;
+            }
+            view.marked = !view.marked;
+        }
+        auto format = view.format;
+        if (arg<=2) {
+            if (op == Op::Size) format.size = arg;
+            if (op == Op::Margin) format.margin = arg;
+            if (op == Op::Leading) format.leading = arg;
+            if (op == Op::Justify) format.justified = arg != 0;
+        }
+        reflow(format);
+    }
+    return view;
+}
+}

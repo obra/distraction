@@ -1,0 +1,38 @@
+--- ml_coord.c
++++ ml_coord.c
+@@ -23,4 +23,5 @@
+
+ #include "microlink_internal.h"
++#include "taildrop.h"
+ #include "ml_filter.h"
+ #include "x25519.h"
+@@ -1087,4 +1088,5 @@
+     }
+
++    ml_taildrop_hostinfo(hostinfo);
+     cJSON_AddItemToObject(root, "Hostinfo", hostinfo);
+ }
+@@ -1461,4 +1463,5 @@
+
+ static void parse_peers_from_map_response(microlink_t *ml, cJSON *root) {
++    ml_taildrop_map(root);
+     /* Try all field names used by Tailscale (copied from v1 lines 3176-3184):
+      *   "Peers"        - Full peer list (initial Stream=false response)
+@@ -2498,4 +2501,5 @@
+     cJSON *update_json = cJSON_ParseWithLength(json, len);
+     if (!update_json) {
++        ml_taildrop_map(NULL);
+         ESP_LOGW(TAG, "Long-poll message: JSON parse failed (%u bytes)", (unsigned)len);
+         return;
+@@ -3266,4 +3270,5 @@
+         case COORD_LONG_POLL:
+             {
+                 uint64_t now = ml_get_time_ms();
++                if (ml_taildrop_changed()) do_send_endpoint_update(ml, &noise);
+
+@@ -3499,4 +3504,5 @@
+         case COORD_RECONNECTING:
+             {
++                ml_taildrop_map(NULL);
+                 uint32_t backoff_ms = 1000 << (reconnect_attempts > 4 ? 4 : reconnect_attempts);
+                 if (backoff_ms > ML_CTRL_BACKOFF_MAX_MS) backoff_ms = ML_CTRL_BACKOFF_MAX_MS;

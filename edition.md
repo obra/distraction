@@ -1,0 +1,96 @@
+# Home and Edition on the Plus
+
+**Server requirement.** The newspaper, offline sync and integration tests depend on local changes to [Edition](https://github.com/obra/edition). Those changes are outside this repository and have not been published upstream. A stock checkout lacks the full [reader API](edition-offline.md#server-contract). You can build Distraction without configuring an Edition server.
+
+## Reading
+
+Open **Edition** from Home. On first use tap **Get sign-in code**. On a phone with Tailscale connected, scan the QR, check the Edition site, compare the code, then approve **Metalio Plus**. Use **Cancel** on the reader to stop waiting. Revoke unwanted tokens in Edition.
+
+- **Paper** opens the latest published edition. Turn the page with the side keys or tap **Next**. At the end, continue into the next section or choose **Topics** to jump to a brief.
+- **Stories** groups news by topic. Each headline has up to three lines from the overview and the names of the outlets. Choose a story and tap an underlined citation or a headline below the overview. **Back** returns to your place in the story. **Mark read** marks just that source and returns. With Sync enabled, topic briefs with citations also offer **Sources**.
+- **Inbox** combines feeds, newest first. **Unread** narrows the view. **All** includes previously read articles. **Feeds** lists subscriptions with unread counts, grouped by category within unread and caught-up feeds. **Next unread feed** advances to another subscription.
+- Tap a headline to open an article. A grouped story opens its sources. The side buttons turn pages of lists and articles. Article text comes from Edition’s extraction when available, then the feed body.
+- **Save** adds the current article to **Saved**. **Unsave** removes it. Opening, paging and going back leave read status alone. **Read & next** marks just the displayed article read and advances.
+- **Home** keeps your open article during the current boot. Return to **Evener** for sessions and dictation.
+
+## Sync
+
+Insert a microSD card before boot. Tap **Sync** at the top right and choose a storage limit. **Done** returns to reading. The latest paper arrives first. Articles arrive in batches while you read. The Plus checks for updates when it reconnects and every 15 minutes while awake. Use **Sync now** for an extra check.
+
+The paper and downloaded sources are available without a network. Tap **Sync** to check the post count, storage use and queued reads. Reconnecting sends read decisions to Edition and preserves newer unread choices made elsewhere. **Save** and **Unsave** require a connection. The removable card contains unencrypted text. See [Edition sync](edition-offline.md) for the server version, selection limits and reconciliation rules.
+
+## Building and testing
+
+The tested CrossPoint layout has two firmware slots. CrossPoint remains in app0. Evener, Edition and [Books](books.md) share app1, the panel, keys and sleep controls. Evener and Edition share a radio worker. Books has its own worker. Home selects built-in screens without rebooting. Adding an app requires rebuilding firmware. The firmware does not load separate executables.
+
+In the [trial build environment](trial/README.md#prepare-and-rehearse-offline), resolve an Edition peer that serves the API on port 8080 and the browser approval page through Tailscale Serve on HTTPS. The build machine needs Tailscale access. Set `EDITION_NODE` to the exact Tailscale host name of your server. This configure option persists in this build directory. Set it to an empty string to omit Edition.
+
+```sh
+make assets
+python3 -B tools/edition_peer.py "$EDITION_NODE" --relay
+# Select that CONFIG_ML_DERP_REGION in the trial sdkconfig.
+cmake -S . -B build-trial -G Ninja -DSDKCONFIG="$PWD/build-trial/sdkconfig" \
+    -DEVENER_TRIAL=ON -DEVENER_SOUND_TRIAL=OFF -DEDITION_NODE="$EDITION_NODE"
+cmake --build build-trial --target app partition-table
+python3 -B tests/trial.py "$BACKUP"
+```
+
+The node name must match exactly one Tailscale peer. The image contains its private address and DNS name. Rebuild if the node changes. API sockets bind to WireGuard. The device code never appears on the panel. The QR uses the pinned HTTPS hostname and short user code. Edition has a separate access record in unencrypted internal NVS shared with CrossPoint. The token is scoped locally to the selected server address. No Edition requests go through the Evener Hub.
+
+Use a local checkout of Edition with the reader changes to run the host tests. The overlay starts a disposable Go test server on loopback. The tests drive the real C++ screens, use a temporary owner and verify the resulting server state. No production credentials or live feeds are needed.
+
+```sh
+make edition-check EDITION_SOURCE=/path/to/edition
+make archive-check offline-check EDITION_SOURCE=/path/to/edition
+make test
+build-host/voice/bin/python -B tests/qr.py
+```
+
+Keep firmware and full backups private. Use the [dual-slot procedure](trial/README.md) and preserve the first boot record and app0. A normal upload can overwrite the fallback.
+
+## Local verification on 24 December 2026 UTC
+
+The Plus reader at `0c24a6e` passed live and offline integration with Edition `8c81fcd`. The live path also passed against `a67fefd`. These runs used disposable loopback databases. The Google Reader adapter completed two-way read and star sync in an isolated NetNewsWire 7.4.1 iOS simulator. See Edition’s `docs/google-reader.md` for that client’s setup and protocol subset.
+
+The ESP32-S31 Home image `home-0c24a6e` measured 5,960,688 bytes, leaving 592,912 bytes in app1. The offline RV32 exercise verified selection, rollback, manual recovery, rejected images and exact restoration of the 16 MiB fixture.
+
+The newspaper build `0c640a9` passed the renderer, network, privacy, card and integration suites with Edition `877e6a4`. The fixture covers the written lead, multiple pages of topic briefs, a two-source overview, tap and side-key paging, sign-in and article read state. The panel can open topics and stories without calling the network worker. A rendered fixture demonstrates layout, not a measurement of physical tap latency.
+
+## Physical verification on 24 December 2026 UTC
+
+### Incremental sync and newspaper
+
+The test used the paired Plus, its existing 64 MiB setting and a live Edition library. The timestamps below are from the Mac’s filtered serial log, rounded to whole seconds.
+
+| Build and event | Measured result |
+| --- | --- |
+| `fc3fe30` with 5 local articles | 365 seconds from Tailscale online to the first additional checkpoint |
+| `b160102` with 69 local articles | 19 seconds to 80 posts, 84 seconds to 251 and 269 seconds to 505 |
+| `b160102` after 307 seconds | 578 posts with nonempty text, a net gain of 509 |
+| `b160102` after restart | 578 posts mounted 21 seconds after Home appeared |
+| `0c640a9` after installation | 1,127 posts mounted 3 seconds after Home appeared. The 35-section paper was saved 14 seconds after Tailscale came online. The next article checkpoint was at 29 seconds. |
+| `0c640a9` after restart | 35 sections and 1,178 posts restored in 3 seconds from Home, before Wi-Fi associated. 1,173 bodies were nonempty and no reads were queued. |
+
+The last run restored the paper at 02:38:22 UTC. Tailscale connected at 02:39:01. The reader saved a fresh copy of the paper eight seconds later and committed 1,181 posts at 02:39:17 without a manual sync. The published edition was dated 23 December and covered 154 articles. A read-only reconstruction of the server’s response budget yielded one lead, 13 topic briefs and 21 story overviews. The set of recent stories can change between requests. The counts above include only indexed posts with a file of the recorded length. Text integrity is checked on open. These runs used different starting counts and live network conditions. They measure checkpoints and startup, not every tap or a full-library download.
+
+### Read reconciliation
+
+Edition `8c81fcd` ran on the existing data volume after two database backups and a migration rehearsal on a restored copy. The migrated library passed a foreign-key check. The Plus reused its existing pairing and selected a 64 MiB card limit.
+
+The one-boot check fetched five posts, stopped Tailscale and the Wi-Fi driver, reopened the card cache and displayed an article. Edition still reported unread at revision zero. **Read & next** wrote one pending decision. The card was reopened and the same decision was present. The driver dropped its reconnect target during suspension, so resuming the driver alone left the article pending. The corrected diagnostic requests that network explicitly. It passed compilation and the bootloader exercise. The live test continued across a restart into daily Home.
+
+At 01:46:47 UTC, `home-fc3fe30` mounted all five posts with one queued read before Wi-Fi associated. At 01:47:17 Tailscale came online and the paired Hub reported navigation and speech readiness. At 01:47:20 the reader reported one submitted, one applied and zero waiting after saving the acknowledgement. An independent query confirmed the read at revision one. A conditional update restored only that article to unread after checking for concurrent changes. A fresh query confirmed revision two, no read time and the original save flag.
+
+The initial download made five posts available about 18 seconds after the tunnel connected. On the daily boot, the first additional article reached a card checkpoint at 01:53:22, six minutes after replay. That build checked metadata across its whole candidate window before the next round of text downloads. At 01:54:17 the card held 53 posts. Another normal boot mounted 53 posts with no pending reads before Wi-Fi associated. These timings measure this library and connection. The full 64 MiB cache was not timed.
+
+## Verification on 23 December 2026
+
+The Plus ran Home build `b803f97` after selecting **Open Evener** in CrossPoint `4671f10`. A full 16 MiB comparison before restart matched the fresh backup with only the app1 sector range changed. The reader restored Wi-Fi and Tailscale. The first sign-in request preceded tunnel readiness. The next request timed out with no WireGuard handshake or data at the Edition peer even though the interface was up.
+
+An inbound Tailscale probe let the Plus receive a real device code and display its QR. After approval the panel reported five inbox items. On a subsequent cold start with per-destination handshakes, the Hub loaded six sessions but the Edition peer saw zero bytes. MicroLink connects to a single DERP region. Its default differed from the Edition host’s region. Use the region reported by the peer lookup above and recheck it if the host moves. Direct UDP can still carry the other connections.
+
+On the same Plus with the matching region, build `9295870` reached both services from cold start without an inbound probe. The Edition host confirmed a handshake 0.31 seconds after the reader requested the relay. The Plus restored its own credential, displayed five headlines and an article, returned to the list, loaded Feeds and returned Home. The test exercised real requests through the normal controls without saving or marking anything read. The first directory load took about 15 seconds. Subsequent directory navigation uses the in-memory list until explicit refresh. Hub navigation and speech availability were also confirmed.
+
+On build `f7d2892` the same physical test followed the book test. The Plus reported five real headlines, a full article, the directory and Home. The directory took about 15 seconds to appear on the first request. Automatic taps were disabled for the persistent build.
+
+The isolated API tests passed on Edition `v2026.12.07` and `v2026.12.19`. They exercise a temporary token, Saved, filtering, reading individual sources, multi-page text and resuming through Home. No live article state was changed by these tests.

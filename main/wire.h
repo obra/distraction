@@ -1,0 +1,40 @@
+#pragma once
+#include "hub.h"
+#include "json.h"
+#include <atomic>
+#include <string_view>
+
+namespace evener {
+struct Subscription;
+enum class Change { None, Closed, Sessions, Content, Active, Idle, ProviderChange, SpeechEnabled, SpeechDisabled };
+Change receive(Subscription& subscription, const std::string& ref);
+
+// A windowed thread/read also includes unrelated daemon diagnostics.
+std::string threadHeader(const std::string& ref);
+Json latestTurns(Subscription& subscription, const std::string& ref, const std::string& params);
+
+struct Wire {
+#ifndef ESP_PLATFORM
+    // The desktop transport always connects to loopback. For a live Hub,
+    // also require the invitation to identify this Mac's advertised endpoint.
+    uint16_t loopbackPort = 0;
+    std::string expectedAuthority{};
+    bool accepts(const Hub& hub) const {
+        return expectedAuthority.empty() || hub.authority() == expectedAuthority;
+    }
+    Json dictate(const Hub& hub, const std::string& pcm, bool final) const;
+#endif
+    // Status is zero until HTTP headers arrive. A cancelled or invalid draft
+    // returns null even when the Hub has already replied with HTTP 200.
+    Json transcribe(const Hub& hub, std::string_view pcm, int* status = nullptr,
+                    const std::atomic<bool>* cancel = nullptr) const;
+    Json edition(const Hub& server, const std::string& path, const std::string& body, int& status,
+                 const std::atomic<bool>* cancel = nullptr) const;
+    std::string claim(const Pairing& pairing) const;
+    std::shared_ptr<Subscription> initialize(const Hub& hub, bool* canTranscribe,
+                                             const std::atomic<bool>* cancel = nullptr) const;
+    Json call(const Hub& hub, const std::string& method, const std::string& params,
+              std::shared_ptr<Subscription>* watch = nullptr, Json* error = nullptr,
+              bool* canTranscribe = nullptr, const std::atomic<bool>* cancel = nullptr) const;
+};
+}

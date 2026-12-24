@@ -1,0 +1,319 @@
+#include "layout.h"
+#include "type.h"
+#include "typefaces.h"
+#include "generated/body/font.h"
+#include "images.h"
+#include <cstdlib>
+#include <algorithm>
+#include <array>
+
+namespace books {
+namespace {
+using namespace evener;
+using namespace plus_font;
+constexpr int top = 66, bottom = 1140;
+constexpr int sizes[] = {30, 35, 42};
+constexpr int margins[] = {26, 42, 64};
+
+const Font& face(const Block& b, size_t offset, int size) {
+    if (!b.baseline.empty() && b.baseline[offset]) return Label();
+    const int mark = b.marks.empty() ? 0 : b.marks[offset];
+    if (b.style == Style::Heading) return Title();
+    if (mark & Code) return Mono();
+    if (b.style == Style::Subheading || mark & Strong)
+        return size == 0 ? SmallBold() : size == 1 ? Bold() : LargeBold();
+    if (b.style == Style::Quote || b.style == Style::Caption || mark & Emphasis)
+        return size == 0 ? SmallItalic() : size == 1 ? Italic() : LargeItalic();
+    return size == 0 ? SmallBook() : size == 1 ? Book() : LargeBook();
+}
+
+size_t after(const std::string& s, size_t pos) {
+    ++pos;
+    while (pos < s.size() && (s[pos]&0xc0) == 0x80) ++pos;
+    return pos;
+}
+
+const Font& fallback() {
+    static const auto other = [] {
+        Font font;
+        font.Open(plus_font_data, plus_font_data_size);
+        return font;
+    }();
+    return other;
+}
+
+// The chapter pass measures each ASCII glyph once per face. Layout keeps
+// source offsets so a user can change type size and retain the same passage.
+class Widths {
+    struct Table {
+        const Font* font = nullptr;
+        std::array<int, 128> width{};
+    };
+    std::array<Table, 12> tables{};
+    Table* current = nullptr;
+public:
+    int operator()(const Font& font, const char* text, size_t n) {
+        auto c = static_cast<unsigned char>(*text);
+        if (n != 1 || c >= 128) {
+            auto m = MeasureText(font, text, n);
+            return m.missing_glyphs ? MeasureText(fallback(), text, n).width : m.width;
+        }
+        if (!current || current->font != &font) {
+            for (auto& t : tables) if (!t.font || t.font == &font) {
+                current = &t;
+                t.font = &font;
+                break;
+            }
+        }
+        auto& w = current->width[c];
+        if (!w) w = MeasureText(font, text, 1).width;
+        return w;
+    }
+};
+
+void dot(Sheet& page, int x, int y) {
+    if (x<0 || y<0 || x>=Sheet::width || y>=Sheet::height) return;
+    page.ink[y*Sheet::stride + x/8] |= 128 >> (x%8);
+}
+
+bool illustrate(Sheet& page, Publication& book, const std::string& path, int y, int width, int height,
+                bool enlarge = false) {
+    auto data = book.member(path);
+    int w = width, h = height;
+    auto* image = book_image(reinterpret_cast<const uint8_t*>(data.data()), data.size(), &w, &h);
+    if (!image) return false;
+    const int sourceWidth = w, sourceHeight = h;
+    if (enlarge && w < width && h < height) {
+        w = std::min(width,sourceWidth*height/sourceHeight);
+        h = std::min(height,sourceHeight*width/sourceWidth);
+    }
+    const int left = (Sheet::width-w)/2, top = y+(height-h)/2;
+    page.pictures.push_back({left,top,left+w,top+h,path});
+
+    // Serpentine error diffusion preserves fine lines and gradients without
+    // a periodic screen pattern. Keep all error inside the illustration.
+    std::vector<int> row(w+2), next(w+2);
+    for (int j=0; j<h; ++j) {
+        int step = j%2 ? -1 : 1;
+        auto* scan = image + (j*sourceHeight/h)*sourceWidth;
+        for (int i=step == 1 ? 1 : w; i>=1 && i<=w; i+=step) {
+            int value = std::clamp(scan[(i-1)*sourceWidth/w] + row[i]/16, 0, 255);
+            if (value<128) dot(page,left+i-1,top+j);
+            int error = value < 128 ? value : value-255;
+            row[i+step] += 7*error;
+            next[i-step] += 3*error;
+            next[i] += 5*error;
+            next[i+step] += error;
+        }
+        row.swap(next);
+        std::fill(next.begin(),next.end(),0);
+    }
+    free(image);
+    return true;
+}
+}
+
+std::shared_ptr<Sheet> Layout::illustration(Publication& book, const std::string& path) const {
+    auto image = std::make_shared<Sheet>();
+    if (!illustrate(*image,book,path,16,Sheet::width-32,Sheet::height-32,true)) return {};
+    return image;
+}
+
+bool Layout::fontReady() const { return fonts && fonts->ready; }
+
+void Layout::compose(const Chapter& chapter, Format format, size_t section,
+                     Publication* book, const std::string& root) {
+    fonts.reset();
+    fonts = std::make_shared<Fonts>(chapter,format.font,book,root);
+    pages.clear();
+    style = format;
+    Widths widths;
+    int y = top;
+    const int em = sizes[style.size], margin = margins[style.margin];
+    auto place = [&](Line line) {
+        if (pages.empty() || y == top)
+            pages.push_back({{section, line.block, line.first}, {}});
+        pages.back().lines.push_back(line);
+    };
+    for (size_t i = 0; i < chapter.blocks.size(); ++i) {
+        auto& b = chapter.blocks[i];
+        bool heading = b.style == Style::Heading || b.style == Style::Subheading;
+        if (b.newPage) y = top;
+        if (!b.media.empty()) {
+            int height = chapter.blocks.size() == 1 ? bottom-top : 255;
+            if (y+height > bottom) y = top;
+            place({i, 0, 0, margin, y, height, 0});
+            y += height+14;
+            continue;
+        }
+        const int leading = b.style == Style::Heading ? 62 : em+6+style.leading*6;
+        const int inset = margin + (b.style == Style::Quote ? 32 : 0);
+        const int indent = b.style == Style::Body && i && chapter.blocks[i-1].style == Style::Body &&
+                           chapter.blocks[i-1].media.empty() && b.align == Align::Default ? em : 0;
+        if (y > top) y += heading ? 22 : b.style == Style::Verse ? 0 : 6;
+        if (y + (heading ? 3 : 2)*leading > bottom) y = top;
+        for (size_t start = 0; start < b.text.size();) {
+            if (y+leading > bottom) y = top;
+            int x = inset + (start ? (b.style == Style::List ? em : 0) : indent);
+            const int room = Sheet::width-inset-x;
+            int used = 0, spaces = 0, fit = 0, fitSpaces = 0;
+            bool hyphen = false, eastAsian = false, opening = false;
+            size_t end = start, cut = start;
+            while (end < b.text.size()) {
+                auto next = after(b.text, end);
+                auto token = std::string_view(b.text).substr(end,next-end);
+                if (token == "\u00ad") {
+                    int width = widths(face(b,end,style.size),"-",1);
+                    if (used && used+width<=room) {
+                        cut = next;
+                        fit = used+width;
+                        fitSpaces = spaces;
+                        hyphen = true;
+                    }
+                    end = next;
+                    continue;
+                }
+                // Permit breaks between ideographs and kana, keeping opening
+                // and closing punctuation attached to their neighbours.
+                bool wide = token.size() == 3 && uint8_t(token.front()) >= 0xe3;
+                bool closing = wide && std::string_view("、。）」』】！？：；，．･").find(token) != token.npos;
+                if (token == " " || ((wide || eastAsian) && !closing && !opening)) {
+                    cut = end;
+                    fit = used;
+                    fitSpaces = spaces;
+                    hyphen = false;
+                }
+                opening = wide && std::string_view("（「『【").find(token) != token.npos;
+                eastAsian = wide;
+                if (token == " ") ++spaces;
+                auto* glyph = fonts->lookup(b,end,next-end,face(b,end,style.size).spec().pixels);
+                int w = glyph ? glyph->advance : widths(face(b,end,style.size),b.text.data()+end,next-end);
+                if (used+w > room && end != start) break;
+                used += w;
+                end = next;
+            }
+            int extra = 0;
+            if (end < b.text.size() && cut > start) {
+                end = cut;
+                used = fit;
+                spaces = fitSpaces;
+                if (style.justified && spaces && room-used <= spaces*em/3 &&
+                    b.align == Align::Default && (b.style == Style::Body || b.style == Style::Quote))
+                    extra = room-used;
+            }
+            if (b.align == Align::Right) x += room-used;
+            if (b.align == Align::Center || (b.align == Align::Default &&
+                (b.style == Style::Heading || b.style == Style::Caption))) x += (room-used)/2;
+            // When one line would be stranded at the top, bring a second
+            // line over from the same paragraph without changing its anchor.
+            if (y == top && start && end == b.text.size() && !pages.empty()) {
+                auto& prior = pages.back().lines;
+                if (prior.size() >= 3 && prior[prior.size()-3].block == i) {
+                    auto carry = prior.back();
+                    prior.pop_back();
+                    carry.y = top+leading-12;
+                    place(carry);
+                    y += leading;
+                }
+            }
+            place({i, start, end, x, y+leading-12, extra, spaces,
+                   hyphen && end == cut && end < b.text.size()});
+            y += leading;
+            start = end;
+            if (b.style != Style::Verse)
+                while (start < b.text.size() && b.text[start] == ' ') ++start;
+        }
+        if (heading) y += 14;
+    }
+}
+
+std::shared_ptr<Sheet> Layout::specimen(Publication& book) const {
+    Chapter sample;
+    for (auto text : {"The light on the water", "turned the rails to silver."}) {
+        auto& block = sample.blocks.emplace_back();
+        block.text = text;
+        block.marks.assign(block.text.size(),0x10);
+        block.align = Align::Center;
+    }
+    Layout preview;
+    preview.style = style;
+    preview.fonts = fonts;
+    int leading = sizes[style.size]+6+style.leading*6;
+    Page page{};
+    for (size_t i=0; i<sample.blocks.size(); ++i) {
+        auto& b = sample.blocks[i];
+        int width = 0;
+        Widths widths;
+        for (size_t j=0; j<b.text.size(); ++j) {
+            auto glyph = fonts->lookup(b,j,1,sizes[style.size]);
+            width += glyph ? glyph->advance : widths(face(b,j,style.size),b.text.data()+j,1);
+        }
+        page.lines.push_back({i,0,b.text.size(),std::max(0,(Sheet::width-width)/2),1080+int(i)*leading,0,0});
+    }
+    preview.pages.push_back(std::move(page));
+    return preview.render(book,sample,0);
+}
+
+size_t Layout::pageAt(Location location) const {
+    auto found = std::upper_bound(pages.begin(), pages.end(), location,
+        [](Location l, const Page& p) { return l < p.start; });
+    return found == pages.begin() ? 0 : size_t(found-pages.begin()-1);
+}
+
+std::shared_ptr<Sheet> Layout::render(Publication& book, const Chapter& chapter, size_t page) const {
+    auto sheet = std::make_shared<Sheet>();
+    if (page >= pages.size()) return sheet;
+    Surface1bpp surface{sheet->ink.data(), sheet->ink.size(), Sheet::width, Sheet::height, Sheet::stride, true};
+    for (auto& line : pages[page].lines) {
+        auto& b = chapter.blocks[line.block];
+        if (!b.media.empty()) {
+            if (!illustrate(*sheet, book, b.media, line.y, Sheet::width-2*line.x, line.extra)) {
+                std::string alt = b.text.empty() ? "Illustration unavailable" : b.text;
+                DrawText(Label(), surface, alt.data(), alt.size(), line.x, line.y+line.extra/2);
+            }
+            continue;
+        }
+        int x = line.x, spaces = 0;
+        if (b.style == Style::Quote)
+            for (int y = line.y-sizes[style.size]; y <= line.y+7; ++y)
+                for (int j = 0; j < 3; ++j) dot(*sheet, margins[style.margin]+j, y);
+        for (size_t start = line.first; start < line.end;) {
+            const auto& font = face(b, start, style.size);
+            const char* text = b.text.data()+start;
+            size_t end = after(b.text, start);
+            if (std::string_view(text,end-start) == "\u00ad") {
+                start = end;
+                continue;
+            }
+            bool linked = !b.marks.empty() && (b.marks[start]&Reference);
+            auto* run = &font;
+            if (end > start+1 && MeasureText(font, text, end-start).missing_glyphs) run = &fallback();
+            int left = x;
+            int shift = b.baseline.empty() ? 0 : b.baseline[start];
+            int baseline = line.y - (shift > 0 ? sizes[style.size]/3 : shift < 0 ? -6 : 0);
+            if (auto* glyph = fonts->lookup(b,start,end-start,font.spec().pixels)) {
+                glyph->paint(*sheet,x,baseline);
+                x += glyph->advance;
+            } else x = DrawText(*run, surface, text, end-start, x, baseline).end_x;
+            if (*text == ' ' && line.extra) {
+                x += ((spaces+1)*line.extra/line.spaces) - (spaces*line.extra/line.spaces);
+                ++spaces;
+            }
+            if (linked) {
+                for (int j = left; j < x; ++j) dot(*sheet, j, line.y+6);
+                for (auto& link : chapter.links) {
+                    if (link.block != line.block || start < link.first || start >= link.end) continue;
+                    auto& links = sheet->links;
+                    if (!links.empty() && links.back().target == link.target && links.back().bottom == line.y+12)
+                        links.back().right = x;
+                    else links.push_back({left, line.y-sizes[style.size], x, line.y+12, link.target});
+                    break;
+                }
+            }
+            start = end;
+        }
+        if (line.hyphen) DrawText(face(b,line.end-1,style.size),surface,"-",1,x,line.y);
+    }
+    return sheet;
+}
+}

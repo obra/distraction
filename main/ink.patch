@@ -1,0 +1,11 @@
+--- my_waveform.c
++++ my_waveform.c
+@@ -300,4 +300,8 @@
+         const int frames=endpoint==0 ? 7 : 8;
+         for (int f=0;f<frames;++f) lut_or(s_short_du_data,f,to,from,action);
+     }
++    // FreeInk E0470A14-AF conditioning. Scanning undriven paper repeatedly
++    // darkens it around the edges. Keep the stock eight-phase drive length.
++    for (int f=4;f<8;++f) lut_or(s_short_du_data,f,0,0,1);
++    for (int f=0;f<2;++f) lut_or(s_short_du_data,f,15,15,2);
+ }

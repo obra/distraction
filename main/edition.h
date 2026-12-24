@@ -1,0 +1,123 @@
+#pragma once
+#include "hub.h"
+#include <memory>
+#include <atomic>
+#include <mutex>
+
+namespace evener {
+struct Wire;
+class Archive;
+class EditionSync;
+enum class News { None, Pair, Cancel, Inbox, Feeds, Saved, Unread, All, Open, Back, Previous, Next, Refresh, Save, ReadNext, NextFeed,
+                  Storage, Budget, Sync, Paper, Topics, Stories, Section, Sources, Citation };
+struct NewsRequest {
+    News action = News::None;
+    size_t row = 0;
+};
+struct Feed {
+    std::string id, name, category;
+    int unread;
+};
+struct Story {
+    std::string id, title, source, date, text;
+    bool read = false, saved = false;
+    std::vector<Story> sources;
+    std::string feed;
+    int64_t revision = -1;
+};
+struct DownloadStatus {
+    bool card = false, syncing = false;
+    unsigned budget = 0;
+    size_t available = 0, waiting = 0, bytes = 0;
+    int64_t completed = 0;
+    std::string message;
+};
+struct Credit {
+    std::string outlet, title;
+};
+struct Section {
+    std::string kind, title, text, topic;
+    std::vector<Credit> credits;
+    int count = 0;
+    std::vector<std::string> sources;
+};
+struct Paper {
+    std::string date;
+    std::vector<Section> sections;
+};
+struct Issue {
+    std::shared_ptr<const Paper> paper;
+    bool front = false;
+    News contents = News::None;
+    size_t section = 0;
+    const Section* brief() const {
+        return paper && section < paper->sections.size() ? &paper->sections[section] : nullptr;
+    }
+    static constexpr size_t pageSize = 5, feedRows = 9, storyRows = 3;
+    std::string url, code, error;
+    DownloadStatus offline;
+    bool local = false, storage = false;
+    bool paired = false, busy = false, all = false, directory = false;
+    std::string scope = "all", name = "All feeds", feed, next;
+    std::vector<std::string> pages;
+    std::vector<Feed> feeds;
+    std::vector<Story> stories;
+    std::shared_ptr<const Story> article;
+    size_t nextFeed = std::string::npos;
+    size_t group = std::string::npos, offset = 0, selected = 0;
+    bool grouped() const { return group < stories.size(); }
+    const std::vector<Story>& rows() const { return grouped() ? stories[group].sources : stories; }
+    bool earlier() const { return directory || grouped() ? offset > 0 : !pages.empty(); }
+    bool later() const {
+        if (directory) return offset + feedRows < feeds.size();
+        return grouped() ? offset + pageSize < rows().size() : !next.empty();
+    }
+};
+
+// One network worker owns the token, polling timer and all server requests.
+// Only immutable reading data and the short approval code cross to the panel.
+class Edition {
+public:
+    Edition(const Wire& wire, Hub server, std::string site, bool (*save)(const Hub&));
+    void submit(NewsRequest request);
+    void configure(std::string root, unsigned mib, bool (*write)(unsigned));
+    void interrupt() { interrupted = true; }
+    void work(bool online, int64_t now, bool foreground = true);
+    std::shared_ptr<const Issue> view();
+    const std::string& host() const { return server.host; }
+
+private:
+    const Wire& wire;
+    Hub server;
+    std::string site;
+    bool (*save)(const Hub&);
+    std::mutex mutex;
+    std::shared_ptr<const Issue> current;
+    std::shared_ptr<const Paper> latest;
+    NewsRequest pending;
+    std::string deviceCode, cardRoot, cardError;
+    unsigned budget = 0;
+    bool (*writeBudget)(unsigned) = nullptr;
+    std::shared_ptr<Archive> cache;
+    std::shared_ptr<EditionSync> sync;
+    std::atomic<bool> interrupted = false;
+    bool mountNeeded = false, connected = false;
+    int64_t syncAt = 0;
+    bool mount(unsigned mib);
+    void describe(Issue& issue);
+    void storage(Issue& issue, NewsRequest request, bool online);
+    void background(bool online, int64_t now, bool foreground);
+    bool downloaded(Issue& issue);
+    void cachedFeeds();
+    std::vector<Feed> directory;
+    size_t feedOffset = 0;
+    int64_t pollAt = 0, expires = 0, interval = 0;
+    bool polling(Issue& issue, int64_t now);
+    void navigate(Issue& issue, NewsRequest request, int64_t now);
+    void fetchPaper(Issue& issue);
+    bool stream(Issue& issue);
+    void open(Issue& issue, size_t row);
+    void change(Issue& issue, bool saveArticle);
+    void publish(const Issue& issue);
+};
+}

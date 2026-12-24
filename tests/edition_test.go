@@ -1,0 +1,186 @@
+// Run as an overlay in Edition's API test package. The Plus client only sees
+// an ephemeral loopback server. No real device codes or subscriptions are used.
+package api_test
+
+import (
+	"bufio"
+	"context"
+	"fmt"
+	"os"
+	"os/exec"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestMetalioEdition(t *testing.T) {
+	s := newAuthTestServer(t, false)
+	ctx := context.Background()
+	user, err := s.authService.SetupOwner(ctx, "reader", "a disposable local reader password")
+	if err != nil {
+		t.Fatal(err)
+	}
+	app := apiTestApp{db: s.db}
+	feed := app.seedFeed(t, ctx, "https://example.org/feed", "Field Notes")
+	other := app.seedFeed(t, ctx, "https://example.net/feed", "The Dispatch")
+	now := time.Now().UTC()
+	a := app.seedArticle(t, ctx, feed, "first", now, false)
+	b := app.seedArticle(t, ctx, other, "second", now.Add(-time.Minute), false)
+	for i := 0; i < 9; i++ {
+		app.seedArticle(t, ctx, feed, fmt.Sprintf("day-%d", i), now.Add(-time.Duration(i+2)*time.Hour), false)
+	}
+	app.seedCluster(t, ctx, "Two views of the harbor", a, b)
+	if _, err = s.db.Exec(ctx, "UPDATE articles SET content_text = ?, extracted_text = ? WHERE id = ?", "A short preview", strings.Repeat("From the harbor, the island looks close enough to touch.\n\n", 80), a); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(os.Getenv("METALIO_TEST"), strings.TrimPrefix(s.server.URL, "http://127.0.0.1:"))
+	output, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	input, err := cmd.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd.Stderr = os.Stderr
+	if err = cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer cmd.Process.Kill()
+	reader := bufio.NewScanner(output)
+	if !reader.Scan() {
+		t.Fatal("expected a pairing code")
+	}
+	if _, _, err = s.deviceAuth.Approve(ctx, reader.Text(), &user.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	fmt.Fprintln(input, "approved")
+	input.Close()
+	if err = cmd.Wait(); err != nil {
+		t.Fatal(err)
+	}
+	if !app.articleReadState(t, ctx, a) || app.articleReadState(t, ctx, b) {
+		t.Fatal("only the chosen source should be read")
+	}
+}
+
+func TestMetalioOffline(t *testing.T) {
+	s := newAuthTestServer(t, false)
+	ctx := context.Background()
+	user, err := s.authService.SetupOwner(ctx, "reader", "local-only disposable account")
+	if err != nil {
+		t.Fatal(err)
+	}
+	token, raw, err := s.tokens.CreateToken(ctx, "test reader", &user.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	app := apiTestApp{db: s.db}
+	f := app.seedFeed(t, ctx, "https://field.invalid/rss", "Field Notes")
+	g := app.seedFeed(t, ctx, "https://mail.invalid/rss", "The Dispatch")
+	now := time.Now().UTC()
+	execSQL := func(query string, args ...any) {
+		t.Helper()
+		if _, err := s.db.Exec(ctx, query, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	first := app.seedArticle(t, ctx, f, "harbor", now, false)
+	second := app.seedArticle(t, ctx, g, "fog", now.Add(-time.Minute), false)
+	app.seedCluster(t, ctx, "Offshore weather", first, second)
+	var articles []int64
+	for i := 0; i < 130; i++ {
+		articles = append(articles, app.seedArticle(t, ctx, f, fmt.Sprintf("story-%03d", i), now.Add(-time.Duration(i+2)*time.Hour), false))
+	}
+	execSQL("UPDATE articles SET url='https://example.org/harbor' WHERE id=?", first)
+	execSQL("UPDATE story_clusters SET overview_md='The [harbor master](https://example.org/harbor) reopened the channel at dawn. The island ferry crew reported clear water on the first run, while the coast guard still saw patches of fog near the outer buoy. Both crews expect regular sailings by noon.'")
+	execSQL("INSERT INTO editions(title,period_start,period_end,summary_md,summary_html,source_article_count) VALUES ('The morning edition','2026-12-23','2026-12-24',?,'',132)", `**Harbor traffic resumes** after a night of dense fog. [Two crews](https://example.org) saw the lighthouse beam just before dawn. By seven the first ferry had crossed the channel, carrying a full deck of bicycles.
+
+**Across the bay**
+
+The harbor master expects a busy afternoon. Fishing boats have the early tide, leaving the water clear for the school regatta. The best view is from the steps below the old customs house.
+
+**On the islands**
+
+Three boats are bringing books to the little libraries along the coast. The last one is due at the north pier before sunset. Volunteers will be there with carts to carry the boxes up the hill.`)
+	execSQL("INSERT INTO edition_topic_briefs(edition_id,topic_name,topic_slug,summary_md,summary_html,cited_article_ids,story_count) SELECT id,'World','world','Morning news from the coast.','',json_array(?),1 FROM editions", first)
+	for i, name := range []string{"Science and the sea", "Transport", "Arts and letters", "Sport", "Fishing", "Local government"} {
+		execSQL("INSERT INTO edition_topic_briefs(edition_id,topic_name,topic_slug,sort_order,summary_md,summary_html,cited_article_ids,story_count) SELECT id,?,?,?,'A dispatch from the harbor.','',json_array(?),? FROM editions", name, fmt.Sprintf("topic-%d", i), i+1, second, 2+i)
+	}
+	coast := app.seedTopic(t, ctx, "transport", "Transport")
+	app.assignTopic(t, ctx, first, coast)
+	execSQL("UPDATE edition_topic_briefs SET topic_id=? WHERE topic_name='Transport'", coast)
+	arts := app.seedTopic(t, ctx, "arts", "Arts and letters")
+	execSQL("UPDATE edition_topic_briefs SET topic_id=? WHERE topic_name='Arts and letters'", arts)
+	for i, item := range []struct {
+		title, body string
+		topic       int64
+	}{
+		{"The last train to the ferry", "The new timetable gives passengers ten minutes to change at the pier. The last evening train will now wait for the ferry on stormy nights.", coast},
+		{"A bookshop for the outer islands", "A restored pilot boat will carry a thousand titles to the islands this spring. Its owner has spent two years collecting orders by post.", arts},
+		{"Notes from the salt marsh", strings.Repeat("A field guide follows the changing seasons across the wide tidal flats. ", 14), arts},
+	} {
+		member := articles[40+i]
+		app.assignTopic(t, ctx, member, item.topic)
+		group := app.seedCluster(t, ctx, item.title, member, articles[50+i])
+		execSQL("UPDATE story_clusters SET overview_md=?,last_published_at=? WHERE id=?", item.body, now.Add(-time.Duration(i+2)*time.Hour).Format(time.RFC3339Nano), group)
+	}
+	execSQL("UPDATE articles SET title='A dispatch from the island ferry' WHERE id=?", second)
+	execSQL("UPDATE articles SET content_text='A short dispatch.'")
+	body := "At first light, the fog rolled back far enough to see the end of the pier. Beyond it, a narrow band of clear water separated the fishing boats from the gray sky.\n\nBy seven, the tide had turned. Three boats left the harbor in single file, following the outer edge of the sandbar.\n\n"
+	body += strings.Repeat("海 wind\n", (22500-len(body))/9)
+	body += strings.Repeat(" ", 22500-len(body))
+	execSQL("UPDATE articles SET extracted_text=?, is_saved=1, title='Morning on the breakwater' WHERE id=?", body, first)
+	for i, title := range []string{"The lighthouse keeper’s winter log", "Mapping the shallow channels", "When the ferry stopped at every island", "A new home for the boatyard"} {
+		execSQL("UPDATE articles SET title=? WHERE guid=?", title, fmt.Sprintf("story-%03d", i))
+	}
+	cmd := exec.Command(os.Getenv("METALIO_TEST"), strings.TrimPrefix(s.server.URL, "http://127.0.0.1:"), t.TempDir())
+	input, err := cmd.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	output, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd.Stderr = os.Stderr
+	if err = cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer cmd.Process.Kill()
+	fmt.Fprintln(input, raw, first, second)
+	reader := bufio.NewScanner(output)
+	expect := func(name string) {
+		t.Helper()
+		if !reader.Scan() || reader.Text() != name {
+			t.Fatalf("reader did not reach %s", name)
+		}
+	}
+	expect("offline")
+	// An explicit later unread must survive even when the old value was false.
+	execSQL("UPDATE articles SET is_read=0 WHERE id=?", first)
+	execSQL("UPDATE articles SET is_read=1 WHERE guid='story-024'")
+	execSQL("DELETE FROM articles WHERE guid='story-025'")
+	execSQL("UPDATE articles SET content_text='Second edition' WHERE guid='story-026'")
+	fmt.Fprintln(input, "reconnect")
+	expect("updated")
+	// A warm card should gain hundreds of complete posts in tens of
+	// transfers even when the oldest pages have to be revisited as well.
+	for i := 0; i < 550; i++ {
+		app.seedArticle(t, ctx, f, fmt.Sprintf("batch-%03d", i), now.Add(time.Duration(i+1)*time.Minute), false)
+	}
+	execSQL("UPDATE articles SET content_text=? WHERE guid LIKE 'batch-%'", strings.Repeat("Delivery ✓ ", 153))
+	fmt.Fprintln(input, "arrivals")
+	expect("downloaded")
+	if app.articleReadState(t, ctx, first) || !app.articleReadState(t, ctx, second) {
+		t.Fatal("failed to reconcile independent reads")
+	}
+	if err = s.tokens.DeleteToken(ctx, token.ID, user.ID); err != nil {
+		t.Fatal(err)
+	}
+	fmt.Fprintln(input, "revoked")
+	input.Close()
+	if err = cmd.Wait(); err != nil {
+		t.Fatal(err)
+	}
+}

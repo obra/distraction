@@ -1,0 +1,55 @@
+#pragma once
+#include "edition.h"
+#include <map>
+#include <set>
+
+namespace evener {
+struct Post {
+    std::string id, feed, title, date, cluster, headline, version, digest;
+    int64_t revision = 0;
+    size_t bytes = 0;
+    bool read = false, saved = false;
+    bool operator==(const Post&) const = default;
+};
+
+// The Edition worker owns the card. The panel only sees an Issue copied from it.
+class Archive {
+public:
+    using Reads = std::map<std::string,int64_t>;
+    static constexpr size_t maxPosts = 3072, maxText = 384*1024;
+    bool mount(const std::string& root, const Hub& account, unsigned mib);
+    bool identify(const std::string& library, const std::string& generation);
+    bool commit();
+    bool updatePaper(const std::string& data);
+    std::shared_ptr<const Paper> paper;
+    void report(const char* stage) const;
+    bool mark(const std::string& id, int64_t revision);
+    bool acknowledge(const std::vector<std::string>& ids);
+    const Post* find(const std::string& id) const;
+    size_t offset(const Post& post) const;
+    bool fits(const Post& post) const;
+    bool append(const Post& post, size_t at, const std::string& chunk);
+    std::string text(const std::string& id) const;
+    size_t used() const;
+    size_t cost(size_t bytes) const;
+    size_t space(unsigned mib) const;
+    bool resize(unsigned mib, const std::string& held);
+    bool discard(const std::string& id);
+
+    std::string library, generation;
+    unsigned limit = 0;
+    int64_t completed = 0;
+    std::vector<Feed> feeds;
+    std::map<std::string,Post> posts;
+    Reads pending;
+private:
+    std::string folder, key;
+    size_t paperBytes = 0, cluster = 4096, catalogBytes = 0, readsBytes = 0;
+    unsigned paperNumber = 0, catalogNumber = 0, readsNumber = 0;
+    std::set<std::string> obsolete;
+    std::string body(const Post& post) const;
+    bool saveReads(const Reads& reads);
+    bool load(const std::string& name, unsigned& sequence, std::string& data, size_t& size) const;
+    bool store(const std::string& name, unsigned& sequence, const std::string& data, size_t& size) const;
+};
+}

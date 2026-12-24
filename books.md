@@ -1,0 +1,131 @@
+# Books on the Plus
+
+## Read on the device
+
+Open **Home → Books**. Read the included *The Tidal Railway* or browse a microSD card. Put DRM-free, reflowable EPUBs in the card root or folders. Insert the card before boot. **Rescan** rereads the current folder on a mounted card. A card is optional. Books works without Wi-Fi, Tailscale, Edition or a Hub.
+
+[Send books and fonts by Taildrop](transfers.md) while the Plus is awake. **Books → Taildrop** shows the name to pick on your Mac or phone. It can receive while you read. Return to the Library or tap **Rescan** to see new books on the root shelf. Up to three recent arrivals can appear ahead of your reading history until opened or restarted.
+
+| Gesture | Action |
+| --- | --- |
+| Upper or lower side key | Previous or next page, also in the shelf, contents and bookmarks |
+| Tap the left or right edge | Turn one page, continuing across chapters |
+| Tap an illustration | Fill the page. Tap anywhere to return to the same passage. |
+| Tap the center of a text page | Open the book menu |
+| Tap the page number at the bottom right | Clear residual ink and redraw this page in place |
+| Tap the top right | Add or remove a bookmark |
+| Tap underlined text | Follow an internal link. Use the top-left arrow to return. |
+| **Contents** | Jump to a chapter or a linked passage |
+| **Reading settings** | Choose a typeface, size, line spacing, margins and alignment. The sample below previews your selection. Tap **Read** to resume. |
+| **Library** | Return to your shelf |
+| **Home** | Switch apps. Return to Books to resume. |
+
+To see the drawing at the start of the included story, select **Contents → The last train**. Use a side key to turn a page covered by a picture.
+
+### Choose a font
+
+Open **Reading settings → Typeface**. Choose **Source Serif** for the book face, **Grotesk** for a sans serif, or **Publisher** to use fonts embedded in the EPUB. Put TTF, OTF or TTC files in a folder named `Fonts` at the root of the microSD card. Reopen the picker to scan the folder. Select a file by name. The first face of a collection is used. If the reader cannot open the font, it keeps the preference and uses Source Serif for that section.
+
+The picker lists up to 61 files with names up to 120 bytes. Each section can load up to eight publisher faces, 2.5 MiB per file and 3.5 MiB combined. Local CSS URLs resolve from their own stylesheet. The reader does not contact font servers. The Japanese fallback includes kana, half-width forms and both JIS X 0208 kanji levels. Coverage beyond those sets depends on the selected face.
+
+Books keeps text locations, bookmarks and reading settings in internal NVS. Each location refers to a spine item, paragraph and byte offset. This lets the reader reflow text without relying on a fixed page number. Replacing a file at the same path can invalidate old locations. The progress bar and page numbers apply to the current chapter. The chapter counter follows the spine, which may include front matter or notes.
+
+The shelf promotes up to three recent books. The history budget is 2,000 bytes for up to 16 recent books and 32 marks per book. Long paths or many marks reduce the number of older records that fit. The device coalesces rapid page turns for two seconds before requesting a save. Abrupt power loss can lose recent turns. No history is written to the card or sent to a server. Internal storage is shared with the recovery firmware.
+
+## Use the Mac simulator
+
+With the [simulator dependencies](firmware.md#run-the-desktop-simulator) and submodules installed, run one of the following commands in this repository.
+
+```sh
+make books-simulator
+make books-simulator CARD="/path/to/a/folder/of/books"
+```
+
+Click where you would tap, and use the arrow or Page Up and Page Down keys. **Home** or Escape closes this standalone preview. It uses the same one-bit renderer as the Plus. Desktop progress lives only in that process. It does not start audio or connect to the Hub.
+
+## Rendering and limits
+
+The archive reader uses miniz and pugixml for the container, package, spine, EPUB 2 NCX and EPUB 3 navigation. The layout engine supports headings, emphasis, quotations, ordered and unordered lists, basic tables, captions, preformatted lines, superscripts, subscripts and internal notes. A discretionary hyphen appears only at a line break. Japanese line breaking keeps common punctuation attached to adjacent text. Simple element, class and ID selectors can set alignment, family, weight, italics, visibility and page breaks. See [EPUB 3.3](https://www.w3.org/TR/epub-33/) for the underlying format.
+
+The reader keeps a window of three one-bit pages in the active chapter and prepares the next one while the current one is displayed. Each 684 × 1216 sheet takes 104,576 bytes before metadata. Crossing a chapter boundary requires opening and laying out another section. Use **Settings → Clean screen** to clear ghosting. The book view ignores unrelated radio updates.
+
+PNG scanlines and baseline JPEG blocks are reduced into a page-sized buffer, composited on paper and dithered with serpentine error diffusion. An image may occupy an entire spine entry. The reader accepts up to 2 MiB per image and up to 4,096 pixels in either dimension. Progressive JPEG and first-frame GIF decoding use a full raster and are limited to 800,000 source pixels. Unsupported pictures use alternate text when present. The folder limit is 4,096 entries, the archive limit is 10,000 members and the maximum expanded chapter markup is 1.5 MiB.
+
+This is a reflowable reader. It has no DRM support, embedded font deobfuscation, complete CSS cascade, general SVG renderer, complex-script shaping, vertical writing, fixed-layout fidelity, search or annotations beyond bookmarks. Scripts and videos do not run.
+
+## Page turns on the Plus
+
+[FreeInk’s Plus display notes](https://github.com/Free-Ink/freeink-sdk/blob/3b5b9b60ec6ef086498862cbbd8784c8eeda6c80/docs/metalio-eink4-plus-support.md) and its [panel driver](https://github.com/Free-Ink/freeink-sdk/blob/3b5b9b60ec6ef086498862cbbd8784c8eeda6c80/libs/display/FreeInkDisplay/src/driver/EpdiyDriver.cpp) describe the path used by the local CrossPoint fork. The Plus has an eight-phase binary waveform in addition to the stock twenty-phase table. Books uses all eight phases with the [same black and white conditioning](https://github.com/Free-Ink/epdiy/blob/76d3793abf81f0bf9a7c1818495cd76d7679314f/src/waveforms/my_waveform.c) and keeps the rails powered for at most 650 ms after a fast turn. It releases them immediately after the final cleanup phase. Sleep and flash drain the panel under the same lock. The startup clear, explicit clean, password concealment and error recovery keep the long waveform. The reader transposes portrait tiles eight pixels at a time and expands native bytes directly to panel nibbles.
+
+On 23 December 2026 the diagnostic trial used the real screen controls to turn between the same cached pages of *The Tidal Railway*. It waited 1.4 seconds before three of the reverse turns. Timing runs from accepting the action until the input loop observes a successful displayed revision. It includes waiting for the library worker, drawing, rotation, queuing, power and panel drive. It excludes physical key debounce and optical settling after the driver returns. The test uses a private reading position and does not save it.
+
+| One-boot diagnostic | Turns | Median | Range |
+| --- | ---: | ---: | ---: |
+| 3f2d245, original display path | 11 | 980 ms | 970–990 ms |
+| fe4e115, fast display path | 11 | 210 ms | 206–382 ms |
+| 3e3a8ab, with images and typefaces | 11 | 205 ms | 204–310 ms |
+| 3e3a8ab, panel already powered | 8 | 205 ms | 204–206 ms |
+| 3e3a8ab, after a pause | 3 | 302 ms | 300–310 ms |
+
+The last two rows break down the 11 turns above them. Median panel drive went from 343 to 175 ms. Expansion went from 62 to 7 ms. The display worker can preempt the caller during queue submission, so the paint and display intervals overlap. Use `turn_us` for comparisons. No personal book was opened.
+
+### Managing ghosting
+
+On the Plus, scanning the screen repeatedly can darken even areas that stay white. FreeInk [documents the placement of white pulses](https://github.com/Free-Ink/epdiy/blob/76d3793abf81f0bf9a7c1818495cd76d7679314f/src/waveforms/my_waveform.c#L483-L501). The first test (`3363dd4`) extended only black-to-white transitions. In 41 alternating turns the median was 215 ms, but the shelf looked gray and blotchy. A separate full clear restored a clean background.
+
+The [display policy](main/paper.h) applies to all the apps. It estimates ink erased by sampling pairs of pixels. A change that clears at least 1% of the panel schedules one cleanup after 250 ms of quiet. Only the latest page qualifies. The waveform uses **every** pixel in that page's transition map. It drives white on both kinds of white destination, leaves text alone and ends with three neutral phases. Only the panel worker can start this pass, with the rails already on. Lock, standby, flash access and new page requests take precedence.
+
+A substantial change that reaches 45% accumulated erased area or follows seven partial scans uses one full-panel GC16 cycle instead. This slower clean runs as part of the change. No periodic timer redraws a static page. For a stubborn afterimage tap the page number for the longer manual clear.
+
+### Checking paper while idle
+
+A clean-looking frame at the end of a draw can still darken while the page is motionless. In trial `929a2bc` the shelf's last white pass finished at 20:13:21.142 UTC and the next operation started ten seconds later. The tester saw the background darken during the pause. Additional redraws cannot explain that interval.
+
+At startup the reader uses the [TPS65185 kick-back measurement](https://www.ti.com/lit/ds/symlink/tps65185.pdf#page=21), averaging eight samples during neutral scans. The [FreeInk Plus driver](https://github.com/Free-Ink/freeink-sdk/blob/3b5b9b60ec6ef086498862cbbd8784c8eeda6c80/libs/display/FreeInkDisplay/src/driver/EpdiyDriver.cpp#L521-L566) accepts 500–3500 mV. A failed or out-of-range measurement leaves the board default of 1200 mV in use. Values refer to the magnitude of the negative common-electrode voltage. The setting is volatile. No permanent PMIC setting changes.
+
+After a quiet page's white pass, the display worker requests power-off immediately. It reads VCOM_CTRL, PWRUP and WAKEUP from the expander and repeats the board shutdown sequence if it cannot confirm that all three are low. A successful readback verifies digital controls. It cannot measure the residual voltage on the glass or prove the contrast is stable.
+
+### 41-turn stress test
+
+The Plus alternated the first two cached sample pages 41 times, with a 1.4 second pause before three reverse turns. The numbers are measured from the turn action to observing a successful panel presentation. An already visible page can still receive the deferred pass. No time was subtracted for network load, cleanup or repowering the display.
+
+| One-boot build | Median of all 41 turns | Warm fast turns | Cold fast turns | Whole-sheet GC16 turns |
+| --- | ---: | ---: | ---: | ---: |
+| `3363dd4`, old ink only | 215 ms | 214 ms × 35 | 316 ms × 5 | 875 ms × 1 |
+| `929a2bc`, whole white background | 291 ms | 220 ms × 27 | 322 ms × 8 | 885 ms × 6 |
+| `8254037`, measured panel and immediate release after cleanup | 213 ms | 212 ms × 27 | 312 ms × 8 | 882 ms × 6 |
+
+Each subgroup shows its own median and count. The middle run includes scheduling delays during network startup. Single runs cannot establish a speedup from calibration. In `8254037`, the warm range was 211–348 ms and the whole-sheet range was 874–980 ms. A separate white pass took about 77 ms. Turns 3, 10, 17, 24, 31 and 38 used GC16. The first interval includes navigating the library and illustration before the timed portion.
+
+The controller reported a 1200 mV measurement, matching the board default. The last shelf pass ended at 20:23:27.096 UTC, the three pins read low at 20:23:27.100 and the next test started at 20:23:56.790. No redraw or power retry appeared during that pause. Optical stability during the pause remains unconfirmed.
+
+To compare on the glass, open **Books** and turn several pages. Return to **Library** and watch a blank margin for 30 seconds without touching it. For a clean reference on a reading page, tap the page number, wait for the clear and compare the same margin again.
+
+## Font and image sources
+
+The build uses [FreeType 2.14.3](vendor/freetype/docs/FTL.TXT), [pngle](vendor/pngle), [ChaN’s TJpgDec](vendor/tjpgd/src/tjpgd.c) and [stb_image](vendor/stb/stb_image.h). Portions of this software are copyright © 2026 The FreeType Project (www.freetype.org). All rights reserved. [Font notices and SIL OFL](fonts/OFL.txt) accompany the built-in fonts. Source packs are checked in so the build is offline after submodule setup.
+
+To reproduce the additional reading faces, use the FontTools environment from the typeface generator and run `tools/reader_fonts.py` with [Noto Sans JP](https://github.com/google/fonts/tree/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/notosansjp) and the Evener web font `schibsted-grotesk-latin-wght-normal.woff2` as arguments. The source TTF SHA-256 is `c2f3b4d463500a2ddcd3849cded1fceeb9fd6d1c32e6cbecd568453ba50fc68f`.
+
+## Verification
+
+```sh
+make books-font-check
+make books-simulator-check
+```
+
+The tests generate their own EPUB 2 and EPUB 3 fixtures. They exercise compressed files, notes and returns, malformed and oversized content, reflow, cached turns, reading history, bookmarks and the actual Plus hit targets. The additional interoperability run used the [IDPF EPUB samples](https://github.com/IDPF/epub3-samples/tree/7651e2002b631e6577fadf7e9e0692fa6efb8746/30) at revision `7651e200`. With a local checkout containing the five source folders, use `python3 -B tests/package_samples.py /path/to/epub3-samples/30` and repeat `make books-font-check`. Use `make books-check` to run just the default typeface and focused fixtures.
+
+| Book | Spine items | Pages rendered at default settings | Raster images shown |
+| --- | ---: | ---: | ---: |
+| Accessible EPUB 3 | 22 | 325 | 3 of 3 |
+| Children's Literature | 3 | 441 | 1 of 1 |
+| Internal links | 7 | 26 | 8 of 8 |
+| Moby-Dick | 144 | 1,834 | 2 of 2 |
+| The Waste Land | 1 | 54 | 0 of 0 |
+
+The host reader rendered 2,680 pages in Source Serif, 2,620 in Grotesk and 2,380 with Publisher selected. Each pass covered all 14 plates. The reader ran with address and undefined behavior sanitizers enabled. The tests also opened embedded faces from *Accessible EPUB 3* and *Moby-Dick*. The separate FreeType static library used the release configuration. Page counts measure the local layout. The run checks decoding, memory handling and link bounds. It does not establish visual equivalence to a desktop browser.
+
+The integrated diagnostic `3e3a8ab` opened and dismissed the sample illustration, ran the 11 timed turns, followed a note, returned to the passage, selected Grotesk, resumed reading and navigated to a different chapter through Contents. It reached Home, read through Edition and returned Home. The panel reported successful frames. The USB console cannot measure contrast or ghosting. [Persistent Home](trial/README.md#physical-verification-on-23-december-2026-utc) includes additional layout changes and enlarged small illustrations. It ships without automatic input.
+
+On 23 December 2026, diagnostic firmware `f7d2892` on the actual Plus detected a mounted card. It opened the embedded illustrated EPUB in 46 ms, prepared the next page, served a cached turn in under 1 ms, followed a note, returned, used Contents, and saved the reading position. The physical panel reported completed DU frames about a second apart. The run used scripted taps through real controls. No personal EPUB was selected. The first hardware attempt exposed an ESP32-S31 linker collision with the ROM inflater. The RV32 compiler measured 10,992 bytes for the ROM decoder state and 8,364 bytes for the bundled version. The failing archive call went to the ROM address. The firmware uses a private decoder name, with an ELF check guarding against recurrence.

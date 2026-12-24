@@ -1,0 +1,302 @@
+--- plus_hal.cc
++++ plus_hal.cc
+@@ -1,2 +1,6 @@
+ #include "plus_hal.h"
++#include "device_settings.h"
++#include "panel_pixels.h"
++#include "paper.h"
++#include "my_waveform.h"
+ #include "asset_contract.h"
+@@ -21,2 +25,3 @@
+ #include "pca9555.h"
++#include "tps65185.h"
+ }
+@@ -57,5 +62,4 @@
+ constexpr uint32_t kFrontlightHz = 20000;
+-// Official Plus UI's minimum nonzero level: 1023 * 1 * 20 / 10000 = 2.
+-// Cool only avoids doubling the lowest configured luminous output.
+-constexpr uint32_t kFrontlightDimDuty = 2;
++evener::Frontlight s_light = evener::DeviceSettings{}.light();
++std::atomic<bool> s_touch_feedback{true};
+ #ifndef PLUS_APP_WAKE_MAGIC
+@@ -219,3 +223,6 @@
+     // Touch overflow and motor-queue rejection are independently diagnostic.
+-    if (feedback) { RecordActivity(uint64_t(sampled_us)); QueueMotorRequest({motor_epoch, sampled_us}); }
++    if (feedback) {
++        RecordActivity(uint64_t(sampled_us));
++        if (s_touch_feedback.load()) QueueMotorRequest({motor_epoch, sampled_us});
++    }
+ }
+@@ -350,5 +357,5 @@
+     esp_err_t err = ledc_set_duty(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_0,
+-                                 visible ? kFrontlightDimDuty : 0);
++                                 visible ? s_light.cool : 0);
+     if (err == ESP_OK) err = ledc_update_duty(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_0);
+-    if (err == ESP_OK) err = ledc_set_duty(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_1, 0);
++    if (err == ESP_OK) err = ledc_set_duty(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_1, visible ? s_light.warm : 0);
+     if (err == ESP_OK) err = ledc_update_duty(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_1);
+@@ -397,3 +404,3 @@
+     ESP_LOGI(kTag, "frontlight PWM=%luHz/10bit cool=%lu/1023 warm=0",
+-             (unsigned long)kFrontlightHz, (unsigned long)kFrontlightDimDuty);
++             (unsigned long)kFrontlightHz, (unsigned long)s_light.cool);
+     return true;
+@@ -519,2 +526,77 @@
+
++// The panel gate serializes drive, timed release, sleep and flash. Only
++// accepted native mono frames can leave the rails on for a following turn.
++std::atomic<bool> s_warm{false};
++// Dropping the software warm flag is not a power-down receipt. The PMIC
++// control lines share the expander with the motor. Verify the actual pins
++// and repeat the board shutdown sequence if a bus write was lost.
++bool PanelOff() {
++    constexpr uint8_t controls = (1u << EPD_TPS_IO_VCOM_CTRL) |
++        (1u << EPD_TPS_IO_PWRUP) | (1u << EPD_TPS_IO_WAKEUP);
++    for (unsigned attempt = 0; attempt < 3; ++attempt) {
++        epd_poweroff();
++        uint8_t pins = 0;
++        if (pca9555_read_input_ex(I2C_NUM_1, 0, &pins) == ESP_OK && !(pins & controls)) {
++#ifdef EVENER_READING_CHECK
++            ESP_LOGI(kTag, "panel_off=1 retries=%u", attempt);
++#endif
++            return true;
++        }
++    }
++    ESP_LOGE(kTag, "panel_off=0 retries=2");
++    return false;
++}
++
++void ReleasePanel() {
++    if (s_warm.exchange(false) && !PanelOff()) s_healthy.store(false);
++}
++
++// TPS65185 section 8.3.7.1. Clock the gates without driving pixels while the
++// controller averages eight kick-back samples. Never set the PROG bit.
++// The Plus driver sets volatile VCOM on each power-up, including recovery.
++unsigned MeasurePaper(EpdiyHighlevelState* hl) {
++    constexpr uint8_t highZ = 0x20, averageEight = 0x18, acquire = 0x80, complete = 0x02;
++    auto write = [](uint8_t value) {
++        return tps_write_register(I2C_NUM_1, TPS_REG_VCOM2, value) == ESP_OK;
++    };
++    auto read = [](int reg, uint8_t& value) {
++        return tps_read_register_ex(I2C_NUM_1, reg, &value) == ESP_OK;
++    };
++    uint8_t status = 0;
++    if (!epd_board_metalio_eink4_plus_tps_ok() || !write(highZ | averageEight) ||
++        !read(TPS_REG_INT1, status) ||
++        epd_hl_update_screen_full(hl, MODE_DU, 25) != EPD_DRAW_SUCCESS ||
++        !write(highZ | averageEight | acquire)) return 0;
++    for (int pass = 0; pass < 60; ++pass) {
++        if (epd_hl_update_screen_full(hl, MODE_DU, 25) != EPD_DRAW_SUCCESS ||
++            !read(TPS_REG_INT1, status)) break;
++        if (status & complete) {
++            uint8_t low = 0, high = 0;
++            if (read(TPS_REG_VCOM1, low) && read(TPS_REG_VCOM2, high))
++                return evener::panelMillivolts(low, high);
++            break;
++        }
++    }
++    return 0;
++}
++
++bool CalibratePaper(EpdiyHighlevelState* hl) {
++    const auto* normal = hl->waveform;
++    epd_hl_waveform(hl, &epdiy_NULL);
++    epd_poweron();
++    const auto mv = MeasurePaper(hl);
++    // Exit high impedance before dropping the rails, even on timeout.
++    tps_set_vcom(I2C_NUM_1, EPD_VCOM_MV);
++    bool off = PanelOff();
++    epd_hl_waveform(hl, normal);
++    if (mv && off) epd_set_vcom(mv);
++#ifdef EVENER_READING_CHECK
++    ESP_LOGI(kTag, "panel_mv=%u measured=%d", mv ? mv : EPD_VCOM_MV, int(mv != 0));
++#endif
++    return off;
++}
++
++#ifdef EVENER_READING_CHECK
++int64_t s_expand_start;
++#endif
+ EpdDrawError PresentNative(EpdiyHighlevelState* hl, bool requested_full,
+@@ -526,3 +608,3 @@
+     bool gray_transition=false;
+-    if(changed) for(size_t i=0;i<kGrayBytes && !gray_transition;++i) {
++    if(changed && mode != plus_hal::DisplayMode::MonoFast) for(size_t i=0;i<kGrayBytes && !gray_transition;++i) {
+         const uint8_t a=hl->front_fb[i], b=hl->back_fb[i];
+@@ -531,4 +613,4 @@
+     }
+-    // Browser reading policy: clean once on startup, then DU until the user
+-    // explicitly requests Ink. Unknown hardware state still needs recovery.
++    // A maintenance GC16 drives the whole sheet directly. Startup, secrets
++    // and unknown state still require the separate clear before GC16.
+     bool full = requested_full || !state_known || mode==plus_hal::DisplayMode::GrayQuality;
+@@ -542,3 +624,9 @@
+             metalio_i2c1_unlock();
+-            epd_poweron();
++#ifdef EVENER_READING_CHECK
++            const auto powering = esp_timer_get_time();
++#endif
++            if (!s_warm.exchange(false)) epd_poweron();
++#ifdef EVENER_READING_CHECK
++            const auto driving = esp_timer_get_time();
++#endif
+             if (!epd_board_metalio_eink4_plus_tps_ok()) err = EPD_DRAW_EMPTY_LINE_QUEUE;
+@@ -551,3 +639,11 @@
+                     err=epd_hl_update_screen_full(hl,MODE_GC16,25);
+-                else err = epd_hl_update_screen(hl, use_gray ? MODE_GL16 : MODE_DU, 25);
++                else if (use_gray) err = epd_hl_update_screen(hl, MODE_GL16, 25);
++                else {
++                    // Drive the complete short DU table, including same-color
++                    // reinforcement. Restore GC16 before any recovery attempt.
++                    const auto* normal = hl->waveform;
++                    epd_hl_waveform(hl, my_waveform_short_du());
++                    err = epd_hl_update_screen_full(hl, MODE_DU, 25);
++                    epd_hl_waveform(hl, normal);
++                }
+                 if (err != EPD_DRAW_SUCCESS) {
+@@ -561,5 +657,16 @@
+             }
+-            epd_poweroff();
++#ifdef EVENER_READING_CHECK
++            const auto drawn = esp_timer_get_time();
++#endif
++            if (err == EPD_DRAW_SUCCESS && !full && mode == plus_hal::DisplayMode::MonoFast)
++                s_warm.store(true);
++            else if (!PanelOff()) err = EPD_DRAW_EMPTY_LINE_QUEUE;
++#ifdef EVENER_READING_CHECK
++            ESP_LOGI(kTag, "ink_us=%lld expand=%lld power=%lld wave=%lld",
++                (long long)(esp_timer_get_time()-s_expand_start), (long long)(started-s_expand_start),
++                (long long)(driving-powering), (long long)(drawn-driving));
++#endif
+         }
+     }
++    if (err != EPD_DRAW_SUCCESS || !changed) ReleasePanel();
+     state_known = err == EPD_DRAW_SUCCESS;
+@@ -576,4 +683,22 @@
+
++// The full DU draw leaves an exact (new << 4 | previous) image and all
++// rows and columns enabled. Reuse it without mutating either framebuffer.
++// Only the display worker can replace this image, under the panel gate.
++EpdDrawError SettlePaper(EpdiyHighlevelState* hl) {
++    if (!epd_board_metalio_eink4_plus_tps_ok()) return EPD_DRAW_EMPTY_LINE_QUEUE;
++    static const EpdWaveformPhases phases = {
++        int(evener::whitePass.size()/64), evener::whitePass.data(), nullptr
++    };
++    static const EpdWaveformPhases* ranges[] = {&phases};
++    static const EpdWaveformMode mode = {MODE_DU, 1, ranges};
++    static const EpdWaveformMode* modes[] = {&mode};
++    static const EpdWaveform waveform = {1, 1, modes, my_waveform_short_du()->temp_intervals};
++    const auto area = epd_full_screen();
++    return epd_draw_base(area, hl->difference_fb, area,
++                         EpdDrawMode(MODE_PACKING_1PPB_DIFFERENCE | MODE_DU), 25,
++                         hl->dirty_lines, hl->dirty_columns, &waveform);
++}
++
+ void DisplayTask(void*) {
+-    s_panel_initialized = MetalioEpd_Init();
++    s_panel_initialized = MetalioEpd_Init() && CalibratePaper(MetalioEpd_Hl());
+     if (!s_panel_initialized) s_panel_init_error = "EPD/TPS65185 initialization failed";
+@@ -585,4 +710,38 @@
+     unsigned partials = 0;
++    bool binary = false;
++    evener::Paper paper;
+     for (;;) {
+-        ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
++        TickType_t wait = portMAX_DELAY;
++        if (s_warm.load()) {
++            const int64_t us = paper.deadline() - esp_timer_get_time();
++            wait = us <= 0 ? 0 : std::max<TickType_t>(1, pdMS_TO_TICKS((us + 999) / 1000));
++        }
++        if (!ulTaskNotifyTake(pdTRUE, wait)) {
++            xSemaphoreTake(s_panel_gate, portMAX_DELAY);
++            const auto now = esp_timer_get_time();
++            // Check admission under the same gate as QueueMono. Let it
++            // accept a new snapshot while the white pass runs.
++            xSemaphoreTake(s_frame_gate, portMAX_DELAY);
++            const bool settle = paper.settle(now) && s_warm.load() && !s_busy.load() &&
++                !s_pause_requested.load() && !s_powered_down.load() && !ScreenInputBlocked();
++            xSemaphoreGive(s_frame_gate);
++            if (settle) {
++                const auto result = SettlePaper(hl);
++#ifdef EVENER_READING_CHECK
++                ESP_LOGI(kTag, "settle_us=%lld ok=%d",
++                    (long long)(esp_timer_get_time() - now), int(result == EPD_DRAW_SUCCESS));
++#endif
++                if (result != EPD_DRAW_SUCCESS) {
++                    ESP_LOGW(kTag, "White pass failed result=0x%x", unsigned(result));
++                    state_known = false;
++                    s_healthy.store(false);
++                }
++                // Quiet page: drop the common electrode as soon as its last
++                // neutral phase completes. A queued turn can repower it.
++                ReleasePanel();
++            }
++            if (paper.expired(esp_timer_get_time())) ReleasePanel();
++            xSemaphoreGive(s_panel_gate);
++            continue;
++        }
+         for (;;) {
+@@ -606,3 +765,6 @@
+             const bool full = app_frame ? s_pending_full : false;
+-            const auto mode=app_frame?s_pending_mode:plus_hal::DisplayMode::Auto;
++            const bool mono = app_frame && !s_pending_is_gray;
++            const auto mode = binary && mono ? plus_hal::DisplayMode::MonoFast :
++                app_frame && !mono && s_pending_mode != plus_hal::DisplayMode::MonoFast ?
++                    s_pending_mode : plus_hal::DisplayMode::Auto;
+             if (!app_frame) s_control_busy.store(true, std::memory_order_release);
+@@ -610,2 +772,5 @@
+
++#ifdef EVENER_READING_CHECK
++            s_expand_start = esp_timer_get_time();
++#endif
+             if (!app_frame && locked) {
+@@ -616,2 +781,4 @@
+                 if (s_pending_is_gray) std::memcpy(hl->front_fb, s_pending, kGrayBytes);
++                else if (s_pending_width == kWidth)
++                    evener::expandPanel(s_pending, hl->front_fb, kMonoBytes);
+                 else ExpandMono(s_pending, s_pending_width, s_pending_height, hl->front_fb);
+@@ -619,3 +786,11 @@
+             const char* kind = app_frame ? "frame" : locked ? "LOCKSCREEN" : "RESTORE_APP";
+-            const auto err = PresentNative(hl, full, state_known, partials, kind, revision,mode);
++            const unsigned erased = mode == plus_hal::DisplayMode::MonoFast && state_known && !full ?
++                evener::erasedPaper(hl->back_fb, hl->front_fb, kGrayBytes) : 0;
++            const auto drive = paper.clean(erased) ? plus_hal::DisplayMode::GrayQuality : mode;
++            const auto err = PresentNative(hl, full, state_known, partials, kind, revision, drive);
++            binary = mono && err == EPD_DRAW_SUCCESS;
++            paper.presented(esp_timer_get_time(), erased, !state_known || !partials);
++#ifdef EVENER_READING_CHECK
++            if (erased) ESP_LOGI(kTag, "erased_permille=%u clean=%d", erased, int(!partials));
++#endif
+             if (app_frame) {
+@@ -1015,2 +1190,3 @@
+     if (ok) { panel = TakeUntil(s_panel_gate, deadline); ok = panel; }
++    if (ok) ReleasePanel();
+     if (ok) { aux = TakeUntil(s_aux_gate, deadline); ok = aux; }
+@@ -1142 +1318,27 @@
+ } // namespace plus_hal
++
++namespace evener {
++bool applySettings(DeviceSettings settings) {
++    if (!settings.valid() || !s_ready.load() || s_pause_requested.load() || s_powered_down.load() ||
++        xSemaphoreTake(s_aux_gate, pdMS_TO_TICKS(200)) != pdTRUE) return false;
++    bool ok = !s_powered_down.load() && !s_pause_requested.load();
++    if (ok) {
++        s_light = settings.light();
++        s_touch_feedback.store(settings.feedback);
++        ok = SetFrontlight(!s_standby.load());
++    }
++    xSemaphoreGive(s_aux_gate);
++    return ok;
++}
++
++bool enterStandby(uint64_t activity) {
++    if (!s_ready.load() || s_pause_requested.load() || s_powered_down.load() ||
++        xSemaphoreTake(s_aux_gate, pdMS_TO_TICKS(200)) != pdTRUE) return false;
++    // Do not sleep over a new input or interfere with a power key transition.
++    bool ok = !ScreenInputBlocked() && gpio_get_level(BOOT_BUTTON_GPIO) != 0 &&
++              plus_hal::LastUserActivityUs() == activity && SetStandbyLocked(true);
++    xSemaphoreGive(s_aux_gate);
++    return ok;
++}
++}
++

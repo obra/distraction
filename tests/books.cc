@@ -1,0 +1,174 @@
+#include "books/layout.h"
+#include "books/images.h"
+#include <cstdlib>
+#include <fstream>
+#include <cassert>
+#include <chrono>
+#include <iostream>
+
+using namespace books;
+using Clock = std::chrono::steady_clock;
+
+int main(int argc, char** argv) {
+    assert(argc >= 2);
+    assert(resolve("OPS/Text/ch1.xhtml", "../Parts/two%20words.xhtml#ref") == "OPS/Parts/two words.xhtml#ref");
+    assert(resolve("OPS/ch1.xhtml", "#n") == "OPS/ch1.xhtml#n");
+    assert(resolve("OPS/ch1.xhtml", "../../escape").empty());
+    assert(resolve("OPS/ch1.xhtml", "https://example.org").empty());
+    std::ifstream png("build-host/alpha.png",std::ios::binary);
+    std::vector<uint8_t> pixels(std::istreambuf_iterator<char>(png), {});
+    int w = 2, h = 1;
+    auto* gray = book_image(pixels.data(),pixels.size(),&w,&h);
+    assert(gray && w == 2 && h == 1 && gray[0] == 128 && gray[1] == 166);
+    free(gray);
+    assert(!book_image(pixels.data(),pixels.size()-8,&w,&h));
+    pixels[20] ^= 1;
+    assert(!book_image(pixels.data(),pixels.size(),&w,&h));
+    Publication book;
+    assert(book.open(argv[1]));
+    assert(book.title == "The Tidal Railway" && !book.author.empty());
+    assert(book.spine.size() == 3 && book.contents.size() == 3);
+    auto first = book.chapter(0);
+    assert(!first.blocks.empty() && first.anchors.count("clock"));
+    assert(first.links.size() == 1 && first.links[0].target == "Book/notes.xhtml#tide");
+    assert(book.index(first.links[0].target) == 2);
+    bool bold = false, italic = false, picture = false;
+    for (const auto& block : first.blocks) {
+        assert(block.marks.empty() || block.marks.size() == block.text.size());
+        for (auto mark : block.marks) {
+            bold |= mark & Strong;
+            italic |= mark & Emphasis;
+        }
+        if (!block.media.empty()) {
+            auto data = book.member(block.media);
+            assert(data.size() > 30);
+            picture = true;
+        }
+        assert(block.text.find("never show") == std::string::npos);
+    }
+    assert(bold && italic && picture);
+    Layout layout;
+    layout.compose(first, {});
+    assert(layout.pages.size() >= 2);
+    auto picturePage = layout.render(book, first, 0);
+    assert(picturePage->pictures.size() == 1);
+    std::ofstream out("build-host/illustration.pbm", std::ios::binary);
+    out << "P4\n684 1216\n";
+    out.write(reinterpret_cast<const char*>(picturePage->ink.data()), picturePage->ink.size());
+    assert(!layout.render(book, first, layout.pages.size()-1)->links.empty());
+    auto location = layout.pages[1].start;
+    assert(layout.pageAt(location) == 1);
+    layout.compose(first, {.size=2});
+    assert(layout.pageAt(location) >= 1);
+    assert(!book.open("build-host/no-book.epub"));
+    assert(!book.open("build-host/broken.epub"));
+    assert(book.open("build-host/poems.epub"));
+    assert(book.contents.size() == 2 && book.contents.front().label == "Midnight");
+    assert(!book.spine[1].linear && book.index(book.contents.back().path) == 2);
+    assert(book.member("oversize").empty());
+    auto poem = book.chapter(0);
+    assert(poem.blocks.size() == 4);
+    assert(poem.fonts.size() == 1 && poem.fonts[0].path == "faces/Book.ttf");
+    layout.compose(poem,{});
+    auto serif = layout.render(book,poem,0);
+    layout.compose(poem,{.font="Publisher"},0,&book);
+    assert(layout.fontReady());
+    auto publisher = layout.render(book,poem,0);
+    assert(serif->ink != publisher->ink);
+    layout.compose(poem,{.font="Grotesk"});
+    assert(layout.fontReady() && layout.render(book,poem,0)->ink == publisher->ink);
+    Chapter japanese;
+    japanese.blocks.emplace_back().text = "日本語の本";
+    layout.compose(japanese,{});
+    auto kana = layout.render(book,japanese,0);
+    japanese.blocks[0].text = "?????";
+    layout.compose(japanese,{});
+    assert(layout.render(book,japanese,0)->ink != kana->ink);
+    assert(poem.blocks[1].text == "A & B—C" && poem.blocks[1].align == Align::Right);
+    assert(poem.blocks[1].marks.front() & Emphasis);
+    assert(poem.blocks[2].align == Align::Center && (poem.blocks[2].marks.back() & Strong));
+    assert(poem.links.size() == 1 && poem.links[0].target == "notes.xhtml#n");
+    auto final = book.chapter(2);
+    assert(final.blocks[0].text == "We\u00a0wait.");
+    assert(final.blocks[1].text == "8. The sun is up." && final.blocks[3].text == "12. Two");
+    layout.compose(final,{});
+    assert(layout.pages.size() == 2 && layout.pages[1].start.block == 5);
+    assert(final.blocks[5].baseline.at(6) == -1 && final.blocks[5].baseline.at(8) == 1);
+    assert(final.blocks[6].text == "a  b" && final.blocks[7].text == "    c");
+    auto art = book.chapter(3);
+    layout.compose(art,{});
+    assert(layout.render(book,art,0)->pictures.size() == 1);
+
+    Chapter paragraph;
+    auto& words = paragraph.blocks.emplace_back().text;
+    words = "Night\u00adfall";
+    layout.compose(paragraph,{});
+    auto joined = layout.render(book,paragraph,0);
+    words = "Nightfall";
+    layout.compose(paragraph,{});
+    assert(joined->ink == layout.render(book,paragraph,0)->ink);
+    words = "aaaaaaaaaaaaaaaaaaaaaa\u00adbbbbbbbbbbbbbbbbbbbb";
+    layout.compose(paragraph,{});
+    assert(layout.pages.front().lines.front().hyphen);
+    Format reading;
+    if (auto* choice = std::getenv("METALIO_CHECK_FONT")) {
+        reading.font = choice;
+        assert(reading.font == "Grotesk" || reading.font == "Publisher");
+        std::cout << "Reading with " << reading.font << std::endl;
+    }
+    for (int i = 2; i < argc; ++i) {
+        auto start = Clock::now();
+        if (!book.open(argv[i])) {
+            std::cerr << "Sample " << i << " failed: " << book.error << std::endl;
+            return 1;
+        }
+        bool embedded = false;
+        size_t blocks = 0, text = 0, images = 0, pages = 0, plates = 0;
+        for (size_t n = 0; n < book.spine.size(); ++n) {
+            auto chapter = book.chapter(n);
+            assert(chapter.error.empty());
+            if (!embedded && !chapter.fonts.empty()) {
+                layout.compose(chapter,{.font="Publisher"},n,&book);
+                embedded = layout.fontReady();
+                if (embedded) {
+                    assert(layout.render(book,chapter,0));
+                    std::cout << "Publisher face loaded in sample " << i << std::endl;
+                }
+            }
+            layout.compose(chapter,reading,n,&book);
+            if (reading.font == "Grotesk") assert(layout.fontReady());
+            for (size_t p = 0; p < layout.pages.size(); ++p) {
+                assert(layout.pageAt(layout.pages[p].start) == p);
+                auto frame = layout.render(book,chapter,p);
+                assert(frame && frame->ink.size() == 104576);
+                ++pages;
+                if (!frame->pictures.empty()) {
+                    std::ofstream plate("build-host/"+reading.font+"plate-"+std::to_string(i)+"-"+std::to_string(plates)+".pbm",std::ios::binary);
+                    plate << "P4\n684 1216\n";
+                    plate.write(reinterpret_cast<const char*>(frame->ink.data()), frame->ink.size());
+                }
+                plates += frame->pictures.size();
+                for (auto& hit : frame->links)
+                    assert(hit.left >= 0 && hit.right <= Sheet::width && hit.bottom < Sheet::height);
+                for (auto& line : layout.pages[p].lines) {
+                    const auto& b = chapter.blocks.at(line.block);
+                    assert(line.y >= 48 && line.y < 1160);
+                    if (b.media.empty()) {
+                        assert(line.first < line.end && line.end <= b.text.size());
+                        assert((b.text[line.first]&0xc0) != 0x80);
+                    }
+                }
+            }
+            blocks += chapter.blocks.size();
+            for (auto& block : chapter.blocks) {
+                text += block.text.size();
+                images += !block.media.empty();
+            }
+        }
+        assert(!book.contents.empty() && !book.title.empty() && blocks && text);
+        assert(images == plates);
+        std::cout << "Sample " << i << " spine=" << book.spine.size() << " toc=" << book.contents.size()
+                  << " blocks=" << blocks << " text=" << text << " images=" << images
+                  << " rendered=" << pages << " plates=" << plates << " total_ms=" << std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now()-start).count() << std::endl;
+    }
+}

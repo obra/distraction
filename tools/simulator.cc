@@ -1,0 +1,436 @@
+#include "screen.h"
+#include "input.h"
+#include "generated/body/font.h"
+#include <SDL.h>
+#include <atomic>
+#include <algorithm>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <sodium.h>
+#include <thread>
+
+using namespace evener;
+std::string pocket::WifiSsidLabel(const std::string& raw) { return raw; }
+
+namespace {
+Hub profile;
+bool save(const Hub& hub) {
+    profile = Hub::restore(hub.stored());
+    return profile.valid();
+}
+
+void capture(const std::filesystem::path& directory, std::string name, const std::vector<uint8_t>& pixels) {
+    std::ofstream file(directory / ("sim-" + name + ".pbm"), std::ios::binary);
+    file << "P4\n684 1216\n";
+    file.write(reinterpret_cast<const char*>(pixels.data()), pixels.size());
+}
+
+// Automated runs feed the same mouse event queue as desktop clicks.
+bool click(const Screen& screen, Action action, Operation op = Operation::None, int skip = 0,
+           books::Op book = books::Op::None) {
+    for (const auto& button : screen.controls()) {
+        if (button.action != action || button.op != op || button.book.op != book || skip-- > 0) continue;
+        SDL_Event event{};
+        event.type = SDL_MOUSEBUTTONDOWN;
+        event.button.button = SDL_BUTTON_LEFT;
+        event.button.x = button.x + button.width/2;
+        event.button.y = button.y + button.height/2;
+        return SDL_PushEvent(&event) == 1;
+    }
+    return false;
+}
+
+void key(SDL_Keycode code, bool release = false) {
+    SDL_Event event{};
+    event.type = release ? SDL_KEYUP : SDL_KEYDOWN;
+    event.key.keysym.sym = code;
+    SDL_PushEvent(&event);
+}
+
+void present(SDL_Renderer* renderer, SDL_Texture* texture, const std::vector<uint8_t>& pixels,
+             std::vector<uint32_t>& surface) {
+    for (int y = 0; y < Screen::height; ++y)
+        for (int x = 0; x < Screen::width; ++x)
+            surface[y*Screen::width+x] = pixels[y*Screen::stride+x/8] & (128 >> (x%8)) ?
+                                         0xff101010 : 0xfffafaf8;
+    SDL_UpdateTexture(texture, nullptr, surface.data(), Screen::width*4);
+    SDL_RenderClear(renderer);
+    SDL_RenderCopy(renderer, texture, nullptr, nullptr);
+    SDL_RenderPresent(renderer);
+}
+
+// The card folder stays read-only. Reading positions live in this process.
+int simulateBooks(SDL_Renderer* renderer, SDL_Texture* texture, const std::string& folder, bool test) {
+    if (!folder.empty() && !std::filesystem::is_directory(folder)) return 1;
+    Screen screen;
+    plus_font::Font font;
+    if (!font.Open(plus_font_data,plus_font_data_size)) return 1;
+    std::vector<uint8_t> pixels(Screen::bytes);
+    std::vector<uint32_t> surface(Screen::width*Screen::height);
+    books::Library library;
+    Snapshot state;
+    state.books = std::make_shared<books::View>(library.catalog(folder,{}));
+    screen.draw(font,pixels.data(),state);
+    if (!click(screen,Action::Books)) return 1;
+    int step = 0;
+    auto start = SDL_GetTicks64();
+    while (!test || SDL_GetTicks64()-start < 5000) {
+        SDL_Event event;
+        if (!SDL_WaitEventTimeout(&event,100)) continue;
+        if (event.type == SDL_QUIT) return test ? 1 : 0;
+        Action action = Action::None;
+        if (event.type == SDL_MOUSEBUTTONDOWN && event.button.button == SDL_BUTTON_LEFT) {
+            Profile request;
+            action = screen.touch(event.button.x,event.button.y,request);
+        } else if (event.type == SDL_KEYDOWN) {
+            auto code = event.key.keysym.sym;
+            if (code == SDLK_ESCAPE) return test ? 1 : 0;
+            if (code == SDLK_UP || code == SDLK_PAGEUP) action = screen.scroll(1);
+            if (code == SDLK_DOWN || code == SDLK_PAGEDOWN) action = screen.scroll(-1);
+        }
+        if (action == Action::Home) return test ? 1 : 0;
+        if (action == Action::Book) state.books = std::make_shared<books::View>(library.act(screen.book()));
+        if (action == Action::None && event.type != SDL_WINDOWEVENT) continue;
+        if (!screen.booksVisible()) continue;
+        screen.draw(font,pixels.data(),state);
+        present(renderer,texture,pixels,surface);
+        library.prepare();
+        if (!test || action == Action::None) continue;
+        if (step == 0) {
+            auto op = folder.empty() ? books::Op::Select : books::Op::Sample;
+            if (!click(screen,Action::Book,Operation::None,0,op)) return 1;
+        } else if (step == 1 && state.books->sheet && !state.books->sheet->pictures.empty()) {
+            if (!click(screen,Action::Book,Operation::None,0,books::Op::Illustration)) return 1;
+        } else if (step == 2 && state.books->mode == books::Mode::Illustration) {
+            if (!click(screen,Action::Book,Operation::None,0,books::Op::Read)) return 1;
+        } else if (step == 3 && state.books->mode == books::Mode::Reading && library.cached()) key(SDLK_DOWN);
+        else if (step == 4 && state.books->page == 1 && library.cached()) key(SDLK_UP);
+        else if (step == 5 && state.books->page == 0 && library.cached()) {
+            std::cout << "Books sample, full-screen illustration and cached turns passed" << std::endl;
+            return 0;
+        } else return 1;
+        ++step;
+    }
+    return 1;
+}
+
+struct Route {
+    std::string ip;
+    uint16_t hub = 0, voice = 0;
+    bool cloud = false;
+    std::vector<int16_t> chirp;
+};
+
+Route approve(std::vector<uint8_t> pixels) {
+    std::cout << "approve\n";
+    std::cout.write(reinterpret_cast<const char*>(pixels.data()), pixels.size()).flush();
+    Route route;
+    size_t bytes;
+    if (!(std::cin >> route.ip >> route.hub >> route.voice >> route.cloud >> bytes) ||
+        !bytes || bytes%2 || bytes > 2000000 || std::cin.get() != '\n') return {};
+    route.chirp.resize(bytes/2);
+    if (!std::cin.read(reinterpret_cast<char*>(route.chirp.data()), bytes)) return {};
+    return route;
+}
+
+}
+
+int main(int argc, char** argv) {
+    const bool live = argc == 2 && std::string_view(argv[1]) == "--live";
+    const bool test = std::getenv("METALIO_CHECK");
+    const bool library = (argc == 2 || argc == 3) && std::string_view(argv[1]) == "--books";
+    if ((live && test) || (!live && !library && argc != 1)) return 1;
+    if (test) SDL_setenv("SDL_AUDIODRIVER", "dummy", 1);
+    if (sodium_init() < 0 || SDL_Init(SDL_INIT_VIDEO) != 0) return 1;
+    auto path = std::filesystem::path(argv[0]).parent_path();
+    const char* title = live ? "Evener  /  Metalio Plus  /  LIVE HUB" : "Evener  /  Metalio Plus  /  Local test Hub";
+    auto* window = SDL_CreateWindow(title, SDL_WINDOWPOS_CENTERED,
+        SDL_WINDOWPOS_CENTERED, test ? 684 : 456, test ? 1216 : 811, SDL_WINDOW_RESIZABLE);
+    auto* renderer = SDL_CreateRenderer(window, -1, SDL_RENDERER_SOFTWARE);
+    auto* texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING,
+                                      Screen::width, Screen::height);
+    if (!texture || SDL_RenderSetLogicalSize(renderer, Screen::width, Screen::height)) {
+        std::cerr << SDL_GetError() << std::endl;
+        return 1;
+    }
+
+    if (library) {
+        SDL_SetWindowTitle(window,"Books  /  Metalio Plus  /  Home to close");
+        auto result = simulateBooks(renderer,texture,argc == 3 ? argv[2] : "",test);
+        SDL_DestroyTexture(texture);
+        SDL_DestroyRenderer(renderer);
+        SDL_DestroyWindow(window);
+        SDL_Quit();
+        return result;
+    }
+
+    std::string login;
+    Wire wire{};
+    Input input;
+    auto& ui = input.ui;
+    Hub speechAccess;
+    if (live) {
+        if (!(std::cin >> speechAccess.host >> wire.loopbackPort >> speechAccess.port >>
+              ui.cloud >> speechAccess.token) || !speechAccess.valid() || !wire.loopbackPort) return 1;
+        input.speech.loopbackPort = speechAccess.port;
+        ui.liveHub = speechAccess.host + ":" + std::to_string(wire.loopbackPort);
+        wire.expectedAuthority = ui.liveHub;
+    } else if (!std::getline(std::cin, login)) return 1;
+    std::vector<int16_t> phrase;
+    if (test) {
+        if (SDL_InitSubSystem(SDL_INIT_AUDIO) || std::string(SDL_GetCurrentAudioDriver()) != "dummy") return 1;
+        input.setup(Action::Listen);
+        input.focusLost();
+        if (!ui.listening) return 1;
+        input.cancel();
+        if (ui.listening || !input.invitation().empty()) return 1;
+        ui.message.clear();
+        auto pcm = path / "phrase.pcm";
+        phrase.resize(std::filesystem::file_size(pcm)/2);
+        std::ifstream file(pcm, std::ios::binary);
+        if (phrase.empty() || !file.read(reinterpret_cast<char*>(phrase.data()), phrase.size()*2))
+            return 1;
+    }
+    std::future<Route> route;
+    Reader reader(wire, nullptr, save, Follow::All);
+    reader.start({});
+    Screen screen;
+    plus_font::Font font;
+    if (!font.Open(plus_font_data, plus_font_data_size)) return 1;
+    std::vector<uint8_t> pixels(Screen::bytes);
+    std::vector<uint32_t> surface(Screen::width * Screen::height);
+    Snapshot state;
+    state.wifi.connected = state.wifi.startup_complete = true;
+    state.wifi.ssid = "Simulated Wi-Fi";
+    state.wifi.ip = "192.0.2.6";
+    state.tailnet = live ? Status{Stage::Online, ui.liveHub} : Status{Stage::Login, login};
+    state.desktop = &ui;
+    SDL_StopTextInput();
+    if (!live) state.battery = 87;
+    std::atomic<bool> running{true}, online{live};
+    std::thread worker([&] {
+        while (running) {
+            reader.work(online, SDL_GetTicks64());
+            SDL_Delay(40);
+        }
+    });
+    int step = 0, row = 0;
+    bool sent = false, dirty = true;
+    bool partial = false, keyboardTalk = false;
+    std::string submitted;
+    auto claim = [&] {
+        auto invitation = input.invitation();
+        if (!invitation.empty()) reader.submit({.op = Operation::Pair, .invitation = std::move(invitation)});
+    };
+    while (running) {
+        if (route.valid() && route.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+            auto result = route.get();
+            if (!result.hub || !result.voice) {
+                std::cerr << "Test network unavailable" << std::endl;
+                running = false;
+                break;
+            }
+            wire.loopbackPort = result.hub;
+            input.speech.loopbackPort = result.voice;
+            input.chirp = std::move(result.chirp);
+            ui.cloud = result.cloud;
+            state.tailnet = {Stage::Online, result.ip};
+            online = true;
+            dirty = true;
+        }
+        bool listening = ui.listening;
+        dirty |= input.update(live ? speechAccess : profile);
+        if (!input.started.empty()) {
+            reader.submit({Operation::Started, input.started});
+            input.started.clear();
+        }
+        if (listening && !ui.listening) claim();
+        SDL_Event event;
+        while (SDL_PollEvent(&event)) {
+            dirty = true;
+            if (event.type == SDL_QUIT) running = false;
+            if (event.type == SDL_WINDOWEVENT && event.window.event == SDL_WINDOWEVENT_FOCUS_LOST)
+                input.focusLost();
+            auto chat = state.reading ? state.reading->conversation : nullptr;
+            if ((!keyboardTalk && event.type == SDL_MOUSEBUTTONUP && event.button.button == SDL_BUTTON_LEFT) ||
+                (keyboardTalk && event.type == SDL_KEYUP && event.key.keysym.sym == SDLK_F5)) input.release();
+            if (event.type == SDL_KEYDOWN || event.type == SDL_TEXTINPUT) {
+                auto code = event.type == SDL_KEYDOWN ? event.key.keysym.sym : SDLK_UNKNOWN;
+                if (code == SDLK_ESCAPE) {
+                    if (ui.listening || ui.recording || ui.finishing) input.cancel();
+                    else if (ui.composing) input.closeDraft();
+                    else running = false;
+                } else if (code == SDLK_F5 && chat && !event.key.repeat) {
+                    // Start on this event so even a same-frame key-up ends capture.
+                    if (std::any_of(screen.controls().begin(), screen.controls().end(),
+                                    [](const auto& button){ return button.action == Action::Talk; })) {
+                        keyboardTalk = true;
+                        input.compose(*chat);
+                        input.talk();
+                    }
+                } else if (ui.composing) input.key(event);
+                else {
+                    bool up = code == SDLK_UP || code == SDLK_PAGEUP || code == SDLK_VOLUMEUP;
+                    bool down = code == SDLK_DOWN || code == SDLK_PAGEDOWN || code == SDLK_VOLUMEDOWN;
+                    if (screen.scroll(up ? 1 : down ? -1 : 0) == Action::Reader) reader.submit(screen.command());
+                }
+            }
+            if (event.type != SDL_MOUSEBUTTONDOWN || event.button.button != SDL_BUTTON_LEFT) continue;
+            Profile request;
+            auto action = screen.touch(event.button.x, event.button.y, request);
+            switch (action) {
+                case Action::Reader: reader.submit(screen.command()); break;
+                case Action::Approve:
+                    if (state.tailnet.stage != Stage::Login) break;
+                    state.tailnet = {Stage::Connecting, ""};
+                    route = std::async(std::launch::async, approve, pixels);
+                    break;
+                case Action::Chirp: case Action::Listen: case Action::Play:
+                    input.setup(action);
+                    if (!ui.listening) claim();
+                    break;
+                case Action::Talk: case Action::Compose:
+                    if (!chat) break;
+                    input.compose(*chat);
+                    if (action == Action::Talk) {
+                        keyboardTalk = false;
+                        input.talk();
+                    }
+                    break;
+                case Action::Send: input.send(wire, profile); break;
+                case Action::CancelAudio: input.cancel(); break;
+                case Action::CloseDraft: input.closeDraft(); break;
+                default: break;
+            }
+        }
+        auto view = reader.view();
+        if (test && ui.recording && input.replayDone()) dirty = true;
+        if (dirty || view != state.reading) {
+            state.reading = view;
+            screen.draw(font, pixels.data(), state);
+            present(renderer,texture,pixels,surface);
+            dirty = false;
+            if (!live && view->pending && !sent) {
+                std::cout << view->comparison << std::endl;
+                sent = true;
+            }
+            // A partial can finish after release while the final request waits.
+            if (test && (step == 7 || step == 8)) partial |= !ui.caption.empty();
+            if (test && !view->busy) {
+                if (step == 0 && click(screen, Action::Approve)) {
+                    step = -1;
+                } else if (step == -1 && online && click(screen, Action::Chirp)) {
+                    capture(path, "chirp", pixels);
+                    step = 1;
+                }
+                else if (step == 1 && view->paired && view->sessions.size() >= 2) {
+                    capture(path, "sessions", pixels);
+                    if (click(screen, Action::Reader, Operation::Attention)) ++step;
+                } else if (step == 2 && view->section == Operation::Attention && click(screen, Action::Reader, Operation::Live)) ++step;
+                else if (step == 3 && view->section == Operation::Live && !view->conversation &&
+                         click(screen, Action::Reader, Operation::Open, row)) ++step;
+                else if (step == 4 && view->conversation) {
+                    if (screen.earlierPage()) {
+                        key(SDLK_VOLUMEUP);
+                        capture(path, "latest", pixels);
+                        ++step;
+                    } else if (!row++ && click(screen, Action::Reader, Operation::Back)) --step;
+                } else if (step == 5 && screen.laterPage()) {
+                    capture(path, "earlier", pixels);
+                    key(SDLK_VOLUMEDOWN);
+                    ++step;
+                } else if (step == 6) {
+                    // A quick tap can deliver both edges before the next screen paint.
+                    key(SDLK_F5);
+                    key(SDLK_F5, true);
+                    step = 60;
+                } else if (step == 60 && ui.composing) {
+                    if (ui.recording) {
+                        std::cerr << "Missed release on quick tap" << std::endl;
+                        running = false;
+                    } else if (!ui.finishing) {
+                        input.phrase = std::move(phrase);
+                        key(SDLK_F5);
+                        step = 7;
+                    }
+                } else if (step == 7 && ui.recording) {
+                    if (input.replayDone()) {
+                        key(SDLK_F5, true);
+                        ++step;
+                    }
+                } else if (step == 8 && !ui.finishing && !ui.recording && partial &&
+                           ui.draft.find("latest message") != std::string::npos && !view->updates) {
+                    SDL_Event edit{};
+                    edit.type = SDL_TEXTINPUT;
+                    SDL_strlcpy(edit.text.text, " Edited.", sizeof(edit.text.text));
+                    // SDL2-compat cannot synthesize SDL_TEXTINPUT through its SDL3 queue.
+                    input.key(edit);
+                    dirty = true;
+                    ++step;
+                } else if (step == 9 && ui.draft.ends_with(" Edited.") && click(screen, Action::CloseDraft)) {
+                    submitted = ui.draft;
+                    ++step;
+                } else if (step == 10 && click(screen, Action::Compose)) ++step;
+                else if (step == 11 && ui.draft == submitted && click(screen, Action::Send)) {
+                    capture(path, "review", pixels);
+                    ++step;
+                } else if (step == 12 && !ui.sending && ui.draft.empty() && click(screen, Action::CloseDraft)) ++step;
+                else if (step == 13 && view->updates && click(screen, Action::Reader, Operation::Refresh)) {
+                    capture(path, "new", pixels);
+                    ++step;
+                } else if (step == 14 && view->conversation &&
+                           std::count_if(view->conversation->messages.begin(), view->conversation->messages.end(),
+                               [&](auto& item){return item.user && item.text == submitted;}) == 1 &&
+                           click(screen, Action::Reader, Operation::Back)) {
+                    capture(path, "sent", pixels);
+                    ++step;
+                } else if (step == 15 && !view->conversation && view->sessions.size() >= 2 &&
+                           click(screen, Action::Reader, Operation::NewSession)) ++step;
+                else if (step == 16 && view->picker && click(screen, Action::Reader, Operation::LaunchProjects)) ++step;
+                else if (step == 17 && view->picker && view->picker->kind == Operation::LaunchProjects &&
+                         click(screen, Action::Reader, Operation::Choose)) ++step;
+                else if (step == 18 && view->conversation && view->conversation->starting() &&
+                         click(screen, Action::Reader, Operation::Models)) ++step;
+                else if (step == 19 && view->picker && click(screen, Action::Reader, Operation::Providers)) ++step;
+                else if (step == 20 && view->picker && view->picker->kind == Operation::Providers &&
+                         click(screen, Action::Reader, Operation::Choose)) ++step;
+                else if (step == 21 && view->picker && view->picker->kind == Operation::Models &&
+                         click(screen, Action::Reader, Operation::Choose, 1)) ++step;
+                else if (step == 22 && !view->picker && view->conversation &&
+                         view->conversation->target.model == "fake-test-model" && click(screen, Action::Compose)) ++step;
+                else if (step == 23 && ui.composing) {
+                    SDL_Event edit{};
+                    edit.type = SDL_TEXTINPUT;
+                    SDL_strlcpy(edit.text.text, "Check my selection", sizeof(edit.text.text));
+                    input.key(edit);
+                    dirty = true;
+                    ++step;
+                } else if (step == 24 && ui.draft == "Check my selection" && click(screen, Action::Send)) ++step;
+                else if (step == 25 && view->conversation && !view->conversation->starting() &&
+                         !view->conversation->instance.empty() && !ui.composing) {
+                    ++step;
+                    running = false;
+                }
+            }
+        }
+        if (test && SDL_GetTicks64() > 55000) {
+            if (step == 8)
+                std::cerr << "Replay partial=" << partial << " final=" << !ui.finishing
+                          << " phrase=" << (ui.draft.find("latest message") != std::string::npos)
+                          << " updates=" << view->updates << std::endl;
+            std::cerr << "Simulator stalled at step " << step << " " << ui.message << " " << view->problem << std::endl;
+            running = false;
+        }
+        SDL_Delay(16);
+    }
+    input.cancel();
+    worker.join();
+    SDL_DestroyTexture(texture);
+    SDL_DestroyRenderer(renderer);
+    SDL_DestroyWindow(window);
+    SDL_Quit();
+    if (test && step != 26) return 1;
+    if (test) std::cout << "SDL QR, chirp, lists, paging, partial and final speech, edit, draft recovery, send, live update and explicit project/model launch passed" << std::endl;
+    return 0;
+}

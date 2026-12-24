@@ -1,0 +1,31 @@
+#pragma once
+#include "archive.h"
+#include "wire.h"
+#include <deque>
+
+namespace evener {
+// Each step is one interruptible HTTP operation. Foreground requests take
+// priority and retries use the same cursor or conditional read decisions.
+class EditionSync {
+public:
+    void start();
+    bool running() const { return phase != Idle; }
+    void step(Archive& cache, const Wire& wire, const Hub& server,
+              const std::atomic<bool>& stop, const std::string& held);
+    std::string error;
+    bool revoked = false, conflict = false;
+private:
+    enum Phase { Idle, Identity, Reads, Subscriptions, Unread, Stars, Recent, Details, Bodies };
+    Phase phase = Idle, resume = Idle, afterDetails = Idle, afterReads = Subscriptions;
+    std::deque<std::string> cached;
+    std::string cursor;
+    std::set<std::string> seen;
+    std::deque<std::string> queue;
+    std::vector<Post> candidates;
+    size_t position = 0;
+    bool changed = false, citations = false;
+    void include(const std::string& id);
+    bool plan(Archive& cache, const std::string& held);
+    void fail(const char* message);
+};
+}

@@ -1,0 +1,46 @@
+--- chirp.c
++++ chirp.c
+@@ -47,10 +47,26 @@
+     }
+     return true;
+ }
+-static uint8_t decode_byte(unsigned code) {
++static uint8_t decode_byte(const ChirpDecoder *d, ChirpPhase *phase) {
++    // Read the six decisions for this phase from the existing tone history.
++    // A single erased tone leaves two known positions in a Hamming word.
++    unsigned code = 0, erased = 0;
++    for (unsigned i = 0; i < 6; i++) {
++        int tone = d->history[(d->hops - (5 - i) * CHIRP_SYMBOL_HOPS) % CHIRP_HISTORY];
++        if (tone >= 0) code |= (unsigned)tone << (2 * i);
++        else if (erased) phase->damaged = true;
++        else erased = 2 * i + 1;
++    }
+     unsigned syndrome = 0, value = 0, bit = 0;
+     for (unsigned i = 1; i <= 12; i++) if (code & (1u << (i - 1))) syndrome ^= i;
+-    if (syndrome && syndrome <= 12) code ^= 1u << (syndrome - 1);
++    if (erased) {
++        // Parity identifies neither, either or both missing bits. A mismatch
++        // cannot be corrected as a separate error in the same word.
++        unsigned other = erased + 1;
++        if (syndrome == erased || syndrome == other) code |= 1u << (syndrome - 1);
++        else if (syndrome == (erased ^ other)) code |= 3u << (erased - 1);
++        else if (syndrome) phase->damaged = true;
++    } else if (syndrome && syndrome <= 12) code ^= 1u << (syndrome - 1);
+     for (unsigned i = 1; i <= 12; i++) if (i != 1 && i != 2 && i != 4 && i != 8)
+         value |= ((code >> (i - 1)) & 1) << bit++;
+     return (uint8_t)value;
+@@ -62,11 +78,9 @@
+         if (d->hops >= d->first_symbol) {
+             unsigned index = (d->hops - d->first_symbol) % CHIRP_SYMBOL_HOPS;
+             ChirpPhase *phase = &d->phases[index];
+-            if (value < 0) { value = 0; phase->damaged = true; }
+-            phase->codeword |= (unsigned)value << (2 * phase->symbols++);
+-            if (phase->symbols == 6) {
+-                phase->frame[phase->frame_at++] = decode_byte(phase->codeword);
+-                phase->symbols = phase->codeword = 0;
++            if (++phase->symbols == 6) {
++                phase->frame[phase->frame_at++] = decode_byte(d, phase);
++                phase->symbols = 0;
+                 if (phase->frame_at == CHIRP_FRAME_BYTES) {
+                     if (receive_frame(d, phase)) d->receiving = false;
+                     else if (index == CHIRP_SYMBOL_HOPS - 1) {

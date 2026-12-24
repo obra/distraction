@@ -1,0 +1,205 @@
+#include "screen.h"
+#include <algorithm>
+#include <cassert>
+#include <fstream>
+
+using namespace evener;
+
+static void saveDeviceSettings() {
+    SettingsUpdates updates;
+    std::vector<DeviceSettings> writes;
+    auto save = [&](DeviceSettings settings) {
+        writes.push_back(settings);
+        return true;
+    };
+    updates.flush(save);
+    assert(writes.empty() && !updates.failed());
+    DeviceSettings off{0,0,0,0};
+    DeviceSettings reading{60,80,10,1};
+    assert(updates.request(reading));
+    assert(updates.request(off));
+    assert(!updates.request({200,0,0,0}));
+    assert(writes.empty());
+    updates.flush([&](DeviceSettings settings) {
+        writes.push_back(settings);
+        // A touch during the flash write must survive that write's completion.
+        assert(updates.request(reading));
+        return false;
+    });
+    assert(writes.size() == 1 && writes[0] == off && updates.failed());
+    updates.flush(save);
+    assert(writes.size() == 2 && writes[1] == reading && !updates.failed());
+    assert(updates.request(off));
+    updates.flush([](DeviceSettings) { return false; });
+    updates.flush(save);
+    assert(updates.failed() && writes.size() == 2);
+}
+
+void deviceSettings(const plus_font::Font& font) {
+    saveDeviceSettings();
+    DeviceSettings defaults;
+    assert(defaults.valid() && defaults.light().cool == 2 && defaults.light().warm == 0);
+    for (int level = 0; level <= 100; ++level) {
+        unsigned previousWarm = 0, previousCool = 102;
+        for (int warmth = 0; warmth <= 100; ++warmth) {
+            DeviceSettings chosen{uint8_t(level), uint8_t(warmth), 5, 1};
+            auto light = chosen.light();
+            assert(light.warm <= 102 && light.cool <= 102);
+            assert(light.warm >= previousWarm && light.cool <= previousCool);
+            if (!level) assert(!light.warm && !light.cool);
+            if (warmth == 0) assert(!light.warm);
+            if (warmth == 100) assert(!light.cool);
+            if (warmth == 50) assert(light.cool == light.warm);
+            previousWarm = light.warm;
+            previousCool = light.cool;
+        }
+    }
+    assert((!DeviceSettings{101,0,0,1}.valid()));
+    assert((!DeviceSettings{80,255,0,1}.valid()));
+    assert((!DeviceSettings{0,0,2,1}.valid()));
+    assert((!DeviceSettings{40,40,5,9}.valid()));
+    IdleTimer idle;
+    constexpr uint64_t minute = 60000000;
+    assert(!idle.expired(0, 0, 100*minute, false));
+    assert(!idle.expired(5, minute, 6*minute-1, false));
+    assert(idle.expired(5, minute, 6*minute, false));
+    assert(!idle.expired(5, minute, 7*minute, true));
+    assert(!idle.expired(5, minute, 12*minute-1, false));
+    assert(idle.expired(5, minute, 12*minute, false));
+    assert(!idle.expired(5, 13*minute, 12*minute, false));
+
+    Screen screen;
+    Snapshot state;
+    auto reading = std::make_shared<Reading>();
+    state.reading = reading;
+    state.battery = 76;
+    state.wifi.connected = true;
+    state.wifi.ssid = "Workshop";
+    state.tailnet = {Stage::Online, "100.65.2.3"};
+    state.hubs = {"100.64.9.10:9180", "100.64.9.11:9180", "100.64.9.12:9180", "100.64.9.13:9180"};
+    reading->address = state.hubs.front();
+    reading->paired = true;
+    Profile profile;
+    std::vector<uint8_t> pixels(Screen::bytes);
+    auto draw = [&] {
+        screen.draw(font, pixels.data(), state);
+        for (const auto& b : screen.controls()) {
+            assert(b.x >= 0 && b.y >= 0 && b.x+b.width <= Screen::width && b.y+b.height <= Screen::height);
+            for (const auto& c : screen.controls()) {
+                if (&b == &c) continue;
+                assert(b.x+b.width <= c.x || c.x+c.width <= b.x ||
+                       b.y+b.height <= c.y || c.y+c.height <= b.y);
+            }
+        }
+    };
+    auto preview = [&](const std::string& name) {
+        draw();
+        std::ofstream out("build-host/" + name + ".pbm", std::ios::binary);
+        out << "P4\n684 1216\n";
+        out.write(reinterpret_cast<const char*>(pixels.data()), pixels.size());
+        assert(out.good());
+    };
+    auto tap = [&](Action action, const std::string& value = "") {
+        draw();
+        for (auto& b : screen.controls()) {
+            if (b.action != action || (!value.empty() && b.value != value)) continue;
+            assert(screen.touch(b.x+b.width/2, b.y+b.height/2, profile) == action);
+            return;
+        }
+        assert(false && "Missing settings action");
+    };
+    tap(Action::Settings);
+    tap(Action::Brightness, "60");
+    tap(Action::Warmth, "70");
+    tap(Action::Timeout, "10");
+    tap(Action::Feedback);
+    tap(Action::Taildrop);
+    auto on = pixels;
+    state.taildrop = false;
+    draw();
+    assert(on != pixels);
+    tap(Action::Taildrop);
+    state.taildrop = true;
+    assert((screen.settings == DeviceSettings{60,70,10,0}));
+    preview("settings");
+    auto saved = pixels;
+    state.storageError = true;
+    draw();
+    assert(saved != pixels);
+    state.storageError = false;
+    draw();
+    assert(saved == pixels);
+    for (const auto& b : screen.controls()) {
+        assert(b.action != Action::RestartCrossPoint);
+#ifndef EVENER_TRIAL
+        assert(b.action != Action::CrossPoint);
+#endif
+    }
+#ifdef EVENER_TRIAL
+    tap(Action::CrossPoint);
+    assert(!screen.conversationVisible());
+    preview("crosspoint");
+    tap(Action::Settings);
+    draw();
+    assert(saved == pixels);
+    tap(Action::CrossPoint);
+    tap(Action::RestartCrossPoint);
+    tap(Action::Settings);
+#endif
+    tap(Action::Brightness, "0");
+    assert(screen.settings.brightness == 0);
+    tap(Action::Timeout, "0");
+    assert(!screen.settings.sleepMinutes);
+    tap(Action::Network);
+    tap(Action::Settings);
+    tap(Action::Hubs);
+    preview("hubs");
+    for (const auto& b : screen.controls())
+        assert(b.action != Action::ForgetHub && (b.value.empty() || b.value != reading->address));
+    tap(Action::RemoveHub, state.hubs[1]);
+    preview("forget-hub");
+    tap(Action::Hubs);
+    tap(Action::RemoveHub, state.hubs[2]);
+    tap(Action::ForgetHub);
+    assert(screen.command().op == Operation::ForgetHub && screen.command().ref == state.hubs[2]);
+    reading->busy = true;
+    draw();
+    for (const auto& b : screen.controls())
+        assert(b.action != Action::SwitchHub && b.action != Action::RemoveHub &&
+               b.action != Action::Listen && b.op != Operation::Pair);
+    reading->busy = false;
+    tap(Action::SwitchHub, state.hubs[3]);
+    assert(screen.command().op == Operation::SwitchHub && screen.command().ref == state.hubs[3]);
+    // Neither a deferred command nor a failed save should reveal the old session.
+    draw();
+    assert(!screen.conversationVisible());
+    reading->problem = "Could not update saved Hubs.";
+    tap(Action::SwitchHub, state.hubs[3]);
+    reading->address = state.hubs[3];
+    reading->problem.clear();
+    draw();
+    for (const auto& b : screen.controls()) assert(b.action != Action::SwitchHub);
+    tap(Action::Settings);
+    tap(Action::Hubs);
+    tap(Action::RemoveHub, state.hubs[1]);
+    reading->address = state.hubs[1];
+    draw();
+    for (const auto& b : screen.controls()) assert(b.action != Action::ForgetHub);
+    state.tailnet = {Stage::Offline, {}};
+    draw();
+    for (const auto& b : screen.controls())
+        assert(b.action != Action::Listen && b.op != Operation::Pair);
+    auto before = state;
+    state.hubs.pop_back();
+    assert(state.needsRefresh(before));
+    for (auto sound : {Sound::Preparing, Sound::Recording, Sound::Transcribing, Sound::Listening, Sound::Starting}) {
+        state.sound = sound;
+        assert(state.holdAwake());
+    }
+    state.sound = Sound::Idle;
+    auto draft = std::make_shared<DraftView>();
+    state.review = draft;
+    assert(!state.holdAwake());
+    draft->sending = true;
+    assert(state.holdAwake());
+}

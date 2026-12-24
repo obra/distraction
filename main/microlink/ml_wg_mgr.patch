@@ -1,0 +1,26 @@
+--- ml_wg_mgr.c
++++ ml_wg_mgr.c
+@@ -14,4 +14,5 @@
+
+ #include "microlink_internal.h"
++#include "taildrop.h"
+ #include "ml_filter.h"
+ #include "ml_nat66.h"
+@@ -889,4 +890,5 @@
+             ESP_LOGI(TAG, "Peer %s changed VPN IP, re-installing", update->hostname);
+         }
++        ml_taildrop_installed(idx, 0, NULL);
+         if (e->wg_peer_index >= 0 && ml->wg_netif) {
+             wireguardif_remove_peer((struct netif *)ml->wg_netif, (u8_t)e->wg_peer_index);
+@@ -1089,4 +1091,5 @@
+                 struct wireguard_peer *wp = &dev->peers[wg_peer_idx];
+                 bool key_match = (memcmp(wp->public_key, p->public_key, 32) == 0);
++                if (key_match) ml_taildrop_installed(idx, p->vpn_ip, p->public_key);
+                 ESP_LOGI(TAG, "WG peer added: wg_idx=%d internal_key=%02x%02x%02x%02x %s",
+                          wg_peer_idx,
+@@ -1155,4 +1158,5 @@
+ /* Fully forget a peer: WireGuard slot, NVS cache entry, pending probes. */
+ static void remove_peer_idx(microlink_t *ml, int idx) {
++    ml_taildrop_installed(idx, 0, NULL);
+     ml_peer_t *p = &ml->peers[idx];
+     if (ml->wg_netif && p->wg_peer_index >= 0) {

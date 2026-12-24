@@ -1,0 +1,66 @@
+#include "paper.h"
+#include "waveforms/my_waveform_du.h"
+#include <cassert>
+#include <cstdio>
+
+using namespace evener;
+
+int main() {
+    assert(panelMillivolts(0, 0) == 0 && panelMillivolts(49, 0) == 0);
+    assert(panelMillivolts(50, 0) == 500 && panelMillivolts(120, 0x38) == 1200);
+    assert(panelMillivolts(94, 0x39) == 3500 && panelMillivolts(95, 0x39) == 0);
+    assert(panelMillivolts(255, 255) == 0);
+    // All paper gets the same two white pulses. The three trailing
+    // phases hold every pixel, including previously white paper.
+    assert(whitePass.size() == 5*64);
+    for (int frame = 0; frame < 5; ++frame) {
+        for (int to = 0; to < 16; ++to) {
+            for (int from = 0; from < 16; ++from) {
+                int shift = 6 - 2 * (from % 4);
+                int drive = (whitePass[frame*64 + to*4 + from/4] >> shift) & 3;
+                if (frame < 2 && (from == 0 || from == 15) && to == 15) {
+                    assert(drive == 2);
+                    assert(drive == ((my_du_25_0_data[8+frame][to][0] >> 6) & 3));
+                } else assert(drive == 0);
+            }
+        }
+    }
+    for (unsigned a = 0; a <= 255; ++a) {
+        for (unsigned b = 0; b <= 255; ++b) {
+            uint8_t before = a, after = b;
+            bool left = !(a & 15) && (b & 15) == 15;
+            bool right = !(a >> 4) && b >> 4 == 15;
+            assert(erasedPaper(&before, &after, 1) == 500u * (left + right));
+        }
+    }
+    Paper paper;
+    paper.presented(0, 100, false);
+    assert(!paper.settle(249999));
+    paper.presented(200000, 50, false);
+    assert(!paper.settle(250000));
+    assert(paper.settle(450000));
+    assert(!paper.settle(500000));
+    assert(paper.deadline() == 850000 && paper.expired(850000));
+    paper.presented(1000000, 200, false);
+    assert(!paper.settle(1700000));
+    paper.presented(2000000, 200, false);
+    paper.presented(2100000, 0, true);
+    assert(!paper.settle(2300000));
+    for (int page = 0; page < 4; ++page) {
+        assert(!paper.clean(100));
+        paper.presented(3000000 + page*1000000, 100, false);
+    }
+    assert(paper.clean(100));
+    assert(!paper.clean(1));
+    paper.presented(23000000, 1, false);
+    assert(!paper.settle(23250000));
+    paper.presented(24000000, 100, true);
+    assert(!paper.clean(100));
+    for (int n = 0; n < 7; ++n) {
+        assert(!paper.clean(15));
+        paper.presented(25000000 + n*1000000, 15, false);
+    }
+    assert(paper.clean(15));
+    assert(!paper.clean(1));
+    puts("Plus ink checks passed");
+}

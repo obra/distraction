@@ -1,0 +1,48 @@
+dependencies:
+  camm2325/microlink:
+    component_hash: 628b65dd004a129ff374814341acd936c0ae5df9322a7433e8ae4d5c437029da
+    dependencies:
+    - name: espressif/cjson
+      registry_url: https://components.espressif.com
+      require: private
+      rules:
+      - if: idf_version >=6.0
+      version: ^1.7.19
+    - name: idf
+      require: private
+      version: '>=5.3'
+    source:
+      registry_url: https://components.espressif.com/
+      type: service
+    version: 2.3.0
+  espressif/cjson:
+    component_hash: e788323270d90738662d66fffa910bfe1fba019bba087f01557e70c40485b469
+    dependencies:
+    - name: idf
+      require: private
+      version: '>=5.0'
+    source:
+      registry_url: https://components.espressif.com
+      type: service
+    version: 1.7.19~2
+  espressif/libsodium:
+    component_hash: d4066b373fc6d4c5196db42aeea7faef4ac7f3080af96c2b74e2476c08b78dc1
+    dependencies:
+    - name: idf
+      require: private
+      version: '>=4.2'
+    source:
+      registry_url: https://components.espressif.com/
+      type: service
+    version: 1.0.22~1
+  idf:
+    source:
+      type: idf
+    version: 6.1.0
+direct_dependencies:
+- camm2325/microlink
+- espressif/libsodium
+- idf
+manifest_hash: 85bf3b9f05e8da84d641a0916957e5a747df32cc6d51f4147d8e7ec213deb27e
+target: esp32s31
+version: 3.0.0

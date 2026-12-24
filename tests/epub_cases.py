@@ -1,0 +1,57 @@
+"""Small local EPUB 2 and invalid archives exercising the card reader."""
+from pathlib import Path
+from zipfile import ZIP_DEFLATED, ZipFile
+
+import struct
+import zlib
+
+root = Path("build-host")
+
+
+def chunk(tag, data):
+    return struct.pack(">I",len(data)) + tag + data + struct.pack(">I",zlib.crc32(tag + data))
+
+
+# Transparent black, opaque black, solid red and white at a two-to-one reduction.
+row = b"\0" + bytes([0,0,0,0, 0,0,0,255, 255,0,0,255, 255,255,255,255])
+picture = (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR",struct.pack(">IIBBBBB",4,2,8,6,0,0,0))
+           + chunk(b"IDAT",zlib.compress(row*2)) + chunk(b"IEND",b""))
+(root / "alpha.png").write_bytes(picture)
+with ZipFile(root / "poems.epub", "w", ZIP_DEFLATED) as z:
+    z.writestr("META-INF/container.xml", '<container><rootfiles><rootfile full-path="poems.opf"/></rootfiles></container>')
+    z.writestr("poems.opf", """<package version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/">
+        <metadata><dc:title>High Water</dc:title><dc:creator>A poet</dc:creator></metadata>
+        <manifest>
+          <item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/>
+          <item id="a" href="text/poem.xhtml" media-type="application/xhtml+xml"/>
+          <item id="b" href="notes.xhtml" media-type="application/xhtml+xml"/>
+          <item id="c" href="end.xhtml" media-type="application/xhtml+xml"/>
+          <item id="d" href="art" media-type="image/png"/>
+        </manifest>
+        <spine toc="ncx"><itemref idref="a"/><itemref idref="b" linear="no"/><itemref idref="c"/><itemref idref="d"/></spine>
+        </package>""")
+    z.writestr("toc.ncx", """<ncx><navMap><navPoint id="p1">
+        <navLabel><text>Midnight</text></navLabel><content src="text/poem.xhtml#start"/></navPoint>
+        <navPoint id="p2"><navLabel><text>Dawn</text></navLabel><content src="end.xhtml"/></navPoint></navMap></ncx>""")
+    z.write("fonts/Grotesk.ttf", "faces/Book.ttf")
+    z.writestr("style.css", """@font-face {font-family: 'Book Test'; src: url('faces/Book.ttf') format('truetype');}
+        body { font-family: 'Book Test', serif }
+        /* simple publisher rules */ .secret { display: none }
+        p.epigraph { font-style: italic; text-align: right; }
+        .strong, b {font-weight: 700}""")
+    z.writestr("text/poem.xhtml", """<html><head><link rel="stylesheet" href="../style.css"/>
+        <style>.stanza { text-align:center }</style></head>
+        <body><h1 id="start">Midnight</h1>
+        <p class="secret">invisible</p>
+        <p class="epigraph">A &amp; B&mdash;C</p>
+        <p class="stanza">Tide <span class="strong">table</span></p>
+        <p><a href="../notes.xhtml#n">Note</a></p></body></html>""")
+    z.writestr("notes.xhtml", '<html><body><p id="n">Lunar tide</p></body></html>')
+    z.writestr("end.xhtml", """<html><body><p>We&nbsp;wait.</p>
+        <ol start="8"><li>The sun is up.</li><li value="11">One</li><li>Two</li></ol>
+        <p style="break-after:page">Night&shy;fall</p><p>Dawn H<sub>2</sub>O<sup>3</sup></p><pre>a  b\n    c</pre></body></html>""")
+    z.writestr("art", picture)
+    z.writestr("oversize", b"A"*2097153)
+
+with ZipFile(root / "broken.epub", "w") as z:
+    z.writestr("META-INF/container.xml", "<bad>")

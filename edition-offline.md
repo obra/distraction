@@ -1,0 +1,83 @@
+# Edition sync on the Plus
+
+The Plus uses Edition’s Google Reader adapter for subscriptions and item IDs. The same device credential works with the native endpoints for the newspaper, resumable text, library identity and conditional reads. The server used for these checks included unpublished changes to Edition. See the [server requirements](edition.md) before trying the integration tests.
+
+## On the Plus
+
+1. Insert a microSD card before boot, pair with Edition and tap **Sync** at the top right.
+2. Select 16, 32, 64, 128 or 256 MiB. The first batch on an empty card is up to five posts. Leave the Plus awake to sync.
+3. Choose **Done** to read. **Paper** shows the dated lead and topic briefs. **Stories** groups overviews by topic. Tap an underlined citation or a source headline in a story. For topic briefs tap **Sources**. The side buttons turn pages.
+4. Use **Mark read** to finish a source within a story or **Read & next** to advance through a list. Opening, paging and going back leave the read state alone. An open article holds its position through reconnect.
+5. **Sync** shows usage, available posts, queued reads, the last successful sync and **Sync now**. Finish syncing outstanding reads before changing credentials or removing the card.
+
+## How downloads make progress
+
+The reader gets one page of IDs at a time and asks Edition for up to 16 articles per request. It includes each cached version so unchanged text stays on the card. The reply carries current metadata and as many complete, missing short bodies as fit within 64 KiB of decoded JSON. The devices negotiate HTTP deflate compression, with a bounded inflater on the Plus. The reader commits batches to the card as it goes. An interrupted pass rediscovers IDs and reuses completed articles.
+
+On a warm card, the reader checks the newest entries first, then prioritizes missing articles over older cached ones. It rechecks the rest of the card, including IDs outside the discovery window, before making the final space and feed-priority decisions. A batch can use free space immediately. The reader defers eviction until the ranked selection is known. Long sources and text that did not fit use resumable downloads.
+
+**Read & next** takes priority between requests once the server identity is verified. The reader resumes the interrupted scan from its current position. **Sync** shows progress at milestones so each reply does not cause an e-ink refresh. The total includes feed items that supply a title without body text.
+
+## Why use two APIs?
+
+We tested the service queries from [2026.12.07](https://github.com/obra/edition/tree/a67fefd571c040ec7777688d41bfccc2a94da6ae) and [2026.12.19](https://github.com/obra/edition/tree/d62c9488f7bdffc863079c4c12e89c1ea4d6a01d) on synthetic databases with eight and nine migrations respectively. Both reproduced the cases below.
+
+The [browser client](https://github.com/obra/edition/blob/d62c9488f7bdffc863079c4c12e89c1ea4d6a01d/web/src/lib/syncEngine.ts#L219-L265) has an offline queue. The Plus has a [768 KiB response limit](main/wire.cc) and holds a parsed response in memory. The following cases were reproduced using Edition's SQLite migrations and service queries in memory.
+
+| Synthetic case | Result | Consequence |
+| --- | --- | --- |
+| Snapshot limit 1, 50 saved posts with 16 KiB of text each | 51 posts, 816 KiB of text before JSON overhead | [Saved and grouped articles bypass the recent-post limit](https://github.com/obra/edition/blob/d62c9488f7bdffc863079c4c12e89c1ea4d6a01d/internal/service/sync.go#L365-L390). A lower limit cannot bound the response. |
+| 701 eligible changes older than the five-second overlap | The 600-row delta left 101 out of the next poll | [The delta query](https://github.com/obra/edition/blob/d62c9488f7bdffc863079c4c12e89c1ea4d6a01d/internal/service/sync.go#L406-L443) has no continuation through a truncated result. |
+| Read succeeded, reply lost, phone marked unread, Plus retried | [SetArticleRead](https://github.com/obra/edition/blob/d62c9488f7bdffc863079c4c12e89c1ea4d6a01d/internal/service/mutations.go#L28-L53) replaced that newer choice | A timestamp on the Plus cannot resolve this race. |
+
+The live Plus check also showed why offline browsing must remain responsive. On `8254037` the inbox displayed five rows after roughly 14.5 seconds and an article opened. The directory then reached the 20-second request deadline and showed an error. The failure location within the request is unresolved. The reader and the server had matching relay regions. The Mac could reach the service directly. These observations do not distinguish server work from network delay.
+
+## Server contract
+
+[The sync worker](main/edition_sync.cc) uses the existing Edition pairing. Standard Google Reader edits apply in arrival order. A disconnected Plus submits its read decisions through the conditional API. The service checks the revision at the time of the update so a later **Mark unread** in Edition or NetNewsWire wins.
+
+| Request | Use on the Plus |
+| --- | --- |
+| `GET /api/greader.php/reader/api/0/subscription/list` | Retrieve active subscriptions and folder labels. |
+| `GET /api/greader.php/reader/api/0/stream/items/ids` | Follow continuation tokens for unread, starred and recent IDs. |
+| `GET /api/offline/paper` | Fetch the latest dated paper and verify the library identity and generation before sending pending reads. |
+| `GET /api/offline/articles/{id}` | Send the content version and UTF-8 byte offset. Resume at the returned offset. Each chunk has at most 10 KiB of text. Revalidate on a version conflict. |
+| `POST /api/offline/revalidate` | Send up to 16 IDs with matching `known_versions` entries. An empty version requests missing text. Validate identity, status, byte length and metadata. Retire missing stories only on an authoritative response. |
+| `POST /api/offline/read` | Send up to 16 explicit decisions with their original read revisions. Keep later unread choices intact. |
+
+The native offline responses fit in 64 KiB. The subscription list must fit the reader’s 768 KiB transport limit. A new database has its own generation. After restoring a database snapshot, an operator must rotate the generation as described in Edition’s wire reference before clients reconnect.
+
+## Reconciliation rules
+
+Keep a durable record per explicit action, including library identity, generation, article ID and the revision seen by the reader. Leave the original revision intact on retries. Never update a whole cluster for a one-source action. The server must check the revision at write time even after a successful revalidation.
+
+| Server state when the reader reconnects | Reader behavior |
+| --- | --- |
+| Read or marked unread elsewhere, no local action | Adopt the server state in every view and recompute counts. |
+| Local read, unchanged server revision | Submit the conditional read. Retire it only after confirmation. |
+| Already read on both devices | Acknowledge without changing the original read time. |
+| Newer server unread, including a cluster action | Preserve unread. Explain the conflict and allow a fresh explicit read. |
+| Read reply lost or connection dropped | Keep the action and retry with the same revision. |
+| Deleted or pruned | Drop the stale action and cached article after an authoritative missing response. |
+| Unsubscribed | Refresh membership and retain saved material according to Edition's rules. |
+| Pairing revoked or different library or generation | Stop replay and isolate the old cache. Require explicit recovery before disposing of pending work. |
+
+## Card and scheduling
+
+[The card store](main/archive.cc) uses a directory under `/sdcard/.edition/` for each pairing. The token and selected quota stay in internal settings. The removable card stores unencrypted text. Two authenticated generations each of the paper, index and read journal protect the most recent complete copy against a torn write. An incomplete text download is hidden until its declared size and version match. Changing the pairing isolates the old directory, including its unsent decisions.
+
+The quota applies to the current pairing. It reserves space for both copies, a temporary download and directory entries. Body sizes round up to filesystem allocation units. The usage display counts allocated file space. Reducing the limit removes older read posts first and protects unconfirmed reads. A lower setting can fail if those protected files leave too little space. Old pairing directories remain on the card.
+
+The cache selects up to 3,072 posts, with up to 384 KiB of UTF-8 text per source and 2,048 subscriptions. Discovery scans about 2,048 unread IDs, then fills the remaining window with starred and recent IDs. It also revalidates existing entries and favors saved and unread posts, rotating among feeds within each priority. A large subscription can still dominate the server’s initial window.
+
+The newspaper fits in a 64 KiB decoded response. It contains the latest lead, topic briefs in editorial order and a selection of recent story overviews. The server reserves room for stories and skips sections that would exceed the budget. From the latest 32 clusters with overviews, the server selects a story from each topic before taking a second story from the same topic. It assigns each cluster to the published topic shared by the most members. Confidence and then editorial order settle ties. Unmatched clusters appear under **More stories**. Story sources are limited to 32 per cluster. Source credits contain the outlet and title in the same order as the member IDs. A linked article must be a member of this story to open from the text. The reader requests missing citations early in discovery. The Plus can fetch a missing article over the network. Without a connection, availability depends on article size, subscription, quota and sync progress.
+
+The panel turns newspaper pages and changes sections using an immutable copy in memory. The worker can fetch the next paper without replacing a section while someone is reading. Choose **Paper** to open the latest copy. On startup a single FAT directory walk supplies body sizes for the index.
+
+The radio worker starts a pass on reconnection, on demand and after 15 minutes while active. The transport supports cancelling a background request on user input. Each step makes at most one HTTP request. The first available page and sync completion can update an empty list. The storage view also updates at count milestones and when the pending count changes. Arrivals leave the open article alone. Saving still uses the live Edition endpoint. Unsaving a manually saved link can delete that bookmark in Edition.
+
+## Verification
+
+Run `make archive-check offline-check EDITION_SOURCE=/path/to/edition`. The [card tests](tests/archive.cc) use temporary files, including a torn journal, removed directory, changed pairing, size limit and interrupted download. The [reader test](tests/offline.cc) drives the production C++ renderer and controller against [a disposable Edition library](tests/edition_test.go). It checks the dated lead, topic and story navigation, the round trip to a source, 132 articles, a grouped story, Unicode chunks, offline navigation and reads, a recreated client, conflict handling, an edit, a deletion, revocation and an independent empty-card sync. A warm-cache test adds 550 Unicode posts and verifies at least 500 complete new bodies from a reopened card after 42 steps, then checks all 681 articles after reconciliation.
+
+The [physical check](edition.md#physical-verification-on-24-december-2026-utc) uses the same client with a real card and server. Sudden loss of power during a write remains a separate hardware test.

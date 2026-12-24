@@ -1,0 +1,769 @@
+#include "edition.h"
+#include "wire.h"
+#include "edition_sync.h"
+#include <algorithm>
+#include <cmath>
+
+namespace evener {
+namespace {
+int number(const cJSON* obj, const char* key) {
+    auto value = get(obj, key);
+    return cJSON_IsNumber(value) ? value->valueint : 0;
+}
+
+std::string identifier(const cJSON* obj, const char* key = "id") {
+    auto id = cJSON_GetNumberValue(get(obj, key));
+    if (!(id >= 1 && id <= 9007199254740991. && std::trunc(id) == id)) return {};
+    return std::to_string(int64_t(id));
+}
+
+Story story(const cJSON* item) {
+    Story row;
+    row.id = identifier(item);
+    row.feed = identifier(item, "feed_id");
+    row.title = field(item, "headline");
+    if (row.title.empty()) row.title = field(item, "title");
+    row.source = field(item, "feed_title");
+    row.date = field(item, "published_at").substr(0, 10);
+    row.read = cJSON_IsTrue(get(item, "is_read"));
+    row.saved = cJSON_IsTrue(get(item, "is_saved"));
+    if (row.title.empty()) row.title = field(item, "snippet");
+    if (row.title.empty()) row.title = "Untitled article";
+    return row;
+}
+
+void failure(Issue& issue, int status) {
+    if (status == 401 || status == 403) {
+        issue = {};
+        issue.error = "Sign in to Edition again.";
+    } else issue.error = status == 200 ? "Incomplete reply. Try refreshing." : "Edition unavailable. Try again.";
+}
+}
+
+Edition::Edition(const Wire& wire, Hub server, std::string site, bool (*save)(const Hub&))
+    : wire(wire), server(std::move(server)), site(std::move(site)), save(save) {
+    Issue issue;
+    issue.front = issue.paired = this->server.valid();
+    publish(issue);
+}
+
+std::shared_ptr<const Issue> Edition::view() {
+    std::lock_guard lock(mutex);
+    return current;
+}
+
+void Edition::publish(const Issue& issue) {
+    auto page = std::make_shared<Issue>(issue);
+    if (cache && !page->paper && page->paired) page->paper = cache->paper;
+    std::lock_guard lock(mutex);
+    if (!page->paired || !cache) latest.reset();
+    current = std::move(page);
+}
+
+static bool paperTurn(const Issue& issue, News action) {
+    return action == News::Paper || action == News::Topics || action == News::Stories ||
+           action == News::Section || (issue.front && (action == News::Previous || action == News::Next)) ||
+           (issue.scope == "sources" && !issue.article && action == News::Back);
+}
+
+// Front page navigation is a pure transition on an immutable edition.
+// A panel tap can finish immediately while the worker is inside HTTP or FAT.
+static void turnPaper(Issue& issue, NewsRequest request) {
+    auto action = request.action;
+    if (action == News::Previous || action == News::Next) {
+        issue.offset = request.row;
+        return;
+    }
+    auto paper = issue.paper;
+    size_t offset = 0;
+    if (action == News::Stories && issue.front && issue.brief() && issue.brief()->kind == "story") {
+        for (size_t i=0; i<issue.section; ++i)
+            if (paper->sections[i].kind == "story") ++offset;
+        offset -= offset%Issue::storyRows;
+    }
+    auto index = action == News::Back ? issue.section : request.row;
+    auto local = issue.local;
+    issue = {};
+    issue.paired = issue.front = true;
+    issue.local = local;
+    issue.paper = std::move(paper);
+    issue.offset = offset;
+    if (action == News::Topics || action == News::Stories) issue.contents = action;
+    else if (issue.paper && index < issue.paper->sections.size()) issue.section = index;
+}
+
+void Edition::submit(NewsRequest request) {
+    std::lock_guard lock(mutex);
+    if (pending.action == News::None && !current->busy) {
+        if (current->paper && !current->storage && paperTurn(*current,request.action)) {
+            auto next = std::make_shared<Issue>(*current);
+            if (request.action == News::Paper && latest) next->paper = latest;
+            turnPaper(*next,request);
+            current = std::move(next);
+            return;
+        }
+        pending = request;
+        interrupted = true;
+    }
+}
+
+void Edition::work(bool online, int64_t now, bool foreground) {
+    NewsRequest request;
+    {
+        std::lock_guard lock(mutex);
+        interrupted = false;
+        request = pending;
+        pending = {};
+    }
+    if (mountNeeded && server.valid()) {
+        mountNeeded = false;
+        if (mount(budget)) {
+            Issue first;
+            first.paired = first.local = first.front = true;
+            publish(first);
+        }
+    }
+    if (request.action == News::None && deviceCode.empty()) {
+        if (cache && server.valid()) background(online,now,foreground);
+        else if (foreground && online && server.valid()) {
+            auto page = view();
+            if (page->front && !page->storage && !page->paper && page->error.empty()) {
+                Issue issue = *page;
+                fetchPaper(issue);
+                publish(issue);
+            }
+        }
+        return;
+    }
+    if (request.action == News::None && (deviceCode.empty() ||
+        (now < expires && (!online || now < pollAt)))) return;
+    Issue issue = *view();
+    issue.error.clear();
+    if (issue.paired && (issue.storage || request.action == News::Storage)) {
+        storage(issue,request,online);
+    } else if (issue.paired && paperTurn(issue,request.action)) {
+        if (!cache && !issue.paper && online) fetchPaper(issue);
+        if (issue.paired && issue.error.empty()) turnPaper(issue,request);
+    } else if (request.action == News::Citation) {
+        if (!issue.front || issue.article || !issue.brief() || request.row >= issue.brief()->credits.size()) return;
+        const auto& section = *issue.brief();
+        Story source;
+        source.id = section.sources[request.row];
+        source.title = section.credits[request.row].title;
+        source.source = section.credits[request.row].outlet;
+        const auto* post = cache ? cache->find(source.id) : nullptr;
+        if (post || online) {
+            if (post) {
+                source.date = post->date.substr(0,10);
+                source.saved = post->saved;
+                source.feed = post->feed;
+            } else {
+                issue.busy = true;
+                publish(issue);
+            }
+            issue.local = post != nullptr;
+            issue.stories = {std::move(source)};
+            open(issue,0);
+            issue.busy = false;
+            if (!issue.article && issue.paired) {
+                issue.local = bool(cache);
+                issue.stories.clear();
+            }
+        } else issue.error = "This source needs a connection.";
+    } else if (request.action == News::Sources && cache && issue.brief()) {
+        issue.front = false;
+        issue.scope = "sources";
+        issue.name = "Sources";
+        issue.all = true;
+        downloaded(issue);
+    } else if (request.action == News::Cancel) {
+        deviceCode.clear();
+        issue = {};
+    } else if (request.action == News::None) {
+        if (!polling(issue, now)) return;
+    } else if (issue.local && request.action != News::Save) {
+        navigate(issue,request,now);
+    } else if (request.action == News::Feeds && issue.paired && !directory.empty()) {
+        issue = {};
+        issue.paired = issue.directory = true;
+        issue.offset = feedOffset;
+        issue.feeds = directory;
+    } else if (issue.paired && ((request.action == News::Back &&
+        !(issue.article && issue.scope == "saved" && !issue.article->saved)) ||
+        ((request.action == News::Previous || request.action == News::Next) && (issue.directory || issue.grouped())))) {
+        navigate(issue, request, now);
+    } else if (!online) {
+        issue.error = "Waiting for Tailscale. Try again.";
+    } else {
+        issue.busy = true;
+        publish(issue);
+        navigate(issue, request, now);
+        issue.busy = false;
+    }
+    if (!issue.paired) {
+        directory.clear();
+        cache.reset();
+        sync.reset();
+        mountNeeded = budget != 0;
+    }
+    if (issue.storage) describe(issue);
+    if (issue.directory) feedOffset = issue.offset;
+    issue.nextFeed = std::string::npos;
+    if (issue.scope == "feed" && issue.stories.empty() && !issue.all) {
+        auto current = std::find_if(directory.begin(),directory.end(),[&](const Feed& f) {
+            return f.id == issue.feed;
+        });
+        size_t start = size_t(current-directory.begin());
+        for (size_t i=1; i<directory.size(); ++i) {
+            auto n = (start+i)%directory.size();
+            if (directory[n].unread > 0 && directory[n].id != issue.feed) {
+                issue.nextFeed = n;
+                break;
+            }
+        }
+    }
+    publish(issue);
+}
+
+
+void Edition::configure(std::string root, unsigned mib, bool (*write)(unsigned)) {
+    cardRoot = std::move(root);
+    writeBudget = write;
+    budget = mib;
+    mountNeeded = budget != 0;
+}
+
+bool Edition::mount(unsigned mib) {
+    auto library = std::make_shared<Archive>();
+    if (!library->mount(cardRoot,server,mib)) {
+        cardError = "Cannot open the card cache.";
+        return false;
+    }
+    cardError.clear();
+    cache = std::move(library);
+    cache->report("mounted");
+    sync = std::make_shared<EditionSync>();
+    syncAt = 0;
+    return true;
+}
+
+void Edition::describe(Issue& issue) {
+    auto& info = issue.offline;
+    info = {};
+    info.card = !cardRoot.empty();
+    info.budget = budget;
+    info.message = cardError;
+    if (!cache) return;
+    info.available = cache->posts.size();
+    info.waiting = cache->pending.size();
+    info.bytes = cache->used();
+    info.completed = cache->completed;
+    info.syncing = sync->running();
+    if (!sync->error.empty()) info.message = sync->error;
+    else if (sync->conflict) info.message = "Kept a newer unread choice.";
+}
+
+void Edition::storage(Issue& issue, NewsRequest request, bool online) {
+    auto action = request.action;
+    if (action == News::Back) {
+        issue.storage = false;
+        if (cache && issue.front && cache->paper != issue.paper) {
+            issue.paper = cache->paper;
+            turnPaper(issue,{News::Paper});
+        } else if (cache && !issue.front) {
+            issue.local = true;
+            if (issue.directory) navigate(issue,{News::Feeds},0);
+            else downloaded(issue);
+        }
+        return;
+    }
+    issue.storage = true;
+    if (action == News::Budget) {
+        auto mib = request.row;
+        if (mib && mib != 16 && mib != 32 && mib != 64 && mib != 128 && mib != 256) return;
+        if (mib && !cache) {
+            if (!mount(mib)) return;
+            issue = {};
+            issue.storage = issue.front = issue.paired = issue.local = true;
+        }
+        if (sync && sync->running()) *sync = {};
+        if (mib && !cache->resize(mib,{})) {
+            issue.error = "Check card or sync pending reads.";
+            return;
+        }
+        if (!writeBudget || !writeBudget(mib)) {
+            issue.error = "Could not save the limit.";
+            return;
+        }
+        budget = mib;
+        if (!mib) {
+            cache.reset();
+            sync.reset();
+            directory.clear();
+            issue = {};
+            issue.front = issue.paired = issue.storage = true;
+        } else {
+            syncAt = 0;
+            if (online) sync->start();
+        }
+    } else if (action == News::Sync && cache) {
+        if (online) sync->start();
+        else issue.error = "Waiting for Tailscale.";
+        syncAt = 0;
+    } else if (action == News::Refresh && !cache && online) {
+        issue.storage = false;
+        if (issue.front) fetchPaper(issue);
+        else navigate(issue,{News::Refresh},0);
+    }
+}
+
+void Edition::background(bool online, int64_t now, bool foreground) {
+    if (!online) {
+        connected = false;
+        return;
+    }
+    if (!connected || (!sync->running() && now >= syncAt)) sync->start();
+    connected = true;
+    if (!sync->running()) return;
+    auto prior = view();
+    auto held = prior->article ? prior->article->id : "";
+    size_t before = cache->posts.size();
+    sync->step(*cache,wire,server,interrupted,held);
+    if (cache->paper) {
+        std::lock_guard lock(mutex);
+        latest = cache->paper;
+        prior = current;
+    }
+    if (cache->paper && !prior->paper) {
+        auto updated = *prior;
+        updated.paper = cache->paper;
+        publish(updated);
+        prior = view();
+    }
+    if (sync->running()) {
+        // Refresh only the visible storage view at milestones. Updating
+        // every response wastes panel cycles and moves text while reading.
+        const auto count = cache->posts.size();
+        const auto reported = prior->offline.available;
+        const bool progress = prior->storage && (prior->offline.waiting != cache->pending.size() ||
+            count/100 != reported/100 || (count < 100 && count/32 != reported/32));
+        if (foreground && (progress || (before < Issue::pageSize && count >= Issue::pageSize))) {
+            auto updated = *prior;
+            if (updated.storage) describe(updated);
+            else if (updated.local && !updated.front && !updated.directory && updated.stories.empty()) downloaded(updated);
+            else return;
+            publish(updated);
+        }
+        return;
+    }
+    if (sync->revoked) {
+        Issue issue;
+        failure(issue,401);
+        server.token.clear();
+        cache.reset();
+        sync.reset();
+        directory.clear();
+        mountNeeded = budget != 0;
+        publish(issue);
+        return;
+    }
+    syncAt = now + (!sync->error.empty() ? 60000 : cache->pending.empty() ? 900000 : 0);
+    // Data arriving behind an open article must never replace its screen or
+    // reset the hardware-key page position.
+    if (foreground && prior->storage) {
+        auto updated = *prior;
+        describe(updated);
+        publish(updated);
+    } else if (foreground && prior->local && !prior->front && prior->stories.empty() && !prior->directory &&
+               !cache->posts.empty() && sync->error.empty()) {
+        auto updated = *prior;
+        downloaded(updated);
+        if (!updated.stories.empty()) publish(updated);
+    }
+}
+
+void Edition::cachedFeeds() {
+    directory = cache->feeds;
+    std::map<std::string,int> unread;
+    for (auto& [id,p] : cache->posts) if (!p.read && !cache->pending.count(id)) ++unread[p.feed];
+    for (auto& feed : directory) feed.unread = unread[feed.id];
+    std::stable_sort(directory.begin(),directory.end(),[](const Feed& a, const Feed& b) {
+        if (bool(a.unread) != bool(b.unread)) return a.unread > b.unread;
+        if (a.category != b.category) return a.category < b.category;
+        return a.name < b.name;
+    });
+}
+
+bool Edition::downloaded(Issue& issue) {
+    std::map<std::string,std::string> names;
+    for (auto& f : cache->feeds) names[f.id] = f.name;
+    std::vector<const Post*> rows;
+    for (auto& [id,p] : cache->posts) {
+        if (issue.scope == "sources") {
+            auto brief = issue.brief();
+            if (!brief || std::find(brief->sources.begin(),brief->sources.end(),id) == brief->sources.end()) continue;
+        } else if (issue.scope == "saved" ? !p.saved : !names.count(p.feed)) continue;
+        if (!issue.feed.empty() && p.feed != issue.feed) continue;
+        if (!issue.all && (p.read || cache->pending.count(id))) continue;
+        rows.push_back(&p);
+    }
+    std::sort(rows.begin(),rows.end(),[](auto a, auto b) {
+        if (a->date != b->date) return a->date > b->date;
+        return a->id > b->id;
+    });
+    auto story = [&](const Post& p) {
+        Story row;
+        row.id = p.id;
+        row.feed = p.feed;
+        row.title = p.title;
+        row.read = p.read || cache->pending.count(p.id);
+        row.saved = p.saved;
+        row.revision = p.revision;
+        row.date = p.date.substr(0,10);
+        row.source = names.count(p.feed) ? names[p.feed] : "Saved";
+        return row;
+    };
+    std::map<std::string,std::vector<const Post*>> groups;
+    if (issue.scope == "all")
+        for (auto p : rows) if (!p->cluster.empty()) groups[p->cluster].push_back(p);
+    issue.stories.clear();
+    issue.article.reset();
+    issue.group = std::string::npos;
+    issue.next.clear();
+    issue.offset = 0;
+    size_t skip = issue.pages.size()*Issue::pageSize;
+    for (auto p : rows) {
+        auto group = groups.find(p->cluster);
+        if (group != groups.end() && group->second.front() != p) continue;
+        if (skip) { --skip; continue; }
+        if (issue.stories.size() == Issue::pageSize) {
+            issue.next = p->id;
+            break;
+        }
+        auto row = story(*p);
+        if (group != groups.end() && group->second.size() > 1) {
+            if (!p->headline.empty()) row.title = p->headline;
+            row.source = std::to_string(group->second.size())+" sources";
+            row.read = true;
+            for (auto source : group->second) {
+                row.sources.push_back(story(*source));
+                row.read &= row.sources.back().read;
+            }
+        }
+        issue.stories.push_back(std::move(row));
+    }
+    return true;
+}
+
+bool Edition::polling(Issue& issue, int64_t now) {
+    int status = 0;
+    if (now < expires) {
+        auto response = wire.edition(server, "/api/auth/device/token",
+            R"({"device_code":)" + quote(deviceCode) + "}", status);
+        auto error = field(response.get(), "error");
+        if (status == 400 && error == "slow_down") interval += 5000;
+        if (!status || status == 429 || (status == 400 &&
+            (error == "authorization_pending" || error == "slow_down"))) {
+            pollAt = now + interval;
+            return false;
+        }
+        if (status == 200 && field(response.get(), "token_type") == "Bearer") {
+            server.token = field(response.get(), "access_token");
+            deviceCode.clear();
+            issue = {};
+            if (!server.valid() || !save(server)) {
+                server.token.clear();
+                issue.error = "Could not save Edition access.";
+            } else {
+                issue.front = issue.paired = true;
+                if (!mountNeeded) fetchPaper(issue);
+            }
+            return true;
+        }
+    }
+    deviceCode.clear();
+    issue = {};
+    issue.error = now >= expires ? "Code expired." : "Sign-in was not approved.";
+    return true;
+}
+
+void Edition::fetchPaper(Issue& issue) {
+    int status = 0;
+    auto result = wire.edition(server,"/api/offline/paper",{},status);
+    Archive memory;
+    auto encoded = result ? cJSON_PrintUnformatted(result.get()) : nullptr;
+    if (status == 200 && encoded && memory.identify(field(result.get(),"library_id"),field(result.get(),"generation")) &&
+        memory.updatePaper(encoded)) {
+        issue.paper = memory.paper;
+        turnPaper(issue,{News::Paper});
+    } else failure(issue,status);
+    cJSON_free(encoded);
+}
+
+bool Edition::stream(Issue& issue) {
+    if (issue.local) return downloaded(issue);
+    auto path = "/api/stream?sort=chrono&limit=" + std::to_string(Issue::pageSize) +
+                "&scope=" + issue.scope + "&filter=" + (issue.all ? "all" : "unread");
+    if (!issue.feed.empty()) path += "&id=" + issue.feed;
+    if (!issue.pages.empty()) path += "&cursor=" + issue.pages.back();
+    int status;
+    auto data = wire.edition(server, path, {}, status);
+    auto items = get(data.get(), "items");
+    auto cursor = field(data.get(), "next_cursor");
+    if (status != 200 || !cJSON_IsArray(items) || cJSON_GetArraySize(items) > int(Issue::pageSize) ||
+        cursor.size() > 128 || cursor.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_")
+        != std::string::npos || (cursor.empty() && cJSON_IsTrue(get(data.get(), "has_more")))) {
+        failure(issue, status);
+        return false;
+    }
+    std::vector<Story> stories;
+    cJSON* item;
+    cJSON_ArrayForEach(item, items) {
+        Story row = story(item);
+        auto kind = field(item, "kind");
+        if (kind == "cluster") {
+            cJSON* source;
+            cJSON_ArrayForEach(source, get(item, "articles")) {
+                auto member = story(source);
+                if (!member.id.empty()) row.sources.push_back(std::move(member));
+            }
+            row.source = std::to_string(row.sources.size()) + " sources";
+        }
+        if (row.id.empty() || (kind != "article" && row.sources.empty())) {
+            failure(issue, status);
+            return false;
+        }
+        stories.push_back(std::move(row));
+    }
+    issue.stories = std::move(stories);
+    issue.next = cursor;
+    issue.offset = 0;
+    issue.group = std::string::npos;
+    issue.article.reset();
+    return true;
+}
+
+void Edition::open(Issue& issue, size_t row) {
+    if (row >= issue.rows().size()) return;
+    auto& storyRow = issue.rows()[row];
+    if (!storyRow.sources.empty()) {
+        issue.group = row;
+        issue.offset = 0;
+        issue.article.reset();
+        return;
+    }
+    if (issue.local) {
+        auto p = cache->find(storyRow.id);
+        if (!p) {
+            issue.error = "Post removed. Refresh the list.";
+            return;
+        }
+        auto article = std::make_shared<Story>(storyRow);
+        article->text = cache->text(p->id);
+        if (article->text.empty() && p->bytes) {
+            issue.error = "Unable to read the card.";
+            return;
+        }
+        if (article->text.empty()) article->text = "No readable text in this feed item.";
+        article->read = p->read || cache->pending.count(p->id);
+        article->revision = p->revision;
+        issue.article = article;
+        issue.selected = row;
+        return;
+    }
+    int status;
+    auto data = wire.edition(server, "/api/articles/" + storyRow.id, {}, status);
+    if (status != 200 || identifier(data.get()) != storyRow.id) return failure(issue, status);
+    auto article = story(data.get());
+    article.text = field(data.get(), "extracted_text");
+    if (article.text.empty()) article.text = field(data.get(), "content_text");
+    if (article.text.empty()) article.text = "No readable text in this feed item.";
+    issue.article = std::make_shared<const Story>(std::move(article));
+    issue.selected = row;
+}
+
+void Edition::change(Issue& issue, bool saveArticle) {
+    if (!issue.article) return;
+    const bool desired = !saveArticle || !issue.article->saved;
+    const char* key = saveArticle ? "is_saved" : "is_read";
+    if (saveArticle || !issue.article->read) {
+        if (issue.local && !saveArticle) {
+            if (!cache->mark(issue.article->id,issue.article->revision)) {
+                issue.error = "Read not saved. Check the card.";
+                return;
+            }
+            syncAt = 0;
+        } else {
+            int status;
+            auto data = wire.edition(server, "/api/articles/" + issue.article->id + (saveArticle ? "/save" : "/read"),
+                "{" + quote(key) + (desired ? ":true}" : ":false}"), status);
+            auto flag = get(data.get(), key);
+            if (status != 200 || identifier(data.get(), "article_id") != issue.article->id ||
+                !cJSON_IsBool(flag) || bool(cJSON_IsTrue(flag)) != desired) return failure(issue, status);
+            if (cache) syncAt = 0;
+        }
+        auto updated = std::make_shared<Story>(*issue.article);
+        auto& rows = issue.grouped() ? issue.stories[issue.group].sources : issue.stories;
+        auto& row = rows[issue.selected];
+        if (saveArticle) {
+            updated->saved = row.saved = desired;
+            if (cache && cache->find(updated->id)) {
+                cache->posts.at(updated->id).saved = desired;
+                if (!cache->commit()) issue.error = "Saved online. Check the card.";
+            }
+        }
+        else {
+            updated->read = row.read = true;
+            auto feed = !updated->feed.empty() ? updated->feed : !row.feed.empty() ? row.feed : issue.feed;
+            for (auto& f : directory) if (f.id == feed && f.unread > 0) --f.unread;
+        }
+        issue.article = updated;
+    }
+    if (saveArticle) return;
+    if (issue.front) return navigate(issue,{News::Back},0);
+    if (issue.grouped()) {
+        auto& sources = issue.rows();
+        for (size_t i = issue.selected + 1; i < sources.size(); ++i) {
+            if (!issue.all && sources[i].read) continue;
+            issue.offset = i / Issue::pageSize * Issue::pageSize;
+            return open(issue, i);
+        }
+    }
+    size_t row = issue.grouped() ? issue.group : issue.selected;
+    bool finished = !issue.grouped() || std::all_of(issue.rows().begin(), issue.rows().end(),
+        [](const Story& story) { return story.read; });
+    if (finished) issue.stories[row].read = true;
+    issue.group = std::string::npos;
+    issue.offset = 0;
+    issue.article.reset();
+
+    // Edition cursors count matching rows. Keep working through this batch
+    // and refill its original offset after any unread rows leave the stream.
+    if (!issue.all && finished) issue.stories.erase(issue.stories.begin()+row);
+    else ++row;
+    if (row < issue.stories.size()) return open(issue, row);
+    if (issue.next.empty()) return;
+    if (issue.stories.size() == Issue::pageSize) {
+        auto following = issue;
+        following.pages.push_back(issue.next);
+        if (!stream(following)) {
+            if (!following.paired) issue = std::move(following);
+            else issue.error = following.error;
+            return;
+        }
+        issue = std::move(following);
+        row = 0;
+    } else if (!stream(issue)) return;
+    if (row < issue.stories.size()) open(issue, row);
+}
+
+void Edition::navigate(Issue& issue, NewsRequest request, int64_t now) {
+    auto action = request.action;
+    int status;
+    if (action == News::Pair) {
+        auto start = wire.edition(server, "/api/auth/device/start", R"({"client_name":"Metalio Plus"})", status);
+        auto code = field(start.get(), "user_code");
+        auto secret = field(start.get(), "device_code");
+        int seconds = number(start.get(), "expires_in"), delay = number(start.get(), "interval");
+        if (status != 200 || code.size() != 9 || code[4] != '-' ||
+            code.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZ23456789-") != std::string::npos ||
+            secret.empty() || secret.size() > 256 || seconds < 1 || delay < 1 || site.empty())
+            return failure(issue, status);
+        deviceCode = secret;
+        issue.code = code;
+        // Only the configured Tailscale Serve origin may receive a browser login.
+        issue.url = "https://" + site + "/device?code=" + code;
+        interval = int64_t(delay)*1000;
+        pollAt = now + interval;
+        expires = now + int64_t(seconds)*1000;
+        return;
+    }
+    if (!issue.paired) return;
+    if (action == News::Feeds || (action == News::Refresh && issue.directory)) {
+        if (issue.local) {
+            cachedFeeds();
+            issue = {};
+            issue.directory = issue.local = issue.paired = true;
+            issue.feeds = directory;
+            issue.offset = feedOffset < directory.size() ? feedOffset : 0;
+            return;
+        }
+        auto data = wire.edition(server, "/api/sidebar", {}, status);
+        auto feeds = get(data.get(), "feeds");
+        if (status != 200 || !cJSON_IsArray(feeds)) return failure(issue, status);
+        issue = {};
+        issue.directory = issue.paired = true;
+        cJSON* item;
+        cJSON_ArrayForEach(item, feeds) {
+            if (identifier(item).empty() || field(item, "kind") == "manual") continue;
+            issue.feeds.push_back({identifier(item), field(item, "title"), field(item, "category_name"),
+                                   number(item, "unread_count")});
+        }
+        std::stable_sort(issue.feeds.begin(), issue.feeds.end(), [](const Feed& a, const Feed& b) {
+            if (bool(a.unread) != bool(b.unread)) return a.unread > b.unread;
+            if (a.category != b.category) return a.category < b.category;
+            return a.name < b.name;
+        });
+        directory = issue.feeds;
+        return;
+    }
+    if (action == News::Open && !issue.directory) return open(issue, request.row);
+    if (action == News::Save || action == News::ReadNext) return change(issue, action == News::Save);
+    if (action == News::Back && issue.article) {
+        issue.article.reset();
+        if (issue.front) {
+            issue.local = bool(cache);
+            issue.stories.clear();
+        } else if (issue.local && !issue.grouped()) downloaded(issue);
+        else if (issue.scope == "saved" && !issue.rows()[issue.selected].saved) stream(issue);
+        return;
+    }
+    if (action == News::Back && issue.grouped()) {
+        issue.group = std::string::npos;
+        issue.offset = 0;
+        if (issue.local) downloaded(issue);
+        return;
+    }
+    Issue target = issue;
+    if (action == News::Previous || action == News::Next) {
+        bool forward = action == News::Next;
+        if (forward ? !target.later() : !target.earlier()) return;
+        if (issue.directory || issue.grouped()) {
+            size_t step = issue.directory ? Issue::feedRows : Issue::pageSize;
+            issue.offset = forward ? issue.offset + step : issue.offset - step;
+            return;
+        }
+        if (forward && !target.all && target.stories.size() < Issue::pageSize) {
+            // Newly pulled-in rows would be skipped by the old cursor.
+            stream(issue);
+            return;
+        }
+        if (forward) target.pages.push_back(target.next);
+        else target.pages.pop_back();
+    } else if (action == News::Open || action == News::NextFeed) {
+        size_t index = action == News::Open ? request.row : issue.nextFeed;
+        if (index >= directory.size()) return;
+        target = {};
+        target.scope = "feed";
+        target.name = directory[index].name;
+        target.feed = directory[index].id;
+    } else if (action == News::Inbox || action == News::Saved) {
+        target = {};
+        if (action == News::Saved) {
+            target.scope = "saved";
+            target.name = "Saved";
+            target.all = true;
+        }
+    } else if (action == News::All || action == News::Unread) {
+        target.pages.clear();
+        target.all = action == News::All;
+    }
+    target.paired = true;
+    target.local = issue.local;
+    if (stream(target) || !target.paired) {
+        if (target.paired && action == News::NextFeed)
+            feedOffset = issue.nextFeed / Issue::feedRows * Issue::feedRows;
+        issue = std::move(target);
+    } else issue.error = target.error;
+}
+}

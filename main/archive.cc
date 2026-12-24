@@ -1,0 +1,406 @@
+#include "archive.h"
+#include "json.h"
+#include <algorithm>
+#include <cerrno>
+#include <cstdio>
+#include <dirent.h>
+#include <sodium.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#ifdef ESP_PLATFORM
+#include "ff.h"
+#include "esp_log.h"
+#endif
+
+namespace evener {
+namespace {
+constexpr size_t catalogLimit = 2*1024*1024, journalLimit = 128*1024;
+
+std::string digest(const std::string& data, const std::string& key = {}) {
+    unsigned char hash[32];
+    crypto_generichash(hash,sizeof hash,reinterpret_cast<const unsigned char*>(data.data()),data.size(),
+                       reinterpret_cast<const unsigned char*>(key.data()),key.size());
+    char hex[65];
+    sodium_bin2hex(hex,sizeof hex,hash,sizeof hash);
+    return hex;
+}
+
+bool directory(const std::string& path) {
+    if (!mkdir(path.c_str(),0700)) return true;
+    if (errno != EEXIST) return false;
+    struct stat info{};
+#ifdef ESP_PLATFORM
+    return !stat(path.c_str(),&info) && S_ISDIR(info.st_mode);
+#else
+    return !lstat(path.c_str(),&info) && S_ISDIR(info.st_mode);
+#endif
+}
+
+bool writeCard(const std::string& path, const std::string& data, bool append = false) {
+    FILE* file = fopen(path.c_str(),append ? "ab" : "wb");
+    if (!file) return false;
+    bool ok = fwrite(data.data(),1,data.size(),file) == data.size() &&
+              !fflush(file) && !fsync(fileno(file));
+    return !fclose(file) && ok;
+}
+
+size_t length(const std::string& path) {
+    struct stat info{};
+    return stat(path.c_str(),&info) || info.st_size < 0 ? 0 : size_t(info.st_size);
+}
+
+std::string readCard(const std::string& path, size_t maximum) {
+    auto count = length(path);
+    if (!count || count > maximum) return {};
+    FILE* file = fopen(path.c_str(),"rb");
+    if (!file) return {};
+    std::string data(count,0);
+    if (fread(data.data(),1,count,file) != count) data.clear();
+    fclose(file);
+    return data;
+}
+
+std::string value(const cJSON* row, int n) {
+    auto data = cJSON_GetStringValue(cJSON_GetArrayItem(row,n));
+    return data ? data : "";
+}
+
+int64_t number(const cJSON* row, int n) {
+    auto data = cJSON_GetArrayItem(row,n);
+    return cJSON_IsNumber(data) ? int64_t(data->valuedouble) : 0;
+}
+}
+
+// Each file has two generations. A failed write can only damage the inactive
+// copy. Bind the record type and sequence to the pairing as the card is removable.
+bool Archive::load(const std::string& name, unsigned& sequence, std::string& data, size_t& size) const {
+    bool present = false;
+    for (unsigned copy = 0; copy < 2; ++copy) {
+        auto path = folder + name + std::to_string(copy);
+        struct stat info{};
+        if (stat(path.c_str(),&info)) {
+            if (errno != ENOENT) return false;
+            continue;
+        }
+        present = true;
+        size += cost(info.st_size);
+        auto file = readCard(path,name == "index" ? catalogLimit : journalLimit);
+        if (file.size() < 67 || file.compare(0,64,digest(name + file.substr(64),key))) continue;
+        auto line = file.find('\n',64);
+        if (line == file.npos) continue;
+        auto serial = strtoul(file.c_str()+64,nullptr,10);
+        if (serial > sequence) {
+            sequence = serial;
+            data = file.substr(line+1);
+        }
+    }
+    return sequence || !present;
+}
+
+bool Archive::store(const std::string& name, unsigned& sequence, const std::string& data, size_t& size) const {
+    auto path = folder + name + std::to_string((sequence+1)%2);
+    auto record = std::to_string(sequence+1) + "\n" + data;
+    record.insert(0,digest(name + record,key));
+    auto maximum = name == "index" ? catalogLimit : journalLimit;
+    if (record.size() > maximum || !writeCard(path,record)) return false;
+    ++sequence;
+    size = cost(length(folder+name+"0")) + cost(length(folder+name+"1"));
+    return true;
+}
+
+bool Archive::mount(const std::string& root, const Hub& account, unsigned mib) {
+    if (root.empty() || account.token.empty() || !mib) return false;
+    *this = {};
+#ifdef ESP_PLATFORM
+    FATFS* fs = nullptr;
+    DWORD freeClusters;
+    if (f_getfree("0:",&freeClusters,&fs) != FR_OK || !fs) return false;
+#if FF_MAX_SS != FF_MIN_SS
+    cluster = size_t(fs->csize)*fs->ssize;
+#else
+    cluster = size_t(fs->csize)*FF_MAX_SS;
+#endif
+    if (!cluster) return false;
+#endif
+    key = digest(account.authority()+"\n"+account.token);
+    auto parent = root+"/.edition";
+    folder = parent+"/"+digest("folder",key).substr(0,24);
+    if (!directory(parent) || !directory(folder)) return false;
+    folder += "/";
+    std::string data;
+    if (!load("index",catalogNumber,data,catalogBytes)) return false;
+    // FAT resolves a long filename by walking its directory. Collect names
+    // and sizes once so mounting a library does not scan it once per post.
+    std::map<std::string,size_t> bodies;
+    auto record = [&](const std::string& name, size_t size) {
+        if (name.size() == 66 && name.starts_with("p-") &&
+            name.find_first_not_of("0123456789abcdef",2) == name.npos)
+            bodies.emplace(folder+name,size);
+    };
+#ifdef ESP_PLATFORM
+    FF_DIR dir{};
+    auto path = "0:"+folder.substr(root.size(),folder.size()-root.size()-1);
+    if (f_opendir(&dir,path.c_str()) != FR_OK) return false;
+    FILINFO entry{};
+    FRESULT result;
+    while ((result = f_readdir(&dir,&entry)) == FR_OK && entry.fname[0])
+        if (!(entry.fattrib & AM_DIR)) record(entry.fname,entry.fsize);
+    if (f_closedir(&dir) != FR_OK || result != FR_OK) return false;
+#else
+    DIR* dir = opendir(folder.c_str());
+    if (!dir) return false;
+    while (auto entry = readdir(dir)) {
+        struct stat info{};
+        if (!lstat((folder+entry->d_name).c_str(),&info) && S_ISREG(info.st_mode))
+            record(entry->d_name,info.st_size);
+    }
+    closedir(dir);
+#endif
+    // Parse one row at a time so the DOM never contains the whole library.
+    for (size_t start = 0; start < data.size();) {
+        auto end = data.find('\n',start);
+        if (end == data.npos) return false;
+        auto item = parse(data.substr(start,end-start));
+        start = end+1;
+        auto row = item.get();
+        auto kind = value(row,0);
+        if (kind == "library") {
+            library = value(row,1);
+            generation = value(row,2);
+            completed = number(row,3);
+        } else if (kind == "feed") {
+            feeds.push_back({value(row,1),value(row,2),value(row,3),int(number(row,4))});
+        } else if (kind == "post") {
+            Post p{value(row,1),value(row,2),value(row,3),value(row,4),value(row,5),
+                   value(row,6),value(row,7),value(row,8),number(row,9),size_t(number(row,10)),
+                   bool(number(row,11)),bool(number(row,12))};
+            auto file = bodies.find(body(p));
+            if (file != bodies.end() && file->second == p.bytes) {
+                posts.emplace(p.id,p);
+                bodies.erase(file);
+            }
+        } else return false;
+    }
+    data.clear();
+    if (!load("reads",readsNumber,data,readsBytes)) return false;
+    if (readsNumber) {
+        auto entry = parse(data);
+        if (!entry || field(entry.get(),"library") != library ||
+            field(entry.get(),"generation") != generation) return false;
+        cJSON* item;
+        cJSON_ArrayForEach(item,get(entry.get(),"reads")) pending[value(item,0)] = number(item,1);
+    }
+    std::string edition;
+    if (load("paper",paperNumber,edition,paperBytes) && !edition.empty()) updatePaper(edition);
+    limit = mib;
+    // Only collect our own content-addressed files. A reset may have happened
+    // between renaming a completed body and committing the matching index.
+    for (auto& [path,size] : bodies) obsolete.insert(path);
+    if (!obsolete.empty() && !commit()) return false;
+    return resize(mib,{});
+}
+
+bool Archive::updatePaper(const std::string& data) {
+    auto doc = parse(data);
+    auto sections = get(doc.get(),"sections");
+    if (!cJSON_IsArray(sections) || field(doc.get(),"library_id") != library ||
+        field(doc.get(),"generation") != generation || data.size()>65536) return false;
+    auto next = std::make_shared<Paper>();
+    next->date = field(doc.get(),"date");
+    cJSON* item;
+    cJSON_ArrayForEach(item,sections) {
+        Section s;
+        s.kind = field(item,"kind");
+        if (s.kind!="lead" && s.kind!="story" && s.kind!="topic") return false;
+        s.title = field(item,"title");
+        s.text = field(item,"text");
+        auto count = get(item,"count");
+        s.count = cJSON_IsNumber(count) ? count->valueint : 0;
+        cJSON* source;
+        cJSON_ArrayForEach(source,get(item,"sources")) {
+            if (!cJSON_IsNumber(source) || !(source->valuedouble>=1 && source->valuedouble<=9007199254740991.))
+                return false;
+            s.sources.push_back(std::to_string(int64_t(source->valuedouble)));
+        }
+        s.topic = field(item,"topic");
+        cJSON_ArrayForEach(source,get(item,"credits"))
+            s.credits.push_back({field(source,"outlet"),field(source,"title")});
+        if (!s.credits.empty() && s.credits.size()!=s.sources.size()) return false;
+        next->sections.push_back(std::move(s));
+    }
+    // During mount the authenticated record is already on the card.
+    if (limit && !store("paper",paperNumber,data,paperBytes)) return false;
+    paper = std::move(next);
+#ifdef ESP_PLATFORM
+    ESP_LOGI("Evener","paper=%s sections=%u",limit ? "saved" : "restored",unsigned(paper->sections.size()));
+#endif
+    return true;
+}
+
+bool Archive::identify(const std::string& id, const std::string& history) {
+    if (id.empty() || history.empty()) return false;
+    if (!library.empty()) return id == library && history == generation;
+    library = id;
+    generation = history;
+    return true;
+}
+
+void Archive::report([[maybe_unused]] const char* stage) const {
+#ifdef ESP_PLATFORM
+    unsigned text = 0;
+    for (auto& [id,post] : posts) if (post.bytes) ++text;
+    ESP_LOGI("Evener","cache=%s posts=%u waiting=%u text=%u",stage,unsigned(posts.size()),unsigned(pending.size()),text);
+#endif
+}
+
+bool Archive::commit() {
+    using std::to_string;
+    if (library.empty()) return false;
+    std::string data = "[\"library\","+quote(library)+","+quote(generation)+","+to_string(completed)+"]\n";
+    for (auto& f : feeds)
+        data += "[\"feed\","+quote(f.id)+","+quote(f.name)+","+quote(f.category)+","+to_string(f.unread)+"]\n";
+    for (auto& [id,p] : posts) {
+        data += "[\"post\","+quote(id)+","+quote(p.feed)+","+quote(p.title)+","+quote(p.date)+","+
+                quote(p.cluster)+","+quote(p.headline)+","+quote(p.version)+","+quote(p.digest)+","+
+                to_string(p.revision)+","+to_string(p.bytes)+","+to_string(p.read)+","+to_string(p.saved)+"]\n";
+    }
+    if (!store("index",catalogNumber,data,catalogBytes)) return false;
+    for (auto& path : obsolete) if (unlink(path.c_str()) && errno != ENOENT) return false;
+    obsolete.clear();
+    return true;
+}
+
+bool Archive::saveReads(const Reads& reads) {
+    std::string data = "{\"library\":"+quote(library)+",\"generation\":"+quote(generation)+",\"reads\":[";
+    for (auto& [id,revision] : reads) {
+        if (data.back() != '[') data += ',';
+        data += "["+quote(id)+","+std::to_string(revision)+"]";
+    }
+    return store("reads",readsNumber,data+"]}",readsBytes);
+}
+
+bool Archive::mark(const std::string& id, int64_t revision) {
+    if (pending.count(id)) return true;
+    if (!find(id) || revision < 0 || library.empty() || !catalogNumber) return false;
+    pending.emplace(id,revision);
+    if (saveReads(pending)) return true;
+    pending.erase(id);
+    return false;
+}
+
+bool Archive::acknowledge(const std::vector<std::string>& ids) {
+    Reads remaining = pending;
+    for (auto& id : ids) remaining.erase(id);
+    if (!saveReads(remaining)) return false;
+    pending.swap(remaining);
+    return true;
+}
+
+std::string Archive::body(const Post& post) const { return folder+"p-"+digest(post.version); }
+size_t Archive::cost(size_t bytes) const { return (bytes+cluster-1)/cluster*cluster; }
+size_t Archive::space(unsigned mib) const {
+    // Reserve both index slots, both read journals, a partial file, and FAT directory entries.
+    size_t reserve = 2*(cost(catalogLimit)+cost(journalLimit)+cost(65536+128))+cost(maxText+128)+cost(768*1024);
+    size_t budget = size_t(mib)*1024*1024;
+    return budget > reserve ? budget-reserve : 0;
+}
+
+size_t Archive::used() const {
+    size_t count = catalogBytes + readsBytes + paperBytes + cost(length(folder+"part"));
+    for (auto& [id,p] : posts) count += cost(p.bytes);
+    return count;
+}
+
+bool Archive::discard(const std::string& id) {
+    auto it = posts.find(id);
+    if (it == posts.end()) return false;
+    obsolete.insert(body(it->second));
+    posts.erase(it);
+    return true;
+}
+
+bool Archive::resize(unsigned mib, const std::string& held) {
+    size_t bytes = 0;
+    std::vector<const Post*> victims;
+    for (auto& [id,p] : posts) {
+        bytes += cost(p.bytes);
+        if (id != held && !pending.count(id)) victims.push_back(&p);
+    }
+    if (bytes > space(mib)) {
+        std::sort(victims.begin(),victims.end(),[](auto a, auto b) {
+            if (a->saved != b->saved) return b->saved;
+            if (a->read != b->read) return a->read;
+            return a->date < b->date;
+        });
+        std::vector<std::string> evict;
+        for (auto p : victims) {
+            evict.push_back(p->id);
+            bytes -= cost(p->bytes);
+            if (bytes <= space(mib)) break;
+        }
+        if (bytes > space(mib)) return false;
+        for (auto& id : evict) discard(id);
+        if (!commit()) return false;
+    }
+    limit = mib;
+    return true;
+}
+
+const Post* Archive::find(const std::string& id) const {
+    auto it = posts.find(id);
+    return it == posts.end() ? nullptr : &it->second;
+}
+
+size_t Archive::offset(const Post& post) const {
+    auto file = folder+"part";
+    auto size = length(file);
+    if (size < 64 || size > 64+post.bytes) return 0;
+    FILE* f = fopen(file.c_str(),"rb");
+    if (!f) return 0;
+    std::string header(64,0);
+    bool ok = fread(header.data(),1,64,f) == 64;
+    fclose(f);
+    return ok && header == digest(post.version,key) ? size-64 : 0;
+}
+
+bool Archive::fits(const Post& post) const {
+    if (post.bytes > maxText || (!find(post.id) && posts.size() >= maxPosts)) return false;
+    size_t count = cost(post.bytes);
+    for (auto& [id,p] : posts) if (id != post.id) count += cost(p.bytes);
+    return count <= space(limit);
+}
+
+bool Archive::append(const Post& post, size_t at, const std::string& chunk) {
+    if (post.bytes > maxText || post.version.empty() || at > post.bytes ||
+        chunk.size() > post.bytes-at || (at && at != offset(post))) return false;
+    if (!at && !fits(post)) return false;
+    // A complete body already lives in the reply. Only multi-part downloads
+    // need the resumable scratch file. The catalog publishes completed files.
+    std::string assembled;
+    if (at || chunk.size() != post.bytes) {
+        auto path = folder+"part";
+        if (!writeCard(path,at ? chunk : digest(post.version,key)+chunk,at != 0)) return false;
+        if (at+chunk.size() < post.bytes) return true;
+        assembled = readCard(path,maxText+64);
+        if (assembled.size() != 64+post.bytes) return false;
+        assembled.erase(0,64);
+        if (unlink(path.c_str())) return false;
+    }
+    const auto& content = at ? assembled : chunk;
+    auto entry = post;
+    entry.digest = digest(content,key);
+    auto final = body(post);
+    if (!writeCard(final,content)) return false;
+    if (auto before = find(post.id); before && before->version != post.version) discard(post.id);
+    obsolete.erase(final);
+    posts[post.id] = std::move(entry);
+    return true;
+}
+
+std::string Archive::text(const std::string& id) const {
+    auto item = find(id);
+    if (!item) return {};
+    auto data = readCard(body(*item),maxText);
+    return data.size() == item->bytes && digest(data,key) == item->digest ? data : std::string{};
+}
+}

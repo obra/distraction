@@ -1,0 +1,126 @@
+#pragma once
+#include "hub.h"
+#include <atomic>
+#include <memory>
+#include <map>
+#include <mutex>
+
+namespace evener {
+enum class Operation { None, Pair, Cancel, Live, Attention, Working, Waiting, Idle, Projects, Project,
+                       Current, Recent, Archived, NewSession, Started, Previous, Next, Refresh, Open, Older, Newer,
+                       Back, SwitchHub, ForgetHub, Locations, LaunchProjects, Folders, UseFolder, Models, Providers, CancelModels, Choose };
+
+struct LaunchChoice {
+    ProjectTarget target;
+    std::string name;
+};
+
+struct LaunchMenu {
+    static constexpr size_t rows = 6;
+    Operation kind;
+    std::string source, folder;
+    std::vector<LaunchChoice> choices;
+    std::shared_ptr<const LaunchMenu> allModels;
+    int offset = 0;
+    size_t page = 0;
+    bool more = false;
+    bool earlier() const { return page || offset; }
+    bool later() const { return page + rows < choices.size() || more; }
+};
+struct Project {
+    std::string key, name;
+    std::vector<ProjectTarget> targets;
+    int count = 0;
+    bool operator==(const Project&) const = default;
+};
+
+struct Session {
+    std::string ref, title, project, state;
+    std::string preview{}, reason{};
+    Operation group = Operation::Idle;
+    bool operator==(const Session&) const = default;
+};
+
+struct Message {
+    bool user;
+    std::string text;
+};
+
+struct Conversation {
+    Session session;
+    std::string older, instance;
+    std::vector<Message> messages;
+    bool partial = false;
+    ProjectTarget target{};
+    bool starting() const { return !target.source.empty(); }
+};
+
+struct Reading {
+    std::string address, comparison, problem;
+    bool paired = false, more = false, busy = false, pending = false, loadingModels = false;
+    Operation section = Operation::Live;
+    Project project;
+    std::vector<Project> projects;
+    int offset = 0;
+    std::vector<Session> sessions;
+    std::shared_ptr<const Conversation> conversation;
+    bool history = false, updates = false, active = false;
+    std::shared_ptr<const LaunchMenu> picker;
+    bool restoringList = false;
+    bool canTranscribe = false;
+    bool canDictate() const {
+        return paired && canTranscribe && !picker && !busy && !pending && comparison.empty() &&
+               conversation && !conversation->instance.empty();
+    }
+    bool operator==(const Reading&) const = default;
+};
+
+enum class Follow { Manual, Conversation, All };
+struct Request {
+    Operation op = Operation::None;
+    std::string ref{};
+    std::string invitation{};
+};
+
+struct Wire;
+struct Subscription;
+class Reader {
+public:
+    using HubSelection = Hub (*)(Operation, const std::string&);
+    Reader(const Wire& wire, std::string (*invite)(), bool (*save)(const Hub&),
+           Follow follow = Follow::Manual, HubSelection select = nullptr);
+    void start(Hub saved);
+    void submit(Request command);
+    std::shared_ptr<const Reading> view();
+    void work(bool online, int64_t now);
+    // The network worker owns both pairing and authenticated requests.
+    const Hub& pairedHub() const { return hub; }
+    const std::string& peerHost() const { return pairing ? pairing->destination().host : hub.host; }
+private:
+    const Wire& wire;
+    std::string (*invite)();
+    bool (*save)(const Hub&);
+    std::mutex mutex;
+    std::shared_ptr<const Reading> current;
+    Request request;
+    std::atomic<bool> cancelModels{false};
+    Hub hub;
+    std::unique_ptr<Pairing> pairing;
+    int64_t nextPoll = 0, expires = 0;
+    bool connected = false;
+    Follow follow;
+    HubSelection select;
+    std::shared_ptr<Subscription> watch;
+    int64_t reconnectAt = 0;
+    void listen(int64_t now);
+    void launchOptions(Reading& next, const Request& command);
+    bool browse(Reading& next, const Request& command);
+    int nextOffset = 0, catalogOffset = 0;
+    std::vector<int> previousOffsets;
+    std::vector<std::string> boundaries;
+    std::map<std::string, std::vector<std::string>> historyPositions;
+    void publish(const Reading& next);
+    void poll(Reading& next, int64_t now);
+    void load(Reading& next, const Request& command, std::string before = {});
+};
+}

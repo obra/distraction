@@ -1,0 +1,40 @@
+# Distraction
+
+Distraction is experimental firmware for the **Metalio E-Ink 4 Plus** (ESP32-S31). Pick a book, catch up on the news, or check in on a coding session. The side keys turn pages in all three apps.
+
+![Edition front page, stories grouped by topic and a story with its sources](docs/stories.png)
+
+*Rendered by the Plus firmware using a fictional newspaper.*
+
+- **[Books](books.md)** opens DRM-free EPUBs from a microSD card. Try *The Tidal Railway*, an illustrated story built into the reader, without a card or a network. [Taildrop](transfers.md) can send books and fonts to the reader over Wi-Fi.
+- **[Edition](edition.md)** opens a newspaper with topic briefs, story overviews and links to the sources. [Sync](edition-offline.md) saves articles and queues read decisions on the card. These features require **unpublished server changes** to Edition.
+- **[Evener](firmware.md)** connects to an Evener Hub over Tailscale. Read a conversation, hold the AI key to dictate, then review the draft before sending it.
+
+## Start on your computer
+
+From a clone of this repository, use Make, CMake, `patch`, Python 3.12 and a host C/C++ compiler with C++20, AddressSanitizer and UndefinedBehaviorSanitizer support. The screen and EPUB tests run without hardware, a Hub or an ESP-IDF installation.
+
+```sh
+git submodule update --init --depth 1
+make test books-check
+```
+
+## Build the firmware
+
+For a compile check, install [ESP-IDF v6.1](https://github.com/espressif/esp-idf/tree/fff9895c82d744c7237be8847347bdd1b07c6643) with Ninja and the ESP32-S31 toolchain. Activate its environment and allow access to the ESP component registry or use a populated cache. Firmware and the Mac simulator also need a separate [Evener Playdate checkout](https://github.com/prime-radiant-inc/evener-client-playdate/tree/ce0e02089e5fef91630357e77c342f16be90ef8d) for the sound decoder. That repository may require access.
+
+```sh
+export PLAYDATE_SOURCE=/absolute/path/to/evener-client-playdate
+export IDF_COMPONENT_MANAGER=1
+make firmware
+```
+
+On macOS with SDL2 (`sdl2-config`) and Xcode command line tools, run `make books-simulator` after the build. [Try your own books](books.md#use-the-mac-simulator) or explore the [disposable Hub simulator](firmware.md#run-the-desktop-simulator).
+
+**Stop before flashing.** The regular build uses a different partition layout from the tested CrossPoint reader. Generic upload or erase commands can destroy the recovery image and settings. The [one-boot trial and persistent Home notes](trial/README.md) describe a specific bootloader, a different SDK revision, offline checks and recovery limits. There is no general installer. Credentials in internal flash and cached articles on the card are unencrypted. Keep backups, configured images and logs private.
+
+## Engineering notes
+
+The [original design study](research.md), [flash and memory measurements](measurements.md) and [page-turn experiments](books.md#page-turns-on-the-plus) explain how the reader fits the board. Short build identifiers in the lab notes refer to historical experiments that predate this public tree.
+
+Distraction’s original code is available under the [MIT License](LICENSE). See [third-party notices](THIRD_PARTY.md) for fonts, drivers, patches and libraries.

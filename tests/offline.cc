@@ -1,0 +1,271 @@
+#include "edition_sync.h"
+#include "screen.h"
+#include "generated/body/font.h"
+#include "wire.h"
+#include <algorithm>
+#include <cassert>
+#include <iostream>
+#include <fstream>
+#include <sodium.h>
+#include <sys/stat.h>
+
+using namespace evener;
+std::string pocket::WifiSsidLabel(const std::string& raw) { return raw; }
+unsigned preference = 0;
+bool storeBudget(unsigned value) { preference = value; return true; }
+
+int main(int argc, char** argv) {
+    assert(argc == 3 && sodium_init() >= 0);
+    Wire wire{uint16_t(std::stoi(argv[1]))};
+    Hub server{"100.64.0.8",8080,{}};
+    std::string first, second, command;
+    std::cin >> server.token >> first >> second;
+    Archive card;
+    EditionSync sync;
+    std::atomic<bool> stop = false;
+    auto run = [&] {
+        sync.start();
+        for (int i=0; i<400 && sync.running(); ++i)
+            sync.step(card,wire,server,stop,{});
+        if (!sync.error.empty()) std::cerr << sync.error << '\n';
+        assert(!sync.running() && sync.error.empty());
+    };
+    assert(card.mount(argv[2],server,16));
+    // A restart during discovery must extend the existing download without
+    // waiting for the entire stream or fetching each short source separately.
+    for (int pass = 0; pass < 2; ++pass) {
+        auto before = card.posts.size();
+        sync.start();
+        for (int i = 0; i < 9 && sync.running(); ++i) sync.step(card,wire,server,stop,{});
+        assert(sync.error.empty());
+        assert(card.mount(argv[2],server,16));
+        assert(card.posts.size() >= before+16 && !card.completed);
+        for (auto& [id,p] : card.posts) assert(card.text(id).size() == p.bytes);
+    }
+    run();
+    assert(card.feeds.size() == 2 && card.posts.size() == 132 && card.completed);
+    assert(card.find(first)->saved && card.find(first)->headline == "Offshore weather");
+    assert(card.text(first).size() == 22500 && card.text(second) == "A short dispatch.");
+    auto owner = [](const Hub&) { return true; };
+    Edition app(wire,server,"reader.invalid",owner);
+    app.configure(argv[2],0,storeBudget);
+    Screen screen;
+    Snapshot state;
+    plus_font::Font font;
+    assert(font.Open(plus_font_data,plus_font_data_size));
+    std::vector<uint8_t> pixels(Screen::bytes);
+    auto draw = [&] {
+        state.issue = app.view();
+        screen.draw(font,pixels.data(),state);
+    };
+    auto preview = [&](const char* name) {
+        if (!std::getenv("EDITION_PREVIEWS")) return;
+        draw();
+        std::ofstream out(std::string(std::getenv("EDITION_PREVIEWS"))+"/"+name+".pbm",std::ios::binary);
+        out << "P4\n684 1216\n";
+        out.write(reinterpret_cast<const char*>(pixels.data()),pixels.size());
+        assert(out);
+    };
+    auto tap = [&](Action action, News news = News::None, size_t row = 0) {
+        draw();
+        Profile profile;
+        for (auto& b : screen.controls()) if (b.action == action && b.news.action == news && b.news.row == row) {
+            assert(screen.touch(b.x+b.width/2,b.y+b.height/2,profile) == action);
+            if (action == Action::News) {
+                auto old = app.view();
+                app.submit(screen.news());
+                if (news==News::Topics || news==News::Stories || news==News::Section)
+                    assert(app.view() != old && app.view()->front);
+                app.work(false,10);
+                assert(app.view()->error.empty());
+            }
+            return;
+        }
+        assert(false && "Expected offline control");
+    };
+    tap(Action::Edition);
+    tap(Action::News,News::Storage);
+    preview("edition-opt-in");
+    tap(Action::News,News::Budget,16);
+    preview("edition-limits");
+    assert(preference == 16 && app.view()->offline.available == 132);
+    tap(Action::News,News::Back);
+    assert(app.view()->front && app.view()->paper && app.view()->paper->sections.size()==12);
+    preview("newspaper");
+    app.submit({News::Topics});
+    assert(app.view()->contents == News::Topics);
+    app.submit({News::Paper});
+    assert(app.view()->contents == News::None);
+    tap(Action::PageNext);
+    draw();
+    assert(screen.scroll(1)==Action::PageBack);
+    assert(screen.scroll(-1)==Action::PageNext);
+    tap(Action::News,News::Topics);
+    preview("topics");
+    draw();
+    assert(screen.scroll(-1) == Action::News);
+    app.submit(screen.news());
+    assert(app.view()->offset == Issue::pageSize);
+    draw();
+    assert(screen.scroll(1) == Action::News);
+    app.submit(screen.news());
+    assert(app.view()->offset == 0);
+    tap(Action::News,News::Section,1);
+    assert(app.view()->section==1);
+    tap(Action::News,News::Sources);
+    assert(app.view()->stories.size()==1 && app.view()->stories[0].id == first);
+    tap(Action::News,News::Back);
+    assert(app.view()->brief()->kind == "topic");
+    tap(Action::News,News::Stories);
+    assert(app.view()->paper->sections[8].topic == "Transport");
+    preview("stories");
+    tap(Action::News,News::Next,3);
+    tap(Action::News,News::Section,11);
+    draw();
+    assert(screen.scroll(-1) == Action::PageNext);
+    draw();
+    tap(Action::News,News::Citation,0);
+    assert(app.view()->article);
+    tap(Action::News,News::Back);
+    draw();
+    assert(screen.scroll(1) == Action::PageBack);
+    tap(Action::News,News::Stories);
+    assert(app.view()->offset == 3);
+    tap(Action::News,News::Previous);
+    tap(Action::News,News::Section,8);
+    preview("overview");
+    draw();
+    size_t citations = 0;
+    for (const auto& b : screen.controls()) {
+        assert(b.news.action != News::Sources);
+        if (b.news.action == News::Citation) ++citations;
+    }
+    // Two source rows and a direct link within the paragraph.
+    assert(citations >= 3);
+    tap(Action::News,News::Citation,1);
+    assert(app.view()->article && app.view()->article->id == first && !app.view()->article->read);
+    tap(Action::News,News::Back);
+    assert(app.view()->front && app.view()->section==8 && !app.view()->article);
+    tap(Action::News,News::Citation,0);
+    assert(app.view()->article && app.view()->article->id == second);
+    auto selected = app.view();
+    app.submit({News::Citation,1});
+    app.work(false,12);
+    assert(app.view()==selected);
+    tap(Action::News,News::Back);
+    tap(Action::News,News::Inbox);
+    preview("edition-card");
+    assert(app.view()->local && app.view()->stories.front().sources.size() == 2);
+    tap(Action::News,News::Open);
+    tap(Action::News,News::Open);
+    draw();
+    preview("edition-paper");
+    assert(app.view()->article && app.view()->article->id == first && !app.view()->article->read);
+    assert(screen.scroll(-1) == Action::PageNext);
+    tap(Action::News,News::ReadNext);
+    assert(app.view()->article && app.view()->article->id == second);
+    tap(Action::News,News::ReadNext);
+    assert(app.view()->article && app.view()->article->id != second);
+    tap(Action::News,News::Back);
+    tap(Action::News,News::Feeds);
+    preview("edition-sources");
+    assert(app.view()->directory && app.view()->feeds.front().unread == 130);
+    tap(Action::News,News::Open);
+    draw();
+    assert(screen.scroll(-1) == Action::News && screen.news().action == News::Next);
+    app.submit(screen.news());
+    app.work(false,20);
+    assert(app.view()->pages.size() == 1);
+    tap(Action::News,News::Saved);
+    assert(app.view()->stories.size() == 1 && app.view()->stories.front().read);
+    Edition reboot(wire,server,"reader.invalid",owner);
+    reboot.configure(argv[2],preference,storeBudget);
+    reboot.work(false,899);
+    assert(reboot.view()->front && reboot.view()->brief() && reboot.view()->brief()->kind == "lead");
+    reboot.submit({News::Inbox});
+    reboot.work(false,25);
+    assert(reboot.view()->local && reboot.view()->stories.front().sources.empty());
+    reboot.submit({News::Open});
+    reboot.work(false,30);
+    auto page = reboot.view();
+    assert(page->article && !page->article->text.empty());
+    std::cout << "offline" << std::endl;
+    std::cin >> command;
+    assert(command == "reconnect");
+    assert(card.mount(argv[2],server,16) && card.pending.size() == 2);
+    for (int i = 0; i<60; ++i) reboot.work(true,100+i);
+    assert(reboot.view() == page);
+    reboot.submit({News::Back});
+    reboot.work(false,200);
+    assert(reboot.view()->stories.front().id == first);
+    reboot.submit({News::Inbox});
+    reboot.work(false,210);
+    assert(reboot.view()->stories.front().id == first);
+    assert(card.mount(argv[2],server,16) && card.pending.empty());
+    assert(card.posts.size() == 131 && !card.find(first)->read && card.find(second)->read);
+    assert(card.find(first)->revision == 1);
+    bool edited = false, remoteRead = false;
+    for (auto& [id,p] : card.posts) {
+        if (p.title == "Article story-024") remoteRead = p.read;
+        if (p.title == "Article story-026") edited = card.text(id) == "Second edition";
+    }
+    assert(edited && remoteRead);
+    // A new pairing can fill an empty card directly from the settings page.
+    Edition fresh(wire,server,"reader.invalid",owner);
+    auto empty = std::string(argv[2])+"/new";
+    assert(!mkdir(empty.c_str(),0700));
+    fresh.configure(empty,0,storeBudget);
+    fresh.submit({News::Storage});
+    fresh.work(true,1);
+    fresh.submit({News::Budget,32});
+    fresh.work(true,2);
+    assert(fresh.view()->offline.syncing);
+    // Reading should be possible before enumerating the rest of the library.
+    for (int i=0; i<12; ++i) fresh.work(true,100+i);
+    assert(fresh.view()->offline.available > Issue::pageSize && fresh.view()->offline.syncing);
+    for (int i=12; i<400 && fresh.view()->offline.syncing; ++i) fresh.work(true,100+i);
+    Archive downloaded;
+    assert(downloaded.mount(empty,server,32));
+    assert(downloaded.find(second) && downloaded.find(second)->read);
+    assert(fresh.view()->offline.available == 131 && fresh.view()->offline.completed);
+    fresh.submit({News::Back});
+    fresh.work(false,999);
+    fresh.submit({News::Inbox});
+    fresh.work(false,1000);
+    assert(fresh.view()->local && fresh.view()->stories.front().id == first);
+    // A decision made while discovery is underway must not wait for the
+    // rest of the library. The in-flight scan still has to finish.
+    sync.start();
+    for (int i=0; i<3; ++i) sync.step(card,wire,server,stop,{});
+    auto mark = std::find_if(card.posts.begin(),card.posts.end(),[&](const auto& pair) {
+        return !pair.second.read && pair.first != first;
+    });
+    assert(mark != card.posts.end() && card.mark(mark->first,mark->second.revision));
+    sync.step(card,wire,server,stop,{});
+    assert(card.pending.empty() && sync.running() && mark->second.read);
+    for (int i=0; i<40 && sync.running(); ++i) sync.step(card,wire,server,stop,{});
+    assert(!sync.running() && sync.error.empty() && card.posts.size()==131);
+    std::cout << "updated" << std::endl;
+    std::cin >> command;
+    assert(command == "arrivals");
+    sync.start();
+    for (int i=0; i<42 && sync.running(); ++i) sync.step(card,wire,server,stop,{});
+    assert(sync.error.empty() && sync.running());
+    Archive resumed;
+    assert(resumed.mount(argv[2],server,16));
+    size_t arrivals = 0;
+    std::string full;
+    for (int i=0; i<153; ++i) full += "Delivery ✓ ";
+    for (auto& [id,post] : resumed.posts)
+        if (resumed.text(id) == full) ++arrivals;
+    assert(arrivals >= 500);
+    for (int i=0; i<60 && sync.running(); ++i) sync.step(card,wire,server,stop,{});
+    assert(!sync.running() && sync.error.empty() && card.posts.size()==681);
+    assert(card.mark(first,1));
+    std::cout << "downloaded" << std::endl;
+    std::cin >> command;
+    assert(command == "revoked");
+    sync.start();
+    sync.step(card,wire,server,stop,{});
+    assert(!sync.running() && sync.revoked && card.pending.size() == 1);
+}

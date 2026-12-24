@@ -1,0 +1,41 @@
+--- ml_wg_mgr.c
++++ ml_wg_mgr.c
+@@ -834,4 +834,8 @@
+
+ static void remove_peer_idx(microlink_t *ml, int idx);
++
++static bool reading_peer(microlink_t *ml, uint32_t ip) {
++    return ip && (ip == ml->config.priority_peer_ip || ip == microlink_parse_ip(EDITION_HOST));
++}
+
+ static int add_peer(microlink_t *ml, const ml_peer_update_t *update) {
+@@ -917,11 +921,10 @@
+
+         /* Peer table full — evict LRU non-priority peer if incoming peer is priority */
+-        if (idx < 0 && ml->config.priority_peer_ip != 0 &&
+-            update->vpn_ip == ml->config.priority_peer_ip) {
++        if (idx < 0 && reading_peer(ml, update->vpn_ip)) {
+             uint64_t oldest_ms = UINT64_MAX;
+             int evict_idx = -1;
+             for (int i = 0; i < ML_MAX_PEERS; i++) {
+                 if (!ml->peers[i].active) continue;
+-                if (ml->peers[i].vpn_ip == ml->config.priority_peer_ip) continue;
++                if (reading_peer(ml, ml->peers[i].vpn_ip)) continue;
+                 uint64_t last_activity = ml->peers[i].last_send_ms;
+                 if (ml->peers[i].last_pong_recv_ms > last_activity)
+@@ -954,5 +957,5 @@
+                 ml_peer_t *c = &ml->peers[i];
+                 if (!c->active || c->online) continue;
+-                if (ml->config.priority_peer_ip != 0 && c->vpn_ip == ml->config.priority_peer_ip) continue;
++                if (reading_peer(ml, c->vpn_ip)) continue;
+                 bool has_session = dev && c->wg_peer_index >= 0 && c->wg_peer_index < WIREGUARD_MAX_PEERS &&
+                                    (dev->peers[c->wg_peer_index].curr_keypair.valid ||
+@@ -2285,3 +2288,8 @@
+
+     int idx = find_peer_by_ip(ml, dest_vpn_ip);
++    if (dest_vpn_ip == microlink_parse_ip(EDITION_HOST)) {
++        const char *path = idx < 0 ? "missing" : ml->peers[idx].wg_peer_index < 0 ?
++            "uninstalled" : ml->peers[idx].best_ip ? "direct" : "derp";
++        ESP_LOGW("Evener", "relay=%s", path);
++    }
+     if (idx < 0) return ESP_ERR_NOT_FOUND;

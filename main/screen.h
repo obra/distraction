@@ -1,0 +1,144 @@
+#pragma once
+
+#include "device_settings.h"
+#include "network.h"
+#include "reader.h"
+#include "edition.h"
+#include "books/library.h"
+#include "plus_font.h"
+#include "markdown.h"
+#include <map>
+
+namespace evener {
+enum class Action { None, Home, Evener, Edition, News, Books, Book, Settings, Brightness, Warmth, Timeout, Feedback, Taildrop, Standby, CleanScreen, Hubs, RemoveHub,
+                    Scan, Select, Back, Next, Previous, Key, Shift, Symbols, Erase, Join, Retry, Reader, Network, Sessions, PageBack, PageNext,
+                    Approve, Chirp, Listen, Play, Compose, CloseDraft, Talk, Send, CancelAudio, UndoWord, DraftEarlier, DraftLater,
+                    SelectWord, KeepDraft, ResumeDraft, RetryAudio, DropAudio, SwitchHub, ForgetHub, CrossPoint, RestartCrossPoint };
+
+inline bool editsDraft(Action action) {
+    return action == Action::Send || action == Action::UndoWord || action == Action::CloseDraft ||
+           action == Action::KeepDraft || action == Action::ResumeDraft ||
+           action == Action::RetryAudio || action == Action::DropAudio;
+}
+
+struct DraftView {
+    bool recording = false, finishing = false, sending = false, uncertain = false, cloud = false;
+    bool retryAudio = false;
+    std::string message, draft, caption;
+    size_t cursor = 0;
+};
+
+struct Desktop : DraftView {
+    bool composing = false, listening = false;
+    std::string liveHub;
+};
+
+struct Button {
+    int x, y, width, height;
+    Action action;
+    std::string value;
+    bool secured = false;
+    Operation op = Operation::None;
+    size_t word = std::string::npos;
+    NewsRequest news{};
+    books::Request book{};
+};
+
+enum class Sound { Idle, Starting, Listening, Unavailable, Interrupted, Timeout, Preparing, Recording, Transcribing };
+
+using DraftLocations = std::map<std::string, std::string>;
+
+struct Snapshot {
+    pocket::WifiConnectionView wifi;
+    Status tailnet;
+    int battery = -1;
+    bool storageError = false;
+    bool taildrop = true;
+    std::shared_ptr<const books::Transfer> incoming;
+    Sound sound = Sound::Idle;
+    std::shared_ptr<const Reading> reading;
+    std::shared_ptr<const Issue> issue;
+    std::shared_ptr<const books::View> books;
+    const Desktop* desktop = nullptr;
+    std::shared_ptr<const DraftView> review;
+    std::shared_ptr<const DraftLocations> kept;
+    std::vector<std::string> hubs;
+    bool hasDraft() const {
+        if (!kept || !reading || !reading->conversation) return false;
+        auto found = kept->find(reading->conversation->session.ref);
+        return found != kept->end() && found->second == reading->conversation->instance;
+    }
+    bool holdAwake() const {
+        return (incoming && incoming->active) || (issue && !issue->code.empty()) ||
+               sound == Sound::Starting || sound == Sound::Listening || sound == Sound::Preparing ||
+               sound == Sound::Recording || sound == Sound::Transcribing || (review && review->sending);
+    }
+    bool matchesReading(const std::shared_ptr<const Reading>& candidate) const {
+        return reading == candidate || (reading && candidate && *reading == *candidate);
+    }
+    bool needsRefresh(const Snapshot& displayed) const;
+};
+
+class Screen {
+public:
+    static constexpr int width = 684, height = 1216, stride = (width + 7) / 8;
+    static constexpr size_t bytes = stride * height;
+    static constexpr size_t nativeBytes = width * height / 8;
+    DeviceSettings settings;
+    bool settingsError = false;
+    static bool rotate(const uint8_t* pixels, uint8_t* native);
+    void draw(const plus_font::Font& font, uint8_t* pixels, const Snapshot& state);
+    bool showsPassword() const { return page == Page::Password && !password.empty(); }
+    bool showsLogin(const Snapshot& state) const {
+        if (editionVisible()) return state.issue && !state.issue->url.empty();
+        return (page == Page::Network || (page == Page::Status &&
+                (!state.reading || (!state.reading->paired && state.reading->comparison.empty())))) &&
+               state.wifi.connected && state.tailnet.stage == Stage::Login;
+    }
+    Action touch(int x, int y, Profile& request);
+    Action scroll(int steps);
+    bool earlierPage() const { return paging && leaf > 0; }
+    bool laterPage() const { return paging && leaf+1 < leaves; }
+    size_t replacement() const { return selectedWord; }
+    NewsRequest news() const { return newsRequest; }
+    books::Request book() const { return bookRequest; }
+    bool booksVisible() const { return page == Page::Books; }
+    bool homeVisible() const { return page == Page::Home; }
+    bool editionVisible() const { return page == Page::Edition; }
+    Request command() const { return selected; }
+    bool conversationVisible() const { return page == Page::Status && showingConversation; }
+    void beginTake() {
+        // A queued touch belongs to the previous draft, never the next result.
+        buttons.clear();
+        browsing = paging = showingConversation = false;
+    }
+    const std::vector<Button>& controls() const { return buttons; }
+
+private:
+    NewsRequest newsRequest;
+    books::Request bookRequest;
+    bool hasHome = false;
+    std::string articleId;
+    size_t articlePage = 0, articlePages = 0, storyPage = 0;
+    std::vector<Line> articleLines;
+    Request selected;
+    std::string bookmarkHub;
+    std::shared_ptr<const Conversation> displayed;
+    std::vector<Line> lines;
+    std::map<std::string, size_t> bookmarks;
+    size_t leaf = 0, leaves = 0;
+    bool browsing = false, paging = false, history = false, showingConversation = false;
+    size_t draftPage = 0, selectedWord = std::string::npos;
+    std::weak_ptr<const DraftView> edited;
+    enum class Page { Home, Edition, Books, Status, Networks, Password, Network, Settings, Hubs, RemoveHub, CrossPoint };
+    std::string removingHub;
+    Page settingsReturn = Page::Status;
+    Page networkReturn = Page::Status;
+    Page page = Page::Status;
+    size_t offset = 0;
+    bool shift = false, symbols = false;
+    std::string ssid, password;
+    bool secured = false;
+    std::vector<Button> buttons;
+};
+}

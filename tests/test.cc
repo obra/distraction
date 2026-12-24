@@ -1,0 +1,895 @@
+#include "screen.h"
+#include "panel_pixels.h"
+#include "mono_frame.h"
+#include "voice.h"
+#include "typefaces.h"
+#include "volume_key.h"
+#include "generated/app_assets.h"
+#include "generated/body/font.h"
+#include <algorithm>
+#include <fstream>
+#include <set>
+#include <cassert>
+#include <cstring>
+#include <iostream>
+
+using namespace evener;
+
+namespace {
+int starts = 0;
+bool canStart = true, drained = true;
+Status report;
+}
+
+bool evener::startTunnel() {
+    ++starts;
+    return canStart;
+}
+bool evener::stopTunnel() { return drained; }
+Status evener::tunnelStatus() { return report; }
+
+static void saveOnlyTheNetworkThatJoined() {
+    Profile candidate{"Workshop", "test-phrase"};
+    pocket::WifiConnectionView wifi;
+    assert(candidate.valid());
+    wifi.ssid = "Workshop";
+    assert(!candidate.joined(wifi));
+    wifi.connected = true;
+    assert(!candidate.joined(wifi));
+    wifi.ip = "192.0.2.4";
+    assert(candidate.joined(wifi));
+    wifi.ssid = "Old network";
+    assert(!candidate.joined(wifi));
+    wifi.ssid = "Workshop";
+    wifi.connecting = true;
+    assert(!candidate.joined(wifi));
+    assert(!Profile{}.valid());
+    Profile open{"Guest", ""};
+    assert(open.valid());
+    std::memset(open.ssid, 'A', sizeof(open.ssid));
+    assert(!open.valid());
+    std::memset(candidate.password, 'A', sizeof(candidate.password));
+    assert(!candidate.valid());
+}
+
+static void enrollmentAndReconnect() {
+    Tailnet session;
+    assert(session.update(0, false).stage == Stage::Offline);
+    assert(session.update(1, false).stage == Stage::Clock);
+    assert(starts == 0);
+    report = {Stage::Login, "https://login.tailscale.com/a/example"};
+    assert(session.update(1, true) == report);
+    report = {Stage::Online, "100.65.2.3"};
+    assert(session.update(1, true) == report);
+    assert(starts == 1);
+    drained = false;
+    auto lost = session.update(0, true);
+    assert(lost.stage == Stage::Stopping && lost.detail.empty());
+    assert(session.update(1, true).stage == Stage::Stopping);
+    assert(starts == 1);
+    drained = true;
+    report = {Stage::Connecting, {}};
+    assert(session.update(1, true).stage == Stage::Connecting);
+    assert(starts == 2);
+    assert(session.update(0, true).stage == Stage::Offline);
+    canStart = false;
+    assert(session.update(1, true).stage == Stage::Failed);
+    assert(session.update(1, true).stage == Stage::Failed);
+    assert(starts == 3);
+    canStart = true;
+    assert(session.update(1, true, true).stage == Stage::Connecting);
+    assert(starts == 4);
+    // A fast disconnect/rejoin can complete between consecutive status polls.
+    assert(session.update(2, true).stage == Stage::Connecting);
+    assert(starts == 5);
+}
+
+static void requireAssignedWireGuardAddress() {
+    constexpr uint32_t ip = 0x64410203;
+    assert(wireGuardRoute(ip, ip, "wg", true, true) == RouteState::Ready);
+    assert(wireGuardRoute(ip, ip, "st", true, true) == RouteState::Missing);
+    assert(wireGuardRoute(ip, ip, "wg", true, false) == RouteState::LinkDown);
+    assert(wireGuardRoute(ip, ip, "st", true, false) == RouteState::Missing);
+    assert(wireGuardRoute(ip, ip, "wg", false, true) == RouteState::Missing);
+    assert(wireGuardRoute(ip, ip + 1, "wg", true, true) == RouteState::Missing);
+    assert(wireGuardRoute(0, 0, "wg", true, true) == RouteState::Missing);
+    assert(wireGuardRoute(0xc0000204, 0xc0000204, "wg", true, true) == RouteState::Missing);
+}
+
+static void wakeOnlyTheSelectedHub() {
+    constexpr uint32_t ip = 0x64410203, hub = 0x64420406, invitation = 0x64450907;
+    const auto idle = wireGuardRoute(ip, ip, "wg", true, false);
+    PeerHandshake handshake;
+    assert(!handshake.target(idle, 0, false, 0));
+    assert(!handshake.target(idle, 0xc0000204, false, 0));
+    assert(!handshake.target(wireGuardRoute(ip, ip + 1, "wg", true, false), hub, false, 0));
+    assert(handshake.target(idle, hub, false, 0) == hub);
+    // Even a dropped queue request must wait for MicroLink's retry interval.
+    assert(!handshake.target(idle, hub, false, 200));
+    assert(!handshake.target(idle, hub, false, 4999));
+    assert(handshake.target(idle, hub, false, 5000) == hub);
+    assert(handshake.target(idle, invitation, false, 5200) == invitation);
+    const auto linked = wireGuardRoute(ip, ip, "wg", true, true);
+    assert(!handshake.target(linked, invitation, true, 10200));
+    // A linked interface can belong to the Hub while Edition has no session.
+    assert(handshake.target(linked, hub, false, 10201) == hub);
+    assert(!handshake.target(linked, hub, false, 10500));
+    assert(!handshake.target(linked, hub, true, 16000));
+}
+
+static void portraitOrientation() {
+    std::vector<uint8_t> portrait(Screen::bytes), native(Screen::nativeBytes, 0xff);
+    portrait[0] = 0x80;
+    portrait[Screen::stride - 1] = 0x1f; // right edge followed by four padding bits
+    portrait.back() = 0x10;
+    assert(Screen::rotate(portrait.data(), native.data()));
+    assert(!Screen::rotate(portrait.data(), native.data()));
+    portrait[Screen::stride-1] ^= 0x0f;
+    assert(!Screen::rotate(portrait.data(), native.data()));
+    portrait.back() = 0;
+    assert(Screen::rotate(portrait.data(), native.data()) && native[151] == 0);
+    portrait.back() = 0x10;
+    assert(Screen::rotate(portrait.data(), native.data()));
+    assert(native.front() == 0x80 && native[151] == 1);
+    assert(native[683 * 152] == 0x80);
+    assert(std::count(native.begin(), native.end(), 0) == Screen::nativeBytes - 3);
+
+    uint32_t sample = 3;
+    for (auto& byte : portrait) {
+        sample = sample*1664525u+1013904223u;
+        byte = sample >> 24;
+    }
+    assert(Screen::rotate(portrait.data(), native.data()));
+    for (int y=0; y<Screen::height; ++y) {
+        for (int x=0; x<Screen::width; ++x) {
+            bool expected = portrait[y*Screen::stride+x/8] & (128 >> (x%8));
+            bool actual = native[(Screen::width-1-x)*(Screen::height/8)+y/8] & (128 >> (y%8));
+            assert(actual == expected);
+        }
+    }
+    std::vector<uint8_t> panel(native.size()*4), reference(panel.size());
+    plus_hal_detail::ExpandMono(native.data(), Screen::height, Screen::width, reference.data());
+    expandPanel(native.data(), panel.data(), native.size());
+    assert(panel == reference);
+}
+
+static void powerScreens() {
+    auto decode = [](const char* name, plus_assets::Descriptor descriptor) {
+        std::ifstream file(name, std::ios::binary);
+        std::vector<uint8_t> mono(std::istreambuf_iterator<char>(file), {});
+        std::vector<uint8_t> gray(Screen::width * Screen::height / 2);
+        assert(mono.size() == Screen::nativeBytes);
+        assert(plus_assets::Decode(descriptor, mono.data(), mono.size(), gray.data(), gray.size()));
+        assert(std::find(gray.begin(), gray.end(), 0) != gray.end());
+        assert(std::count(gray.begin(), gray.end(), 0xff) > std::ssize(gray) / 2);
+        return gray;
+    };
+    const auto locked = decode("main/assets/app_lockscreen.bin", app_assets::Lock);
+    const auto sleeping = decode("main/assets/app_deep_sleep.bin", app_assets::Deep);
+    assert(locked != sleeping);
+}
+
+void deviceSettings(const plus_font::Font& font);
+
+static void setupOnThePanel() {
+    Screen screen;
+    Snapshot state;
+    Profile request;
+    plus_font::Font font;
+    assert(font.Open(plus_font_data, plus_font_data_size));
+    deviceSettings(font);
+    for (auto face : {Book, Italic, Bold, Label, Mono, Title}) {
+        assert(face().valid());
+        assert(!plus_font::MeasureText(face(), "A9.", 3).missing_glyphs);
+    }
+    assert(plus_font::MeasureText(Mono(), "ii", 2).width == plus_font::MeasureText(Mono(), "WW", 2).width);
+    assert(plus_font::MeasureText(Book(), "ii", 2).width < plus_font::MeasureText(Book(), "WW", 2).width);
+    std::vector<uint8_t> pixels(Screen::bytes);
+    auto draw = [&] { screen.draw(font, pixels.data(), state); };
+    auto tap = [&](Action action, std::string value = "") {
+        draw();
+        for (auto& b : screen.controls()) {
+            if (b.action == action && (value.empty() || b.value == value))
+                return screen.touch(b.x + b.width / 2, b.y + b.height / 2, request);
+        }
+        assert(false && "Control unavailable");
+        return Action::None;
+    };
+    auto preview = [&](const std::string& name) {
+        draw();
+        std::ofstream out("build-host/" + name + ".pbm", std::ios::binary);
+        out << "P4\n684 1216\n";
+        out.write(reinterpret_cast<const char*>(pixels.data()), pixels.size());
+        assert(out.good());
+    };
+    state.wifi.startup_complete = state.wifi.ready = true;
+    state.wifi.connected = true;
+    state.tailnet.stage = Stage::Online;
+    auto paper = std::make_shared<Issue>();
+    state.issue = paper;
+    state.battery = 84;
+    auto shelf = std::make_shared<books::View>();
+    shelf->card = true;
+    shelf->rows = {{"The Tidal Railway","Continue   /   Metalio Library",false,true},
+                   {"Fiction","Folder",true}, {"Moby-Dick","Herman Melville"}, {"The Waste Land","T. S. Eliot"}};
+    shelf->total = shelf->rows.size();
+    state.books = shelf;
+    preview("home");
+    assert(tap(Action::Books) == Action::Books);
+    preview("shelf");
+    assert(screen.touch(111,300,request) == Action::Book && screen.book().op == books::Op::Select);
+    shelf->title = "The Tidal Railway";
+    shelf->chapter = "The last train";
+    shelf->mode = books::Mode::Reading;
+    shelf->pages = 2;
+    shelf->sections = 3;
+    shelf->next = true;
+    auto image = std::make_shared<books::Sheet>();
+    image->links.push_back({504,530,552,575,"note"});
+    shelf->sheet = image;
+    draw();
+    assert(screen.scroll(-1) == Action::Book && screen.book().op == books::Op::Next);
+    assert(screen.scroll(1) == Action::None);
+    assert(screen.touch(526,550,request) == Action::Book && screen.book().op == books::Op::Follow);
+    assert(screen.touch(341,698,request) == Action::Book && screen.book().op == books::Op::Menu);
+    shelf->mode = books::Mode::Menu;
+    preview("book-menu");
+    shelf->mode = books::Mode::Type;
+    preview("book-type");
+    shelf->mode = books::Mode::Shelf;
+    assert(tap(Action::Home) == Action::Home);
+    assert(tap(Action::Edition) == Action::Edition);
+    state.tailnet.stage = Stage::Connecting;
+    draw();
+    assert(std::none_of(screen.controls().begin(), screen.controls().end(), [](const Button& b) {
+        return b.news.action == News::Pair;
+    }));
+    state.tailnet.stage = Stage::Online;
+    preview("edition-login");
+    paper->code = "PD7F-X3K9";
+    paper->url = "https://edition.example/device?code=" + paper->code;
+    preview("edition-qr");
+    assert(screen.showsLogin(state));
+    assert(state.holdAwake());
+    *paper = {};
+    paper->paired = true;
+    auto headline = [&](std::string title, std::string source) {
+        Story story;
+        story.title = title;
+        story.source = source;
+        story.date = "2026-12-23";
+        paper->stories.push_back(story);
+    };
+    headline("The railway that runs on the tide", "Field Notes");
+    headline("A new chapter for the city’s oldest print shop", "3 sources");
+    paper->stories.back().sources.resize(3);
+    headline("What happens when the lights go out at sea?", "Latitude");
+    paper->stories.back().saved = true;
+    headline("Inside the studio of a type designer", "The Dispatch");
+    headline("A short history of the pocket notebook", "Paper Trail");
+    paper->next = "NQ";
+    preview("edition");
+    assert(screen.scroll(-1) == Action::News && screen.news().action == News::Next);
+    draw();
+    for (const auto& control : screen.controls()) {
+        if (control.news.action != News::Open || control.news.row != 2) continue;
+        assert(screen.touch(control.x+5, control.y+5, request) == Action::News);
+        break;
+    }
+    assert(screen.news().action == News::Open && screen.news().row == 2);
+    paper->directory = true;
+    paper->feeds = {{"1","The Dispatch","Design",11},{"2","Paper Trail","Design",4},
+                    {"3","Latitude","Science",24},{"4","Field Notes","Travel",2}};
+    preview("edition-feeds");
+    paper->directory = false;
+    auto article = std::make_shared<Story>(paper->stories.front());
+    article->id = "123";
+    article->text = "From the harbor, the island looks close enough to touch. At low tide a pair of silver rails runs straight out from the end of the pier, across the mud and into the mist.\n\n";
+    article->text += "A little before noon the station master walks down the platform to read a second timetable. The first is printed on a card in the window. This one is written in the water.\n\n";
+    article->text += article->text;
+    article->text += article->text;
+    paper->article = article;
+    preview("edition-article");
+    assert(screen.scroll(-1) == Action::PageNext);
+    draw();
+    assert(screen.scroll(1) == Action::PageBack);
+    assert(tap(Action::Home) == Action::Home);
+    state = {};
+    screen = {};
+    state.wifi.startup_complete = state.wifi.ready = true;
+    state.wifi.ssid = "Workshop";
+    state.wifi.failure = pocket::WifiFailure::Association;
+    state.wifi.reason_code = 203;
+    assert(tap(Action::Retry) == Action::Retry);
+    assert(canRejoin(state.wifi));
+    state.wifi.connecting = true;
+    assert(!canRejoin(state.wifi));
+    state.wifi.connecting = false;
+    state.wifi.failure = pocket::WifiFailure::Authentication;
+    assert(!canRejoin(state.wifi));
+    state.wifi.failure = pocket::WifiFailure::NoIp;
+    assert(canRejoin(state.wifi));
+    state.wifi = {};
+    state.wifi.startup_complete = state.wifi.ready = true;
+    assert(!canRejoin(state.wifi));
+    assert(tap(Action::Scan) == Action::Scan);
+    state.wifi.access_points = {{"Workshop", -55, true}, {"Guest", -78, false}};
+    preview("networks");
+    const auto networks = pixels;
+    tap(Action::Select, "Workshop");
+    preview("keyboard");
+    const auto emptyKeyboard = pixels;
+    tap(Action::Key, "a");
+    draw();
+    auto firstLetter = pixels;
+    tap(Action::Erase);
+    tap(Action::Key, "b");
+    draw();
+    assert(firstLetter != pixels);
+    tap(Action::Shift);
+    tap(Action::Key, "Z");
+    tap(Action::Symbols);
+    tap(Action::Key, "@");
+    for (int i = 0; i < 5; ++i) tap(Action::Key, "1");
+    preview("password");
+    assert(screen.showsPassword());
+    assert(tap(Action::Join) == Action::Join);
+    assert(!screen.showsPassword());
+    assert(std::string(request.ssid) == "Workshop");
+    assert(std::string(request.password) == "bZ@11111");
+    tap(Action::Scan);
+    tap(Action::Select, "Workshop");
+    draw();
+    assert(pixels == emptyKeyboard);
+    tap(Action::Symbols);
+    for (int i = 0; i < 64; ++i) tap(Action::Key, "@");
+    preview("password-long");
+    auto full = pixels;
+    tap(Action::Erase);
+    tap(Action::Key, "1");
+    draw();
+    assert(full != pixels);
+    tap(Action::Back);
+    draw();
+    assert(!screen.showsPassword());
+    assert(pixels == networks);
+    tap(Action::Select, "Workshop");
+    draw();
+    assert(pixels == emptyKeyboard);
+    tap(Action::Back);
+    tap(Action::Select, "Guest");
+    assert(tap(Action::Join) == Action::Join);
+    assert(std::string(request.ssid) == "Guest" && !request.password[0]);
+    state.wifi.connected = true;
+    state.wifi.ssid = "Workshop";
+    state.wifi.ip = "192.0.2.3";
+    state.tailnet = {Stage::Login, "https://login.tailscale.com/a/example"};
+    preview("pairing");
+    auto login = pixels;
+    assert(screen.showsLogin(state));
+    tap(Action::Scan);
+    assert(!screen.showsLogin(state));
+    tap(Action::Select, "Workshop");
+    assert(!screen.showsLogin(state));
+    tap(Action::Back);
+    tap(Action::Back);
+    assert(screen.showsLogin(state));
+    state.tailnet.detail = "https://login.tailscale.com.example.org/a/example";
+    draw();
+    auto untrusted = pixels;
+    assert(untrusted != login);
+    state.tailnet.detail = "";
+    draw();
+    assert(pixels == untrusted);
+    state.tailnet = {Stage::Online, "100.65.2.3"};
+    preview("online");
+    assert(!screen.showsLogin(state));
+    assert(pixels != login);
+    auto reading = std::make_shared<Reading>();
+    state.reading = reading;
+    Desktop desktop;
+    desktop.liveHub = "100.64.1.2:9180";
+    state.desktop = &desktop;
+    assert(tap(Action::Listen) == Action::Listen);
+    for (const auto& button : screen.controls())
+        assert(button.action != Action::Chirp && button.action != Action::Play && button.action != Action::Approve);
+    desktop.listening = true;
+    assert(tap(Action::CancelAudio) == Action::CancelAudio);
+    state.desktop = nullptr;
+    preview("sound");
+    assert(tap(Action::Listen) == Action::Listen);
+    for (auto stage : {Sound::Starting, Sound::Listening}) {
+        state.sound = stage;
+        const auto prompt = state;
+        ++state.wifi.revision;
+        ++state.battery;
+        assert(!state.needsRefresh(prompt));
+        state.sound = Sound::Interrupted;
+        assert(state.needsRefresh(prompt));
+        state.sound = stage;
+        preview(stage == Sound::Starting ? "starting" : "listening");
+        assert(screen.controls().size() == 1);
+        assert(tap(Action::CancelAudio) == Action::CancelAudio);
+    }
+    state.sound = Sound::Timeout;
+    assert(tap(Action::Listen) == Action::Listen);
+    state.sound = Sound::Idle;
+    const auto idle = state;
+    for (int i = 1; i <= 80; ++i) {
+        ++state.wifi.revision;
+        state.wifi.signal_bars = i % 4;
+        state.battery = 76 + i % 2;
+        assert(!state.needsRefresh(idle));
+    }
+    state.wifi.connected = !idle.wifi.connected;
+    assert(state.needsRefresh(idle));
+    state = idle;
+    state.wifi.scanning = !idle.wifi.scanning;
+    assert(state.needsRefresh(idle));
+    state = idle;
+    state.wifi.access_points.push_back({"guest", -55, true});
+    assert(state.needsRefresh(idle));
+    auto scan = state;
+    state.wifi.access_points.back().rssi = -50;
+    assert(!state.needsRefresh(scan));
+    state.wifi.access_points.back().secured = false;
+    assert(state.needsRefresh(scan));
+    state = idle;
+    auto choose = [&](Operation op) {
+        draw();
+        for (const auto& b : screen.controls()) {
+            if (b.op != op) continue;
+            assert(screen.touch(b.x + 5, b.y + 5, request) == Action::Reader);
+            assert(screen.command().op == op);
+            return;
+        }
+        assert(false && "Missing reader command");
+    };
+    choose(Operation::Pair);
+    reading->address = "100.64.1.2:9180";
+    reading->comparison = "3fbd-36e7-4601-5d62-b208-c844-f7fd-cf38";
+    reading->pending = true;
+    preview("approval");
+    auto poll = state;
+    auto repeat = std::make_shared<Reading>(*reading);
+    poll.reading = repeat;
+    assert(!poll.needsRefresh(state));
+    repeat->problem = "Connection lost";
+    assert(poll.needsRefresh(state));
+    choose(Operation::Cancel);
+    reading->comparison.clear();
+    reading->pending = false;
+    state.battery = 76;
+    reading->paired = reading->more = true;
+    reading->sessions = {{"local:x","The first word","Metalio","idle","The screen is part of the delay."},
+                         {"local:y","Release notes","Evener","running","Who should we write these for?", "Question"},
+                         {"local:z","Saved drafts","Playdate","idle","The draft stays on the device."},
+                         {"local:a","Reader battery life","Metalio","running","Measuring power during a page turn."},
+                         {"local:b","Review the migration plan","Evener","idle","Write outside the workspace", "Approval"},
+                         {"local:c","Restore the session list","Evener","running","Checking the recovered sessions."}};
+    preview("sessions");
+    auto loaded = pixels;
+    auto connected = state.tailnet;
+    state.tailnet = {Stage::Connecting, {}};
+    draw();
+    auto disconnected = pixels;
+    assert(disconnected != loaded);
+    state.tailnet = connected;
+    reading->busy = reading->restoringList = true;
+    draw();
+    assert(pixels == disconnected);
+    reading->restoringList = false;
+    draw();
+    assert(pixels != disconnected && pixels != loaded);
+    reading->busy = false;
+    choose(Operation::NewSession);
+    auto inbox = pixels;
+    reading->address = "100.65.7.23:9177";
+    draw();
+    assert(inbox == pixels);
+    reading->sessions[1].preview = "Who is the audience?";
+    draw();
+    assert(inbox != pixels);
+    reading->canTranscribe = true;
+    repeat = std::make_shared<Reading>(*reading);
+    poll.reading = repeat;
+    assert(!poll.needsRefresh(state));
+    repeat->sessions.back().state = "idle";
+    assert(poll.needsRefresh(state));
+    for (const auto& button : screen.controls()) {
+        if (button.action != Action::Settings) continue;
+        for (int y = button.y; y < button.y + button.height; ++y)
+            for (int x = button.x - 8; x < button.x; ++x)
+                assert(!(pixels[y * Screen::stride + x / 8] & (0x80 >> (x % 8))));
+    }
+    tap(Action::Settings);
+    tap(Action::Network);
+    assert(tap(Action::Listen) == Action::Listen);
+    state.tailnet = {Stage::Login, "https://login.tailscale.com/a/example"};
+    reading->problem = "Disconnected";
+    draw();
+    for (const auto& button : screen.controls()) assert(button.action != Action::Listen);
+    assert(std::equal(login.begin()+Screen::stride*400, login.begin()+Screen::stride*925,
+                      pixels.begin()+Screen::stride*400));
+    tap(Action::Sessions);
+    state.tailnet = {Stage::Online, "100.65.2.3"};
+    reading->problem.clear();
+    choose(Operation::Attention);
+    assert(screen.scroll(1) == Action::None);
+    assert(screen.scroll(-1) == Action::Reader && screen.command().op == Operation::Next);
+    reading->offset = 6;
+    reading->more = false;
+    draw();
+    assert(screen.scroll(-1) == Action::None);
+    assert(screen.scroll(1) == Action::Reader && screen.command().op == Operation::Previous);
+    reading->offset = 0;
+    reading->more = true;
+    choose(Operation::Next);
+    choose(Operation::Open);
+    assert(screen.command().ref == "local:x");
+    auto firstRow = *std::find_if(screen.controls().begin(), screen.controls().end(),
+                                  [](const Button& b) { return b.op == Operation::Open; });
+    auto beforeOpen = pixels;
+    reading->busy = true;
+    draw();
+    assert(screen.scroll(-1) == Action::None);
+    assert(!std::equal(pixels.begin()+Screen::stride*firstRow.y,
+                       pixels.begin()+Screen::stride*(firstRow.y+firstRow.height),
+                       beforeOpen.begin()+Screen::stride*firstRow.y));
+    reading->busy = false;
+    choose(Operation::Working);
+    choose(Operation::Waiting);
+    choose(Operation::Idle);
+    choose(Operation::Projects);
+    auto liveList = *reading;
+    reading->section = Operation::Projects;
+    reading->sessions.clear();
+    reading->projects = {{"one", "Evener", {{"local","/one"}}, 6}};
+    reading->more = false;
+    preview("projects");
+    choose(Operation::Project);
+    assert(screen.command().ref == "one");
+    reading->section = Operation::Current;
+    reading->project = reading->projects.front();
+    reading->projects.clear();
+    reading->sessions = liveList.sessions;
+    preview("project");
+    choose(Operation::Recent);
+    choose(Operation::Archived);
+    choose(Operation::NewSession);
+    choose(Operation::Projects);
+    choose(Operation::Open);
+    assert(screen.command().ref == "local:x");
+    reading->project.targets.clear();
+    draw();
+    for (const auto& b : screen.controls()) assert(b.op != Operation::NewSession);
+    *reading = liveList;
+    choose(Operation::Open);
+    auto render = [&](std::string text) {
+        auto sample = std::make_shared<Conversation>();
+        sample->session = reading->sessions.front();
+        sample->messages = {{false, std::move(text)}};
+        reading->conversation = sample;
+        draw();
+        return pixels;
+    };
+    auto plain = render("Check status");
+    auto strong = render("Check **status**");
+    assert(strong != plain && strong == render("Check __status__"));
+    auto emphasis = render("Check *status*");
+    assert(emphasis != plain && emphasis != strong && emphasis == render("Check _status_"));
+    auto link = render("[Check status](https://example.org/jobs)");
+    assert(link != plain && link == render("[Check status](https://example.org/other)"));
+    assert(plain == render("Check\nstatus"));
+    assert(plain != render("Check  \nstatus"));
+    assert(render("A &amp; B") == render("A & B"));
+    assert(render("~~~text\n**source**\n~~~") == render("```\n**source**\n```"));
+    assert(render("```\n**source**\n```") != render("```\nsource\n```"));
+    assert(render("- **one**\n- two") == render("* __one__\n* two"));
+    assert(render("3. first\n1. second") == render("3. first\n4. second"));
+    assert(render("|A|B|\n|---|---|\n|1|2|") == render("A | B\n--- | ---\n1 | 2"));
+    std::string longLabel;
+    for (int i = 0; i < 24; ++i) longLabel += "café ";
+    assert(render("**" + longLabel + "end**") == render("__" + longLabel + "end__"));
+    render(R"(## Field test
+The **reader** is ready for *one* more test.
+
+- Open the [deployment notes](https://example.org/notes).
+- Run `make test` on the Mac.
+
+> Keep the original image available.
+
+1. Verify the saved connection.
+2. Check the microphone.
+
+Signal | Result
+--- | ---
+Wi-Fi | **Connected**
+Audio | ~~Pending~~ Ready
+
+```sh
+echo "**literal**"
+```)");
+    preview("markdown");
+    render("The microphone and the panel compete for time.\n\n## Keep the conversation visible\n"
+           "Prepare the audio board with recording off. Start capture when you press **AI**.\n\n"
+           "> Try saying “Check the build” and listen for the first word.\n\n"
+           "Run `make test` to verify the controls.");
+    preview("reading");
+    auto listeningContext = pixels;
+    state.sound = Sound::Recording;
+    preview("recording");
+    assert(std::equal(pixels.begin(), pixels.begin()+Screen::stride*1020, listeningContext.begin()));
+    state.sound = Sound::Idle;
+    reading->canTranscribe = false;
+    draw();
+    assert(pixels != listeningContext);
+    reading->canTranscribe = true;
+    auto conversation = std::make_shared<Conversation>();
+    conversation->session = reading->sessions.front();
+    conversation->instance = "instance1";
+    conversation->older = "turn_3";
+    conversation->messages = {{true, "Can we roll this out in stages?"},
+                              {false, std::string(1500, 'a') + R"(
+
+Yes. Start with one test device and verify that it reconnects after sleep.
+
+Then compare the stored profile on a cold boot.)"}};
+    reading->conversation = conversation;
+    preview("conversation");
+    auto latest = pixels;
+    assert(screen.conversationVisible());
+    tap(Action::Settings);
+    tap(Action::Hubs);
+    draw();
+    assert(!screen.conversationVisible());
+    reading->comparison = "3fbd-36e7-4601-5d62-b208-c844-f7fd-cf38";
+    draw();
+    assert(!screen.conversationVisible());
+    assert(!reading->canDictate());
+    choose(Operation::Cancel);
+    reading->comparison.clear();
+    draw();
+    assert(reading->canDictate() && screen.conversationVisible() && pixels == latest);
+    // Resubscribing can republish a page without changing anything on the panel.
+    auto restored = std::make_shared<Reading>(*reading);
+    auto samePage = state;
+    samePage.reading = restored;
+    assert(!samePage.needsRefresh(state) && state.matchesReading(restored));
+    restored->address = "100.64.9.10:9180";
+    assert(samePage.needsRefresh(state) && !state.matchesReading(restored));
+    restored->address = reading->address;
+    restored->conversation = std::make_shared<Conversation>(*conversation);
+    assert(samePage.needsRefresh(state) && !state.matchesReading(restored));
+    for (auto stage : {Sound::Preparing, Sound::Recording, Sound::Transcribing}) {
+        state.sound = stage;
+        auto before = state;
+        ++state.wifi.revision;
+        if (stage == Sound::Recording) {
+            state.tailnet.detail += " ";
+            assert(!state.needsRefresh(before));
+            state.tailnet = before.tailnet;
+        }
+        assert(tap(Action::CancelAudio) == Action::CancelAudio);
+        assert(screen.controls().size() == 1);
+        assert(screen.scroll(1) == Action::None);
+    }
+    state.sound = Sound::Idle;
+    auto review = std::make_shared<DraftView>();
+    review->cloud = true;
+    review->draft = "Try the same test with the microphone. Make sure we catch the first word.";
+    review->message = "Tap a word to correct it. Hold AI to append.";
+    review->cursor = review->draft.size();
+    state.review = review;
+    auto opening = std::make_shared<Conversation>();
+    opening->session = {"project-draft", "New session", "Field notes", ""};
+    opening->instance = "local folder";
+    opening->target = {"local", "/home/test/git/field-notes"};
+    reading->conversation = opening;
+    reading->project = {"project", "Field notes", {opening->target, {"workbench", "/src/notes"}}};
+    state.review.reset();
+    preview("start");
+    assert(reading->canDictate() && screen.conversationVisible());
+    assert(screen.scroll(1) == Action::None);
+    for (auto& button : screen.controls()) {
+        assert(button.op != Operation::Refresh && button.action != Action::Send);
+    }
+    choose(Operation::NewSession);
+    choose(Operation::Locations);
+    choose(Operation::Models);
+    auto menu = std::make_shared<LaunchMenu>();
+    menu->kind = Operation::Folders;
+    menu->source = "local";
+    menu->folder = "/home/test/git";
+    menu->more = true;
+    for (auto name : {"atlas", "field-notes", "journal", "metalio", "reader", "type samples"})
+        menu->choices.push_back({{"local", menu->folder + "/" + name}, name});
+    reading->picker = menu;
+    preview("folders");
+    assert(!reading->canDictate() && !screen.conversationVisible());
+    assert(screen.touch(83, 243, request) == Action::Reader);
+    assert(screen.command().op == Operation::Folders && screen.command().ref == "/home/test");
+    choose(Operation::Choose);
+    assert(screen.command().ref == menu->choices.front().target.key());
+    choose(Operation::LaunchProjects);
+    choose(Operation::UseFolder);
+    choose(Operation::Back);
+    assert(screen.scroll(-1) == Action::Reader && screen.command().op == Operation::Next);
+    menu->kind = Operation::Models;
+    menu->choices.clear();
+    menu->more = false;
+    for (auto model : {"code-pro", "code-mini", "core/long-context", "fast", "small", "tools", "next"})
+        menu->choices.push_back({{"local", opening->target.cwd, "Studio", model}, {}});
+    opening->target = menu->choices[1].target;
+    preview("models");
+    choose(Operation::Providers);
+    auto option = std::find_if(screen.controls().begin(), screen.controls().end(), [&](auto& b) {
+        return b.op == Operation::Choose && b.value == menu->choices[2].target.key();
+    });
+    assert(option != screen.controls().end());
+    assert(screen.touch(option->x + 4, option->y + 4, request) == Action::Reader);
+    assert(screen.command().ref == menu->choices[2].target.key());
+    assert(screen.scroll(-1) == Action::Reader && screen.command().op == Operation::Next);
+    reading->picker.reset();
+    reading->busy = reading->loadingModels = true;
+    choose(Operation::CancelModels);
+    assert(!reading->canDictate());
+    reading->busy = reading->loadingModels = false;
+    preview("selected-model");
+    assert(screen.conversationVisible() && reading->canDictate());
+    opening->target.cwd = "/elsewhere";
+    draw();
+    for (auto& button : screen.controls()) assert(button.op != Operation::NewSession);
+    opening->target.cwd = menu->choices[1].target.cwd;
+    state.review = review;
+    preview("first-prompt");
+    assert(tap(Action::Send) == Action::Send);
+    for (auto& button : screen.controls()) assert(button.op != Operation::NewSession);
+    reading->conversation = conversation;
+    reading->project = {};
+    preview("draft");
+    auto send = std::find_if(screen.controls().begin(), screen.controls().end(),
+                             [](auto& b){ return b.action == Action::Send; });
+    assert(send != screen.controls().end());
+    int pendingX = send->x+8, pendingY = send->y+8;
+    screen.beginTake();
+    assert(screen.touch(pendingX, pendingY, request) == Action::None);
+    assert(screen.scroll(1) == Action::None);
+    assert(!screen.conversationVisible());
+    draw();
+    assert(screen.conversationVisible());
+    assert(tap(Action::SelectWord) == Action::SelectWord && screen.replacement() == 0);
+    preview("correction");
+    for (const auto& b : screen.controls()) assert(b.action != Action::Send);
+    assert(tap(Action::SelectWord) == Action::SelectWord && screen.replacement() == std::string::npos);
+    draw();
+    size_t lastWord = review->draft.find("word.");
+    auto target = std::find_if(screen.controls().begin(), screen.controls().end(),
+                               [&](auto& b){ return b.action == Action::SelectWord && b.word == lastWord; });
+    assert(target != screen.controls().end());
+    assert(screen.touch(target->x+3, target->y+15, request) == Action::SelectWord);
+    assert(screen.replacement() == lastWord);
+    assert(tap(Action::KeepDraft) == Action::KeepDraft);
+    state.review.reset();
+    state.kept = std::make_shared<DraftLocations>(DraftLocations{{"local:x", "instance1"}});
+    assert(state.hasDraft() && tap(Action::ResumeDraft) == Action::ResumeDraft);
+    state.kept = std::make_shared<DraftLocations>(DraftLocations{{"local:x", "instance2"}});
+    draw();
+    assert(!state.hasDraft());
+    for (const auto& b : screen.controls()) assert(b.action != Action::ResumeDraft);
+    state.kept.reset();
+    state.review = review;
+    review->retryAudio = true;
+    draw();
+    for (const auto& b : screen.controls())
+        assert(b.action == Action::RetryAudio || b.action == Action::DropAudio);
+    assert(tap(Action::RetryAudio) == Action::RetryAudio);
+    assert(tap(Action::DropAudio) == Action::DropAudio);
+    review->retryAudio = false;
+    assert(tap(Action::Send) == Action::Send);
+    assert(tap(Action::UndoWord) == Action::UndoWord);
+    assert(tap(Action::CloseDraft) == Action::CloseDraft);
+    state.review.reset();
+    draw();
+    for (const auto& button : screen.controls()) {
+        assert(button.action != Action::PageBack && button.action != Action::PageNext);
+        assert(button.op != Operation::Older && button.op != Operation::Newer);
+    }
+    plus_hal_detail::VolumeKeyState keys;
+    int64_t now = 0;
+    auto sample = [&](bool up, bool down) {
+        now += 20000;
+        return screen.scroll(keys.Sample(up, down, false, 0, now));
+    };
+    auto release = [&] {
+        for (int i = 0; i < 3; ++i) assert(sample(false, false) == Action::None);
+    };
+    release();
+    for (int i = 0; i < 3; ++i) assert(sample(false, true) == Action::None);
+    release();
+    assert(sample(true, false) == Action::None);
+    assert(sample(true, false) == Action::None);
+    assert(sample(true, false) == Action::PageBack);
+    draw();
+    assert(pixels != latest);
+    auto earlier = pixels;
+    for (int i = 0; i < 20; ++i) assert(sample(true, false) == Action::None);
+    assert(sample(true, false) == Action::PageBack);
+    draw();
+    assert(pixels != earlier);
+    release();
+    assert(sample(false, true) == Action::None);
+    assert(sample(false, true) == Action::None);
+    assert(sample(false, true) == Action::PageNext);
+    draw();
+    assert(pixels == earlier);
+    reading->updates = true;
+    draw();
+    assert(earlier != pixels);
+    assert(std::equal(earlier.begin()+Screen::stride*194, earlier.begin()+Screen::stride*920,
+                      pixels.begin()+Screen::stride*194));
+    reading->updates = false;
+    choose(Operation::Back);
+    reading->conversation.reset();
+    choose(Operation::Open);
+    reading->conversation = std::make_shared<Conversation>(*conversation);
+    draw();
+    assert(pixels == earlier);
+    assert(screen.scroll(-1) == Action::PageNext);
+    draw();
+    assert(pixels == latest);
+    assert(screen.scroll(12) == Action::PageBack);
+    draw();
+    assert(screen.scroll(1) == Action::Reader && screen.command().op == Operation::Older);
+    reading->history = true;
+    reading->conversation = std::make_shared<Conversation>(*conversation);
+    draw();
+    assert(screen.scroll(-1) == Action::Reader && screen.command().op == Operation::Newer);
+    reading->busy = true;
+    draw();
+    assert(screen.scroll(1) == Action::None);
+    choose(Operation::Back);
+}
+
+int main() {
+    assert(speechFailure(429) == SpeechFailure::Busy);
+    assert(speechFailure(503) == SpeechFailure::Unavailable);
+    assert(speechFailure(401) == SpeechFailure::Pairing);
+    for (int code : {0, 200, 502, 504}) assert(speechFailure(code) == SpeechFailure::Unknown);
+    TalkKey key;
+    assert(!key.press(true, true)); // Never start on a held boot key.
+    assert(!key.press(false, true));
+    assert(!key.press(true, false));
+    assert(!key.press(true, true));
+    assert(!key.press(true, true));
+    assert(!key.press(false, true));
+    assert(!key.press(true, true));
+    assert(key.press(true, true));
+    assert(!key.press(true, true));
+    assert(!key.press(false, true));
+    int32_t slots[] = {INT32_MIN, 0, -4096, 4096, 8192, INT32_MIN, INT32_MAX, INT32_MAX};
+    int16_t samples[4];
+    voiceSamples(slots, samples, 4);
+    assert(samples[0] == INT16_MIN && samples[1] == -1 && samples[2] == 2 && samples[3] == INT16_MAX);
+    // Feed longer than the driver's queue can hold without polling the capture.
+    int16_t recording[33]{};
+    VoiceTake take(recording, 32);
+    for (int i = 0; i < 9; ++i) take.receive(slots, sizeof(slots));
+    assert(take.count() == 32 && !take.failed());
+    for (int i = 0; i < 32; ++i) assert(recording[i] == samples[i%4]);
+    assert(recording[32] == 0);
+    VoiceTake interrupted(recording, 32);
+    interrupted.receive(slots, sizeof(slots)-1);
+    assert(interrupted.failed() && interrupted.count() == 0);
+    powerScreens();
+    portraitOrientation();
+    setupOnThePanel();
+    saveOnlyTheNetworkThatJoined();
+    enrollmentAndReconnect();
+    requireAssignedWireGuardAddress();
+    wakeOnlyTheSelectedHub();
+    std::cout << "Network checks passed\n";
+}
+
+// The device implementation escapes non-displayable SSID bytes before rendering.
+std::string pocket::WifiSsidLabel(const std::string& raw) { return raw; }

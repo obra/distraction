@@ -1,0 +1,10 @@
+--- pngle.c
++++ pngle.c
+@@ -30,2 +30,2 @@
+-#include "miniz.h"
+-#include "pngle.h"
++#include "zip.h"
++#include "../../vendor/pngle/src/pngle.h"
+@@ -144 +144 @@
+-	return (p[0] << 24)
++	return ((uint32_t)p[0] << 24)

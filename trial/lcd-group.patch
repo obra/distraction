@@ -1,0 +1,12 @@
+--- lcd_driver.c
++++ lcd_driver.c
+@@ -813,3 +813,3 @@
+     PERIPH_RCC_ATOMIC() {
+-        lcd_ll_select_clk_src(lcd.hal.dev, LCD_CLK_SRC_DEFAULT);
++        lcd_ll_select_clk_src(0, LCD_CLK_SRC_DEFAULT);
+     }
+@@ -1002,3 +1002,3 @@
+         lcd_ll_set_group_clock_coeff(
+-            lcd.hal.dev, (int)clk_div.integer, (int)clk_div.denominator, (int)clk_div.numerator
++            0, (int)clk_div.integer, (int)clk_div.denominator, (int)clk_div.numerator
+         );

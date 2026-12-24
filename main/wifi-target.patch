@@ -1,0 +1,23 @@
+--- pocket_wifi_connection.cc
++++ pocket_wifi_connection.cc
+@@ -1,3 +1,4 @@
+ #include "pocket_wifi_connection.h"
++#include "network.h"
+ #include "pocket_wifi_connection_model.h"
+ #include "pocket_wifi.h"
+@@ -417,4 +418,6 @@
+                 target = ssid; break;
+             }
++            if (generation.load() == boot_generation && evener::canRejoin(WifiConnectionSnapshot()))
++                target = ssid;
+         }
+         if (saved.empty()) Publish([](auto& v) { v.message = "尚无已保存网络，请搜索并连接"; });
+@@ -468,5 +471,7 @@
+             else {
+                 target.clear(); retry_at = 0; reconnect_attempts = 0;
+-                if (ConnectSaved(request.ssid, request.generation, esp_timer_get_time() + kConnectTimeoutUs)) target = request.ssid;
++                if (ConnectSaved(request.ssid, request.generation, esp_timer_get_time() + kConnectTimeoutUs) ||
++                    (generation.load() == request.generation && evener::canRejoin(WifiConnectionSnapshot())))
++                    target = request.ssid;
+             }
+         }

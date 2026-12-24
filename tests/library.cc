@@ -1,0 +1,215 @@
+#include "books/library.h"
+#include "../trial/reading_check.h"
+#include "generated/body/font.h"
+std::string pocket::WifiSsidLabel(const std::string& raw) { return raw; }
+#include <cassert>
+#include <chrono>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+
+using namespace books;
+namespace fs = std::filesystem;
+
+static void receiveControls(View shelf) {
+    using namespace evener;
+    Screen screen;
+    Snapshot state;
+    plus_font::Font font;
+    assert(font.Open(plus_font_data,plus_font_data_size));
+    std::vector<uint8_t> pixels(Screen::bytes);
+    auto draw = [&](const char* preview) {
+        state.books = std::make_shared<View>(shelf);
+        screen.draw(font, pixels.data(), state);
+        if (preview) {
+            std::ofstream file(std::string("build-host/")+preview+".pbm",std::ios::binary);
+            file << "P4\n684 1216\n";
+            file.write(reinterpret_cast<const char*>(pixels.data()),pixels.size());
+        }
+    };
+    auto tap = [&](int x, int y, Action action, Op op) {
+        Profile profile;
+        assert(screen.touch(x,y,profile) == action);
+        assert(screen.book().op == op);
+    };
+    draw(nullptr);
+    tap(270,550,Action::Books,Op::None);
+    draw(nullptr);
+    tap(510,1060,Action::None,Op::None);
+    shelf.canReceive = true;
+    draw("receive-shelf");
+    tap(510,1060,Action::Book,Op::Receive);
+    shelf.mode = Mode::Receive;
+    draw("taildrop-offline");
+    auto offline = pixels;
+    state.tailnet.stage = Stage::Online;
+    auto incoming = std::make_shared<Transfer>();
+    incoming->port = 48488;
+    incoming->device = "evener-metalio-3";
+    incoming->address = "100.64.9.10";
+    state.incoming = incoming;
+    draw("taildrop-ready");
+    assert(offline != pixels && !state.holdAwake());
+    incoming->active = true;
+    incoming->file = "The Tidal Railway.epub";
+    incoming->percent = 50;
+    draw("taildrop-active");
+    assert(state.holdAwake());
+    incoming->active = false;
+    incoming->saved = 2;
+    draw("taildrop-saved");
+    assert(!state.holdAwake());
+    tap(340,1110,Action::Book,Op::Shelf);
+}
+
+int main() {
+    const auto root = fs::path("build-host/card");
+    fs::create_directories(root/"Fiction");
+    fs::copy_file("main/generated/railway.epub",root/"Fiction"/"Railway.EPUB", fs::copy_options::overwrite_existing);
+    std::ofstream(root/"bad.epub") << "Not a book";
+    std::ofstream(root/".hidden.epub") << "Hidden";
+    fs::create_directories(root/"Fonts");
+    fs::copy_file("fonts/Grotesk.ttf",root/"Fonts"/"My Type.ttf",fs::copy_options::overwrite_existing);
+    Library reader;
+    auto shelf = reader.catalog(root.string(), "");
+    assert(shelf.rows.size() == 3 && shelf.rows[0].folder);
+    receiveControls(shelf);
+    auto folder = reader.act({Op::Select,0});
+    assert(folder.rows.size() == 1 && folder.rows[0].title == "The Tidal Railway");
+    auto start = reader.act({Op::Select,0});
+    assert(start.sheet && start.sheet->pictures.size() && !start.previous && start.next);
+    const auto original = reader.progress();
+    auto detail = reader.act({Op::Illustration,0});
+    assert(detail.mode == Mode::Illustration && detail.sheet && detail.sheet->pictures.size() == 1);
+    auto width = [](const View& v) {
+        auto& image = v.sheet->pictures.front();
+        return image.right-image.left;
+    };
+    assert(width(detail) > width(start));
+    assert(!detail.previous && !detail.next && reader.progress() == original);
+    assert(reader.act({Op::Read}).sheet == start.sheet && reader.progress() == original);
+    reader.prepare();
+    auto now = std::chrono::steady_clock::now();
+    auto page = reader.act({Op::Next});
+    auto turn = std::chrono::steady_clock::now()-now;
+    assert(page.previous && reader.cached());
+    assert(reader.act({Op::Previous}).sheet == start.sheet);
+    reader.act({Op::Next});
+    reader.act({Op::ToggleMark});
+    const auto saved = reader.progress();
+    assert(!saved.empty() && saved.size()<2048);
+    Library reopened;
+    auto last = reopened.catalog(root.string(), saved);
+    assert(last.rows.at(0).recent);
+    auto resumed = reopened.act({Op::Select,0});
+    assert(resumed.marked && resumed.page == page.page && resumed.sheet->ink == page.sheet->ink);
+    while (resumed.sheet->links.empty() && resumed.next) resumed = reopened.act({Op::Next});
+    assert(!resumed.sheet->links.empty());
+    auto note = reopened.act({Op::Follow,0});
+    assert(note.section == 2 && note.canReturn);
+    auto back = reopened.act({Op::Return});
+    assert(back.page == resumed.page && back.section == 0);
+    auto index = reopened.act({Op::Contents});
+    assert(index.rows.size() == 3);
+    assert(reopened.act({Op::Select,1}).section == 1);
+    assert(reopened.act({Op::Marks}).rows.size() == 1);
+    assert(reopened.act({Op::Select,0}).marked);
+    auto bigger = reopened.act({Op::Size,2});
+    assert(bigger.format.size == 2 && bigger.pages >= page.pages);
+    auto same = reopened.act({Op::Size,1});
+    assert(same.page == page.page);
+    assert(reopened.act({Op::Type}).mode == Mode::Type);
+    auto fonts = reopened.act({Op::Fonts});
+    assert(fonts.mode == Mode::Fonts && fonts.rows.size()==4 && fonts.rows.front().recent);
+    assert(reopened.act({Op::Select,3}).format.font == "My Type.ttf");
+    auto custom = reopened.act({Op::Read});
+    assert(custom.marked && custom.sheet->ink != page.sheet->ink);
+    Library resumedFont;
+    resumedFont.catalog(root.string(),reopened.progress());
+    auto persisted = resumedFont.act({Op::Select,0});
+    assert(persisted.format == custom.format && persisted.sheet->ink == custom.sheet->ink);
+    auto books = reopened.act({Op::Shelf});
+    assert(books.rows.front().recent);
+    Library bad;
+    assert(bad.catalog(root.string(), saved.substr(0, saved.size()-1)).rows.size() == 3);
+    assert(!bad.act({Op::Select,1}).error.empty());
+    Library builtin;
+    assert(builtin.catalog("", "").rows.size()==1);
+    assert(builtin.act({Op::Select,0}).sheet);
+    for (auto card : {root.string(), std::string()}) {
+        evener::Screen display;
+        evener::Snapshot snapshot;
+        evener::ReadingCheck check;
+        auto issue = std::make_shared<evener::Issue>();
+        issue->paired = true;
+        snapshot.issue = issue;
+        snapshot.tailnet.stage = evener::Stage::Offline;
+        snapshot.books = std::make_shared<View>();
+        plus_font::Font font;
+        assert(font.Open(plus_font_data,plus_font_data_size));
+        std::vector<uint8_t> pixels(evener::Screen::bytes);
+        Library trial;
+        int reversals = 0;
+        bool note = false, second = false, back = false;
+        bool received = false;
+        for (int rev=1; rev<80; ++rev) {
+            display.draw(font, pixels.data(), snapshot);
+            if (snapshot.books->mode == Mode::Type || snapshot.books->mode == Mode::Fonts) {
+                std::string name = snapshot.books->mode == Mode::Fonts ? "faces" :
+                                   snapshot.books->format.font.empty() ? "serif" : "sans";
+                std::ofstream preview("build-host/book-"+name+".pbm",std::ios::binary);
+                preview << "P4\n684 1216\n";
+                preview.write(reinterpret_cast<const char*>(pixels.data()),pixels.size());
+            }
+            int x, y;
+            // The radio can come online without redrawing the Books shelf.
+            if (second && snapshot.books->mode == Mode::Shelf && !received)
+                assert(!check.tap(display,snapshot,evener::Stage::Offline,rev,x,y));
+            if (!check.tap(display,snapshot,evener::Stage::Online,rev,x,y)) break;
+            evener::Profile profile;
+            auto key = display.touch(x,y,profile);
+            if (key == evener::Action::Home) break;
+            assert(key == evener::Action::Books || key == evener::Action::Book);
+            if (display.book().op == Op::Previous) ++reversals;
+            View leaf;
+            if (key == evener::Action::Books) leaf = trial.catalog(card,{});
+            else if (display.book().op == Op::Receive) {
+                assert(!received && snapshot.books->canReceive);
+                received = true;
+                leaf.mode = Mode::Receive;
+                leaf.card = true;
+                snapshot.incoming = std::make_shared<Transfer>();
+            } else leaf = trial.act(display.book());
+            leaf.canReceive = leaf.card;
+            assert(leaf.error.empty());
+            snapshot.books = std::make_shared<View>(leaf);
+            note |= leaf.section == 2;
+            back |= note && leaf.section == 0;
+            second |= back && leaf.section == 1;
+            if (leaf.sheet && leaf.mode == Mode::Reading && leaf.section == 0 && leaf.page == 0) {
+                display.draw(font,pixels.data(),snapshot);
+                evener::Profile profile;
+                assert(display.touch(508,1182,profile) == evener::Action::CleanScreen);
+                assert(display.booksVisible());
+                std::ofstream file("build-host/book.pbm",std::ios::binary);
+                file << "P4\n684 1216\n";
+                file.write(reinterpret_cast<const char*>(pixels.data()),pixels.size());
+            }
+            trial.prepare();
+        }
+        assert(display.homeVisible() && note && back && second && reversals == 20);
+        assert(received == !card.empty());
+    }
+    auto arrival = root/"Zen.epub";
+    fs::copy_file("main/generated/railway.epub", arrival, fs::copy_options::overwrite_existing);
+    auto position = reader.progress();
+    reader.received("Zen.epub");
+    reader.received("Grotesk.ttf");
+    assert(reader.progress() == position);
+    auto delivered = reader.act({Op::Shelf});
+    fs::remove(arrival);
+    assert(!delivered.rows.front().recent && delivered.rows.front().title == "The Tidal Railway");
+    assert(delivered.rows.at(1).recent && reader.progress() == position);
+    std::cout << "Page cache hit in " << std::chrono::duration_cast<std::chrono::microseconds>(turn).count()
+              << " us. Library, chapters, book links, return, reflow, bookmarks and resume passed.\n";
+}
