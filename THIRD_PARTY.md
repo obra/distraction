@@ -8,6 +8,8 @@ Thanks to [CloudZao](vendor/metalio) for the Metalio Plus board support, power h
 
 The vendor’s [driver provenance](vendor/metalio/tools/firmware-pocket-skill/metalio-plus-firmware/skills/license-compliance/licenses/driver-origin.md) distinguishes EPDiy-derived code under LGPL-3.0 and grayscale waveform material © 2026 mindreset under Apache-2.0. The [LCD clock patch](trial/lcd-group.patch) targets the EPDiy driver. The [ink patch](main/ink.patch) adjusts the Plus waveform using [FreeInk’s panel research](books.md#managing-ghosting). See the vendor’s [license texts](vendor/metalio/tools/firmware-pocket-skill/metalio-plus-firmware/skills/license-compliance/licenses) and [ESP-IDF](https://github.com/espressif/esp-idf/tree/fff9895c82d744c7237be8847347bdd1b07c6643) for the underlying sources and notices.
 
+The [A4 and X4 ports](ports/README.md) use the [FreeInk SDK](https://github.com/Free-Ink/freeink-sdk/tree/3b5b9b60ec6ef086498862cbbd8784c8eeda6c80), copyright © 2026 FreeInk. Its [license](vendor/freeink-sdk/LICENSE) and [notices](vendor/freeink-sdk/NOTICE) credit the Open X4 E-Paper Contributors and describe the individual components. The [A4 touch controller table](https://github.com/Free-Ink/freeink-sdk/blob/3b5b9b60ec6ef086498862cbbd8784c8eeda6c80/libs/hardware/InputManager/src/gsl/EegoA4GslFirmware.h) comes from the stock firmware. Confirm redistribution rights for that material before sharing an A4 binary.
+
 Before distributing a linked firmware image, review the license of each component, including the source, notices and relinking materials described in the driver notes.
 
 ## Networking and pairing

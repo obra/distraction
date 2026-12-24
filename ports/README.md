@@ -1,0 +1,76 @@
+# Distraction on the EEGO A4 and Xteink X4
+
+These are experimental native builds for firmware developers. Both profiles pass the host tests. Neither has booted on a physical reader in this test series. **Expect SD books only on the X4** until the network memory problem below is resolved.
+
+![X4 Home and button keyboard, followed by an A4 book page](../docs/readers.png)
+
+*Host renders from the firmware, using a test reply and the bundled book.*
+
+**Keep these builds off stock readers.** The [development partition table](partitions.csv) defines one factory app. It provides no second slot or CrossPoint fallback. Never use the Plus installer on either target. Before a hardware trial, identify the exact variant, inspect its flash and boot layout, make and verify a private full backup and prove recovery for that layout.
+
+## Controls and reading
+
+- On the **X4**, use Up and Down to move through a list, Left and Right to jump by six rows, OK to select and Back to return. In a book or conversation, use the side keys to turn pages. OK opens the menu. Choose **Reading style** to change the page or **Reply** to start typing.
+- On the **A4**, tap a row to open it. In a passage, use the outer thirds or the page buttons to turn pages. Tap **Menu**, **Aa** or **Reply** along the bottom. The **Network** screen also offers brightness steps on units equipped with a lamp.
+- Put DRM-free EPUBs in the root of a writable microSD card. The shelf lists up to 95 files and a sample. Even the sample uses the card. The [streaming reader](tests/volume.md) extracts one book in reading order to `.distraction/volume.txt`. It renders UTF-8 text with two built-in faces. Images, CSS, embedded fonts and link navigation remain outside this renderer. The most recently opened book and its byte offset are saved when leaving the book or sleeping. Books and Edition remember their typography independently.
+- Both profiles skip identical frames and request a full refresh every tenth changed frame. Actual contrast, ghosting and turn latency need panel measurements.
+
+## Connected features
+
+The X4 defers Wi-Fi until a network feature is opened. A4 starts it at boot. **Network** accepts an SSID and visible password. Successful association with a new IP lease saves the profile. Tailscale requires time sync, enough free memory and approval via its QR code. The A4 has room for a larger peer table. On the X4, Wi-Fi association alone does not establish a tunnel.
+
+- **Evener** reads a temporary invitation from `evener.invite` at the card root. Compare codes on the Hub and reader before approving, then remove the invitation from the card. Select an existing conversation or pick a directory and model for a new session. Use touch or move the highlight with the directional keys and press OK. The keyboard supports printable ASCII and up to 1,024 bytes per prompt. **Done** opens a paginated review. Read through the end, then explicitly choose **Send reply** or **Start session**. Neither profile needs a microphone.
+- **Edition** uses its own phone approval and credential. Open the paper, browse stories by topic or select sources, feeds and saved posts. **Read & next** marks an article read. On A4, **Sync** offers 16, 32 or 64 MiB of card storage. The X4 has live requests only. The [Edition server instructions](../edition.md) describe the required endpoints.
+- **Receive files** opens Taildrop while this screen is active, subject to available memory, card and network. See [Taildrop](../transfers.md) for the file and sender restrictions.
+
+Credentials in internal flash and book text, articles and invitations on the card are unencrypted. Keep configured images, cards, backups and logs private.
+
+## What fits
+
+These figures come from ESP-IDF builds of `ba255aa` with an Edition peer configured. The app and bootloader for each target passed chip ID, checksum and validation hash checks. The remaining internal memory comes from the linker map before startup allocations. It is **not** a measurement of free heap on a running device.
+
+| Target | Portrait | App bytes | Bootloader bytes | Internal bytes remaining | PSRAM |
+| --- | --- | ---: | ---: | ---: | ---: |
+| [EEGO A4](https://github.com/Free-Ink/freeink-sdk/blob/3b5b9b60ec6ef086498862cbbd8784c8eeda6c80/docs/eego-a4-support.md) · ESP32-S3 | 552 × 768 | 1,932,864 | 20,640 | 209,542 | 8 MiB |
+| [Original Xteink X4](https://github.com/open-x4-epaper/sample-firmware) · ESP32-C3 | 480 × 800 | 1,981,120 | 20,704 | 213,005 | None |
+
+On X4, subtract a 48,000-byte display buffer, a 20,480-byte main stack and the 144,096-byte [MicroLink startup threshold](main/link.cc) from 213,005 bytes. That leaves 429 bytes **before** the 6,144-byte link worker, Wi-Fi, the RTOS and filesystem. Expect **Not enough RAM for Tailscale**. Treat Evener, Edition and Taildrop as unavailable on that board. A successful host run exercises the app protocol over loopback without the embedded tunnel. The next hardware measurements are free and largest heap blocks before and after Wi-Fi, task stack high-water marks and card import peaks. Reducing the workload is required before relaxing any startup checks.
+
+X4 caps each inbound WebSocket message and Edition response at 12 KiB, with no compressed Edition reply expansion. The Hub test originally returned a 13,187-byte transcript. Requesting two turns, one lookahead turn and a 2,048-byte message limit brought that fixture to 4,676 bytes. Larger responses can still exceed the cap. A4 retains the larger Plus response limits. Both profiles bound the core EPUB import allocations to 68 KiB, excluding paths, stdio and task stacks.
+
+## Build without flashing
+
+Use the [root prerequisites](../README.md#start-on-your-computer), Ninja and [ESP-IDF 6.1](https://github.com/espressif/esp-idf/tree/94639ab7251fc8230ca725df638c9a57dbb17153) with both the ESP32-C3 and ESP32-S3 tools. Activate the IDF environment. From the repository root, run these commands in Bash. The two configurations share the component cache, so build them sequentially.
+
+```bash
+git submodule update --init --depth 1
+make assets
+export IDF_COMPONENT_MANAGER=1
+for profile in x4:esp32c3 a4:esp32s3
+do
+    board=${profile%:*}
+    chip=${profile#*:}
+    build="$PWD/build-$board"
+    IDF_TARGET="$chip" cmake -S ports -B "$build" -G Ninja \
+        -DIDF_TARGET="$chip" -DSDKCONFIG="$build/sdkconfig" \
+        -DEDITION_NODE="${EDITION_NODE:-}"
+    IDF_TARGET="$chip" cmake --build "$build" --target app bootloader partition-table
+    python -m esp_idf_size --no-color "$build/distraction.map"
+    python -m esptool --chip "$chip" image-info "$build/distraction.bin"
+    python -m esptool --chip "$chip" image-info "$build/bootloader/bootloader.bin"
+done
+```
+
+To include Edition, export `EDITION_NODE` as the Edition machine's Tailscale node name first. Configuration resolves the address and Serve name through the local Tailscale CLI. An empty value leaves Edition unconfigured.
+
+## Test on a Mac
+
+After configuration, the host tests use the downloaded cJSON and libsodium sources and macOS CommonCrypto. Run the profiles one at a time. Optionally export `EDITION_SOURCE` for a local [Edition checkout](https://github.com/obra/edition/tree/812da5bbc912cfbdbca6c36bf76b65f43e49b3ce) and `EVENER_SOURCE` for an [Evener checkout](https://github.com/prime-radiant-inc/evener/tree/07973926fff9fc911bf9ab8c4ade9d00f760d920) with its Hub frontend dependencies installed. The service tests require Go and the Hub fixture also needs Node and uv. They use disposable data and a fake model provider.
+
+```sh
+BOARD=x4 sh ports/tests/run.sh
+BOARD=a4 sh ports/tests/run.sh
+python3 -B ports/tests/volume.py
+```
+
+The tests cover the controls, page boundaries, reading position, typeface restore and saved Wi-Fi selection. With both service fixtures enabled they follow a paper to a source and check its read state, pair with a Hub, open a session and verify that a 165-character draft arrives only after review and Send. Real touch calibration, button thresholds, power and wake, SD timing, enrollment and transfer over the radio still need device trials.

@@ -10,6 +10,8 @@ Distraction is experimental firmware for the **Metalio E-Ink 4 Plus** (ESP32-S31
 - **[Edition](edition.md)** opens a newspaper with topic briefs, story overviews and links to the sources. [Sync](edition-offline.md) saves articles and queues read decisions on the card. Use [Edition `812da5b`](https://github.com/obra/edition/tree/812da5bbc912cfbdbca6c36bf76b65f43e49b3ce) or a newer build with the [reader API](https://github.com/obra/edition/blob/812da5bbc912cfbdbca6c36bf76b65f43e49b3ce/docs/offline-reader.md).
 - **[Evener](firmware.md)** connects to an Evener Hub over Tailscale. Read a conversation, hold the AI key to dictate, then review the draft before sending it.
 
+For the **EEGO A4** and **Xteink X4**, see the [experimental native ports](ports/README.md). Both build and run through host tests. Hardware validation is pending. Expect SD book reading only on the X4 given the measured memory limit for Tailscale.
+
 ## Start on your computer
 
 From a clone of this repository, use Make, CMake, `patch`, Python 3.12 and a host C/C++ compiler with C++20, AddressSanitizer and UndefinedBehaviorSanitizer support. The screen and EPUB tests run without hardware, a Hub or an ESP-IDF installation.
