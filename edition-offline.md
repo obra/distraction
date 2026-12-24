@@ -1,6 +1,6 @@
 # Edition sync on the Plus
 
-The Plus uses Edition’s Google Reader adapter for subscriptions and item IDs. The same device credential works with the native endpoints for the newspaper, resumable text, library identity and conditional reads. See [Edition’s sync protocol](https://github.com/obra/edition/blob/35db51479fa65b7c853dc1f0d6e39d98b1b75810/docs/offline-reader.md), [Google Reader API](https://github.com/obra/edition/blob/35db51479fa65b7c853dc1f0d6e39d98b1b75810/docs/google-reader.md) and [tested server checkout](edition.md#building-and-testing).
+The Plus uses Edition’s Google Reader adapter for subscriptions and item IDs. The same device credential works with the native endpoints for the newspaper, resumable text, library identity and conditional reads. See [Edition’s sync protocol](https://github.com/obra/edition/blob/e3c232975b79a1e5478bd6cfa4ae3d06f4238a2c/docs/offline-reader.md), [Google Reader API](https://github.com/obra/edition/blob/e3c232975b79a1e5478bd6cfa4ae3d06f4238a2c/docs/google-reader.md) and [tested server checkout](edition.md#building-and-testing).
 
 ## On the Plus
 
@@ -41,6 +41,7 @@ The live Plus check also showed why offline browsing must remain responsive. On 
 | `GET /api/greader.php/reader/api/0/subscription/list` | Retrieve active subscriptions and folder labels. |
 | `GET /api/greader.php/reader/api/0/stream/items/ids` | Follow continuation tokens for unread, starred and recent IDs. |
 | `GET /api/offline/paper` | Fetch the latest dated paper and verify the library identity and generation before sending pending reads. |
+| `POST /api/offline/topics` | Refresh first pages in paper order. Send cached versions, process the returned prefix and continue with the remaining sections. |
 | `GET /api/offline/topics/{id}` | Fetch the web’s ranked unread items with ordered sources. Use the returned cursor to continue online. |
 | `GET /api/offline/images/{id}?version=…` | Download a versioned, downsized lead picture during sync. |
 | `GET /api/offline/articles/{id}` | Send the content version and UTF-8 byte offset. Resume at the returned offset. Each chunk has at most 10 KiB of text. Revalidate on a version conflict. |
@@ -77,6 +78,8 @@ The quota applies to the current pairing. It reserves space for both copies, a t
 The quota replaces the 3,072-post ceiling. The old index rewrote every title and source at each checkpoint. The [Plus card benchmark](trial/card-benchmark.md) informed the choice of a paged catalog. Each catalog page holds up to 64 records or 96 KiB of metadata. The worker keeps numeric summaries for filtering and sorting, the current page and uncommitted edits in memory. It verifies each changed page before publishing the root. The first mount checks existing body sizes, imports the catalog in place and verifies the new root before retiring the other copy. The conversion retains existing articles and unsent reads.
 
 The quota includes the catalog, read journal, paper, sections, pictures and article bodies. The reader reserves headroom for updates and up to 64 pictures, so sync can stop short of the displayed limit. Opening an existing card within budget does not evict articles for future reservations. The number of articles varies with article sizes, filesystem allocation units and available space. Memory still grows with the number of numeric summaries. A single article is limited to 384 KiB of UTF-8 text and the subscription list to 2,048 feeds.
+
+Upgrade Edition before the reader. On its first sync the reader stores each section’s version together with its authenticated page. Later syncs send those versions in one request for up to 16 active sections. A matching section needs no new page body or card write. Its saved sources and pictures still participate in sync. A missing or damaged page requests a complete replacement. If the changed pages exceed the 64 KiB response budget, the reader checks the remaining sections in the next request.
 
 For each of the first 16 brief positions, sync caches the first ranked page for an active, unmuted topic. Each page holds up to 50 entries and fits in 64 KiB. Later pages are fetched on demand while connected. Edition resumes at the first unseen story when earlier items have been marked read. If that story has disappeared, or the card still holds an older cursor, the server uses the saved position. The card stores the first pages within the selected quota. Each page must match the library, generation and topic ID. Reordering topics cannot redirect a link to another stream.
 
