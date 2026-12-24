@@ -9,6 +9,7 @@
 #include <EegoUnlitUnits.h>
 #include <gsl/EegoA4GslFirmware.h>
 #include "driver/i2c_master.h"
+#include "driver/rtc_io.h"
 #endif
 #include "driver/sdspi_host.h"
 #include "driver/spi_master.h"
@@ -154,6 +155,7 @@ bool configureLamp() {
 bool beginKeys() {
     pinMode(profile.input.up,INPUT_PULLUP);
     pinMode(profile.input.down,INPUT_PULLUP);
+    gpio_hold_dis(GPIO_NUM_12);
     pinMode(lightPin,OUTPUT);
     digitalWrite(lightPin,LOW);
     i2c_master_bus_config_t config{};
@@ -210,6 +212,10 @@ void mountCard() {
 
 bool begin() {
     BoardConfig::holdPowerRails();
+#if FREEINK_DEVICE_EEGO_A4
+    // EXT0 leaves the wake pin assigned to the RTC peripheral after reset.
+    rtc_gpio_deinit(GPIO_NUM_8);
+#endif
     pinMode(profile.input.power,profile.input.powerActiveHigh ? INPUT_PULLDOWN : INPUT_PULLUP);
     pinMode(profile.sd.cs,OUTPUT);
     digitalWrite(profile.sd.cs,HIGH);
@@ -239,6 +245,11 @@ bool begin() {
 bool card() { return mounted!=nullptr; }
 
 Input poll() {
+#if FREEINK_DEVICE_EEGO_A4
+    // The A4 driver shuts down the analog boost 500 ms after a refresh.
+    // Leaving the glass biased darkens a stationary page.
+    panel.controllerIdle();
+#endif
     bool power = powerDown();
     if (!power) powerReleased = true;
     auto key = press.update(power && powerReleased ? Key::Power : buttons(),millis());
@@ -284,6 +295,14 @@ void light(int percent) {
 
 void sleep() {
     while (powerDown()) delay(20);
+#if FREEINK_DEVICE_EEGO_A4
+    rtc_gpio_pullup_dis(GPIO_NUM_8);
+    rtc_gpio_pulldown_en(GPIO_NUM_8);
+    auto wake = esp_sleep_enable_ext0_wakeup(GPIO_NUM_8,1);
+#else
+    auto wake = esp_sleep_enable_gpio_wakeup_on_hp_periph_powerdown(1ULL<<3,ESP_GPIO_WAKEUP_GPIO_LOW);
+#endif
+    if (wake!=ESP_OK) return;
     if (mounted && esp_vfs_fat_sdcard_unmount("/sdcard",mounted)!=ESP_OK) return;
     mounted = nullptr;
     light(0);
@@ -293,9 +312,16 @@ void sleep() {
     digitalWrite(resetPin,LOW);
     gpio_hold_en(GPIO_NUM_3);
     digitalWrite(6,HIGH);
-    esp_sleep_enable_ext0_wakeup(GPIO_NUM_8,1);
+    gpio_hold_en(GPIO_NUM_6);
+    gpio_hold_en(GPIO_NUM_12);
+    i2c_master_bus_rm_device(touch);
+    if (lamp) i2c_master_bus_rm_device(lamp);
+    i2c_del_master_bus(bus);
+    pinMode(1,INPUT);
+    pinMode(2,INPUT);
 #else
-    esp_sleep_enable_gpio_wakeup_on_hp_periph_powerdown(1ULL<<3,ESP_GPIO_WAKEUP_GPIO_LOW);
+    digitalWrite(profile.display.rst,HIGH);
+    gpio_hold_en(static_cast<gpio_num_t>(profile.display.rst));
 #endif
     gpio_hold_en(static_cast<gpio_num_t>(profile.power.latch0));
     gpio_deep_sleep_hold_en();
