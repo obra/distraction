@@ -104,6 +104,7 @@ struct EditionLayout {
     // avoids allocating a string, marks and citations for each short line.
     std::string bodyMarks;
     size_t bodyStart = 0;
+    int imageHeight = 0;
     std::vector<Position> positions;
     std::vector<size_t> starts;
     size_t anchor = 0, shown = 0;

@@ -1,5 +1,6 @@
 #pragma once
 #include "hub.h"
+#include "ink_image.h"
 #include <memory>
 #include <atomic>
 #include <mutex>
@@ -71,6 +72,7 @@ struct Issue {
     std::vector<Feed> feeds;
     std::vector<Story> stories;
     std::shared_ptr<const Story> article;
+    std::shared_ptr<const InkImage> image;
     size_t nextFeed = std::string::npos;
     size_t group = std::string::npos, offset = 0, selected = 0;
     bool grouped() const { return group < stories.size(); }

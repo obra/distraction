@@ -43,6 +43,18 @@ struct Panel {
                 pixels[row * Screen::stride + col / 8] |= 0x80 >> (col % 8);
     }
 
+    void picture(const InkImage& image, int x, int y) {
+        const int stride = (image.width+7)/8;
+        if (x<0 || y<0 || x+image.width>Screen::width || y+image.height>Screen::height ||
+            image.bits.size()!=size_t(stride*image.height)) return;
+        for (int row=0; row<image.height; ++row) {
+            auto src = image.bits.data()+row*stride;
+            auto dst = pixels+(row+y)*Screen::stride;
+            for (int i=0; i<image.width; ++i)
+                if (src[i/8] & (128>>(i%8))) dst[(x+i)/8] |= 128>>((x+i)%8);
+        }
+    }
+
     void type(const plus_font::Font& face, int x, int baseline, std::string value, int width = 612,
               bool center = false, bool black = true) {
         const auto& font = plus_font::MeasureText(face, value.data(), value.size()).missing_glyphs ? this->font : face;
@@ -863,9 +875,9 @@ void drawBrief(Panel& p, const Section& story, const SectionIndex::Brief& brief,
 
 void composeArticle(Panel& p, EditionLayout& layout, const books::Format& f, const std::string& key,
                     const std::string& title, const std::string& text, const Section* section,
-                    size_t& page, size_t& returnOffset) {
+                    size_t& page, size_t& returnOffset, int imageHeight) {
     bool same = layout.key == key;
-    if (same && layout.format == f) {
+    if (same && layout.format == f && layout.imageHeight==imageHeight) {
         if (page != layout.shown && page < layout.starts.size()) {
             layout.anchor = layout.positions[layout.starts[page]].offset;
             layout.shown = page;
@@ -880,6 +892,7 @@ void composeArticle(Panel& p, EditionLayout& layout, const books::Format& f, con
     layout.key = key;
     layout.format = f;
     layout.anchor = anchor;
+    layout.imageHeight = imageHeight;
     auto& lines = layout.lines;
     auto& pos = layout.positions;
     wrap(p.font,title,lines,Style::Heading,{},true,false,nullptr,&layout);
@@ -897,7 +910,7 @@ void composeArticle(Panel& p, EditionLayout& layout, const books::Format& f, con
         for (size_t i=0; i<section->credits.size(); ++i) pos.push_back({at+i,20,i==0 ? 12 : 0,0});
     }
     const int bodyAdvance = lineAdvance(f,Style::Body);
-    int y = 0;
+    int y = imageHeight ? imageHeight+14 : 0;
     page = 0;
     layout.starts.push_back(0);
     for (size_t i=0; i<pos.size(); ++i) {
@@ -967,6 +980,11 @@ void editionPage(Panel& p, const Issue& issue, bool online, SectionIndex& index,
     bool readable = issue.paired && !issue.storage &&
                     (issue.article || (issue.front && issue.contents==News::None && issue.brief()));
     bool sectionList = issue.front && (issue.contents==News::Topics || issue.contents==News::Topic);
+    auto photo = issue.image.get();
+    if (photo && ((!issue.front || (issue.article && issue.contents!=News::Topic)) ||
+        !photo->width || !photo->height || photo->width>576 || photo->height>288 ||
+        photo->bits.size()!=size_t((photo->width+7)/8*photo->height))) photo = nullptr;
+    int imageHeight = photo ? photo->height : 0;
     if (!readable) editing = false;
     if ((!readable && !sectionList) || issue.storage) menu = false;
     if (menu) {
@@ -1007,13 +1025,13 @@ void editionPage(Panel& p, const Issue& issue, bool online, SectionIndex& index,
             const auto key = "article/"+article.id+"/"+article.title+"/"+
                              std::to_string(std::hash<std::string>{}(article.text));
             if (issue.front && issue.contents!=News::Topic && layout.key != key) returnOffset = layout.anchor;
-            composeArticle(p,layout,f,key,article.title,article.text,nullptr,page,returnOffset);
+            composeArticle(p,layout,f,key,article.title,article.text,nullptr,page,returnOffset,imageHeight);
         } else {
             auto key = "paper/"+issue.paper->date+"/"+std::to_string(issue.section)+"/"+section->title+
                        "/"+section->kind+"/"+std::to_string(section->credits.size())+
                        "/"+std::to_string(std::hash<std::string>{}(section->text));
             bool last = issue.endOfLead && layout.key.empty();
-            composeArticle(p,layout,f,key,section->title,section->text,section,page,returnOffset);
+            composeArticle(p,layout,f,key,section->title,section->text,section,page,returnOffset,imageHeight);
             if (last && !layout.positions.empty()) {
                 page = layout.shown = layout.starts.size()-1;
                 layout.anchor = layout.positions[layout.starts[page]].offset;
@@ -1119,6 +1137,7 @@ void editionPage(Panel& p, const Issue& issue, bool online, SectionIndex& index,
         pages = 0;
         if (readable) {
             pages = layout.starts.size();
+            if (photo && !page) p.picture(*photo,(Screen::width-photo->width)/2,readingTop);
             drawArticle(p,layout,section,page,false,issue.article.get());
             p.fill(20,readingFooter,644,1);
             p.fill(20,readingFooter-2,int(644*(page+1)/pages),4);

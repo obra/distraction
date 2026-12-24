@@ -301,6 +301,36 @@ static void setupOnThePanel() {
     article->text += article->text;
     paper->article = article;
     preview("edition-article");
+    // The image width need not be a multiple of eight. Exercise both edge
+    // pixels on the first row and the interior of the row below.
+    auto photo = std::make_shared<InkImage>(InkImage{13,2,{0x80,0x08,0x7f,0xf0}});
+    paper->image = photo;
+    paper->front = true;
+    paper->contents = News::Topic;
+    auto stream = std::make_shared<Paper>();
+    stream->sections.emplace_back().kind = "article";
+    paper->topic = stream;
+    draw();
+    auto dot = [&](int x,int y) { return bool(pixels[y*Screen::stride+x/8] & (128>>(x%8))); };
+    int left = (Screen::width-photo->width)/2;
+    for (int x=0; x<13; ++x) {
+        assert(dot(left+x,88)==(x==0 || x==12));
+        assert(dot(left+x,89)==(x>0 && x<12));
+    }
+    assert(screen.scroll(-1)==Action::PageNext);
+    draw();
+    assert(!dot(left,88));
+    assert(screen.scroll(1)==Action::PageBack);
+    draw();
+    assert(dot(left,88));
+    photo->bits.clear();
+    draw();
+    assert(!dot(left,88));
+    paper->topic.reset();
+    paper->image.reset();
+    paper->front = false;
+    paper->contents = News::None;
+    draw();
     assert(screen.scroll(-1) == Action::PageNext);
     draw();
     assert(screen.scroll(1) == Action::PageBack);
