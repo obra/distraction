@@ -90,17 +90,7 @@ if(EVENER_TRIAL OR EVENER_HOME)
     endfunction()
     panel_source(output_lcd/lcd_driver.c trial/lcd-group.patch trial_lcd_driver)
     panel_source(waveforms/my_waveform.c main/ink.patch plus_waveform)
-    # ESP-IDF's generated flash targets point at app0, which holds CrossPoint.
-    add_custom_target(trial_offline_only
-        COMMAND ${CMAKE_COMMAND} -E echo "Trial builds are offline only. Preserve CrossPoint in app0."
-        COMMAND ${CMAKE_COMMAND} -E false VERBATIM)
-    foreach(target flash app-flash bootloader-flash partition-table-flash otadata-flash
-                   encrypted-flash encrypted-app-flash encrypted-bootloader-flash
-                   encrypted-partition-table-flash encrypted-otadata-flash erase-flash dfu-flash)
-        if(TARGET ${target})
-            add_dependencies(${target} trial_offline_only)
-        endif()
-    endforeach()
+    include(trial/protect.cmake)
 elseif(CONFIG_NVS_BDL_STACK OR CONFIG_PARTITION_TABLE_FILENAME STREQUAL "trial/crosspoint.csv")
     message(FATAL_ERROR "Keep trial and regular builds in separate directories.")
 endif()
