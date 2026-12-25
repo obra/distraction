@@ -69,6 +69,8 @@ void Desk::show(View target) {
     focus=0;
     menu=false;
 #if FREEINK_DEVICE_EEGO_A4
+    if (view==View::Network && network.stage!=Stage::Login && !pocket::WifiConnectionSnapshot().connecting)
+        pocket::RequestWifiScan();
     if (view==View::Library) bookAction(books::Op::Shelf);
     if (view==View::Type && origin==View::Books) bookAction(books::Op::Type);
     if (view==View::Books && bookView.mode==books::Mode::Type) bookAction(books::Op::Read);
@@ -97,6 +99,7 @@ void Desk::sleep() {
 
 void Desk::back() {
 #if FREEINK_DEVICE_EEGO_A4
+    if (view==View::Restart || view==View::Display || view==View::Network) { show(View::Settings); return; }
     if (view==View::Library && !bookView.folder.empty()) { bookAction(books::Op::Parent); return; }
     if (bookList() && view==View::Type) { bookAction(books::Op::Type); return; }
     if (view==View::Books && (bookList() || bookView.mode==books::Mode::Illustration)) {
@@ -527,10 +530,37 @@ void Desk::list() {
             add("Books",[this]{show(View::Library);},"Library and recent book");
             add("Edition",[this]{show(View::Edition);offset=0;passage.clear();earlier.clear();},"Paper, stories and feeds");
             add("Evener",[this]{show(View::Evener);offset=0;passage.clear();earlier.clear();},"Projects and sessions");
+#if FREEINK_DEVICE_EEGO_A4
+            add("Settings",[this]{show(View::Settings);});
+            add("Receive files",[this]{show(View::Files);receive(true);});
+            break;
+        case View::Settings:
+            title="Settings";
+            add("Network",[this]{show(View::Network);},pocketlink::online() ? "Tailscale connected" : "Wi-Fi and Tailscale");
+            add("Display",[this]{show(View::Display);},"Frontlight brightness");
+#ifdef EEGO_A4_TRIAL
+            add("Open CrossPoint",[this]{show(View::Restart);},"Restart into the reader");
+#endif
+            add("Sleep",[this]{sleep();},"Power down the screen");
+            break;
+        case View::Display: {
+            title="Frontlight";
+            int current=std::atoi(load("lamp").c_str());
+            for (int level : {0,10,25,50,75,100}) add(level ? std::to_string(level)+"%" : "Off",[this,level]{
+                if (save("lamp",std::to_string(level))) light(level);
+                else note="Could not save brightness.";
+            },current==level ? "Selected" : "");
+            break;
+        }
+#else
             add("Network",[this]{show(View::Network);},pocketlink::online() ? "Tailscale connected" : "Wi-Fi and Tailscale");
             add("Receive files",[this]{show(View::Files);receive(true);},"Taildrop");
             add("Sleep",[this]{sleep();});
             break;
+        case View::Settings:
+        case View::Display:
+            break;
+#endif
         case View::Restart:
 #ifdef EEGO_A4_TRIAL
             title="Open CrossPoint?";
@@ -549,16 +579,14 @@ void Desk::list() {
             if (network.stage==Stage::Login && network.detail.starts_with("https://login.tailscale.com/")) {
                 url=network.detail;
                 code="Scan to sign in";
-                add("Home",[this]{back();});
+                add("Done",[this]{back();});
                 break;
             }
+#if FREEINK_DEVICE_EEGO_A4
+            networkList();
+#else
             add("Join Wi-Fi",[this]{edit(Entry::Ssid);},network.stage==Stage::Online ? "Tailscale online" :
                 network.detail.empty() ? "Enter the network name" : network.detail);
-#if FREEINK_DEVICE_EEGO_A4
-            for (int level : {0,10,35,70,100}) add("Light   "+std::to_string(level)+"%",[level]{
-                light(level);
-                save("lamp",std::to_string(level));
-            });
 #endif
             break;
         case View::Library: library(); break;
@@ -644,6 +672,7 @@ void Desk::draw() {
     }
     list();
 #if FREEINK_DEVICE_EEGO_A4
+    if (view==View::Home) { home(); return; }
     if (view==View::Edition && !menu && edition && Newspaper::visible(*edition->view())) {
         newspaper.draw(screen,*edition->view(),newsType,pocketlink::online());
         return;
@@ -661,7 +690,13 @@ void Desk::draw() {
             auto& row=items[i];
             int y=92+int(i-begin)*94;
             bool active=focus==i;
+#if FREEINK_DEVICE_EEGO_A4
+            if (active) screen.fill(9,y+13,5,65);
+            if (i>begin) screen.fill(24,y-1,screen.width-48,1);
+            active=false;
+#else
             if (active) screen.fill(12,y,screen.width-24,91);
+#endif
             screen.text(Serif(30,true),25,y+(row.detail.empty() ? 56 : 38),row.title,screen.width-50,false,active);
             screen.text(Sans(26),25,y+73,row.detail,screen.width-50,false,active);
         }
@@ -678,13 +713,6 @@ void Desk::draw() {
         screen.button({2*w,y,w,76,"OK selects"},false);
     }
 #else
-    if (view==View::Home) {
-#ifdef EEGO_A4_TRIAL
-        screen.fill(20,y,screen.width-40,1);
-        screen.button({0,y,screen.width,76,"Open CrossPoint"},false);
-#endif
-        return;
-    }
     screen.fill(15,y,screen.width-30,1);
     screen.button({0,y,w,76,"Back"},false);
     if (bookList()) {
@@ -802,15 +830,15 @@ bool Desk::input(Input input) {
         focus=0;
         return true;
     }
-    if (k==Key::Tap && input.y>=screen.height-76) {
-        if (view==View::Home) {
-#ifdef EEGO_A4_TRIAL
-            show(View::Restart);
-            return true;
-#else
-            return false;
+#if FREEINK_DEVICE_EEGO_A4
+    if (view==View::Home && k==Key::Tap) {
+        if (input.y>=96 && input.y<606) focus=(input.y-96)/170;
+        else if (input.y>=650) focus=input.x<screen.width/2 ? 3 : 4;
+        else return false;
+        k=Key::Confirm;
+    }
 #endif
-        }
+    if (k==Key::Tap && input.y>=screen.height-76) {
         if (input.x<screen.width/3) {
             back();
             return true;
@@ -849,6 +877,12 @@ bool Desk::tick(int64_t time) {
 #endif
     auto status=pocketlink::status();
     bool dirty=(view==View::Home || view==View::Network) && status!=network;
+#if FREEINK_DEVICE_EEGO_A4
+    if (view==View::Network && entry==Entry::None && time-lastWork>=250 && status.stage!=Stage::Login) {
+        dirty |= scanVersion!=pocket::WifiConnectionSnapshot().revision;
+        if (status!=network) note.clear();
+    }
+#endif
     network=status;
     if (entry!=Entry::None || time-lastWork<250) return dirty && entry==Entry::None;
     lastWork=time;

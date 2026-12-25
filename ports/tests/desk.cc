@@ -30,7 +30,16 @@ void pocketboard::sleep() { assert(false); }
 bool pocketboard::card() { return true; }
 void pocketlink::begin() {}
 void pocketlink::prioritizeHub(const std::string&) {}
-bool pocketlink::join(const std::string&,const std::string&) { return false; }
+static pocket::WifiConnectionView nearby;
+static std::string chosenNetwork;
+bool pocket::RequestWifiScan() {
+    nearby.access_points={{"Workshop", -50, true}};
+    ++nearby.revision;
+    return true;
+}
+pocket::WifiConnectionView pocket::WifiConnectionSnapshot() { return nearby; }
+std::string pocket::WifiSsidLabel(const std::string& raw) { return raw; }
+bool pocketlink::join(const std::string& ssid,const std::string&) { chosenNetwork=ssid; return true; }
 static bool connected=false;
 bool pocketlink::online() { return connected; }
 evener::Status pocketlink::status() { return {}; }
@@ -46,6 +55,11 @@ static void selectRow(const std::function<void(Input)>& press,int row) {
         for (int i=0;i<row;++i) press({Key::Down});
         press({Key::Confirm});
     } else press({Key::Tap,52,122+94*row});
+}
+
+static void openApp(const std::function<void(Input)>& press,int app) {
+    if (FREEINK_DEVICE_X4) selectRow(press,app);
+    else press({Key::Tap,130,170+170*app});
 }
 
 // The lookahead turn belongs to the preceding page. Check every boundary in
@@ -107,7 +121,7 @@ static void exerciseHub(uint16_t port) {
         assert(desk.input(input));
         desk.draw();
     };
-    selectRow(press,2);
+    openApp(press,2);
     assert(desk.tick(2000));
     desk.draw();
     selectRow(press,1);
@@ -154,7 +168,7 @@ static void exercisePaper(uint16_t port,const std::string& root) {
     Desk desk({width,height},root,evener::Wire{port});
     auto press=[&](Input key) {assert(desk.input(key));desk.draw();};
     desk.draw();
-    selectRow(press,1);
+    openApp(press,1);
     assert(desk.tick(2000));
     desk.draw();
     assert(desk.reading());
@@ -178,7 +192,7 @@ static void exercisePaper(uint16_t port,const std::string& root) {
     Desk offline({width,height},root,evener::Wire{port});
     auto tap=[&](Input key) { assert(offline.input(key)); offline.draw(); };
     offline.draw();
-    selectRow(tap,1);
+    openApp(tap,1);
     assert(pixels==lead);
     tap({Key::Confirm});
     selectRow(tap,3);
@@ -237,20 +251,34 @@ int main(int argc,char** argv) {
         render("home");
 #if EEGO_A4_TRIAL
         auto home=pixels;
-        tap({Key::Tap,244,721});
-        assert(pixels!=home && !restarts);
-        tap({Key::Confirm});
-        assert(pixels==home && !restarts);
-        tap({Key::Tap,226,712});
+        tap({Key::Tap,105,710});
+        render("settings");
+        auto settings=pixels;
+        assert(home!=settings);
+        selectRow(tap,0);
+        render("network");
+        selectRow(tap,0);
+        assert(chosenNetwork.empty());
+        tap({Key::Tap,501,715});
+        assert(chosenNetwork=="Workshop");
         tap({Key::Back});
-        assert(pixels==home && !restarts);
-        tap({Key::Tap,247,736});
+        assert(pixels==settings);
+        selectRow(tap,2);
+        assert(pixels!=settings && !restarts);
+        render("restart");
+        tap({Key::Confirm});
+        assert(pixels==settings && !restarts);
+        selectRow(tap,2);
+        tap({Key::Back});
+        assert(pixels==settings && !restarts);
+        selectRow(tap,2);
         canRestart=false;
         selectRow(tap,1);
-        assert(!restarts && pixels!=home);
+        assert(!restarts && pixels!=settings);
         canRestart=true;
         selectRow(tap,1);
         assert(restarts==1);
+        tap({Key::Back});
         tap({Key::Back});
         assert(pixels==home);
 #endif

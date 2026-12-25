@@ -31,7 +31,7 @@ public:
     void sleep();
 
 private:
-    enum class View { Home, Library, Books, Edition, Evener, Network, Type, Review, Files, Restart };
+    enum class View { Home, Library, Books, Edition, Evener, Network, Type, Review, Files, Settings, Display, Restart };
     enum class Entry { None, Ssid, Password, Message };
     struct Item {
         std::string title, detail;
@@ -80,6 +80,9 @@ private:
     void bookmark();
     void type();
 #if FREEINK_DEVICE_EEGO_A4
+    void home();
+    void networkList();
+    uint32_t scanVersion=0;
     Newspaper newspaper;
     bool paperInput(pocketboard::Input input);
 #endif
