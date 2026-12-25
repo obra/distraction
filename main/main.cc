@@ -1,6 +1,7 @@
 #include "radio.h"
 #ifdef EVENER_READING_CHECK
 #include "../trial/reading_check.h"
+#include "../trial/japanese.h"
 #endif
 #include "typefaces.h"
 #include "plus_hal.h"
@@ -57,6 +58,25 @@ void confirmDisplay() {
 #ifdef EVENER_HOME
     if (result == ESP_OK && selectedHome() && !pendingHome) ESP_LOGI("Evener", "home=confirmed");
 #endif
+}
+#endif
+
+#if defined(EVENER_READING_CHECK) && !defined(EVENER_TRANSFER_CHECK)
+bool checkJapanese(uint8_t* native) {
+    auto start = esp_timer_get_time();
+    auto page = japanesePage();
+    if (!page || !Screen::rotate(page->ink.data(),native)) return false;
+    const auto crc = mz_crc32(0,native,Screen::nativeBytes);
+    const auto rendered = esp_timer_get_time();
+    constexpr uint32_t revision = 9000;
+    if (!plus_hal::QueueMono(native,plus_hal::kNativeWidth,plus_hal::kNativeHeight,true,revision)) return false;
+    while (plus_hal::DisplayBusy() && esp_timer_get_time()-rendered < 5000000) vTaskDelay(1);
+    if (!plus_hal::DisplayHealthy() || plus_hal::DisplayedRevision() != revision) return false;
+    ESP_LOGI("Evener","japanese_crc=%08x render_ms=%u panel_ms=%u",unsigned(crc),
+             unsigned((rendered-start)/1000),unsigned((esp_timer_get_time()-rendered)/1000));
+    // Leave the fixed specimen on the panel for visual inspection.
+    vTaskDelay(pdMS_TO_TICKS(20000));
+    return true;
 }
 #endif
 
@@ -377,7 +397,14 @@ extern "C" void app_main() {
     edition_card_benchmark();
     return;
 #endif
+#ifdef EVENER_READING_CHECK
+    auto board = esp_timer_get_time();
+#endif
     const auto& font = evener::BodyFont();
+#ifdef EVENER_READING_CHECK
+    ESP_LOGI("Evener","board_ms=%u font_ms=%u",unsigned(board/1000),
+             unsigned((esp_timer_get_time()-board)/1000));
+#endif
     if (!font.valid()) {
         ESP_LOGE("Evener", "Cannot open font");
         return;
@@ -391,5 +418,11 @@ extern "C" void app_main() {
         ESP_LOGE("Evener", "Cannot allocate display buffers");
         return;
     }
+#if defined(EVENER_READING_CHECK) && !defined(EVENER_TRANSFER_CHECK)
+    if (!checkJapanese(native)) {
+        ESP_LOGE("Evener","Japanese panel check failed");
+        return;
+    }
+#endif
     run(font, portrait, native);
 }

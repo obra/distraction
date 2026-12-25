@@ -1,4 +1,6 @@
 #include "books/layout.h"
+#include "../trial/japanese.h"
+#include "screen.h"
 #include "typefaces.h"
 #include "books/images.h"
 #include <cstdlib>
@@ -159,6 +161,15 @@ int main(int argc, char** argv) {
     layout.compose(accents,{.size=4,.leading=0,.font="Grotesk",.paragraph=0,.indent=0});
     const auto& rows = layout.pages.front().lines;
     assert(rows.size()==2 && rows[1].y-rows[0].y >= evener::Sans(49,true).metrics().line_height);
+    auto sample = evener::japanesePage();
+    assert(sample);
+    std::vector<uint8_t> native(evener::Screen::nativeBytes);
+    assert(evener::Screen::rotate(sample->ink.data(),native.data()));
+    auto crc = mz_crc32(0,native.data(),native.size());
+    std::cout << "Japanese panel CRC " << std::hex << crc << std::dec << std::endl;
+    std::ofstream proof("build-host/japanese.pbm",std::ios::binary);
+    proof << "P4\n684 1216\n";
+    proof.write(reinterpret_cast<const char*>(sample->ink.data()),sample->ink.size());
     Chapter japanese;
     japanese.blocks.emplace_back().text = "日本語の本";
     layout.compose(japanese,{});
