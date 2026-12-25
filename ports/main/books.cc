@@ -90,8 +90,8 @@ void Desk::bookPage() {
     if (bookView.mode==Mode::Illustration || (immersive && !revealed)) return;
     const auto& b=bookView;
     auto count=std::to_string(b.page+1)+" / "+std::to_string(b.pages);
-    screen.text(Sans(26,true),18,39,note.empty() ? (b.page ? b.chapter : b.title) : note,screen.width-164);
-    screen.text(Sans(26),screen.width-150,39,count,132,true);
+    screen.text(Sans(labelSize,true),18,39,note.empty() ? (b.page ? b.chapter : b.title) : note,screen.width-164);
+    screen.text(Sans(labelSize),screen.width-150,39,count,132,true);
     if (b.marked) screen.fill(screen.width-16,0,10,40);
     int w=screen.width-36;
     screen.fill(18,56,w,1);

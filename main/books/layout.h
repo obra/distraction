@@ -11,6 +11,13 @@ inline size_t faceIndex(const std::string& name) {
     return 0;
 }
 
+// Stored size indices are shared. The bitmap strikes match each panel's density.
+#if FREEINK_DEVICE_EEGO_A4
+inline constexpr int sizes[] = {24, 28, 34, 21, 39};
+#else
+inline constexpr int sizes[] = {30, 35, 42, 26, 49};
+#endif
+
 struct Format {
     int size = 1, leading = 1, margin = 1;
     bool justified = true;
@@ -18,7 +25,6 @@ struct Format {
     int paragraph = 1, indent = 1;
     bool heavier = false, hyphens = true;
     int pixels() const {
-        constexpr int sizes[] = {30, 35, 42, 26, 49};
         return sizes[size];
     }
     bool operator==(const Format&) const = default;

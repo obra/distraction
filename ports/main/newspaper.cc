@@ -67,7 +67,7 @@ void Newspaper::briefs(Canvas screen,const Issue& issue) {
         for (size_t i=0;i<issue.paper->sections.size();++i) {
             auto& story=issue.paper->sections[i];
             if (story.kind!="topic") continue;
-            auto lines=wrap(summary(story),Serif(26));
+            auto lines=wrap(summary(story),Serif(labelSize));
             size_t start=0;
             do {
                 size_t n=std::min(capacity-1,lines.size()-start);
@@ -86,7 +86,7 @@ void Newspaper::briefs(Canvas screen,const Issue& issue) {
     previous=issue.offset ? NewsRequest{News::Previous,issue.offset-1} : NewsRequest{News::Lead};
     if (issue.offset+1<sections.size()) forward={News::Next,issue.offset+1};
     if (issue.offset>=sections.size()) {
-        screen.text(Serif(30),left,350,"No sections",width,true);
+        screen.text(Serif(textSize),left,350,"No sections",width,true);
         return;
     }
     int y=top;
@@ -95,21 +95,21 @@ void Newspaper::briefs(Canvas screen,const Issue& issue) {
         int start=y;
         screen.fill(left,y,width,1);
         y+=line;
-        screen.text(Serif(30,true),left,y,story.title,width);
+        screen.text(Serif(textSize,true),left,y,story.title,width);
         for (auto& text:part.lines) {
             y+=line;
-            screen.text(Serif(26),left,y,text,width);
+            screen.text(Serif(labelSize),left,y,text,width);
         }
         y+=actionHeight;
         if (story.topicID) {
             std::string label=story.dimmed ? "Muted" : "Story list";
-            screen.text(Sans(26),left,y-14,label+" / "+std::to_string(story.unread)+" unread",320);
-            screen.text(Sans(26,true),350,y-14,"First story >",184,true);
+            screen.text(Sans(labelSize),left,y-14,label+" / "+std::to_string(story.unread)+" unread",320);
+            screen.text(Sans(labelSize,true),350,y-14,"First story >",184,true);
             links.push_back({{340,y-actionHeight,212,actionHeight,{}},{News::Full,part.row}});
             links.push_back({{0,start,552,y-start,{}},{News::Topic,part.row}});
         } else {
             bool sources=issue.local && !story.sources.empty();
-            screen.text(Sans(26),left,y-14,sources ? "Brief sources >" : "Brief only",width);
+            screen.text(Sans(labelSize),left,y-14,sources ? "Brief sources >" : "Brief only",width);
             if (sources) links.push_back({{0,start,552,y-start,{}},{News::Sources,part.row}});
         }
     }
@@ -129,14 +129,14 @@ void Newspaper::stories(Canvas screen,const Issue& issue,bool online) {
         auto& story=all[rows[i]];
         screen.fill(left,y,width,1);
         int baseline=y+33;
-        auto title=wrap(story.title,Serif(30,true),2);
+        auto title=wrap(story.title,Serif(textSize,true),2);
         for (auto& text:title) {
-            screen.text(Serif(30,true),left,baseline,text,width);
+            screen.text(Serif(textSize,true),left,baseline,text,width);
             baseline+=line;
         }
         size_t available=(issue.topic ? 3 : 4)-title.size();
-        for (auto& text:wrap(summary(story),Serif(26),available)) {
-            screen.text(Serif(26),left,baseline,text,width);
+        for (auto& text:wrap(summary(story),Serif(labelSize),available)) {
+            screen.text(Serif(labelSize),left,baseline,text,width);
             baseline+=line;
         }
         std::string outlets=issue.topic ? "" : story.topic;
@@ -145,11 +145,11 @@ void Newspaper::stories(Canvas screen,const Issue& issue,bool online) {
             if (!outlets.empty()) outlets+=" / ";
             outlets+=source.outlet;
         }
-        screen.text(Sans(26),left,y+height-13,outlets,width);
+        screen.text(Sans(labelSize),left,y+height-13,outlets,width);
         links.push_back({{0,y,552,height,{}},{issue.topic ? News::Full : News::Section,rows[i]}});
     }
     bool more=issue.topic && !issue.topic->next.empty();
-    if (rows.empty()) screen.text(Serif(30),left,350,"No stories",width,true);
+    if (rows.empty()) screen.text(Serif(textSize),left,350,"No stories",width,true);
     else {
         auto range=std::to_string(issue.offset+1)+"–"+std::to_string(end)+" of "+
                    std::to_string(rows.size())+(more ? "+" : "");
@@ -365,7 +365,7 @@ void Newspaper::draw(Canvas screen,const Issue& issue,const books::Format& type,
         screen.button(hit,false);
         links.push_back({hit,{News::Full,row}});
     }
-    screen.text(Sans(26),152,42,issue.error.empty() ? context : issue.error,right-152,true);
+    screen.text(Sans(labelSize),152,42,issue.error.empty() ? context : issue.error,right-152,true);
     for (int i=0;i<3;++i) screen.fill(496,20+i*11,36,4);
     screen.fill(left,top-4,width,2);
     if (!listing) read(screen,issue,type,online);

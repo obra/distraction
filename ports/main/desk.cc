@@ -214,8 +214,8 @@ void Desk::type() {
         screen.button(hit,selected);
         styleChoices.push_back({std::move(hit),{op,i}});
     };
-    screen.text(Serif(35,true),18,44,paper ? "Edition" : "Books",180);
-    screen.text(Sans(26),186,42,"READING",180,true);
+    screen.text(Serif(titleSize,true),18,44,paper ? "Edition" : "Books",180);
+    screen.text(Sans(labelSize),186,42,"READING",180,true);
     choice(Op::Read,0,{410,2,126,60,"Done"},true);
     screen.fill(18,63,516,2);
 
@@ -234,7 +234,7 @@ void Desk::type() {
         }
         screen.sheet(*page,first,66,rows);
     }
-    if (!note.empty()) screen.text(Sans(26),18,238,note,516,true);
+    if (!note.empty()) screen.text(Sans(labelSize),18,238,note,516,true);
     screen.fill(18,250,516,1);
     const char* presets[]={"Compact","Classic","Open"};
     for (size_t i=0;i<3;++i)
@@ -242,13 +242,13 @@ void Desk::type() {
     screen.fill(18,327,516,1);
     for (size_t i=0;i<2;++i) {
         int x=18+258*int(i);
-        screen.text(Serif(30,true),x,369,i ? "Page" : "Type",258,true);
+        screen.text(Serif(textSize,true),x,369,i ? "Page" : "Type",258,true);
         styleChoices.push_back({{x,328,258,62,{}},{Op::Page,i}});
     }
     screen.fill(18,389,516,1);
     screen.fill(pageOptions ? 276 : 18,385,258,5);
     auto row=[&](Op op,const char* label,int y,int selected,std::initializer_list<const char*> values) {
-        screen.text(Serif(26,true),18,y+39,label,156);
+        screen.text(Serif(labelSize,true),18,y+39,label,156);
         int i=0,w=360/int(values.size());
         for (auto value:values) {
             choice(op,i,{174+w*i,y,w,62,value},selected==i);
@@ -262,14 +262,14 @@ void Desk::type() {
         row(Op::Indent,"First line",616,f.indent,{"Flush","Indent","Deep"});
         if (!paper) row(Op::Hyphens,"Hyphens",686,f.hyphens,{"Off","Book"});
     } else {
-        screen.text(Sans(26),18,431,"Typeface",162);
+        screen.text(Sans(labelSize),18,431,"Typeface",162);
         if (!paper) {
             bool builtIn=f.font==books::readingFaces[books::faceIndex(f.font)];
             choice(Op::Fonts,0,{180,393,354,58,builtIn ? "All typefaces  >" : f.font+"  >"},false);
         }
         for (size_t i=0;i<books::readingFaces.size();++i)
             choice(Op::Face,i,{18+129*int(i),452,129,62,i ? books::readingFaces[i] : "Serif"},f.font==books::readingFaces[i]);
-        screen.text(Serif(26,true),18,569,"Size",110);
+        screen.text(Serif(labelSize,true),18,569,"Size",110);
         constexpr int sizes[]={3,0,1,2,4};
         for (int i=0;i<5;++i)
             choice(Op::Size,sizes[i],{134+80*i,530,80,62,std::to_string(books::Format{sizes[i]}.pixels())},f.size==sizes[i]);
@@ -736,8 +736,8 @@ void Desk::page() {
     screen.fill(16,y-1,screen.width-32,1);
 #if FREEINK_DEVICE_X4
     const char* action=view!=View::Review ? "OK for menu" : next<total ? "OK for next" : "OK for options";
-    screen.text(Sans(26),16,y+49,"Up / Down to turn",screen.width/2+18);
-    screen.text(Sans(26,true),screen.width/2+36,y+49,action,screen.width/2-42,true);
+    screen.text(Sans(labelSize),16,y+49,"Up / Down to turn",screen.width/2+18);
+    screen.text(Sans(labelSize,true),screen.width/2+36,y+49,action,screen.width/2-42,true);
 #else
     int w=screen.width/3;
     if (view==View::Review) {
@@ -771,11 +771,11 @@ void Desk::draw() {
     if (view==View::Evener && !reader.view()->comparison.empty()) {
         auto value=reader.view()->comparison;
         screen.heading(title);
-        screen.text(Serif(29),20,160,"Check all eight groups before",512,true);
-        screen.text(Serif(29),20,201,"approving this reader.",512,true);
-        screen.text(Sans(35,true),18,318,value.substr(0,19),516,true);
-        screen.text(Sans(35,true),18,382,value.substr(20),516,true);
-        screen.text(Sans(26),18,476,reader.view()->address,516,true);
+        screen.text(Serif(textSize),20,160,"Check all eight groups before",512,true);
+        screen.text(Serif(textSize),20,201,"approving this reader.",512,true);
+        screen.text(Sans(titleSize,true),18,318,value.substr(0,19),516,true);
+        screen.text(Sans(titleSize,true),18,382,value.substr(20),516,true);
+        screen.text(Sans(labelSize),18,476,reader.view()->address,516,true);
         screen.fill(18,686,516,1);
         screen.button({0,691,552,76,"Cancel"},false);
         return;
@@ -789,7 +789,7 @@ void Desk::draw() {
     screen.heading(title);
     if (!url.empty()) {
         screen.qr(url);
-        screen.text(Sans(30,true),14,screen.height-122,code,screen.width-28,true);
+        screen.text(Sans(textSize,true),14,screen.height-122,code,screen.width-28,true);
     } else {
         focus=std::min(focus,items.empty() ? size_t(0) : items.size()-1);
         size_t begin=focus/6*6;
@@ -804,10 +804,10 @@ void Desk::draw() {
 #else
             if (active) screen.fill(12,y,screen.width-24,91);
 #endif
-            screen.text(Serif(30,true),25,y+(row.detail.empty() ? 56 : 38),row.title,screen.width-50,false,active);
-            screen.text(Sans(26),25,y+73,row.detail,screen.width-50,false,active);
+            screen.text(Serif(textSize,true),25,y+(row.detail.empty() ? 56 : 38),row.title,screen.width-50,false,active);
+            screen.text(Sans(labelSize),25,y+73,row.detail,screen.width-50,false,active);
         }
-        if (!note.empty()) screen.text(Sans(26),16,687,note,screen.width-32,true);
+        if (!note.empty()) screen.text(Sans(labelSize),16,687,note,screen.width-32,true);
     }
     int y=screen.height-76,w=screen.width/3;
 #if FREEINK_DEVICE_X4
@@ -815,7 +815,7 @@ void Desk::draw() {
     if (!url.empty() && !items.empty()) screen.button({0,y,screen.width,76,"OK   "+items.front().title},false);
     else if (!items.empty()) {
         auto count=std::to_string(focus+1)+" / "+std::to_string(items.size());
-        screen.text(Sans(26),16,y+47,"Up / Down",w);
+        screen.text(Sans(labelSize),16,y+47,"Up / Down",w);
         screen.button({w,y,w,76,count},false);
         screen.button({2*w,y,w,76,"OK selects"},false);
     }

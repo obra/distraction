@@ -17,10 +17,12 @@ constexpr int top = 66;
 #if FREEINK_DEVICE_EEGO_A4
 constexpr int bottom = Sheet::height-90;
 constexpr int illustrationHeight = 200;
+constexpr int headingLeading = 50, spacing = 5;
 constexpr int margins[] = {14, 28, 42};
 #else
 constexpr int bottom = 1140;
 constexpr int illustrationHeight = 255;
+constexpr int headingLeading = 62, spacing = 6;
 constexpr int margins[] = {26, 42, 64};
 #endif
 constexpr int headingGap = 14;
@@ -142,8 +144,8 @@ void Layout::compose(const Chapter& chapter, Format format, size_t section,
     int y = top + firstInset;
     const int em = style.pixels(), margin = margins[style.margin];
     const auto& body = bodyFace(style.font,em,true);
-    const int bodyLeading = std::max<int>(body.metrics().line_height,em+6+style.leading*6);
-    const int gap = style.paragraph == 2 ? em/2 : style.paragraph*6;
+    const int bodyLeading = std::max<int>(body.metrics().line_height,em+spacing*(style.leading+1));
+    const int gap = style.paragraph == 2 ? em/2 : style.paragraph*spacing;
     const int indent = style.indent == 2 ? em*3/2 : style.indent*em;
     auto place = [&](Line line) {
         if (pages.empty() || y == top)
@@ -161,7 +163,7 @@ void Layout::compose(const Chapter& chapter, Format format, size_t section,
             y += height+14;
             continue;
         }
-        const int leading = b.style == Style::Heading ? 62 : bodyLeading;
+        const int leading = b.style == Style::Heading ? headingLeading : bodyLeading;
         const int inset = margin + (b.style == Style::Quote ? 32 : 0);
         const bool prose = b.style == Style::Body && i && chapter.blocks[i-1].style == Style::Body &&
                            chapter.blocks[i-1].media.empty() && b.align == Align::Default;
@@ -273,7 +275,7 @@ std::shared_ptr<Sheet> Layout::specimen(Publication& book) const {
     Layout preview;
     preview.style = style;
     preview.fonts = fonts;
-    const int em = style.pixels(), leading = em+6+style.leading*6;
+    const int em = style.pixels(), leading = em+spacing*(style.leading+1);
     Page page{};
     for (size_t i=0; i<sample.blocks.size(); ++i) {
         auto& b = sample.blocks[i];

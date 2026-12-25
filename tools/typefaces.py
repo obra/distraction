@@ -8,7 +8,17 @@ root = Path("fonts")
 sys.path.insert(0, "vendor/metalio/tools/firmware-pocket-skill/metalio-plus-firmware/skills/font-support/scripts")
 from font_format import decode, encode
 
+# Render at the target density. Scaling the finished one-bit glyphs loses strokes.
+a4 = "--a4" in sys.argv
+bitmaps = root / "a4" if a4 else root
+
+
+def pixels_at_density(size):
+    return round(size * 238 / 297) if a4 else size
+
+
 sizes = {26: "Tiny", 30: "Small", 35: "", 42: "Large", 49: "Huge"}
+sizes = {pixels_at_density(size): name for size, name in sizes.items()}
 threshold = 112
 
 
@@ -21,9 +31,9 @@ def faces():
         yield prefix+"SansBold", "schibsted-grotesk", pixels, 700
         yield prefix+"LiterataBook", "Literata", pixels, 450
         yield prefix+"AtkinsonBook", "Atkinson", pixels, 460
-    yield "Title", "source-serif-4", 46, 700
-    yield "Label", "schibsted-grotesk", 24, 560
-    yield "Mono", "jetbrains-mono", 28, 510
+    yield "Title", "source-serif-4", pixels_at_density(46), 700
+    yield "Label", "schibsted-grotesk", pixels_at_density(24), 560
+    yield "Mono", "jetbrains-mono", pixels_at_density(28), 510
 
 
 def prepare(folder):
@@ -36,6 +46,7 @@ def prepare(folder):
         "Copyright 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'",
         "(c) 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'.",
     ]
+    bitmaps.mkdir(exist_ok=True)
     for face, family, pixels, weight in faces():
         style = "italic" if face.endswith("Italic") else "normal"
         src = folder / family
@@ -75,7 +86,10 @@ def prepare(folder):
         ascent = max(-g[4] for g in glyphs)
         descent = max(g[4]+g[2] for g in glyphs)
         packed = encode((pixels, weight, threshold, ascent, descent, ascent+descent), glyphs)
-        (root / f"{face}.ntf.zlib").write_bytes(zlib.compress(packed, 9))
+        (bitmaps / f"{face}.ntf.zlib").write_bytes(zlib.compress(packed, 9))
+    if a4:
+        assert all(notice in (root / "OFL.txt").read_text() for notice in notices)
+        return
     license = (src / "LICENSE").read_text()
     (root / "OFL.txt").write_text("\n".join(notices) + "\n\n" + license[license.index("This Font Software"):].rstrip() + "\n")
 
@@ -118,6 +132,8 @@ def resources(out):
 
 def generate(packed=False):
     target = Path("main/generated/packed.cc" if packed else "main/generated/reading.cc")
+    if a4:
+        target = target.with_name("a4.cc")
     target.parent.mkdir(parents=True, exist_ok=True)
     with target.open("w") as out:
         if packed:
@@ -128,7 +144,7 @@ def generate(packed=False):
             resources(out)
             license += "\n" + Path("main/generated/body/FONT-NOTICE.txt").read_text()
         out.write('extern "C" const char evener_font_license[] = R"LICENSE(' + license + ')LICENSE";\n')
-        for path in sorted(root.glob("*.ntf.zlib")):
+        for path in sorted(bitmaps.glob("*.ntf.zlib")):
             face = path.name.split(".")[0]
             data = zlib.decompress(path.read_bytes())
             out.write(f"const plus_font::Font& {face}() {{\n")
@@ -147,14 +163,14 @@ def generate(packed=False):
         ]:
             out.write(f"const plus_font::Font& {signature} {{\nswitch (pixels) {{\n")
             for pixels, prefix in sizes.items():
-                case = "default" if pixels == 35 else f"case {pixels}"
+                case = "default" if pixels == pixels_at_density(35) else f"case {pixels}"
                 out.write(f"{case}: return {select.format(prefix)};\n")
             out.write("}\n}\n")
         out.write("}\n")
 
 
 if __name__ == "__main__":
-    packed = sys.argv[1:] == ["--packed"]
-    if not packed and len(sys.argv) == 2:
-        prepare(Path(sys.argv[1]))
-    generate(packed)
+    args = [arg for arg in sys.argv[1:] if arg != "--a4"]
+    if args and args != ["--packed"]:
+        prepare(Path(args[0]))
+    generate(a4 or args == ["--packed"])

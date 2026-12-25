@@ -26,7 +26,10 @@ main/generated/pngle.inc: vendor/pngle/src/pngle.c main/books/png.patch
 	mkdir -p $(@D)
 	patch -s -i main/books/png.patch -o $@ $<
 
-assets: main/generated/pngle.inc main/generated/railway.cc main/generated/body/font.cc main/generated/app_assets.h main/generated/reading.cc main/generated/packed.cc
+assets: main/generated/pngle.inc main/generated/railway.cc main/generated/body/font.cc main/generated/app_assets.h main/generated/reading.cc main/generated/packed.cc main/generated/a4.cc
+
+main/generated/a4.cc: tools/typefaces.py main/generated/app_assets.h fonts/OFL.txt $(wildcard fonts/a4/*.ntf.zlib fonts/*.ttf)
+	python3 -B $< --a4 --packed
 
 main/generated/packed.cc: tools/typefaces.py main/generated/app_assets.h fonts/OFL.txt $(wildcard fonts/*.ntf.zlib fonts/*.ttf)
 	python3 -B $< --packed

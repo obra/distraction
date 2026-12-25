@@ -6,6 +6,7 @@
 
 namespace folio {
 using Face = plus_font::Font;
+inline constexpr int labelSize=books::sizes[3], textSize=books::sizes[0], titleSize=books::sizes[1];
 
 struct Hit {
     int x, y, w, h;

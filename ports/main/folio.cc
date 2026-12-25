@@ -45,21 +45,21 @@ void Canvas::text(const Face& face, int x, int baseline, std::string_view label,
 }
 
 void Canvas::heading(const std::string& label) {
-    text(Serif(35,true),18,49,label,width-36);
+    text(Serif(titleSize,true),18,49,label,width-36);
     fill(18,69,width-36,3);
     fill(18,77,width-36,1);
 }
 
 void Canvas::button(const Hit& hit, bool selected) {
     if (selected) fill(hit.x+2,hit.y+3,hit.w-4,hit.h-6);
-    text(Sans(26,true),hit.x+5,hit.y+hit.h/2+9,hit.label,hit.w-10,true,selected);
+    text(Sans(labelSize,true),hit.x+5,hit.y+hit.h/2+9,hit.label,hit.w-10,true,selected);
 }
 
 void Canvas::qr(const std::string& value) {
     constexpr int version = 14;
     static uint8_t tmp[qrcodegen_BUFFER_LEN_FOR_VERSION(version)], bits[sizeof(tmp)];
     if (!qrcodegen_encodeText(value.c_str(),tmp,bits,qrcodegen_Ecc_MEDIUM,1,version,qrcodegen_Mask_AUTO,true)) {
-        text(Sans(26),18,220,"Sign-in link too long",width-36);
+        text(Sans(labelSize),18,220,"Sign-in link too long",width-36);
         return;
     }
     const int n = qrcodegen_getSize(bits), cell = std::min(width,500)/(n+8);
@@ -79,8 +79,8 @@ void Canvas::sheet(const books::Sheet& page, int first, int y, int rows) {
 
 size_t Canvas::passage(const std::string& title, std::string_view content, const books::Format& f,
                        unsigned percent) {
-    text(Sans(26,true),18,39,title,width-124);
-    text(Sans(26),width-96,39,std::to_string(percent)+"%",82,true);
+    text(Sans(labelSize,true),18,39,title,width-124);
+    text(Sans(labelSize),width-96,39,std::to_string(percent)+"%",82,true);
     fill(18,56,width-36,1);
     fill(18,54,(width-36)*int(std::min(100u,percent))/100,4);
     const auto& face = bodyFace(f.font,f.pixels());
@@ -138,7 +138,7 @@ void Keyboard::draw(Canvas& screen, const std::string& title, const std::string&
         int w=0;
         while (end<value.size()) {
             size_t next = after(value,end);
-            w += plus_font::MeasureText(Serif(30),value.data()+end,next-end).width;
+            w += plus_font::MeasureText(Serif(textSize),value.data()+end,next-end).width;
             if (w>screen.width-48 || value[end]=='\n') break;
             end = next;
         }
@@ -146,7 +146,7 @@ void Keyboard::draw(Canvas& screen, const std::string& title, const std::string&
         start = end+(end<value.size() && value[end]=='\n');
     }
     size_t shown = std::min<size_t>(lines.size(),(top-104)/42);
-    for (size_t i=0;i<shown;++i) screen.text(Serif(30),18,126+i*42,lines[lines.size()-shown+i],screen.width-36);
+    for (size_t i=0;i<shown;++i) screen.text(Serif(textSize),18,126+i*42,lines[lines.size()-shown+i],screen.width-36);
     screen.fill(18,top-12,screen.width-36,2);
     hits.clear();
     const std::string letters = symbols ? "12345678\\`!@#$%^&*()-_=+[]{}<>/?:;.,'~|\""

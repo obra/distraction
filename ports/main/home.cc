@@ -46,17 +46,17 @@ void symbol(Canvas screen, int app, int y) {
 
 void Desk::home() {
     screen.heading(title);
-    screen.text(Sans(26,true),313,48,connection(network.stage),212,true);
+    screen.text(Sans(labelSize,true),313,48,connection(network.stage),212,true);
     for (int i=0;i<3;++i) {
         int y=96+i*170;
         if (i) screen.fill(21,y,510,1);
         if (focus==size_t(i)) screen.fill(9,y+47,5,76);
         symbol(screen,i,y+63);
-        screen.text(Serif(35,true),107,y+79,items[i].title,380);
-        screen.text(Sans(26),107,y+119,items[i].detail,390);
+        screen.text(Serif(titleSize,true),107,y+79,items[i].title,380);
+        screen.text(Sans(labelSize),107,y+119,items[i].detail,390);
     }
     screen.fill(21,606,510,3);
-    if (!note.empty()) screen.text(Sans(26),20,641,note,512,true);
+    if (!note.empty()) screen.text(Sans(labelSize),20,641,note,512,true);
     screen.fill(275,663,2,66);
     for (int i=0;i<2;++i) screen.button({12+264*i,653,264,92,items[i+3].title},focus==size_t(i+3));
 }

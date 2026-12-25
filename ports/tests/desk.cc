@@ -358,7 +358,7 @@ static void exercisePaper(uint16_t port,const std::string& root) {
     assert(pixels==second);
     tap({Key::Up});
     assert(pixels==first);
-    tap({Key::Tap,450,657}); // Transport, First story
+    tap({Key::Tap,450,590}); // Transport, First story
     auto full=pixels;
     assert(offline.reading());
     preview("full");
@@ -373,16 +373,15 @@ static void exercisePaper(uint16_t port,const std::string& root) {
     preview("citation");
     tap({Key::Back});
     assert(offline.reading() && pixels==full);
-    tap({Key::Down});
-    preview("credits");
-    auto credits=pixels;
-    tap({Key::Tap,95,100});
-    assert(offline.reading() && pixels!=credits);
+    // At the A4 density both the inline citation and its source list fit
+    // on the illustrated opening page.
+    tap({Key::Tap,95,490});
+    assert(offline.reading() && pixels!=full);
     tap({Key::Back});
-    assert(pixels==credits);
+    assert(pixels==full);
     tap({Key::Down});
     auto nextStory=pixels;
-    assert(offline.reading() && pixels!=credits);
+    assert(offline.reading() && pixels!=full);
     tap({Key::Down});
     preview("post");
     assert(offline.reading() && pixels!=nextStory);
@@ -525,6 +524,12 @@ int main(int argc,char** argv) {
         pixels.assign(w*height/8,0);
         records.clear();
 #if FREEINK_DEVICE_EEGO_A4
+        for (int size=0;size<5;++size) {
+            int px=books::Format{size}.pixels();
+            for (auto face:books::readingFaces)
+                assert(evener::bodyFace(face,px).spec().pixels==px);
+        }
+        assert(books::Format{}.pixels()==28 && books::editionDefaults().pixels()==24);
         checkLongPaper();
 #endif
         Desk desk({w,height},root);
@@ -673,7 +678,7 @@ int main(int argc,char** argv) {
         press({Key::Tap,454,640}); // Darker ink
         press({Key::Tap,459,720}); // Open line spacing
         auto enlarged=savedStyle("bookType");
-        assert(enlarged.pixels()==49 && enlarged.heavier && enlarged.leading==2);
+        assert(enlarged.pixels()==39 && enlarged.heavier && enlarged.leading==2);
         assert(!sampleMatches(second));
         render("book-large-type");
         press({Key::Tap,276,290});
@@ -686,9 +691,9 @@ int main(int argc,char** argv) {
         auto layout=savedStyle("bookType");
         assert(!layout.justified && !layout.paragraph && layout.indent==2 && !layout.hyphens);
         press({Key::Tap,88,290}); // Compact
-        assert(savedStyle("bookType").pixels()==30 && savedStyle("bookType").leading==0);
+        assert(savedStyle("bookType").pixels()==24 && savedStyle("bookType").leading==0);
         press({Key::Tap,448,290}); // Open
-        assert(savedStyle("bookType").pixels()==42 && savedStyle("bookType").paragraph==2);
+        assert(savedStyle("bookType").pixels()==34 && savedStyle("bookType").paragraph==2);
         press({Key::Tap,276,290}); // Classic
         assert(savedStyle("bookType")==books::Format{});
         press({Key::Tap,480,32});
@@ -707,7 +712,11 @@ int main(int argc,char** argv) {
 #endif
             press({Key::Back});
 #if FREEINK_DEVICE_EEGO_A4
-            assert(sampleMatches(sample));
+            // Reflow can move the anchor onto the illustrated opening page.
+            // The preview must be an exact run of complete rows from this page.
+            auto preview=sample.begin()+66*width/8;
+            auto text=std::search(pixels.begin(),pixels.end(),preview,preview+114*width/8);
+            assert(text!=pixels.end() && (text-pixels.begin())%(width/8)==0);
 #endif
             assert(next.reading() && pixels!=prior);
             assert((pixels==second)==(i==4));
