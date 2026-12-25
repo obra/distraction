@@ -218,9 +218,10 @@ bool begin() {
     rtc_gpio_deinit(GPIO_NUM_8);
 #endif
     pinMode(profile.input.power,profile.input.powerActiveHigh ? INPUT_PULLDOWN : INPUT_PULLUP);
+#if FREEINK_DEVICE_X4
+    // Only the X4 shares the panel bus. On A4, SDSPI owns the card select pin.
     pinMode(profile.sd.cs,OUTPUT);
     digitalWrite(profile.sd.cs,HIGH);
-#if FREEINK_DEVICE_X4
     // Probe before assigning the half-duplex pins to SPI. Keep both CS lines
     // idle and put the card in SPI mode before any shared-bus panel writes.
     freeink::applyXteinkDisplayController();
