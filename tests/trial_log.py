@@ -68,6 +68,7 @@ def reader():
                   "relay=missing", "relay=uninstalled", "relay=direct", "relay=derp", "scroll=up", "scroll=down", "speech=ready", "speech=unavailable"):
         assert status("I (28) Evener: " + event + " private") == event
     for event in ("paint_us=30000 draw=2750 rotate=21123", "ink_us=456780 expand=68000 power=85000 wave=294000",
+                  "press_us=392541 step=150 baseline=0", "prime_us=103502", "maintenance_fast=1",
                   "panel_off=1 retries=0", "panel_mv=1200 measured=1",
                   "settle_us=48020 ok=1", "erased_permille=212 clean=0",
                   "drop_map=1111 peers=7 eligible=4 installed=2", "drop_peer=1111", "transfer=denied", "transfer=accepted", "transfer=authorized", "transfer=verified", "transfer=listening",

@@ -1,4 +1,6 @@
 #include "paper.h"
+#include "../trial/turn_check.h"
+#include "volume_key.h"
 #include "waveforms/my_waveform_du.h"
 #include <cassert>
 #include <cstdio>
@@ -33,6 +35,41 @@ int main() {
             assert(erasedPaper(&before, &after, 1) == 500u * (left + right));
         }
     }
+    // Drive the board's key state machine, including a wrapping trial clock.
+    TurnCheck run;
+    plus_hal_detail::VolumeKeyState volume;
+    unsigned baseline = 0;
+    int64_t now = UINT32_MAX - 100000;
+    for (unsigned n = 1; n <= TurnCheck::total; ++n) {
+        int step = 0;
+        for (int i = 0; i < 10; ++i, now += 20000) {
+            if (i == 3) {
+                run.request(n <= TurnCheck::rested ? 1199999 : 79999);
+                assert(run.number() == n-1);
+                run.request(1200000);
+                assert(run.number() == n);
+                baseline += run.baseline();
+            }
+            bool up = false, down = false;
+            run.sample(up, down, false, now);
+            const auto delta = volume.Sample(up, down, false, 0, now);
+            if (delta) {
+                assert(!step && run.accept(delta) && i == 5);
+                step = delta;
+                assert(uint32_t(now) - run.pressTime() == 40000);
+            }
+        }
+        assert(step == (n%2 ? -1 : 1));
+        run.displayed();
+    }
+    run.request(1200000);
+    assert(run.number() == TurnCheck::total && baseline == TurnCheck::rested/2);
+    TurnCheck takeover;
+    takeover.request(1200000);
+    bool up = true, down = false;
+    takeover.sample(up, down, false, 100);
+    assert(up && !down && !takeover.accept(-1));
+
     PageKeys keys;
     assert(!keys.pressed(true, false, PageKeys::previous, 0, 0));
     assert(!keys.pressed(false, false, PageKeys::previous, 0, 20000));

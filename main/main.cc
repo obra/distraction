@@ -1,5 +1,8 @@
 #include "radio.h"
 #include "paper.h"
+#ifdef EVENER_TURN_CHECK
+#include "../trial/turn_check.h"
+#endif
 #ifdef EVENER_READING_CHECK
 #include "../trial/reading_check.h"
 #include "books/zip.h"
@@ -91,6 +94,10 @@ void run(const plus_font::Font& font, uint8_t* portrait, uint8_t* native) {
     int64_t turnStart = 0, displayed = 0;
 #endif
     screen.settingsError = !loadSettings(screen.settings,screen.display);
+#ifdef EVENER_TURN_CHECK
+    screen.display.interval = 0;
+    screen.display.night = false;
+#endif
     if (!loadEditionStyle(screen.editionStyle)) screen.settingsError = true;
     auto apply = [&] { return applySettings(screen.display.active(screen.settings),screen.display.interval); };
     if (!apply()) screen.settingsError = true;
@@ -147,6 +154,13 @@ void run(const plus_font::Font& font, uint8_t* portrait, uint8_t* native) {
         if (visible && !displayed) {
             displayed = esp_timer_get_time();
             if (turnStart) ESP_LOGI("Evener","turn_us=%lld", (long long)(displayed-turnStart));
+#ifdef EVENER_TURN_CHECK
+            if (turnStart && check.atTurns()) {
+                ESP_LOGI("Evener","press_us=%u step=%u baseline=%d",
+                         unsigned(uint32_t(displayed)-turns.pressTime()), turns.number(), int(turns.baseline()));
+                turns.displayed();
+            }
+#endif
             turnStart = 0;
         }
 #endif
@@ -233,6 +247,14 @@ void run(const plus_font::Font& font, uint8_t* portrait, uint8_t* native) {
             auto touch = [&] {
                 bool input = plus_hal::PollTouch(&x, &y);
 #ifdef EVENER_READING_CHECK
+#ifdef EVENER_TURN_CHECK
+                if (input) turns.stop();
+                if (!input && check.atTurns()) {
+                    if (screen.booksVisible() && last.books && last.books->mode == books::Mode::Reading)
+                        turns.request(esp_timer_get_time()-displayed);
+                    return false;
+                }
+#endif
                 if (input) check.stop();
                 else if (esp_timer_get_time()-displayed >= check.pauseUs()) {
                     // Books keeps an immutable visible page while the radio connects.
@@ -242,7 +264,13 @@ void run(const plus_font::Font& font, uint8_t* portrait, uint8_t* native) {
                 return input;
             };
 #ifdef EVENER_READING_CHECK
-            if (steps) check.stop();
+            if (steps) {
+#ifdef EVENER_TURN_CHECK
+                if (check.atTurns() && turns.accept(steps)) turnStart = esp_timer_get_time();
+                else
+#endif
+                check.stop();
+            }
 #endif
             auto turn = screen.scroll(steps);
             if (turn != Action::None) {
@@ -324,7 +352,13 @@ void run(const plus_font::Font& font, uint8_t* portrait, uint8_t* native) {
 #ifdef EVENER_READING_CHECK
         auto rotate = esp_timer_get_time();
 #endif
-        const bool changed = Screen::rotate(portrait, native);
+#ifdef EVENER_TURN_CHECK
+        const bool baseline = turns.baseline();
+#else
+        constexpr bool baseline = false;
+#endif
+        const bool changed = baseline ? Screen::rotate(portrait, native) :
+            screen.rotateFrame(portrait, native, state);
 #ifdef EVENER_READING_CHECK
         // QueueMono can switch to the higher priority display task before it
         // returns. Stop the paint timer before that handoff.
@@ -350,7 +384,7 @@ void run(const plus_font::Font& font, uint8_t* portrait, uint8_t* native) {
             }
         }
         const bool fromPage = last.books && last.books->mode == books::Mode::Reading;
-        setBookPage(directions, fromPage && !screen.display.night);
+        setBookPage(directions, !baseline && fromPage && !screen.display.night);
         queued = plus_hal::QueueMono(native, plus_hal::kNativeWidth, plus_hal::kNativeHeight,
                                      full, revision + 1);
         dirty = !queued;

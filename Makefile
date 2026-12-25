@@ -45,7 +45,7 @@ main/generated/app_assets.h: tools/app_assets.h tools/power.cc main/screen.h $(P
 
 test: assets packed-check
 	mkdir -p $(HOST)
-	$(CXX) $(CXXFLAGS) $(SANITIZE) -isystem $(HAL)/../epdiy tests/ink.cc -o $(HOST)/ink
+	$(CXX) $(CXXFLAGS) $(SANITIZE) -I $(HAL) -isystem $(HAL)/../epdiy tests/ink.cc -o $(HOST)/ink
 	$(HOST)/ink
 	$(CXX) $(CXXFLAGS) $(SANITIZE) tests/typefaces.cc $(FONT)/components/plus_font/plus_font.cc main/generated/reading.cc -o $(HOST)/typefaces
 	$(HOST)/typefaces

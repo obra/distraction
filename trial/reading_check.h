@@ -6,6 +6,7 @@
 namespace evener {
 class ReadingCheck {
 public:
+    bool atTurns() const { return phase == First; }
     void stop() { phase = Done; }
     int64_t pauseUs() const {
         if (phase == Receive) return 30000000;  // Observe the static library after rapid turns.
