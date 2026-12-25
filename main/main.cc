@@ -324,6 +324,11 @@ void run(const plus_font::Font& font, uint8_t* portrait, uint8_t* native) {
         auto rotate = esp_timer_get_time();
 #endif
         const bool changed = Screen::rotate(portrait, native);
+#ifdef EVENER_READING_CHECK
+        // QueueMono can switch to the higher priority display task before it
+        // returns. Stop the paint timer before that handoff.
+        const auto painted = esp_timer_get_time();
+#endif
         const bool login = screen.showsLogin(state);
         const bool comparison = state.reading && !state.reading->comparison.empty();
         // A partial refresh can leave the password legible on e-paper.
@@ -343,9 +348,8 @@ void run(const plus_font::Font& font, uint8_t* portrait, uint8_t* native) {
 #ifdef EVENER_READING_CHECK
             displayed = 0;
             if (turnStart) {
-                auto now = esp_timer_get_time();
                 ESP_LOGI("Evener","paint_us=%lld draw=%lld rotate=%lld",
-                         (long long)(now-turnStart),(long long)(rotate-compose),(long long)(now-rotate));
+                         (long long)(painted-turnStart),(long long)(rotate-compose),(long long)(painted-rotate));
             }
 #endif
             clean = false;

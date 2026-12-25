@@ -145,6 +145,12 @@ The application passed the app1 and PENDING_VERIFY checks. The serial log showed
 
 Use `EVENER_READING_CHECK=ON` only with a one-boot trial. The [reading check](reading_check.h) uses transient progress and the bundled story. It runs the page-turn exercise and navigation tests unless actual input takes over. Serial `turn_us` measures action to presentation, `erased_permille` the estimated area erased per thousand pixels and `settle_us` the extra white pass. Time the latter separately.
 
+The reading trial first displays a [fixed Japanese passage](japanese.h) for 20 seconds. Run `make books-check` and compare the printed Japanese panel CRC to `japanese_crc` on the device. Both use the full native buffer after rotation. Inspect `build-host/japanese.pbm` and the actual panel for legibility. The CRC covers only the specimen. Rendering runs on the Books worker because FreeType uses a 16 KiB stack buffer.
+
+On a Plus with the default automatic refresh policy, the packaged story exercise in trial `7faa9ef` recorded 41 cached turns between an illustration and text. Median action-to-display time was 254 ms for 27 warm partial updates, 486 ms for eight partial updates that had to power up the panel, and 1,075 ms for six full updates. Overall median was 309 ms. The device was also connecting to the network and mounting the reading catalog during the run. Timings start at the scripted action and end at a healthy display receipt. They exclude button debounce and any later white pass.
+
+Persistent Home starts the full clear on the panel task while the card, fonts and lead page are prepared. Only the first presentation can consume that clear. The driver still performs GC16 and a failed early clear falls back to the ordinary clear path. Compare `first_frame_ms` across boots from the device timer. ROM startup and the power-key wake hold are outside that interval.
+
 For a mounted test card, enable `EVENER_TRANSFER_CHECK=ON` on that one-boot trial. This disables automatic taps. The diagnostic requires `EVENER_READING_CHECK=ON` for isolated reading history and excludes sound tests and persistent Home. On the Mac check `tailscale file cp --targets` and select the online reader by its Tailscale IPv4 address. After `transfer=authorized` and `transfer=listening`, run the following command with the actual destination in place of `READER`.
 
 ```sh
