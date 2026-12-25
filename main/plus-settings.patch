@@ -85,8 +85,8 @@
                      const int step = volume.Sample(up_down, down_down, volume_blocked, volume_epoch, sampled_at);
 @@ -519,2 +544,104 @@
 
-+// The panel gate serializes drive, timed release, sleep and flash. Only
-+// accepted native mono frames can leave the rails on for a following turn.
++// The panel gate serializes drive, timed release, sleep and flash. An accepted
++// mono frame or a bounded, scan-free page-key hint can keep the rails warm.
 +std::atomic<bool> s_warm{false};
 +std::atomic<uint8_t> s_refresh_interval{0};
 +// Dropping the software warm flag is not a power-down receipt. The PMIC

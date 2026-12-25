@@ -62,6 +62,16 @@ def setup_sound():
     assert not status("I (27) Evener: mic_read=private-audio")
 
 
+def display_recovery():
+    warning = "W (30) PlusHal: frame=77 result=0x10; one clear/GC16 retry"
+    success = "I (31) PlusHal: frame=77 mode=GC16 changed=1 result=0x0 partials=0 elapsed=1200ms"
+    assert status(warning + " private-title") == "display_retry=77 result=0x10"
+    assert status(success) == "display 77 GC16 result=0x0"
+    assert not status(warning.replace("77", "12345678901"))
+    assert not status(warning.replace("0x10", "0x123456789"))
+    assert not status(warning.replace("0x10", "private-title"))
+
+
 def reader():
     for event in ("navigation rows=6 more=1", "paired rows=6 error=0", "voice=conversation",
                   "voice=recording", "capture_ms=35", "voice=transcribing samples=104160", "voice=draft", "voice=empty",
@@ -84,5 +94,6 @@ panic_details()
 private_data()
 network_progress()
 setup_sound()
+display_recovery()
 reader()
 print("Serial diagnostics passed")

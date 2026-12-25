@@ -1,6 +1,7 @@
 #include "library.h"
 #include <algorithm>
 #include <dirent.h>
+#include <new>
 #include <sys/stat.h>
 #include <strings.h>
 
@@ -343,9 +344,11 @@ void Library::display(size_t page) {
 }
 
 Library::CachedPage& Library::pageImage(size_t page) {
-    auto& cached = cache[page];
-    if (!cached.sheet) cached.sheet = layout.render(*book,chapter,page);
-    return cached;
+    auto found = cache.find(page);
+    if (found != cache.end()) return found->second;
+    // A failed render must not leave an empty entry that counts as a hit.
+    auto sheet = layout.render(*book,chapter,page);
+    return cache.emplace(page,CachedPage{std::move(sheet),{}}).first->second;
 }
 
 void Library::prepare() {
@@ -356,9 +359,14 @@ void Library::prepare() {
         auto& cached = pageImage(page);
         if (!cached.panel) cached.panel = preparePanel(cached.sheet);
     };
-    if (view.page+1 < view.pages) preparePage(view.page+1);
-    preparePage(view.page);
-    if (view.page) preparePage(view.page-1);
+    try {
+        if (view.page+1 < view.pages) preparePage(view.page+1);
+        preparePage(view.page);
+        if (view.page) preparePage(view.page-1);
+    } catch (const std::bad_alloc&) {
+        // Stop prefetching under memory pressure. Complete sheets still
+        // support ordinary rotation without a prepared panel image.
+    }
 }
 
 void Library::follow(const std::string& path) {
