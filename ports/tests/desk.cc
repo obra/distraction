@@ -158,6 +158,69 @@ static void exerciseHub(uint16_t port) {
     std::cout<<(FREEINK_DEVICE_X4 ? "Button" : "Touch")<<" draft, full review and explicit send passed"<<std::endl;
 }
 
+#if FREEINK_DEVICE_EEGO_A4
+static void checkLongPaper() {
+    using namespace evener;
+    auto paper=std::make_shared<Paper>();
+    paper->sections.resize(2);
+    paper->sections[0].kind="lead";
+    paper->sections[0].title="Morning news";
+    paper->sections[0].text="A short lead.";
+    auto& brief=paper->sections[1];
+    brief.kind="topic";
+    brief.topicID=7;
+    brief.title="Weather";
+    for (int i=0;i<175;++i) brief.text+="The wind has eased. ";
+    Issue issue;
+    issue.paper=paper;
+    issue.paired=issue.front=true;
+    issue.contents=News::Topics;
+    Newspaper newspaper;
+    auto draw=[&] {
+        clear();
+        newspaper.draw({552,768},issue,books::editionDefaults(),false);
+    };
+    std::string restored;
+    for (;;) {
+        draw();
+        for (auto& part:newspaper.sections.at(issue.offset))
+            for (auto& line:part.lines) restored+=line+" ";
+        bool first=false, list=false;
+        for (auto& [hit,request]:newspaper.links) {
+            first|=request.action==News::Full && request.row==1;
+            list|=request.action==News::Topic && request.row==1;
+        }
+        assert(first && list);
+        if (newspaper.forward.action==News::None) break;
+        assert(newspaper.forward.row==issue.offset+1);
+        issue.offset=newspaper.forward.row;
+    }
+    assert(issue.offset>1 && restored==brief.text);
+
+    auto article=std::make_shared<Story>();
+    article->id="47";
+    article->title="Wind reports";
+    while (article->text.size()<Archive::maxText) article->text+="w\n";
+    issue.endOfLead=true;
+    issue.contents=News::None;
+    draw();
+    issue.article=article;
+    draw();
+    assert(newspaper.page==0);
+    auto first=pixels;
+    size_t turns=0;
+    while (!newspaper.anchor.section) {
+        assert(++turns<64 && newspaper.turn(true));
+        draw();
+    }
+    for (;turns;--turns) {
+        assert(newspaper.turn(false));
+        draw();
+    }
+    assert(first==pixels && !newspaper.turn(false));
+}
+#endif
+
 static void exercisePaper(uint16_t port,const std::string& root) {
     std::string token;
     std::cin>>token;
@@ -418,6 +481,9 @@ int main(int argc,char** argv) {
         int height = w==480 ? 800 : 768;
         pixels.assign(w*height/8,0);
         records.clear();
+#if FREEINK_DEVICE_EEGO_A4
+        checkLongPaper();
+#endif
         Desk desk({w,height},root);
         desk.draw();
         auto render = [&](const char* name) {

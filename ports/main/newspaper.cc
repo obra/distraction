@@ -193,7 +193,9 @@ void compose(books::Chapter& chapter,const Issue& issue,size_t start,size_t end)
     if (article) {
         while (start<end) {
             auto stop=std::min(end,article->text.find('\n',start));
-            if (start!=stop) chapter.blocks.emplace_back().text=article->text.substr(start,stop-start);
+            auto paragraph=std::string_view(article->text).substr(start,stop-start);
+            if (paragraph.find_first_not_of(" \t\r")!=paragraph.npos)
+                chapter.blocks.emplace_back().text=paragraph;
             start=stop+1;
         }
         return;
@@ -256,8 +258,9 @@ void Newspaper::read(Canvas screen,const Issue& issue,const books::Format& type,
     if (!same) {
         bool citation=current==publication.lock() && section==issue.section && issue.front;
         if (item && citation && article.empty()) returnTo=anchor;
-        anchor=citation && !item && !article.empty() ? returnTo : books::Location{};
-        if (issue.endOfLead) anchor.block=SIZE_MAX;
+        anchor={};
+        if (!item && citation && !article.empty()) anchor=returnTo;
+        else if (!item && issue.endOfLead && issue.brief()->kind=="lead") anchor.block=SIZE_MAX;
         publication=current;
         article=id;
         section=issue.section;
