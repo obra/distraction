@@ -71,9 +71,18 @@ void Canvas::qr(const std::string& value) {
 
 #if FREEINK_DEVICE_EEGO_A4
 void Canvas::sheet(const books::Sheet& page, int first, int y, int rows) {
-    for (int i=0;i<rows && first+i<page.height && y+i<height;++i)
-        for (int x=0;x<width;++x)
-            if (page.ink[(first+i)*page.stride+x/8] & (128>>(x%8))) pixel(x,y+i,true);
+    // Skip whole runs of white paper, including the margins of an image.
+    for (int i=0;i<rows && first+i<page.height && y+i<height;++i) {
+        auto row=page.ink.data()+(first+i)*page.stride;
+        for (int x=0;x<width;x+=8) {
+            unsigned ink=row[x/8];
+            while (ink) {
+                int bit=__builtin_ctz(ink);
+                pixel(x+7-bit,y+i,true);
+                ink&=ink-1;
+            }
+        }
+    }
 }
 #endif
 

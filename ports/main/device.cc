@@ -110,6 +110,22 @@ static bool selectFallback() {
 }
 #endif
 
+#if FREEINK_DEVICE_EEGO_A4
+void folio::Desk::reportState() {
+    if (view==View::Evener) {
+        auto state=reader.view();
+        ESP_LOGI("Distraction","state=evener paired=%d pending=%d rows=%u error=%d",
+                 int(state->paired),int(state->pending),unsigned(state->sessions.size()),int(!state->problem.empty()));
+    } else if (view==View::Edition && edition) {
+        auto state=edition->view();
+        ESP_LOGI("Distraction","state=edition paired=%d sections=%u error=%d",int(state->paired),
+                 state->paper ? unsigned(state->paper->sections.size()) : 0,int(!state->error.empty()));
+    } else if (view==View::Books && reading()) {
+        ESP_LOGI("Distraction","state=book cached=%d",int(book.cached()));
+    } else if (view==View::Files) ESP_LOGI("Distraction","state=files");
+}
+#endif
+
 extern "C" void app_main() {
     using namespace pocketboard;
 #ifdef EEGO_A4_TRIAL
@@ -139,6 +155,9 @@ extern "C" void app_main() {
 #if FREEINK_DEVICE_EEGO_A4
     pocketlink::begin();
 #endif
+#if FREEINK_DEVICE_EEGO_A4
+    int64_t prepareAt=0;
+#endif
     bool first=true;
     bool dirty=true;
     while (true) {
@@ -154,12 +173,23 @@ extern "C" void app_main() {
         }
 #endif
         auto input=poll();
+#if FREEINK_DEVICE_EEGO_A4
+        auto start=esp_timer_get_time();
+#endif
         if (input.key!=Key::None) dirty |= desk.input(input);
         dirty |= desk.tick(esp_timer_get_time()/1000);
         if (dirty) {
             desk.draw();
 #if FREEINK_DEVICE_EEGO_A4
+            auto drawn=esp_timer_get_time();
             present(desk.takeClear() || first,desk.refreshEvery());
+            auto finished=esp_timer_get_time();
+            // Wait for the controller's idle power-off before doing speculative
+            // image decoding. Rapid turns and fresh input get the first chance.
+            prepareAt=finished+550000;
+            desk.reportState();
+            if (desk.reading() && input.key!=Key::None)
+                ESP_LOGI("Distraction","state=turn draw=%lld total=%lld",drawn-start,finished-start);
 #else
             present(first);
 #endif
@@ -169,6 +199,12 @@ extern "C" void app_main() {
                      unsigned(esp_get_free_heap_size()),unsigned(heap_caps_get_largest_free_block(MALLOC_CAP_8BIT)),
                      unsigned(uxTaskGetStackHighWaterMark(nullptr)));
         }
+#if FREEINK_DEVICE_EEGO_A4
+        if (prepareAt && start>=prepareAt && input.key==Key::None) {
+            prepareAt=0;
+            desk.prepareTurn();
+        }
+#endif
         vTaskDelay(pdMS_TO_TICKS(8));
     }
 }

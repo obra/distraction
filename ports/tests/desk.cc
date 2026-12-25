@@ -437,6 +437,12 @@ static void exerciseBooks() {
     books::Library source;
     source.catalog("",{});
     auto page=source.act({Op::Sample});
+    assert(page.pages>1);
+    source.prepare();
+    auto prepared=source.act({Op::Next});
+    assert(source.cached() && prepared.sheet!=page.sheet);
+    auto returned=source.act({Op::Previous});
+    assert(source.cached() && returned.sheet==page.sheet);
     auto samePage=[&] {
         auto start=66*width/8, end=(height-90)*width/8;
         assert(page.sheet && page.sheet->ink.size()==pixels.size());

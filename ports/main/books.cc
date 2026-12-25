@@ -7,6 +7,11 @@ using namespace pocketboard;
 using books::Mode;
 using books::Op;
 
+void Desk::prepareTurn() {
+    if (view==View::Books && !menu && bookView.mode==Mode::Reading && dragging==Edge::Off)
+        book.prepare();
+}
+
 void Desk::bookmark() {
     saveAt=0;
     if (!bookView.title.empty() && !save("books",book.progress()))
