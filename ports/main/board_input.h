@@ -2,6 +2,7 @@
 #include "board.h"
 #include <algorithm>
 #include <cstdint>
+#include <cmath>
 
 namespace pocketboard {
 // The panel scans landscape rows MSB first, with a zero bit for black ink.
@@ -45,6 +46,63 @@ public:
         return current;
     }
 };
+
+// Wait for lift before committing a tap. An edge gesture owns the contact
+// until release even if the finger strays into a link or reverses direction.
+class Contact {
+    Input start;
+    bool down=false, sliding=false, cancelled=false;
+public:
+    Input update(int fingers,Input point) {
+        if (!fingers) {
+            auto event=sliding ? Input{Key::Release} : cancelled ? Input{} : start;
+            *this={};
+            return event;
+        }
+        if (fingers!=1 || point.key==Key::None) cancelled=true;
+        if (cancelled) return {};
+        if (!down) {
+            start=point;
+            down=true;
+            if (point.key==Key::Back) {
+                cancelled=true;
+                return point;
+            }
+        }
+        int dy=start.y-point.y, dx=std::abs(start.x-point.x);
+        if (!sliding) {
+            if (std::abs(dy)<24 && dx<24) return {};
+            if ((start.x>=44 && start.x<508) || std::abs(dy)<=dx) {
+                cancelled=true;
+                return {};
+            }
+            sliding=true;
+        }
+        return {Key::Slide,start.x,dy};
+    }
+};
+
+struct Light {
+    int warm, cool;
+};
+
+// The LM3630A banks use an exponential curve. Split light output, then
+// convert each share to register codes using the FreeInk transfer function.
+inline Light mix(int brightness,int warmth) {
+    if (brightness<=0) return {};
+    int level=std::min(brightness,100)*255/100;
+    auto share=[level](int percent) {
+        if (percent<=0) return 0;
+        float code=level-5.8f*std::log(percent/100.0f)/std::log(0.85f);
+        return code<4 ? 0 : int(code+0.5f);
+    };
+    Light result{share(warmth),share(100-warmth)};
+    if (!result.warm || !result.cool) {
+        result={};
+        (warmth>=50 ? result.warm : result.cool)=std::max(4,level);
+    }
+    return result;
+}
 
 // The A4 sends a separate capacitive Back key in the touch stream. Rotate
 // the GSL coordinates and crop its inactive border using FreeInk calibration.

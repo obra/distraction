@@ -25,7 +25,7 @@ void pocketboard::pixel(int x,int y,bool black) {
 }
 void pocketboard::present(bool) {}
 void pocketboard::clear() { std::fill(pixels.begin(),pixels.end(),0); }
-void pocketboard::light(int) {}
+void pocketboard::light(int,int) {}
 void pocketboard::sleep() { assert(false); }
 static bool mounted=true;
 bool pocketboard::card() { return mounted; }

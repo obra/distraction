@@ -55,7 +55,8 @@ constexpr auto profile = BoardConfig::EEGO_A4;
 constexpr auto cardBus = SPI3_HOST;
 i2c_master_bus_handle_t bus = nullptr;
 i2c_master_dev_handle_t touch = nullptr, lamp = nullptr;
-bool touching = false, lit = false;
+Contact contact;
+bool lit = false;
 constexpr int resetPin = 3, lightPin = 12;
 
 i2c_master_dev_handle_t connect(uint8_t address) {
@@ -136,10 +137,7 @@ bool beginTouch() {
 Input finger() {
     uint8_t data[8];
     if (!readReg(touch,0x80,data,sizeof(data))) return {};
-    bool wasDown = touching;
-    touching = data[0]!=0;
-    if (wasDown || data[0]!=1) return {};
-    return glass(data[6]+256*data[7],data[4]+256*data[5]);
+    return contact.update(data[0],glass(data[6]+256*data[7],data[4]+256*data[5]));
 }
 
 bool configureLamp() {
@@ -291,16 +289,15 @@ void present(bool full) {
     turns = full ? 0 : turns+1;
 }
 
-void light(int percent) {
+void light(int percent,int warmth) {
 #if FREEINK_DEVICE_EEGO_A4
     uint32_t uid;
     if (freeink::readEegoA4Uid(uid) && freeink::eegoA4UidHasNoFrontlight(uid)) return;
     if (percent>0 && (lit || configureLamp())) {
-        // The banks use exponential brightness. Subtracting 25 codes halves
-        // each bank's output for an even warm and cool mix.
-        int level = std::max(4,std::min(percent,100)*255/100-25);
+        auto channels=mix(percent,warmth);
+        int enable=(channels.warm ? 4 : 0) | (channels.cool ? 2 : 0);
         delay(2);
-        if (writeReg(lamp,3,level) && writeReg(lamp,4,level) && writeReg(lamp,0,6)) {
+        if (writeReg(lamp,3,channels.warm) && writeReg(lamp,4,channels.cool) && writeReg(lamp,0,enable)) {
             lit = true;
             return;
         }
@@ -309,6 +306,7 @@ void light(int percent) {
     lit = false;
 #else
     (void)percent;
+    (void)warmth;
 #endif
 }
 

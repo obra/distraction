@@ -1,7 +1,7 @@
 #pragma once
 
 namespace pocketboard {
-enum class Key { None, Up, Down, Left, Right, Confirm, Back, Power, Tap };
+enum class Key { None, Up, Down, Left, Right, Confirm, Back, Power, Tap, Slide, Release };
 
 struct Input {
     Key key = Key::None;
@@ -14,7 +14,7 @@ Input poll();
 void clear();
 void pixel(int x, int y, bool black);
 void present(bool full);
-void light(int percent);
+void light(int percent, int warmth=50);
 void sleep();
 void powerOffDisplay();
 }
