@@ -1,4 +1,7 @@
 #include "radio.h"
+#if defined(EVENER_READING_CHECK) && !defined(EVENER_TRANSFER_CHECK)
+#include "../trial/japanese.h"
+#endif
 #include "microlink/taildrop.h"
 #include "microphone.h"
 #include "setup_sound.h"
@@ -604,9 +607,24 @@ void taildropWorker(void*) {
     }
 }
 
+#if defined(EVENER_READING_CHECK) && !defined(EVENER_TRANSFER_CHECK)
+struct Specimen {
+    TaskHandle_t caller = xTaskGetCurrentTaskHandle();
+    std::shared_ptr<books::Sheet> page;
+};
+#endif
+
 // Keep archive, card and raster work off the panel and networking tasks.
 // Only immutable pages cross to the display. The network task owns NVS.
-void libraryWorker(void*) {
+void libraryWorker([[maybe_unused]] void* input) {
+#if defined(EVENER_READING_CHECK) && !defined(EVENER_TRANSFER_CHECK)
+    if (input) {
+        auto& sample = *static_cast<Specimen*>(input);
+        sample.page = japanesePage();
+        ESP_LOGI("Evener","japanese_stack=%u",unsigned(uxTaskGetStackHighWaterMark(nullptr)));
+        xTaskNotifyGive(sample.caller);
+    }
+#endif
 #ifdef EVENER_HOME
     {
         // Check the on-board EPUB and page renderer without needing a card or Wi-Fi.
@@ -886,14 +904,28 @@ bool prepareRadio([[maybe_unused]] Snapshot& initial) {
     return true;
 }
 
+static bool startLibrary(void* input = nullptr) {
+    return libraryTask || xTaskCreateWithCaps(libraryWorker, "books", 65536, input, 2, &libraryTask,
+                                              MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) == pdPASS;
+}
+
+#if defined(EVENER_READING_CHECK) && !defined(EVENER_TRANSFER_CHECK)
+std::shared_ptr<books::Sheet> renderJapaneseCheck() {
+    // FreeType's raster pool alone occupies 16 KiB. All glyph rendering
+    // belongs on the Books task, including the one-boot specimen.
+    Specimen sample;
+    if (libraryTask || !startLibrary(&sample)) return {};
+    ulTaskNotifyTake(pdTRUE,portMAX_DELAY);
+    return sample.page;
+}
+#endif
+
 void startRadio() {
 #ifndef EVENER_READING_CHECK
     progress = readSettings("books");
 #endif
     auto initial = std::make_shared<books::View>();
-    if (xTaskCreateWithCaps(libraryWorker, "books", 65536, nullptr, 2, &libraryTask,
-                            MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) != pdPASS)
-        initial->error = "Unable to start Books";
+    if (!startLibrary()) initial->error = "Unable to start Books";
     else initial->opening = true;
     bookView = initial;
     auto preference = readSettings("taildrop");

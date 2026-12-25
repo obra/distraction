@@ -1,6 +1,5 @@
 #pragma once
 #include "books/layout.h"
-#include "books/zip.h"
 
 namespace evener {
 // Fixed text only. Its raster can be compared across the simulator and the

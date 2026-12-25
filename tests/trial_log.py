@@ -71,7 +71,7 @@ def reader():
                   "panel_off=1 retries=0", "panel_mv=1200 measured=1",
                   "settle_us=48020 ok=1", "erased_permille=212 clean=0",
                   "drop_map=1111 peers=7 eligible=4 installed=2", "drop_peer=1111", "transfer=denied", "transfer=accepted", "transfer=authorized", "transfer=verified", "transfer=listening",
-                  "clear_us=1450833", "panel_ready_ms=820", "board_ms=900 font_ms=103", "japanese_crc=9417d4a3 render_ms=140 panel_ms=1680",
+                  "clear_us=1450833", "panel_ready_ms=820", "board_ms=900 font_ms=103", "japanese_stack=40960", "japanese_crc=9417d4a3 render_ms=140 panel_ms=1680",
                   "turn_us=480067", "home=confirmed", "home=selected", "books=restored", "books=illustrated", "books=stored", "books=contents", "books=page",
                   "book_ms=21 hit=1 card=1 stack=44000"):
         assert status("I (28) Evener: " + event + " private-title") == event

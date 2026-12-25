@@ -1,5 +1,6 @@
 #include "books/layout.h"
 #include "../trial/japanese.h"
+#include "books/zip.h"
 #include "screen.h"
 #include "typefaces.h"
 #include "books/images.h"

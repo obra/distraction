@@ -42,7 +42,7 @@ def status(line):
                        r"panel_off=[01] retries=[0-2]|panel_mv=\d{3,4} measured=[01]|"
                        r"settle_us=\d{1,8} ok=[01]|erased_permille=\d{1,4} clean=[01]|"
                        r"clear_us=\d{1,8}|panel_ready_ms=\d{1,5}|board_ms=\d{1,5} font_ms=\d{1,5}|"
-                       r"japanese_crc=[0-9a-f]{8} render_ms=\d{1,5} panel_ms=\d{1,5}|"
+                       r"japanese_stack=\d{1,6}|japanese_crc=[0-9a-f]{8} render_ms=\d{1,5} panel_ms=\d{1,5}|"
                        r"ink_us=\d{1,8} expand=\d{1,8} power=\d{1,8} wave=\d{1,8}|turn_us=\d{1,8})\b", line)
     if timing:
         return timing[1]

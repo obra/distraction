@@ -5,6 +5,9 @@
 namespace evener {
 bool prepareRadio(Snapshot& initial);
 void startRadio();
+#if defined(EVENER_READING_CHECK) && !defined(EVENER_TRANSFER_CHECK)
+std::shared_ptr<books::Sheet> renderJapaneseCheck();
+#endif
 bool loadEditionStyle(books::Format& format);
 void saveEditionStyle(const books::Format& format);
 #ifdef EVENER_HOME

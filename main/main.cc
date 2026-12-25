@@ -1,7 +1,7 @@
 #include "radio.h"
 #ifdef EVENER_READING_CHECK
 #include "../trial/reading_check.h"
-#include "../trial/japanese.h"
+#include "books/zip.h"
 #endif
 #include "typefaces.h"
 #include "plus_hal.h"
@@ -64,7 +64,7 @@ void confirmDisplay() {
 #if defined(EVENER_READING_CHECK) && !defined(EVENER_TRANSFER_CHECK)
 bool checkJapanese(uint8_t* native) {
     auto start = esp_timer_get_time();
-    auto page = japanesePage();
+    auto page = renderJapaneseCheck();
     if (!page || !Screen::rotate(page->ink.data(),native)) return false;
     const auto crc = mz_crc32(0,native,Screen::nativeBytes);
     const auto rendered = esp_timer_get_time();
