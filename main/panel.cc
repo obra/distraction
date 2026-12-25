@@ -59,9 +59,10 @@ struct PanelPage {
         if (!source->pictures.empty()) return false;
         for (int y=top; y<bottom; ++y) {
             int i = y*stride;
+            uint8_t inverted = 0xff;
             for (int x=0; x<stride-1; ++x, ++i)
-                if ((pixels[i]^page[i]) != 0xff) return false;
-            if (((pixels[i]^page[i]) & 0xf0) != 0xf0) return false;
+                inverted &= pixels[i]^page[i];
+            if (inverted != 0xff || ((pixels[i]^page[i]) & 0xf0) != 0xf0) return false;
         }
         return true;
     }
