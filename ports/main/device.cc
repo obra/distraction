@@ -2,6 +2,9 @@
 #include "microlink/taildrop.h"
 #include "esp_log.h"
 #include "esp_system.h"
+#ifdef EEGO_A4_TRIAL
+#include "esp_ota_ops.h"
+#endif
 #include <algorithm>
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
@@ -79,8 +82,34 @@ bool save(const char* name,const std::string& bytes) {
 }
 }
 
+#ifdef EEGO_A4_TRIAL
+// The installed loader may leave NEW images selected across resets. Retire
+// only the trial entry while it runs, before initializing the peripherals.
+static bool selectFallback() {
+    const auto* running=esp_ota_get_running_partition();
+    const auto* fallback=esp_partition_find_first(ESP_PARTITION_TYPE_APP,ESP_PARTITION_SUBTYPE_APP_OTA_0,nullptr);
+    esp_ota_img_states_t state;
+    if (!running || running->subtype!=ESP_PARTITION_SUBTYPE_APP_OTA_1 ||
+        running->address!=0x650000 || running->size!=0x640000 ||
+        !fallback || fallback->address!=0x10000 || fallback->size!=0x640000 ||
+        esp_ota_get_app_partition_count()!=2 || esp_ota_get_boot_partition()!=running ||
+        esp_ota_get_state_partition(running,&state)!=ESP_OK ||
+        (state!=ESP_OTA_IMG_NEW && state!=ESP_OTA_IMG_PENDING_VERIFY)) return false;
+
+    // IDF verifies the other image before invalidating this one without rebooting.
+    return esp_ota_mark_app_invalid_rollback()==ESP_OK && esp_ota_get_boot_partition()==fallback;
+}
+#endif
+
 extern "C" void app_main() {
     using namespace pocketboard;
+#ifdef EEGO_A4_TRIAL
+    if (!selectFallback()) {
+        ESP_LOGE("Distraction","A4 trial could not verify fallback");
+        return;
+    }
+    ESP_LOGI("Distraction","A4 trial running in app1, next boot app0");
+#endif
     if (nvs_flash_init()!=ESP_OK || sodium_init()<0 || !begin()) {
         ESP_LOGE("Distraction","Startup failed. Storage left intact.");
         return;
@@ -91,6 +120,9 @@ extern "C" void app_main() {
     folio::Canvas screen{552,768};
     light(std::clamp(std::atoi(folio::load("lamp").c_str()),0,100));
 #endif
+    ESP_LOGI("Distraction","card=%d internal=%u psram=%u",int(card()),
+             unsigned(heap_caps_get_free_size(MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT)),
+             unsigned(heap_caps_get_free_size(MALLOC_CAP_SPIRAM)));
     folio::Desk desk(screen,"/sdcard");
     ml_taildrop_enable(card());
 #if FREEINK_DEVICE_EEGO_A4

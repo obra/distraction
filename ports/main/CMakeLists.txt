@@ -8,6 +8,7 @@ idf_component_register(
          "${shared}/reader.cc" "${shared}/pairing.cc" "${shared}/wire.cc" "${shared}/network.cc"
          "${root}/tools/draft.cc"
     INCLUDE_DIRS "." "${root}/vendor/md4c/src" "${shared}" "${shared}/books" "${root}/tools" "${root}/vendor/qr/c" "${wifi}"
+    PRIV_REQUIRES app_update
     REQUIRES freeink-sdk fatfs sdmmc esp_driver_gpio esp_driver_spi esp_driver_sdspi esp_driver_i2c
              esp_adc esp_timer esp_hw_support nvs_flash plus_font esp_wifi esp_event esp_netif
              lwip mbedtls camm2325__microlink espressif__cjson espressif__libsodium)
