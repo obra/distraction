@@ -1,4 +1,5 @@
 #include "desk.h"
+#include "archive.h"
 #include <cassert>
 #include <fstream>
 #include <functional>
@@ -162,6 +163,38 @@ static void exercisePaper(uint16_t port,const std::string& root) {
     assert(pixels!=lead);
     press({Key::Up});
     assert(pixels==lead);
+#if FREEINK_DEVICE_EEGO_A4
+    press({Key::Confirm});
+    selectRow(press,4); // Sync
+    selectRow(press,2); // 16 MiB
+    assert(records["budget"]=="16");
+    for (int i=0;i<160;++i) desk.tick(2500+500*i);
+    connected=false;
+    evener::Archive card;
+    assert(card.mount(root,evener::Hub::restore(records["edition"]),16));
+    assert(card.completed && card.posts.size()==132 && card.paper);
+    auto photo=card.image(card.paper->sections.at(8));
+    assert(photo);
+    Desk offline({width,height},root,evener::Wire{port});
+    auto tap=[&](Input key) { assert(offline.input(key)); offline.draw(); };
+    offline.draw();
+    selectRow(tap,1);
+    assert(pixels==lead);
+    tap({Key::Confirm});
+    selectRow(tap,3);
+    assert(!offline.reading());
+    selectRow(tap,0);
+    assert(offline.reading() && pixels!=lead);
+    auto story=pixels;
+    tap({Key::Confirm});
+    selectRow(tap,1); // first listed citation
+    assert(offline.reading() && pixels!=story);
+    tap({Key::Confirm});
+    selectRow(tap,1); // mark just this source
+    assert(pixels==story);
+    connected=true;
+    for (int i=0;i<160;++i) offline.tick(90000+500*i);
+#else
     press({Key::Confirm});
     selectRow(press,3);
     assert(!desk.reading());
@@ -174,6 +207,7 @@ static void exercisePaper(uint16_t port,const std::string& root) {
     press({Key::Confirm});
     selectRow(press,3);
     assert(desk.reading());
+#endif
 }
 
 int main(int argc,char** argv) {

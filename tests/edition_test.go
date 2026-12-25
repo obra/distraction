@@ -177,7 +177,7 @@ Three boats are bringing books to the little libraries along the coast. The last
 	publisher := &railwayPublisher{}
 	var recentContinuations, batches, warmBatches atomic.Int32
 	var slow atomic.Bool
-	if !portable {
+	if !portable || os.Getenv("BOARD") != "x4" {
 		path := filepath.Join(filepath.Dir(os.Getenv("METALIO_TEST")), "..", "main", "generated", "railway.epub")
 		book, err := zip.OpenReader(path)
 		if err != nil {
