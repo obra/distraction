@@ -33,7 +33,34 @@ int main() {
             assert(erasedPaper(&before, &after, 1) == 500u * (left + right));
         }
     }
+    PageKeys keys;
+    assert(!keys.pressed(true, false, PageKeys::previous, 0, 0));
+    assert(!keys.pressed(false, false, PageKeys::previous, 0, 20000));
+    assert(!keys.pressed(false, false, PageKeys::previous, 0, 60000));
+    assert(keys.pressed(true, false, PageKeys::previous, 0, 80000));
+    assert(!keys.pressed(true, false, PageKeys::previous, 0, 100000));
+    // Chords, a direction with no page, a missed poll and a lock invalidate the hint.
+    auto press = [&](bool up, bool down, uint8_t mask, uint32_t epoch, int64_t elapsed) {
+        PageKeys reader;
+        assert(!reader.pressed(false, false, mask, 1, 0));
+        assert(!reader.pressed(false, false, mask, 1, 40000));
+        return reader.pressed(up, down, mask, epoch, elapsed);
+    };
+    assert(press(false, true, PageKeys::next, 1, 60000));
+    assert(!press(true, true, 3, 1, 60000));
+    assert(!press(false, true, PageKeys::previous, 1, 60000));
+    assert(!press(false, true, PageKeys::next, 1, 170000));
+    assert(!press(false, true, PageKeys::next, 2, 60000));
+    assert(!press(false, true, 0, 1, 60000));
+
     PanelRefresh paper;
+    paper.primed(100);
+    assert(!paper.expired(40100) && paper.expired(150100));
+    assert(!paper.settle(150100));  // A canceled key cannot generate a scan.
+    paper.primed(200000);
+    paper.presented(240000, 30, false);
+    assert(!paper.expired(350000) && paper.settle(490000));
+    paper.presented(500000, 0, true);
     paper.presented(0, 100, false);
     assert(!paper.settle(249999));
     paper.presented(200000, 50, false);

@@ -1,4 +1,5 @@
 #include "radio.h"
+#include "paper.h"
 #ifdef EVENER_READING_CHECK
 #include "../trial/reading_check.h"
 #include "books/zip.h"
@@ -341,6 +342,14 @@ void run(const plus_font::Font& font, uint8_t* portrait, uint8_t* native) {
             dirty = false;
             continue;
         }
+        uint8_t directions = 0;
+        if (screen.booksVisible() && state.books && state.books->mode == books::Mode::Reading) {
+            for (const auto& button : screen.controls()) {
+                if (button.book.op == books::Op::Previous) directions |= PageKeys::previous;
+                if (button.book.op == books::Op::Next) directions |= PageKeys::next;
+            }
+        }
+        setPageKeys(directions);
         queued = plus_hal::QueueMono(native, plus_hal::kNativeWidth, plus_hal::kNativeHeight,
                                      full, revision + 1);
         dirty = !queued;

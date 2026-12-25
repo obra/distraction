@@ -29,7 +29,12 @@
 +evener::Frontlight s_light = evener::DeviceSettings{}.light();
 +std::atomic<bool> s_touch_feedback{true};
  #ifndef PLUS_APP_WAKE_MAGIC
-@@ -219,3 +222,6 @@
+@@ -83,2 +86,4 @@
+ std::atomic<int> s_volume_delta{0};
++std::atomic<uint8_t> s_page_keys{0};
++std::atomic<bool> s_prime{false};
+ std::atomic<uint32_t> s_volume_epoch{0}, s_volume_event_epoch{0};
+@@ -219,3 +224,6 @@
      // Touch overflow and motor-queue rejection are independently diagnostic.
 -    if (feedback) { RecordActivity(uint64_t(sampled_us)); QueueMotorRequest({motor_epoch, sampled_us}); }
 +    if (feedback) {
@@ -37,7 +42,7 @@
 +        if (s_touch_feedback.load()) QueueMotorRequest({motor_epoch, sampled_us});
 +    }
  }
-@@ -350,5 +356,5 @@
+@@ -350,5 +358,5 @@
      esp_err_t err = ledc_set_duty(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_0,
 -                                 visible ? kFrontlightDimDuty : 0);
 +                                 visible ? s_light.cool : 0);
@@ -45,12 +50,25 @@
 -    if (err == ESP_OK) err = ledc_set_duty(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_1, 0);
 +    if (err == ESP_OK) err = ledc_set_duty(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_1, visible ? s_light.warm : 0);
      if (err == ESP_OK) err = ledc_update_duty(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_1);
-@@ -397,3 +403,3 @@
+@@ -397,3 +405,3 @@
      ESP_LOGI(kTag, "frontlight PWM=%luHz/10bit cool=%lu/1023 warm=0",
 -             (unsigned long)kFrontlightHz, (unsigned long)kFrontlightDimDuty);
 +             (unsigned long)kFrontlightHz, (unsigned long)s_light.cool);
      return true;
-@@ -519,2 +525,104 @@
+@@ -432,2 +440,3 @@
+     VolumeKeyState volume;
++    evener::PageKeys page_keys;
+     int64_t last_volume_sample = -1;
+@@ -476,2 +485,8 @@
+                     if (!volume_blocked && (up_down || down_down)) RecordActivity(uint64_t(sampled_at));
++                    const auto allowed = volume_blocked ? 0 : s_page_keys.load();
++                    if (page_keys.pressed(up_down, down_down, allowed, volume_epoch, sampled_at) &&
++                        !s_busy.load()) {
++                        s_prime.store(true);
++                        xTaskNotifyGive(s_display_task);
++                    }
+                     const int step = volume.Sample(up_down, down_down, volume_blocked, volume_epoch, sampled_at);
+@@ -519,2 +534,104 @@
 
 +// The panel gate serializes drive, timed release, sleep and flash. Only
 +// accepted native mono frames can leave the rails on for a following turn.
@@ -155,7 +173,7 @@
 +int64_t s_expand_start;
 +#endif
  EpdDrawError PresentNative(EpdiyHighlevelState* hl, bool requested_full,
-@@ -524,5 +632,6 @@
+@@ -524,5 +641,6 @@
      const int64_t started = esp_timer_get_time();
 +    const bool from_white = std::exchange(s_startup_white,false);
      const bool changed = std::memcmp(hl->front_fb, hl->back_fb, kGrayBytes) != 0;
@@ -163,14 +181,14 @@
 -    if(changed) for(size_t i=0;i<kGrayBytes && !gray_transition;++i) {
 +    if(changed && mode != plus_hal::DisplayMode::MonoFast) for(size_t i=0;i<kGrayBytes && !gray_transition;++i) {
          const uint8_t a=hl->front_fb[i], b=hl->back_fb[i];
-@@ -531,4 +640,4 @@
+@@ -531,4 +649,4 @@
      }
 -    // Browser reading policy: clean once on startup, then DU until the user
 -    // explicitly requests Ink. Unknown hardware state still needs recovery.
 +    // A maintenance GC16 drives the whole sheet directly. Startup, secrets
 +    // and unknown state still require the separate clear before GC16.
      bool full = requested_full || !state_known || mode==plus_hal::DisplayMode::GrayQuality;
-@@ -542,3 +651,9 @@
+@@ -542,3 +660,9 @@
              metalio_i2c1_unlock();
 -            epd_poweron();
 +#ifdef EVENER_READING_CHECK
@@ -181,7 +199,7 @@
 +            const auto driving = esp_timer_get_time();
 +#endif
              if (!epd_board_metalio_eink4_plus_tps_ok()) err = EPD_DRAW_EMPTY_LINE_QUEUE;
-@@ -546,3 +661,6 @@
+@@ -546,3 +670,6 @@
                  if (!state_known || requested_full) {
 -                    err = epd_clear_checked();
 +                    if (!from_white) err = epd_clear_checked();
@@ -189,7 +207,7 @@
 +                    ESP_LOGI(kTag, "clear_us=%u",unsigned(esp_timer_get_time()-driving));
 +#endif
                      if (err == EPD_DRAW_SUCCESS)
-@@ -551,3 +669,11 @@
+@@ -551,3 +678,11 @@
                      err=epd_hl_update_screen_full(hl,MODE_GC16,25);
 -                else err = epd_hl_update_screen(hl, use_gray ? MODE_GL16 : MODE_DU, 25);
 +                else if (use_gray) err = epd_hl_update_screen(hl, MODE_GL16, 25);
@@ -202,7 +220,7 @@
 +                    epd_hl_waveform(hl, normal);
 +                }
                  if (err != EPD_DRAW_SUCCESS) {
-@@ -561,5 +687,16 @@
+@@ -561,5 +696,16 @@
              }
 -            epd_poweroff();
 +#ifdef EVENER_READING_CHECK
@@ -220,7 +238,7 @@
      }
 +    if (err != EPD_DRAW_SUCCESS || !changed) ReleasePanel();
      state_known = err == EPD_DRAW_SUCCESS;
-@@ -576,7 +713,37 @@
+@@ -576,7 +722,37 @@
 
 +// The full DU draw leaves an exact (new << 4 | previous) image and all
 +// rows and columns enabled. Reuse it without mutating either framebuffer.
@@ -259,7 +277,7 @@
 +    xSemaphoreGive(s_panel_gate);
 +#endif
      if (!s_panel_initialized) for (;;) vTaskSuspend(nullptr);
-@@ -585,4 +752,38 @@
+@@ -585,4 +761,38 @@
      unsigned partials = 0;
 +    bool binary = false;
 +    evener::PanelRefresh paper;
@@ -299,7 +317,28 @@
 +            continue;
 +        }
          for (;;) {
-@@ -606,3 +807,6 @@
+@@ -594,2 +804,3 @@
+             const uint32_t control = s_control_requested.load(std::memory_order_acquire);
++            const bool prime = s_prime.exchange(false);
+             if (s_powered_down.load() || (!app_frame &&
+@@ -597,2 +808,16 @@
+                 xSemaphoreGive(s_frame_gate);
++                // Keep the frame slot and the key sampler available during PMIC startup.
++                // A rejected key can only leave a short power lease, never a frame.
++                if (prime && state_known && !s_warm.load() && s_page_keys.load() &&
++                    !s_pause_requested.load() && !s_powered_down.load() &&
++                    !s_power_off_event.load() && !ScreenInputBlocked()) {
++                    epd_poweron();
++                    if (epd_board_metalio_eink4_plus_tps_ok()) {
++                        paper.primed(esp_timer_get_time());
++                        s_warm.store(true);
++                    } else if (!PanelOff()) {
++                        state_known = false;
++                        s_healthy.store(false);
++                    }
++                }
+                 xSemaphoreGive(s_panel_gate);
+@@ -606,3 +831,6 @@
              const bool full = app_frame ? s_pending_full : false;
 -            const auto mode=app_frame?s_pending_mode:plus_hal::DisplayMode::Auto;
 +            const bool mono = app_frame && !s_pending_is_gray;
@@ -307,7 +346,7 @@
 +                app_frame && !mono && s_pending_mode != plus_hal::DisplayMode::MonoFast ?
 +                    s_pending_mode : plus_hal::DisplayMode::Auto;
              if (!app_frame) s_control_busy.store(true, std::memory_order_release);
-@@ -610,4 +814,7 @@
+@@ -610,4 +838,7 @@
 
 +#ifdef EVENER_READING_CHECK
 +            s_expand_start = esp_timer_get_time();
@@ -316,12 +355,12 @@
 -                plus_assets::Decode(app_assets::Lock, app_lock_start, size_t(app_lock_end - app_lock_start), hl->front_fb, kGrayBytes);
 +                plus_assets::Decode(app_assets::Lock, lock_screen.get(), evener::assets::Lock.size, hl->front_fb, kGrayBytes);
              } else if (SupportedSize(s_pending_width, s_pending_height)) {
-@@ -616,2 +823,4 @@
+@@ -616,2 +847,4 @@
                  if (s_pending_is_gray) std::memcpy(hl->front_fb, s_pending, kGrayBytes);
 +                else if (s_pending_width == kWidth)
 +                    evener::expandPanel(s_pending, hl->front_fb, kMonoBytes);
                  else ExpandMono(s_pending, s_pending_width, s_pending_height, hl->front_fb);
-@@ -619,3 +828,14 @@
+@@ -619,3 +852,14 @@
              const char* kind = app_frame ? "frame" : locked ? "LOCKSCREEN" : "RESTORE_APP";
 -            const auto err = PresentNative(hl, full, state_known, partials, kind, revision,mode);
 +            const unsigned erased = mode == plus_hal::DisplayMode::MonoFast && state_known && !full ?
@@ -337,7 +376,7 @@
 +            if (erased) ESP_LOGI(kTag, "erased_permille=%u clean=%d", erased, int(!partials));
 +#endif
              if (app_frame) {
-@@ -697,6 +917,9 @@
+@@ -697,6 +941,9 @@
      s_init_attempted = true;
 -    if (!plus_assets::Validate(app_assets::Lock, size_t(app_lock_end - app_lock_start)) ||
 -        !plus_assets::Validate(app_assets::Deep, size_t(app_deep_end - app_deep_start)))
@@ -350,24 +389,28 @@
 +        !plus_assets::Validate(app_assets::Deep, evener::assets::Deep.size))
 +        return Fail(error, "invalid power screen");
      s_frame_gate = xSemaphoreCreateMutex();
-@@ -1015,2 +1238,3 @@
+@@ -1015,2 +1262,3 @@
      if (ok) { panel = TakeUntil(s_panel_gate, deadline); ok = panel; }
 +    if (ok) ReleasePanel();
      if (ok) { aux = TakeUntil(s_aux_gate, deadline); ok = aux; }
-@@ -1070,3 +1294,3 @@
+@@ -1070,3 +1318,3 @@
          EpdiyHighlevelState* state = MetalioEpd_Hl();
 -        if (locked) plus_assets::Decode(app_assets::Lock, app_lock_start, size_t(app_lock_end - app_lock_start), state->front_fb, kGrayBytes);
 +        if (locked) plus_assets::Decode(app_assets::Lock, lock_screen.get(), evener::assets::Lock.size, state->front_fb, kGrayBytes);
          else if (SupportedSize(s_pending_width, s_pending_height)) {
-@@ -1092,3 +1316,3 @@
+@@ -1092,3 +1340,3 @@
      EpdiyHighlevelState* hl = MetalioEpd_Hl();
 -    plus_assets::Decode(app_assets::Deep, app_deep_start, size_t(app_deep_end - app_deep_start), hl->front_fb, kGrayBytes);
 +    plus_assets::Decode(app_assets::Deep, sleep_screen.get(), evener::assets::Deep.size, hl->front_fb, kGrayBytes);
      bool state_known = s_healthy.load();
-@@ -1142 +1366,28 @@
+@@ -1142 +1390,32 @@
  } // namespace plus_hal
 +
 +namespace evener {
++void setPageKeys(uint8_t directions) {
++    s_page_keys.store(directions);
++}
++
 +bool applySettings(DeviceSettings settings, uint8_t interval) {
 +    if (!settings.valid() || !s_ready.load() || s_pause_requested.load() || s_powered_down.load() ||
 +        xSemaphoreTake(s_aux_gate, pdMS_TO_TICKS(200)) != pdTRUE) return false;
