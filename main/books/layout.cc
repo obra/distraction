@@ -13,9 +13,15 @@ namespace books {
 namespace {
 using namespace evener;
 using namespace plus_font;
-constexpr int top = 66, bottom = 1140;
-constexpr int headingGap = 14;
+constexpr int top = 66;
+#if FREEINK_DEVICE_EEGO_A4
+constexpr int bottom = Sheet::height-90;
+constexpr int margins[] = {14, 28, 42};
+#else
+constexpr int bottom = 1140;
 constexpr int margins[] = {26, 42, 64};
+#endif
+constexpr int headingGap = 14;
 
 const Font& face(const Block& b, size_t offset, int em) {
     if (!b.baseline.empty() && b.baseline[offset]) return Label();
@@ -125,13 +131,13 @@ std::shared_ptr<Sheet> Layout::illustration(Publication& book, const std::string
 bool Layout::fontReady() const { return fonts && fonts->ready; }
 
 void Layout::compose(const Chapter& chapter, Format format, size_t section,
-                     Publication* book, const std::string& root) {
+                     Publication* book, const std::string& root, int firstInset) {
     fonts.reset();
     fonts = std::make_shared<Fonts>(chapter,format.font,book,root);
     pages.clear();
     style = format;
     Widths widths;
-    int y = top;
+    int y = top + firstInset;
     const int em = style.pixels(), margin = margins[style.margin];
     const auto& body = bodyFace(style.font,em,true);
     const int bodyLeading = std::max<int>(body.metrics().line_height,em+6+style.leading*6);
@@ -275,7 +281,7 @@ std::shared_ptr<Sheet> Layout::specimen(Publication& book) const {
             auto glyph = fonts->lookup(b,j,1,em);
             width += glyph ? glyph->advance : widths(face(b,j,em),b.text.data()+j,1);
         }
-        page.lines.push_back({i,0,b.text.size(),std::max(0,(Sheet::width-width)/2),1080+int(i)*leading,0,0});
+        page.lines.push_back({i,0,b.text.size(),std::max(0,(Sheet::width-width)/2),Sheet::height-136+int(i)*leading,0,0});
     }
     preview.pages.push_back(std::move(page));
     return preview.render(book,sample,0);

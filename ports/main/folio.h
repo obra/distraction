@@ -23,6 +23,9 @@ struct Canvas {
     void heading(const std::string& label);
     void button(const Hit& hit, bool selected);
     void qr(const std::string& value);
+#if FREEINK_DEVICE_EEGO_A4
+    void sheet(const books::Sheet& page);
+#endif
     size_t passage(const std::string& title, std::string_view content, const books::Format& f,
                    unsigned percent);
 };

@@ -28,7 +28,12 @@ struct Hit {
     std::string target;
 };
 struct Sheet {
-    static constexpr int width = 684, height = 1216, stride = (width+7)/8;
+#if FREEINK_DEVICE_EEGO_A4
+    static constexpr int width = 552, height = 768;
+#else
+    static constexpr int width = 684, height = 1216;
+#endif
+    static constexpr int stride = (width+7)/8;
     std::vector<unsigned char> ink = std::vector<unsigned char>(stride*height);
     std::vector<Hit> links;
     std::vector<Hit> pictures;
@@ -47,7 +52,7 @@ class Layout {
 public:
     std::vector<Page> pages;
     void compose(const Chapter& chapter, Format format, size_t section = 0,
-                 Publication* book = nullptr, const std::string& root = {});
+                 Publication* book = nullptr, const std::string& root = {}, int firstInset = 0);
     bool fontReady() const;
     std::shared_ptr<Sheet> specimen(Publication& book) const;
     std::shared_ptr<Sheet> illustration(Publication& book, const std::string& path) const;

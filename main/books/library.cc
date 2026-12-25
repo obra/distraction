@@ -351,6 +351,7 @@ Library::CachedPage& Library::pageImage(size_t page) {
     return cache.emplace(page,CachedPage{std::move(sheet),{}}).first->second;
 }
 
+#if !FREEINK_DEVICE_EEGO_A4
 void Library::prepare() {
     if (view.mode != Mode::Reading || !view.sheet) return;
     // Publish demand renders immediately. Prepare both directions and a
@@ -368,6 +369,7 @@ void Library::prepare() {
         // support ordinary rotation without a prepared panel image.
     }
 }
+#endif
 
 void Library::follow(const std::string& path) {
     auto idx = book->index(path);

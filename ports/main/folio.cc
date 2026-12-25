@@ -69,6 +69,14 @@ void Canvas::qr(const std::string& value) {
             fill(left+x*cell,137+y*cell,cell,cell);
 }
 
+#if FREEINK_DEVICE_EEGO_A4
+void Canvas::sheet(const books::Sheet& page) {
+    for (int y=0;y<height;++y)
+        for (int x=0;x<width;++x)
+            if (page.ink[y*page.stride+x/8] & (128>>(x%8))) pixel(x,y,true);
+}
+#endif
+
 size_t Canvas::passage(const std::string& title, std::string_view content, const books::Format& f,
                        unsigned percent) {
     text(Sans(26,true),18,39,title,width-124);
