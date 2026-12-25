@@ -1,6 +1,8 @@
 #pragma once
 #include "folio.h"
+#if FREEINK_DEVICE_X4
 #include "volume.h"
+#endif
 #include "link.h"
 #include "reader.h"
 #include "edition.h"
@@ -41,7 +43,13 @@ private:
     size_t focus = 0;
     bool menu = false;
     std::string code, url;
+#if FREEINK_DEVICE_X4
     pocketbooks::Volume book;
+#else
+    books::Library book;
+    books::View bookView;
+    int64_t saveAt = 0;
+#endif
     std::vector<size_t> earlier;
     size_t offset = 0, next = 0, total = 0;
     books::Format bookType, newsType;
@@ -56,7 +64,16 @@ private:
     void add(std::string label, std::function<void()> action, std::string detail = {});
     void list();
     void library();
+#if FREEINK_DEVICE_X4
     void openBook(std::string path);
+#else
+    void bookAction(books::Op action, size_t index = 0);
+    bool bookList() const;
+    bool bookMore(bool forward);
+    void bookMenu();
+    void bookPage();
+    bool bookHit(pocketboard::Input tap);
+#endif
     void bookmark();
     void type();
     void news();

@@ -58,18 +58,29 @@ Desk::Desk(Canvas canvas, std::string folder, Wire transport)
 void Desk::show(View target) {
     if (target==View::Network || target==View::Files || target==View::Evener || target==View::Edition)
         pocketlink::begin();
+    note.clear();
     if (view==View::Books && target!=View::Books) bookmark();
     if (view==View::Files && target!=View::Files) receive(false);
     view=target;
     entry=Entry::None;
     focus=0;
     menu=false;
-    note.clear();
+#if FREEINK_DEVICE_EEGO_A4
+    if (view==View::Library) bookAction(books::Op::Shelf);
+    if (view==View::Type && origin==View::Books) bookAction(books::Op::Type);
+    if (view==View::Books && bookView.mode==books::Mode::Type) bookAction(books::Op::Read);
+    if (view==View::Home) {
+        bookView={};
+        book={};
+    }
+#endif
 }
 
+#if FREEINK_DEVICE_X4
 void Desk::bookmark() {
     if (!name.empty()) save("book",std::to_string(offset)+"\n"+name);
 }
+#endif
 
 void Desk::sleep() {
     if (view==View::Files) return;
@@ -82,6 +93,14 @@ void Desk::sleep() {
 }
 
 void Desk::back() {
+#if FREEINK_DEVICE_EEGO_A4
+    if (view==View::Library && !bookView.folder.empty()) { bookAction(books::Op::Parent); return; }
+    if (bookList() && view==View::Type) { bookAction(books::Op::Type); return; }
+    if (view==View::Books && (bookList() || bookView.mode==books::Mode::Illustration)) {
+        bookAction(books::Op::Read);
+        return;
+    }
+#endif
     if (view==View::Review && !menu) { menu=true;focus=0;return; }
     if (menu) { menu=false; focus=0; return; }
     if (!url.empty() && view==View::Edition) news(News::Cancel);
@@ -98,6 +117,7 @@ void Desk::add(std::string label, std::function<void()> action, std::string deta
     items.push_back({std::move(label),std::move(detail),std::move(action)});
 }
 
+#if FREEINK_DEVICE_X4
 void Desk::openBook(std::string path) {
     if (!card()) { note="Insert a microSD card."; return; }
     auto folder=root+"/.distraction";
@@ -136,6 +156,7 @@ void Desk::library() {
         add(file==":railway" ? "The Tidal Railway" : file.substr(0,file.size()-5),
             [this,file]{openBook(file);},file==recent ? "Continue reading" : file==":railway" ? "Sample book" : "EPUB");
 }
+#endif
 
 void Desk::type() {
     title="Reading style";
@@ -143,6 +164,9 @@ void Desk::type() {
     auto option=[&](std::string label,std::string value,books::Op op,size_t i) {
         add(label,[this,op,i]{
             bool paper=origin!=View::Books;
+#if FREEINK_DEVICE_EEGO_A4
+            if (!paper) { bookAction(op,i); return; }
+#endif
             auto& selected=paper ? newsType : bookType;
             selected=books::adjusted(selected,{op,i},paper);
             auto stored=books::ReadingSettings(selected);
@@ -161,6 +185,15 @@ void Desk::type() {
     option("Alignment",f.justified ? "Justified" : "Left",books::Op::Justify,!f.justified);
     option("First line",std::to_string(f.indent+1)+" / 3",books::Op::Indent,(f.indent+1)%3);
     option("Paragraph gap",std::to_string(f.paragraph+1)+" / 3",books::Op::Paragraph,(f.paragraph+1)%3);
+#if FREEINK_DEVICE_EEGO_A4
+    if (origin==View::Books) {
+        option("Soft hyphens",f.hyphens ? "On" : "Off",books::Op::Hyphens,!f.hyphens);
+        add("All typefaces",[this]{bookAction(books::Op::Fonts);},"Built-in, publisher and card fonts");
+    }
+    option("Compact","",books::Op::Preset,0);
+    option("Standard","",books::Op::Preset,1);
+    option("Spacious","",books::Op::Preset,2);
+#endif
 }
 
 static std::string prose(const std::string& source) {
@@ -442,6 +475,9 @@ void Desk::list() {
     items.clear();
     code.clear();
     url.clear();
+#if FREEINK_DEVICE_EEGO_A4
+    if (bookList()) { library(); return; }
+#endif
     switch (view) {
         case View::Home:
             title="Distraction";
@@ -484,8 +520,12 @@ void Desk::list() {
             break;
         case View::Library: library(); break;
         case View::Books:
+#if FREEINK_DEVICE_X4
             title=name==":railway" ? "The Tidal Railway" : name;
             if (menu) add("Back to library",[this]{show(View::Library);});
+#else
+            bookMenu();
+#endif
             break;
         case View::Type: type(); break;
         case View::Review: review(); break;
@@ -516,18 +556,21 @@ bool Desk::reading() {
 }
 
 void Desk::page() {
-    std::string buffer;
-    std::string_view body=passage;
     if (view==View::Books) {
-        buffer=book.read(offset,4096);
-        body=buffer;
+#if FREEINK_DEVICE_X4
+        auto buffer=book.read(offset,4096);
+        next=offset+screen.passage(title,buffer,bookType,total ? 100*uint64_t(offset)/total : 0);
+#else
+        bookPage();
+        if (bookView.mode==books::Mode::Illustration) return;
+#endif
     } else {
+        std::string_view body=passage;
         if (view==View::Edition && edition->view()->article) body=edition->view()->article->text;
         if (offset>body.size()) offset=0;
         body.remove_prefix(offset);
+        next=offset+screen.passage(title,body,newsType,total ? 100*uint64_t(offset)/total : 0);
     }
-    auto& f=view==View::Books ? bookType : newsType;
-    next=offset+screen.passage(title,body,f,total ? 100*uint64_t(offset)/total : 0);
     int y=screen.height-80;
     screen.fill(16,y-1,screen.width-32,1);
 #if FREEINK_DEVICE_X4
@@ -544,7 +587,8 @@ void Desk::page() {
     }
     screen.button({0,y,w,78,"Menu"},false);
     screen.button({w,y,w,78,view==View::Evener ? "Reply" : "Aa"},false);
-    screen.button({2*w,y,w,78,next<total ? "Next" : "Options"},false);
+    bool more=view==View::Books ? bookView.next : next<total;
+    screen.button({2*w,y,w,78,more ? "Next" : "Options"},false);
 #endif
 }
 
@@ -594,7 +638,10 @@ void Desk::draw() {
     }
     screen.fill(15,y,screen.width-30,1);
     screen.button({0,y,w,76,"Back"},false);
-    if (items.size()>6) {
+    if (bookList()) {
+        if (bookView.previous) screen.button({w,y,w,76,"Earlier"},false);
+        if (bookView.next) screen.button({2*w,y,w,76,"More"},false);
+    } else if (items.size()>6) {
         screen.button({w,y,w,76,focus>=6 ? "Earlier" : ""},false);
         screen.button({2*w,y,w,76,focus/6+1<(items.size()+5)/6 ? "More" : ""},false);
     } else if (!url.empty()) screen.button({2*w,y,w,76,items.front().title},false);
@@ -602,6 +649,9 @@ void Desk::draw() {
 }
 
 bool Desk::turn(bool forward) {
+#if FREEINK_DEVICE_EEGO_A4
+    if (view==View::Books) return bookMore(forward);
+#endif
     if (forward) {
         if (next<=offset || next>=total) return false;
         if (earlier.size()==128) earlier.erase(earlier.begin());
@@ -616,8 +666,11 @@ bool Desk::turn(bool forward) {
             // After reopening, find the last page ending at the saved anchor.
             size_t start=offset>4096 ? offset-4096 : 0;
             std::string before;
+#if FREEINK_DEVICE_X4
             if (view==View::Books) before=book.read(start,offset-start);
-            else if (view==View::Edition && edition->view()->article)
+            else
+#endif
+            if (view==View::Edition && edition->view()->article)
                 before=edition->view()->article->text.substr(start,offset-start);
             else before=passage.substr(start,offset-start);
             if (before.empty()) return false;
@@ -660,6 +713,9 @@ bool Desk::input(Input input) {
     }
     if (k==Key::Back) { back(); return true; }
     if (reading()) {
+#if FREEINK_DEVICE_EEGO_A4
+        if (view==View::Books && bookHit(input)) return true;
+#endif
         if (view==View::Review) {
             if (k==Key::Up || k==Key::Left || (k==Key::Tap && input.x<screen.width/3)) return turn(false);
             if (k==Key::Tap && input.x<2*screen.width/3) {
@@ -674,7 +730,11 @@ bool Desk::input(Input input) {
         if (k==Key::Tap) {
             if (input.y>=screen.height-80) {
                 if (input.x>=2*screen.width/3) {
+#if FREEINK_DEVICE_EEGO_A4
+                    if (view==View::Books ? bookView.next : next<total) return turn(true);
+#else
                     if (next<total) return turn(true);
+#endif
                 } else if (input.x>=screen.width/3) {
                     if (view==View::Evener) edit(Entry::Message);
                     else {origin=view; show(View::Type);}
@@ -704,6 +764,12 @@ bool Desk::input(Input input) {
         }
         k=!url.empty() ? Key::Confirm : input.x<2*screen.width/3 ? Key::Left : Key::Right;
     }
+#if FREEINK_DEVICE_EEGO_A4
+    if (bookList()) {
+        if (k==Key::Left || (k==Key::Up && !focus)) return bookMore(false);
+        if (k==Key::Right || (k==Key::Down && focus+1==items.size())) return bookMore(true);
+    }
+#endif
     if (items.empty()) return false;
     if (k==Key::Tap) {
         if (input.y<92 || input.y>=92+6*94 || !url.empty()) return false;
@@ -725,6 +791,9 @@ bool Desk::input(Input input) {
 
 bool Desk::tick(int64_t time) {
     now=time;
+#if FREEINK_DEVICE_EEGO_A4
+    if (saveAt && now>=saveAt) bookmark();
+#endif
     auto status=pocketlink::status();
     bool dirty=(view==View::Home || view==View::Network) && status!=network;
     network=status;

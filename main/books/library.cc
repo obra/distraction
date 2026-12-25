@@ -126,8 +126,9 @@ std::string Library::filename(const std::string& path) const {
     return path == sample ? path : root+"/"+path;
 }
 
-View Library::catalog(std::string directory, const std::string& saved) {
+View Library::catalog(std::string directory, const std::string& saved, Format format) {
     root = std::move(directory);
+    view.format = std::move(format);
     view.card = !root.empty();
     if (!saved.empty() && !restore(saved)) view.error = "Reading history unavailable";
     scan();

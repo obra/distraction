@@ -83,7 +83,7 @@ struct View {
 };
 class Library {
 public:
-    View catalog(std::string root, const std::string& saved);
+    View catalog(std::string root, const std::string& saved, Format format = {});
     View act(Request request);
     void prepare();
     void received(const std::string& file);

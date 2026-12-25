@@ -16,9 +16,11 @@ using namespace plus_font;
 constexpr int top = 66;
 #if FREEINK_DEVICE_EEGO_A4
 constexpr int bottom = Sheet::height-90;
+constexpr int illustrationHeight = 200;
 constexpr int margins[] = {14, 28, 42};
 #else
 constexpr int bottom = 1140;
+constexpr int illustrationHeight = 255;
 constexpr int margins[] = {26, 42, 64};
 #endif
 constexpr int headingGap = 14;
@@ -153,7 +155,7 @@ void Layout::compose(const Chapter& chapter, Format format, size_t section,
         bool heading = b.style == Style::Heading || b.style == Style::Subheading;
         if (b.newPage) y = top;
         if (!b.media.empty()) {
-            int height = chapter.blocks.size() == 1 ? bottom-top : 255;
+            int height = chapter.blocks.size() == 1 ? bottom-top : illustrationHeight;
             if (y+height > bottom) y = top;
             place({i, 0, 0, margin, y, height, 0});
             y += height+14;

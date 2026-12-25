@@ -1,15 +1,15 @@
 get_filename_component(root "${CMAKE_CURRENT_LIST_DIR}/../.." ABSOLUTE)
 set(shared "${root}/main")
 if(IDF_TARGET STREQUAL "esp32s3")
-    set(books "${shared}/books/type.cc" "${shared}/books/epub.cc" "${shared}/books/library.cc"
+    set(books "books.cc" "${shared}/books/type.cc" "${shared}/books/epub.cc" "${shared}/books/library.cc"
               "${shared}/books/layout.cc" "${shared}/books/images.c" "${root}/vendor/pugixml/src/pugixml.cpp"
               "${shared}/packed.cc" "${shared}/generated/packed.cc")
 else()
-    set(books "${shared}/generated/reading.cc")
+    set(books "volume.cc" "${shared}/generated/reading.cc")
 endif()
 set(wifi "${root}/vendor/metalio/tools/firmware-pocket-skill/metalio-plus-firmware/skills/pocket-integration/assets/wifi-standard")
 idf_component_register(
-    SRCS "device.cc" "desk.cc" "volume.cc" "link.cc" "board.cc" "${shared}/markdown.cc" "${root}/vendor/md4c/src/md4c.c" "folio.cc" "${shared}/tunnel.cc" "${shared}/taildrop.cc" "${shared}/generated/railway.cc"
+    SRCS "device.cc" "desk.cc" "link.cc" "board.cc" "${shared}/markdown.cc" "${root}/vendor/md4c/src/md4c.c" "folio.cc" "${shared}/tunnel.cc" "${shared}/taildrop.cc" "${shared}/generated/railway.cc"
          ${books} "${shared}/books/codec.c" "${root}/vendor/qr/c/qrcodegen.c"
          "${shared}/archive.cc" "${shared}/edition.cc" "${shared}/edition_sync.cc"
          "${shared}/reader.cc" "${shared}/pairing.cc" "${shared}/wire.cc" "${shared}/network.cc"

@@ -25,14 +25,14 @@ case "${BOARD:-a4}" in
     a4)
         target="-DEEGO_A4_TRIAL=1 -DFREEINK_DEVICE_EEGO_A4=1 -DFREEINK_DEVICE_X4=0 -DEVENER_PACKED_ASSETS -DPUGIXML_NO_XPATH"
         make build-host/type/libbook_type.a build-host/images.o build-host/xml.o
-        books="-I vendor/freetype/include -I vendor/pugixml/src main/books/type.cc main/books/library.cc
+        books="-I vendor/freetype/include -I vendor/pugixml/src ports/main/books.cc main/books/type.cc main/books/library.cc
             main/books/epub.cc main/books/layout.cc main/generated/packed.cc main/packed.cc
             build-host/images.o build-host/xml.o build-host/type/libbook_type.a" ;;
-    x4) target="-DFREEINK_DEVICE_X4=1"; books="main/generated/reading.cc" ;;
+    x4) target="-DFREEINK_DEVICE_X4=1"; books="ports/main/volume.cc main/generated/reading.cc" ;;
     *) echo "Set BOARD to a4 or x4" >&2; exit 1 ;;
 esac
 c++ $flags $target "-DPOCKETLINK_DEVICE_NAME=\"distraction-${BOARD:-a4}\"" -DEDITION_HOST='"100.64.0.8"' -DEDITION_SITE='"edition.example"' -I main -I main/books -I ports/main -I tools -I vendor/qr/c -I "$font/include" -I "$wifi" -I "$json" -I "$sodium/include" -I vendor/md4c/src \
-  ports/tests/desk.cc ports/main/folio.cc ports/main/desk.cc ports/main/volume.cc main/generated/railway.cc $books \
+  ports/tests/desk.cc ports/main/folio.cc ports/main/desk.cc main/generated/railway.cc $books \
   "$font/plus_font.cc" main/reader.cc main/pairing.cc main/wire.cc main/edition.cc main/archive.cc main/edition_sync.cc main/markdown.cc tools/draft.cc \
   build-host/folio-json.o build-host/folio-md.o build-host/folio-qr.o build-host/codec.o "$sodium/lib/libsodium.a" -o build-host/desk-test
 build-host/desk-test
