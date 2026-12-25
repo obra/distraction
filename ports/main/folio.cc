@@ -70,10 +70,10 @@ void Canvas::qr(const std::string& value) {
 }
 
 #if FREEINK_DEVICE_EEGO_A4
-void Canvas::sheet(const books::Sheet& page) {
-    for (int y=0;y<height;++y)
+void Canvas::sheet(const books::Sheet& page, int first, int y, int rows) {
+    for (int i=0;i<rows && first+i<page.height && y+i<height;++i)
         for (int x=0;x<width;++x)
-            if (page.ink[y*page.stride+x/8] & (128>>(x%8))) pixel(x,y,true);
+            if (page.ink[(first+i)*page.stride+x/8] & (128>>(x%8))) pixel(x,y+i,true);
 }
 #endif
 

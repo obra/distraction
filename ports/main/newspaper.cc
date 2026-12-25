@@ -247,6 +247,18 @@ bool Newspaper::turn(bool next) {
     return true;
 }
 
+std::shared_ptr<books::Sheet> Newspaper::sheet(const books::Format& type) {
+    if (layout.pages.empty() || format!=type) {
+        format=type;
+        layout.compose(chapter,format,anchor.section,nullptr,{},anchor.section ? 0 : imageHeight);
+        if (layout.pages.empty()) return {};
+        page=layout.pageAt(anchor);
+        if (anchor.block==SIZE_MAX) anchor=layout.pages[page].start;
+    }
+    books::Publication book;
+    return layout.render(book,chapter,page);
+}
+
 void Newspaper::read(Canvas screen,const Issue& issue,const books::Format& type,bool online,bool immersive) {
     auto item=issue.article.get();
     auto id=item ? item->id : "";
@@ -266,20 +278,16 @@ void Newspaper::read(Canvas screen,const Issue& issue,const books::Format& type,
         section=issue.section;
         parts=item ? divide(item->text) : std::vector<size_t>{0,0};
     }
-    if (!same || layout.pages.empty() || layout.pages.front().start.section!=anchor.section || format!=type || imageHeight!=height) {
+    if (!same || layout.pages.empty() || layout.pages.front().start.section!=anchor.section || imageHeight!=height) {
         imageHeight=height;
-        format=type;
+        layout={};
         size_t part=anchor.section;
         compose(chapter,issue,parts[part],parts[part+1]);
-        layout.compose(chapter,format,part,nullptr,{},part ? 0 : height);
-        if (layout.pages.empty()) return;
-        page=layout.pageAt(anchor);
-        if (anchor.block==SIZE_MAX) anchor=layout.pages[page].start;
     }
-    books::Publication book;
-    auto sheet=layout.render(book,chapter,page);
-    screen.sheet(*sheet);
-    for (auto& target:sheet->links) {
+    auto content=sheet(type);
+    if (!content) return;
+    screen.sheet(*content);
+    for (auto& target:content->links) {
         Hit hit{target.left,target.top,target.right-target.left,target.bottom-target.top,{}};
         links.push_back({hit,{News::Citation,std::strtoul(target.target.c_str(),nullptr,10)}});
     }

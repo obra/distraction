@@ -160,6 +160,22 @@ static void exerciseHub(uint16_t port) {
 }
 
 #if FREEINK_DEVICE_EEGO_A4
+static bool sampleMatches(const std::vector<uint8_t>& page) {
+    auto start=66*width/8;
+    auto end=180*width/8;
+    return std::equal(pixels.begin()+start,pixels.begin()+end,page.begin()+start);
+}
+
+static books::Format savedStyle(const char* key) {
+    books::ReadingSettings prefs;
+    auto& data=records.at(key);
+    assert(data.size()==sizeof(prefs));
+    std::copy(data.begin(),data.end(),reinterpret_cast<char*>(&prefs));
+    books::Format f;
+    assert(prefs.restore(f));
+    return f;
+}
+
 static void checkLongPaper() {
     using namespace evener;
     auto paper=std::make_shared<Paper>();
@@ -251,6 +267,16 @@ static void exercisePaper(uint16_t port,const std::string& root) {
         assert(out);
     };
     preview("lead");
+    press({Key::Tap,431,30});
+    assert(!desk.reading() && sampleMatches(lead));
+    preview("edition-type");
+    press({Key::Tap,450,360}); // Page
+    press({Key::Tap,466,440}); // Wide margins
+    assert(!sampleMatches(lead) && savedStyle("paperType").margin==2);
+    press({Key::Tap,276,290}); // Classic
+    assert(sampleMatches(lead) && savedStyle("paperType")==books::editionDefaults());
+    press({Key::Tap,480,32});
+    assert(desk.reading() && pixels==lead);
     press({Key::Confirm});
     selectRow(press,4); // Sync
     selectRow(press,2); // 16 MiB
@@ -367,7 +393,9 @@ static void exercisePaper(uint16_t port,const std::string& root) {
     assert(offline.reading() && pixels==post);
     tap({Key::Tap,431,30}); // Aa
     assert(!offline.reading());
-    selectRow(tap,1);
+    preview("post-type");
+    tap({Key::Tap,340,484}); // Literata
+    assert(savedStyle("paperType").font=="Literata");
     tap({Key::Back});
     assert(offline.reading() && pixels!=post);
     assert(records.contains("paperType") && !records.contains("bookType"));
@@ -601,6 +629,12 @@ int main(int argc,char** argv) {
         assert(desk.reading());
         render("book");
         auto first = pixels;
+#if FREEINK_DEVICE_EEGO_A4
+        tap({Key::Tap,276,720});
+        render("book-opening-type");
+        tap({Key::Tap,480,32});
+        assert(desk.reading() && pixels==first);
+#endif
         tap({Key::Down});
         assert(pixels!=first);
         auto second = pixels;
@@ -620,16 +654,61 @@ int main(int argc,char** argv) {
         assert(next.input({Key::Confirm}));
         next.draw();
         assert(!next.reading());
+#if FREEINK_DEVICE_EEGO_A4
+        assert(sampleMatches(second));
+#endif
         assert(next.input({Key::Back}));
         next.draw();
         assert(next.reading() && pixels==second);
         auto press=[&](Input key){assert(next.input(key));next.draw();};
+#if FREEINK_DEVICE_EEGO_A4
+        press({Key::Tap,276,720}); // Aa
+        press({Key::Tap,422,420}); // All typefaces
+        selectRow(press,2);
+        assert(!next.reading() && savedStyle("bookType").font=="Literata");
+        press({Key::Tap,82,484}); // Serif
+        assert(sampleMatches(second));
+        render("book-type");
+        press({Key::Tap,494,560}); // Largest size
+        press({Key::Tap,454,640}); // Darker ink
+        press({Key::Tap,459,720}); // Open line spacing
+        auto enlarged=savedStyle("bookType");
+        assert(enlarged.pixels()==49 && enlarged.heavier && enlarged.leading==2);
+        assert(!sampleMatches(second));
+        render("book-large-type");
+        press({Key::Tap,276,290});
+        press({Key::Tap,450,360}); // Page
+        render("book-page");
+        press({Key::Tap,248,502}); // Align left
+        press({Key::Tap,218,576}); // No paragraph gap
+        press({Key::Tap,454,644}); // Deep indent
+        press({Key::Tap,240,720}); // Hyphens off
+        auto layout=savedStyle("bookType");
+        assert(!layout.justified && !layout.paragraph && layout.indent==2 && !layout.hyphens);
+        press({Key::Tap,88,290}); // Compact
+        assert(savedStyle("bookType").pixels()==30 && savedStyle("bookType").leading==0);
+        press({Key::Tap,448,290}); // Open
+        assert(savedStyle("bookType").pixels()==42 && savedStyle("bookType").paragraph==2);
+        press({Key::Tap,276,290}); // Classic
+        assert(savedStyle("bookType")==books::Format{});
+        press({Key::Tap,480,32});
+        assert(next.reading() && pixels==second);
+#endif
         auto prior=second;
         for (int i=1;i<=4;++i) {
             press({Key::Confirm});
             selectRow(press,0);
+#if FREEINK_DEVICE_EEGO_A4
+            press({Key::Tap,82+129*(i%4),484});
+            assert(!sampleMatches(prior));
+            auto sample=pixels;
+#else
             selectRow(press,1);
+#endif
             press({Key::Back});
+#if FREEINK_DEVICE_EEGO_A4
+            assert(sampleMatches(sample));
+#endif
             assert(next.reading() && pixels!=prior);
             assert((pixels==second)==(i==4));
             prior=pixels;

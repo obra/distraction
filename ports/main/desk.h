@@ -99,6 +99,9 @@ private:
     bool settingInput(pocketboard::Input input);
     void restoreDisplay();
     bool adjustLight(pocketboard::Input input);
+    bool pageOptions=false;
+    std::vector<std::pair<Hit,books::Request>> styleChoices;
+    bool styleInput(pocketboard::Input input);
     void home();
     void networkList();
     void networks();

@@ -85,7 +85,10 @@ void Desk::show(View target) {
     if (view==View::Network && network.stage!=Stage::Login && !pocket::WifiConnectionSnapshot().connecting)
         pocket::RequestWifiScan();
     if (view==View::Library) bookAction(books::Op::Shelf);
-    if (view==View::Type && origin==View::Books) bookAction(books::Op::Type);
+    if (view==View::Type) {
+        pageOptions=false;
+        if (origin==View::Books) bookAction(books::Op::Type);
+    }
     if (view==View::Books && bookView.mode==books::Mode::Type) bookAction(books::Op::Read);
     if (view==View::Home) {
         bookView={};
@@ -175,7 +178,6 @@ void Desk::library() {
         add(file==":railway" ? "The Tidal Railway" : file.substr(0,file.size()-5),
             [this,file]{openBook(file);},file==recent ? "Continue reading" : file==":railway" ? "Sample book" : "EPUB");
 }
-#endif
 
 void Desk::type() {
     title="Reading style";
@@ -183,9 +185,6 @@ void Desk::type() {
     auto option=[&](std::string label,std::string value,books::Op op,size_t i) {
         add(label,[this,op,i]{
             bool paper=origin!=View::Books;
-#if FREEINK_DEVICE_EEGO_A4
-            if (!paper) { bookAction(op,i); return; }
-#endif
             auto& selected=paper ? newsType : bookType;
             selected=books::adjusted(selected,{op,i},paper);
             auto stored=books::ReadingSettings(selected);
@@ -204,16 +203,101 @@ void Desk::type() {
     option("Alignment",f.justified ? "Justified" : "Left",books::Op::Justify,!f.justified);
     option("First line",std::to_string(f.indent+1)+" / 3",books::Op::Indent,(f.indent+1)%3);
     option("Paragraph gap",std::to_string(f.paragraph+1)+" / 3",books::Op::Paragraph,(f.paragraph+1)%3);
-#if FREEINK_DEVICE_EEGO_A4
-    if (origin==View::Books) {
-        option("Soft hyphens",f.hyphens ? "On" : "Off",books::Op::Hyphens,!f.hyphens);
-        add("All typefaces",[this]{bookAction(books::Op::Fonts);},"Built-in, publisher and card fonts");
-    }
-    option("Compact","",books::Op::Preset,0);
-    option("Standard","",books::Op::Preset,1);
-    option("Spacious","",books::Op::Preset,2);
-#endif
 }
+#else
+void Desk::type() {
+    using books::Op;
+    const bool paper=origin==View::Edition;
+    const auto& f=paper ? newsType : bookType;
+    styleChoices.clear();
+    auto choice=[&](Op op,size_t i,Hit hit,bool selected) {
+        screen.button(hit,selected);
+        styleChoices.push_back({std::move(hit),{op,i}});
+    };
+    screen.text(Serif(35,true),18,44,paper ? "Edition" : "Books",180);
+    screen.text(Sans(26),186,42,"READING",180,true);
+    choice(Op::Read,0,{410,2,126,60,"Done"},true);
+    screen.fill(18,63,516,2);
+
+    auto page=paper ? newspaper.sheet(f) : bookView.sheet;
+    if (page) {
+        // Show the passage below an opening illustration and stop between lines.
+        int first=66;
+        if (paper && !newspaper.page && !newspaper.anchor.section) first+=newspaper.imageHeight;
+        for (auto& picture:page->pictures)
+            if (picture.top<242 && picture.bottom<520) first=picture.bottom;
+        int rows=note.empty() ? 178 : 142;
+        auto ink=page->ink.begin()+(first+rows)*page->stride;
+        while (rows>76 && std::any_of(ink,ink+page->stride,[](uint8_t b){return b!=0;})) {
+            ink-=page->stride;
+            --rows;
+        }
+        screen.sheet(*page,first,66,rows);
+    }
+    if (!note.empty()) screen.text(Sans(26),18,238,note,516,true);
+    screen.fill(18,250,516,1);
+    const char* presets[]={"Compact","Classic","Open"};
+    for (size_t i=0;i<3;++i)
+        choice(Op::Preset,i,{18+172*int(i),258,172,62,presets[i]},books::adjusted(f,{Op::Preset,i},paper)==f);
+    screen.fill(18,327,516,1);
+    for (size_t i=0;i<2;++i) {
+        int x=18+258*int(i);
+        screen.text(Serif(30,true),x,369,i ? "Page" : "Type",258,true);
+        styleChoices.push_back({{x,328,258,62,{}},{Op::Page,i}});
+    }
+    screen.fill(18,389,516,1);
+    screen.fill(pageOptions ? 276 : 18,385,258,5);
+    auto row=[&](Op op,const char* label,int y,int selected,std::initializer_list<const char*> values) {
+        screen.text(Serif(26,true),18,y+39,label,156);
+        int i=0,w=360/int(values.size());
+        for (auto value:values) {
+            choice(op,i,{174+w*i,y,w,62,value},selected==i);
+            ++i;
+        }
+    };
+    if (pageOptions) {
+        row(Op::Margin,"Margins",406,f.margin,{"Slim","Normal","Wide"});
+        row(Op::Justify,"Alignment",476,f.justified,{"Left","Justified"});
+        row(Op::Paragraph,"Paragraph",546,f.paragraph,{"None","Small","Open"});
+        row(Op::Indent,"First line",616,f.indent,{"Flush","Indent","Deep"});
+        if (!paper) row(Op::Hyphens,"Hyphens",686,f.hyphens,{"Off","Book"});
+    } else {
+        screen.text(Sans(26),18,431,"Typeface",162);
+        if (!paper) {
+            bool builtIn=f.font==books::readingFaces[books::faceIndex(f.font)];
+            choice(Op::Fonts,0,{180,393,354,58,builtIn ? "All typefaces  >" : f.font+"  >"},false);
+        }
+        for (size_t i=0;i<books::readingFaces.size();++i)
+            choice(Op::Face,i,{18+129*int(i),452,129,62,i ? books::readingFaces[i] : "Serif"},f.font==books::readingFaces[i]);
+        screen.text(Serif(26,true),18,569,"Size",110);
+        constexpr int sizes[]={3,0,1,2,4};
+        for (int i=0;i<5;++i)
+            choice(Op::Size,sizes[i],{134+80*i,530,80,62,std::to_string(books::Format{sizes[i]}.pixels())},f.size==sizes[i]);
+        row(Op::Weight,"Ink",608,f.heavier,{"Regular","Darker"});
+        row(Op::Leading,"Line space",686,f.leading,{"Tight","Normal","Open"});
+    }
+}
+
+bool Desk::styleInput(Input input) {
+    if (input.key==Key::Back || input.key==Key::Confirm) { show(origin); return true; }
+    if (input.key!=Key::Tap) return false;
+    for (auto& [hit,request]:styleChoices) {
+        if (!hit.contains(input)) continue;
+        if (request.op==books::Op::Read) show(origin);
+        else if (request.op==books::Op::Page) pageOptions=request.index!=0;
+        else if (origin==View::Books) bookAction(request.op,request.index);
+        else {
+            note.clear();
+            newsType=books::adjusted(newsType,request,true);
+            auto stored=books::ReadingSettings(newsType);
+            if (!save("paperType",std::string(reinterpret_cast<char*>(&stored),sizeof(stored))))
+                note="Could not save style.";
+        }
+        return true;
+    }
+    return false;
+}
+#endif
 
 static std::string prose(const std::string& source) {
     std::vector<Line> blocks;
@@ -678,6 +762,7 @@ void Desk::draw() {
     }
     list();
 #if FREEINK_DEVICE_EEGO_A4
+    if (view==View::Type && !bookList()) return;
     if (view==View::Home) { home(); return; }
     if (view==View::Settings) { settings(); return; }
     if (view==View::Reading) { readingControls(); return; }
@@ -842,6 +927,7 @@ bool Desk::input(Input input) {
         return true;
     }
 #if FREEINK_DEVICE_EEGO_A4
+    if (view==View::Type && !bookList()) return styleInput(input);
     if (view==View::Edition && !menu && edition && Newspaper::visible(*edition->view()))
         return paperInput(input);
 #endif

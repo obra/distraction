@@ -23,6 +23,7 @@ struct Newspaper {
     int imageHeight = 0;
     std::vector<size_t> parts;
     bool turn(bool next);
+    std::shared_ptr<books::Sheet> sheet(const books::Format& type);
 
     static bool visible(const evener::Issue& issue);
     void draw(Canvas screen, const evener::Issue& issue, const books::Format& type, bool online, bool immersive=false);
