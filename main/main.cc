@@ -349,7 +349,8 @@ void run(const plus_font::Font& font, uint8_t* portrait, uint8_t* native) {
                 if (button.book.op == books::Op::Next) directions |= PageKeys::next;
             }
         }
-        setPageKeys(directions);
+        const bool fromPage = last.books && last.books->mode == books::Mode::Reading;
+        setBookPage(directions, fromPage && !screen.display.night);
         queued = plus_hal::QueueMono(native, plus_hal::kNativeWidth, plus_hal::kNativeHeight,
                                      full, revision + 1);
         dirty = !queued;
