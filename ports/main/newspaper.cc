@@ -20,9 +20,9 @@ std::string summary(const Section& story) {
     return result;
 }
 
-std::vector<std::string> wrap(const std::string& text,size_t limit=0) {
+std::vector<std::string> wrap(const std::string& text,const Face& face,size_t limit=0) {
     std::vector<std::string> lines;
-    const auto& face=Serif(26);
+    int ellipsis=plus_font::MeasureText(face,"...",3).width;
     size_t start=text.find_first_not_of(" \n");
     while (start<text.size()) {
         size_t end=start, space=start;
@@ -33,7 +33,7 @@ std::vector<std::string> wrap(const std::string& text,size_t limit=0) {
             while (next<text.size() && (text[next]&0xc0)==0x80) ++next;
             if (text[end]==' ') space=end;
             used+=plus_font::MeasureText(face,text.data()+end,next-end).width;
-            if (used>width-(last ? 24 : 0)) {
+            if (end>start && used>width-(last ? ellipsis : 0)) {
                 if (space>start) end=space;
                 break;
             }
@@ -67,7 +67,7 @@ void Newspaper::briefs(Canvas screen,const Issue& issue) {
         for (size_t i=0;i<issue.paper->sections.size();++i) {
             auto& story=issue.paper->sections[i];
             if (story.kind!="topic") continue;
-            auto lines=wrap(summary(story));
+            auto lines=wrap(summary(story),Serif(26));
             size_t start=0;
             do {
                 size_t n=std::min(capacity-1,lines.size()-start);
@@ -94,8 +94,12 @@ void Newspaper::briefs(Canvas screen,const Issue& issue) {
         const auto& story=issue.paper->sections[part.row];
         int start=y;
         screen.fill(left,y,width,1);
-        screen.text(Serif(30,true),left,y+=line,story.title,width);
-        for (auto& text:part.lines) screen.text(Serif(26),left,y+=line,text,width);
+        y+=line;
+        screen.text(Serif(30,true),left,y,story.title,width);
+        for (auto& text:part.lines) {
+            y+=line;
+            screen.text(Serif(26),left,y,text,width);
+        }
         y+=actionHeight;
         if (story.topicID) {
             std::string label=story.dimmed ? "Muted" : "Story list";
@@ -125,9 +129,16 @@ void Newspaper::stories(Canvas screen,const Issue& issue,bool online) {
         auto& story=all[rows[i]];
         screen.fill(left,y,width,1);
         int baseline=y+33;
-        screen.text(Serif(30,true),left,baseline,story.title,width);
-        for (auto& text:wrap(summary(story),issue.topic ? 2 : 3))
-            screen.text(Serif(26),left,baseline+=line,text,width);
+        auto title=wrap(story.title,Serif(30,true),2);
+        for (auto& text:title) {
+            screen.text(Serif(30,true),left,baseline,text,width);
+            baseline+=line;
+        }
+        size_t available=(issue.topic ? 3 : 4)-title.size();
+        for (auto& text:wrap(summary(story),Serif(26),available)) {
+            screen.text(Serif(26),left,baseline,text,width);
+            baseline+=line;
+        }
         std::string outlets=issue.topic ? "" : story.topic;
         for (const auto& source:story.credits) {
             if (source.outlet.empty() || outlets.find(source.outlet)!=outlets.npos) continue;
@@ -240,8 +251,8 @@ void Newspaper::read(Canvas screen,const Issue& issue,const books::Format& type,
     auto current=issue.topic ? issue.topic : issue.paper;
     auto photo=issue.image.get();
     if (!issue.front || (item && issue.contents!=News::Topic)) photo=nullptr;
-    int height=photo ? std::min<int>(photo->height,228) : 0;
-    bool same=!layout.pages.empty() && current==publication.lock() && section==issue.section && article==id;
+    int height=photo ? std::min<int>({photo->height,228,width*photo->height/photo->width}) : 0;
+    bool same=!parts.empty() && current==publication.lock() && section==issue.section && article==id;
     if (!same) {
         bool citation=current==publication.lock() && section==issue.section && issue.front;
         if (item && citation && article.empty()) returnTo=anchor;
@@ -252,7 +263,7 @@ void Newspaper::read(Canvas screen,const Issue& issue,const books::Format& type,
         section=issue.section;
         parts=item ? divide(item->text) : std::vector<size_t>{0,0};
     }
-    if (!same || layout.pages.front().start.section!=anchor.section || format!=type || imageHeight!=height) {
+    if (!same || layout.pages.empty() || layout.pages.front().start.section!=anchor.section || format!=type || imageHeight!=height) {
         imageHeight=height;
         format=type;
         size_t part=anchor.section;
@@ -284,6 +295,11 @@ void Newspaper::read(Canvas screen,const Issue& issue,const books::Format& type,
         std::to_string(100*(anchor.section*count+page+1)/(count*(parts.size()-1)))+"%";
     screen.button({176,footer,200,82,progress},false);
     if (page || anchor.section) screen.button({0,footer,176,82,"Previous"},false);
+    else if (item && issue.front && !item->read) {
+        Hit mark{0,footer,176,82,"Mark read"};
+        screen.button(mark,false);
+        links.push_back({mark,{News::ReadNext}});
+    }
     if (page+1<count || anchor.section+2<parts.size()) screen.button({376,footer,176,82,"Next >"},false);
     else if (issue.topic && (!item || issue.contents==News::Topic)) {
         if (issue.section+1<issue.topic->sections.size() || (online && !issue.topic->next.empty()))

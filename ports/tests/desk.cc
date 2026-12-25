@@ -179,11 +179,21 @@ static void exercisePaper(uint16_t port,const std::string& root) {
     press({Key::Up});
     assert(pixels==lead);
 #if FREEINK_DEVICE_EEGO_A4
+    auto preview=[&](std::string name) {
+        auto path=std::filesystem::path(std::getenv("METALIO_TEST")).parent_path();
+        std::ofstream out(path/("a4-"+name+".pbm"),std::ios::binary);
+        out << "P4\n" << width << ' ' << height << "\n";
+        out.write(reinterpret_cast<const char*>(pixels.data()),pixels.size());
+        assert(out);
+    };
+    preview("lead");
     press({Key::Confirm});
     selectRow(press,4); // Sync
     selectRow(press,2); // 16 MiB
     assert(records["budget"]=="16");
     for (int i=0;i<160;++i) desk.tick(2500+500*i);
+    desk.draw();
+    preview("sync");
     connected=false;
     evener::Archive card;
     assert(card.mount(root,evener::Hub::restore(records["edition"]),16));
@@ -198,15 +208,91 @@ static void exercisePaper(uint16_t port,const std::string& root) {
     tap({Key::Confirm});
     selectRow(tap,3);
     assert(!offline.reading());
+    preview("stories");
     selectRow(tap,0);
     assert(offline.reading() && pixels!=lead);
     auto story=pixels;
+    preview("story");
     tap({Key::Confirm});
     selectRow(tap,1); // first listed citation
     assert(offline.reading() && pixels!=story);
+    preview("source");
     tap({Key::Confirm});
     selectRow(tap,1); // mark just this source
     assert(pixels==story);
+    tap({Key::Back});
+    tap({Key::Back});
+    assert(offline.reading());
+    std::vector<uint8_t> last;
+    for (int i=0;i<10 && offline.reading();++i) {
+        last=pixels;
+        tap({Key::Down});
+    }
+    assert(!offline.reading());
+    preview("sections");
+    auto first=pixels;
+    tap({Key::Up});
+    assert(offline.reading() && pixels==last);
+    tap({Key::Down});
+    assert(pixels==first);
+    tap({Key::Down});
+    preview("sections-2");
+    auto second=pixels;
+    tap({Key::Tap,40,120}); // Arts and letters
+    assert(!offline.reading());
+    preview("arts");
+    tap({Key::Tap,48,415}); // the third story has multiple pages
+    assert(offline.reading());
+    tap({Key::Down});
+    auto continued=pixels;
+    tap({Key::Back});
+    assert(!offline.reading());
+    tap({Key::Tap,405,32}); // Full view
+    assert(offline.reading() && pixels==continued);
+    tap({Key::Back});
+    tap({Key::Back});
+    assert(pixels==second);
+    tap({Key::Up});
+    assert(pixels==first);
+    tap({Key::Tap,450,657}); // Transport, First story
+    auto full=pixels;
+    assert(offline.reading());
+    preview("full");
+    tap({Key::Back});
+    assert(!offline.reading());
+    auto transport=pixels;
+    preview("transport");
+    tap({Key::Tap,72,120});
+    assert(offline.reading() && pixels==full);
+    tap({Key::Tap,140,326}); // linked harbor master citation
+    assert(offline.reading() && pixels!=full);
+    preview("citation");
+    tap({Key::Back});
+    assert(offline.reading() && pixels==full);
+    tap({Key::Down});
+    preview("credits");
+    auto credits=pixels;
+    tap({Key::Tap,95,100});
+    assert(offline.reading() && pixels!=credits);
+    tap({Key::Back});
+    assert(pixels==credits);
+    tap({Key::Down});
+    auto nextStory=pixels;
+    assert(offline.reading() && pixels!=credits);
+    tap({Key::Down});
+    preview("post");
+    assert(offline.reading() && pixels!=nextStory);
+    auto post=pixels;
+    tap({Key::Down});
+    assert(!offline.reading() && pixels==transport);
+    tap({Key::Tap,80,400});
+    assert(offline.reading() && pixels==post);
+    tap({Key::Tap,431,30}); // Aa
+    assert(!offline.reading());
+    selectRow(tap,1);
+    tap({Key::Back});
+    assert(offline.reading() && pixels!=post);
+    assert(records.contains("paperType") && !records.contains("bookType"));
     connected=true;
     for (int i=0;i<160;++i) offline.tick(90000+500*i);
 #else

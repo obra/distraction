@@ -63,6 +63,11 @@ void Desk::show(View target) {
     if (view==View::Files && target!=View::Files) receive(false);
 #if FREEINK_DEVICE_EEGO_A4
     if (target==View::Edition && edition && !edition->view()->paper) edition->restorePaper();
+    if (view==View::Edition && target==View::Home) {
+        // Keep the position without holding a second set of unpacked fonts while reading Books.
+        newspaper.layout={};
+        newspaper.chapter={};
+    }
 #endif
     view=target;
     entry=Entry::None;
@@ -211,6 +216,9 @@ static std::string prose(const std::string& source) {
 }
 
 void Desk::news(News action,size_t row) {
+#if FREEINK_DEVICE_EEGO_A4
+    if (action==News::Lead || action==News::Paper) newspaper.parts.clear();
+#endif
     auto before=edition->view();
     edition->submit({action,row});
     if (before==edition->view()) edition->work(pocketlink::online(),now);
