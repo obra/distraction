@@ -363,7 +363,7 @@ void run(const plus_font::Font& font, uint8_t* portrait, uint8_t* native) {
 #else
         constexpr bool baseline = false;
 #endif
-        const bool changed = baseline ? Screen::rotate(portrait, native) :
+        const auto rotation = baseline ? Screen::Rotation{Screen::rotate(portrait, native),false} :
             screen.rotateFrame(portrait, native, state);
 #ifdef EVENER_READING_CHECK
         // QueueMono can switch to the higher priority display task before it
@@ -376,7 +376,7 @@ void run(const plus_font::Font& font, uint8_t* portrait, uint8_t* native) {
         const bool full = clean || comparing != comparison || !visible || login != loginVisible ||
                           (passwordVisible && !screen.showsPassword()) ||
                           (login && state.tailnet.detail != last.tailnet.detail);
-        if (!changed && queued && !full) {
+        if (!rotation.changed && queued && !full) {
             if (state.issue != last.issue) newsAt = 0;
             last = std::move(state);
             dirty = false;
@@ -398,6 +398,7 @@ void run(const plus_font::Font& font, uint8_t* portrait, uint8_t* native) {
 #ifdef EVENER_READING_CHECK
             displayed = 0;
             if (turnStart) {
+                ESP_LOGI("Evener","panel_reuse=%d",int(rotation.reused));
                 ESP_LOGI("Evener","paint_us=%lld draw=%lld rotate=%lld",
                          (long long)(painted-turnStart),(long long)(rotate-compose),(long long)(painted-rotate));
             }

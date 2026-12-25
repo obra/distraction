@@ -129,7 +129,8 @@ public:
     books::Format editionStyle = books::editionDefaults();
     bool settingsError = false;
     static bool rotate(const uint8_t* pixels, uint8_t* native);
-    bool rotateFrame(const uint8_t* pixels, uint8_t* native, const Snapshot& state) const;
+    struct Rotation { bool changed, reused; };
+    Rotation rotateFrame(const uint8_t* pixels, uint8_t* native, const Snapshot& state) const;
     void draw(const plus_font::Font& font, uint8_t* pixels, const Snapshot& state);
     bool showsPassword() const { return page == Page::Password && !password.empty(); }
     bool showsLogin(const Snapshot& state) const {

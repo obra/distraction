@@ -78,9 +78,12 @@ static void panelTurns(const View& first, const View& next, const View& marked) 
         state.books = std::make_shared<View>(view);
         screen.draw(font,pixels.data(),state);
         bool changed = Screen::rotate(pixels.data(),reference.data());
-        assert(screen.rotateFrame(pixels.data(),native.data(),state) == changed);
+        auto rotation = screen.rotateFrame(pixels.data(),native.data(),state);
+        assert(rotation.changed == changed);
+        if (view.mode == Mode::Reading && view.error.empty())
+            assert(rotation.reused == (!screen.display.night || view.sheet->pictures.empty()));
         assert(native == reference);
-        assert(!screen.rotateFrame(pixels.data(),native.data(),state));
+        assert(!screen.rotateFrame(pixels.data(),native.data(),state).changed);
         return changed;
     };
     assert(first.panel && next.panel && marked.panel);
@@ -94,7 +97,8 @@ static void panelTurns(const View& first, const View& next, const View& marked) 
         // A body overlay must take precedence over the prepared text.
         pixels[512*Screen::stride+7] ^= 1;
         assert(Screen::rotate(pixels.data(),reference.data()));
-        assert(screen.rotateFrame(pixels.data(),native.data(),state));
+        auto overlay = screen.rotateFrame(pixels.data(),native.data(),state);
+        assert(overlay.changed && !overlay.reused);
         assert(native == reference);
         assert(screen.touch(20,500,profile) == Action::Book);
         assert(screen.book().op == Op::Previous);

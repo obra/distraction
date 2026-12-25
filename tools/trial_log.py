@@ -39,7 +39,7 @@ def status(line):
         return "abort at " + pc[1] if pc else "assertion or abort"
 
     timing = re.search(r"(?:Evener|PlusHal): (paint_us=\d{1,8} draw=\d{1,8} rotate=\d{1,8}|"
-                       r"turn_check=interrupted|press_us=\d{1,8} step=\d{1,3} baseline=[01]|prime_us=\d{1,8}|maintenance_fast=[01]|"
+                       r"panel_reuse=[01]|turn_check=interrupted|press_us=\d{1,8} step=\d{1,3} baseline=[01]|prime_us=\d{1,8}|maintenance_fast=[01]|"
                        r"panel_off=[01] retries=[0-2]|panel_mv=\d{3,4} measured=[01]|"
                        r"settle_us=\d{1,8} ok=[01]|erased_permille=\d{1,4} clean=[01]|"
                        r"startup_clear_ms=\d{1,5} white=[01] queued=[01]|"

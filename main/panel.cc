@@ -82,12 +82,12 @@ bool Screen::rotate(const uint8_t* pixels, uint8_t* native) {
     return rotateRows(pixels,native,height);
 }
 
-bool Screen::rotateFrame(const uint8_t* pixels, uint8_t* native, const Snapshot& state) const {
+Screen::Rotation Screen::rotateFrame(const uint8_t* pixels, uint8_t* native, const Snapshot& state) const {
     const auto& view = state.books;
     if (!booksVisible() || !view || view->mode != books::Mode::Reading ||
         !view->panel || view->panel->source != view->sheet ||
         !view->panel->matches(pixels,display.night))
-        return rotate(pixels,native);
+        return {rotate(pixels,native), false};
 
     bool changed = rotateRows(pixels,native,top);
     changed |= rotateRows(pixels+bottom*stride,native+bottom/8,height-bottom);
@@ -106,6 +106,6 @@ bool Screen::rotateFrame(const uint8_t* pixels, uint8_t* native, const Snapshot&
             changed = true;
         }
     }
-    return changed;
+    return {changed, true};
 }
 }

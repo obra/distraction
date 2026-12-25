@@ -958,8 +958,12 @@ void startRadio() {
 #endif
     workerStarted = xTaskCreateWithCaps(networkWorker, "tailnet", 12288, nullptr, 3, &radioTask,
                                       MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT) == pdPASS;
-    if (workerStarted) pocket::StartWifiConnection();
-    else ESP_LOGE("Evener", "Cannot allocate network worker");
+    if (!workerStarted) ESP_LOGE("Evener", "Cannot allocate network worker");
+#ifndef EVENER_TURN_CHECK
+    // Tailscale startup takes the flash lease, which disarms the physical
+    // buttons. Measure from an idle reader without changing that interlock.
+    else pocket::StartWifiConnection();
+#endif
 }
 
 Snapshot snapshot() {
