@@ -133,6 +133,9 @@ extern "C" void app_main() {
              unsigned(heap_caps_get_free_size(MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT)),
              unsigned(heap_caps_get_free_size(MALLOC_CAP_SPIRAM)));
     folio::Desk desk(screen,"/sdcard");
+#ifdef EEGO_A4_PANEL_CHECK
+    desk.panelCheck();
+#endif
     ml_taildrop_enable(card());
 #if FREEINK_DEVICE_EEGO_A4
     pocketlink::begin();
@@ -141,6 +144,16 @@ extern "C" void app_main() {
     bool dirty=true;
     while (true) {
         pocketlink::tick();
+#if FREEINK_DEVICE_EEGO_A4
+        static auto previous=evener::Stage::Offline;
+        auto current=pocketlink::status().stage;
+        if (previous!=current) {
+            previous=current;
+            ESP_LOGI("Distraction","link=%u internal=%u psram=%u",unsigned(current),
+                     unsigned(heap_caps_get_free_size(MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT)),
+                     unsigned(heap_caps_get_free_size(MALLOC_CAP_SPIRAM)));
+        }
+#endif
         auto input=poll();
         if (input.key!=Key::None) dirty |= desk.input(input);
         dirty |= desk.tick(esp_timer_get_time()/1000);

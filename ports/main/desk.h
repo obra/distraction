@@ -29,6 +29,9 @@ public:
     void draw();
     bool reading();
     void sleep();
+#ifdef EEGO_A4_PANEL_CHECK
+    void panelCheck();
+#endif
 
 private:
     enum class View { Home, Library, Books, Edition, Evener, Network, Type, Review, Files, Settings, Display, Restart };

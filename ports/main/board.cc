@@ -15,6 +15,7 @@
 #include "driver/sdspi_host.h"
 #include "driver/spi_master.h"
 #include "esp_sleep.h"
+#include "esp_timer.h"
 #include "esp_vfs_fat.h"
 #include "sdmmc_cmd.h"
 #include "esp_log.h"
@@ -278,7 +279,14 @@ void present(bool full) {
     auto current = esp_rom_crc32_le(0,panel.getFrameBuffer(),profile.displayWidth*profile.displayHeight/8);
     if (!full && current==prior) return;
     full = full || turns>=9;
+#ifdef EEGO_A4_PANEL_CHECK
+    auto start=esp_timer_get_time();
+#endif
     panel.displayBuffer(full ? Display::FULL_REFRESH : Display::FAST_REFRESH,true);
+#ifdef EEGO_A4_PANEL_CHECK
+    ESP_LOGI("Panel","wave=%s us=%lld frame=%08x",full ? "full" : "fast",
+             esp_timer_get_time()-start,unsigned(current));
+#endif
     prior = current;
     turns = full ? 0 : turns+1;
 }
