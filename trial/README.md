@@ -17,7 +17,7 @@ Build in a separate directory with the pinned trial toolchain described below. F
 ```sh
 make assets
 cmake -S . -B build-home -G Ninja -DSDKCONFIG="$PWD/build-home/sdkconfig" \
-    -DEVENER_HOME=ON -DEVENER_TRIAL=OFF -DEVENER_READING_CHECK=OFF \
+    -DEVENER_HOME=ON -DEVENER_TRIAL=OFF -DEVENER_READING_CHECK=OFF -DEVENER_TURN_CHECK=OFF \
     -DEVENER_SOUND_TRIAL=OFF -DEVENER_TRANSFER_CHECK=OFF -DEVENER_EDITION_CHECK=OFF -DEDITION_NODE="$EDITION_NODE"
 cmake --build build-home --target app partition-table
 python3 -B tests/trial.py "$BACKUP" --home
@@ -146,6 +146,12 @@ The application passed the app1 and PENDING_VERIFY checks. The serial log showed
 Use `EVENER_READING_CHECK=ON` only with a one-boot trial. The [reading check](reading_check.h) uses transient progress and the bundled story. It runs the page-turn exercise and navigation tests unless actual input takes over. Serial `turn_us` measures action to presentation, `erased_permille` the estimated area erased per thousand pixels and `settle_us` the extra white pass. Time the latter separately.
 
 The reading trial first displays a [fixed Japanese passage](japanese.h) for 20 seconds. Run `make books-check` and compare the printed Japanese panel CRC to `japanese_crc` on the device. Both use the full native buffer after rotation. Inspect `build-host/japanese.pbm` and the actual panel for legibility. The CRC covers only the specimen. Rendering runs on the Books worker because FreeType uses a 16 KiB stack buffer.
+
+For the [rested side-key comparison](turn_check.h), use a separate build directory and enable `EVENER_TRIAL`, `EVENER_READING_CHECK` and `EVENER_TURN_CHECK` only. The fixture leaves Wi-Fi inactive because tunnel initialization takes the flash lock and disarms key input. Day and Auto apply in RAM for this boot. Leave the device untouched until the last page. Discard incomplete or interrupted runs.
+
+* The first 56 turns wait 1.2 seconds each after a healthy frame. Each group of four uses control, candidate, candidate, control. Both paths run in the same binary on the same two pages. The control skips early power, uses ordinary rotation and keeps the normal maintenance table.
+* The next 321 candidate turns wait 80 ms each. The final text page stays on screen for inspection. Look at the margins, picture outlines and ink weight immediately and again after 30 seconds. A successful panel receipt cannot measure residual ink.
+* `press_us` starts when the power task samples the injected key. It includes the real debounce path and ends at the same healthy frame as `turn_us`. The time between a finger press and the first sample, optical settling and later conditioning are outside this measurement. `panel_reuse` identifies actual use of prepared pixels, `prime_us` times early power and `maintenance_fast` identifies the selected GC16 table. These times can overlap. Never add them to `press_us`.
 
 On a Plus with the default automatic refresh policy, the packaged story exercise in trial `7faa9ef` recorded 41 cached turns between an illustration and text. Median action-to-display time was 254 ms for 27 warm partial updates, 486 ms for eight partial updates that had to power up the panel, and 1,075 ms for six full updates. Overall median was 309 ms. The device was also connecting to the network and mounting the reading catalog during the run. Timings start at the scripted action and end at a healthy display receipt. They exclude button debounce and any later white pass.
 
