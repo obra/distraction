@@ -316,15 +316,19 @@ std::shared_ptr<Sheet> Layout::render(Publication& book, const Chapter& chapter,
                 continue;
             }
             bool linked = !b.marks.empty() && (b.marks[start]&Reference);
-            auto* run = &font;
-            if (end > start+1 && MeasureText(font, text, end-start).missing_glyphs) run = &fallback();
             int left = x;
             int shift = b.baseline.empty() ? 0 : b.baseline[start];
             int baseline = line.y - (shift > 0 ? em/3 : shift < 0 ? -6 : 0);
             if (auto* glyph = fonts->lookup(b,start,end-start,font.spec().pixels)) {
                 glyph->paint(*sheet,x,baseline);
                 x += glyph->advance;
-            } else x = DrawText(*run, surface, text, end-start, x, baseline).end_x;
+            } else {
+                // Avoid unpacking the large bitmap fallback for glyphs the
+                // selected FreeType face or Japanese supplement already drew.
+                auto* run = &font;
+                if (end > start+1 && MeasureText(font, text, end-start).missing_glyphs) run = &fallback();
+                x = DrawText(*run, surface, text, end-start, x, baseline).end_x;
+            }
             if (*text == ' ' && line.extra) {
                 x += ((spaces+1)*line.extra/line.spaces) - (spaces*line.extra/line.spaces);
                 ++spaces;
