@@ -13,7 +13,7 @@ bool card();
 Input poll();
 void clear();
 void pixel(int x, int y, bool black);
-void present(bool full);
+void present(bool full,int interval=10);
 void light(int percent, int warmth=50);
 void sleep();
 void powerOffDisplay();

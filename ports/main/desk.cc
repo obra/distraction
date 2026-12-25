@@ -42,6 +42,9 @@ Desk::Desk(Canvas canvas, std::string folder, Wire transport)
     : screen(canvas), root(std::move(folder)), bookType(style("bookType",{})),
       newsType(style("paperType",books::editionDefaults())),
       wire(std::move(transport)), reader(wire,invitation,[](const Hub& hub) { return save("hub",hub.stored()); }) {
+#if FREEINK_DEVICE_EEGO_A4
+    restoreDisplay();
+#endif
     reader.start(Hub::restore(load("hub")));
     pocketlink::prioritizeHub(reader.peerHost());
 #ifdef EDITION_HOST
@@ -78,6 +81,7 @@ void Desk::show(View target) {
     focus=0;
     menu=false;
 #if FREEINK_DEVICE_EEGO_A4
+    revealed=false;
     if (view==View::Network && network.stage!=Stage::Login && !pocket::WifiConnectionSnapshot().connecting)
         pocket::RequestWifiScan();
     if (view==View::Library) bookAction(books::Op::Shelf);
@@ -108,7 +112,7 @@ void Desk::sleep() {
 
 void Desk::back() {
 #if FREEINK_DEVICE_EEGO_A4
-    if (view==View::Restart || view==View::Display || view==View::Network) { show(View::Settings); return; }
+    if (view==View::Restart || view==View::Network || view==View::Reading) { show(View::Settings); return; }
     if (view==View::Library && !bookView.folder.empty()) { bookAction(books::Op::Parent); return; }
     if (bookList() && view==View::Type) { bookAction(books::Op::Type); return; }
     if (view==View::Books && (bookList() || bookView.mode==books::Mode::Illustration)) {
@@ -375,7 +379,11 @@ void Desk::sessions() {
         add(label,[this,op,ref]{session(op,ref);},detail);
     };
     if (!state->comparison.empty()) {
+#if FREEINK_DEVICE_EEGO_A4
+        title="Compare with Hub";
+#else
         title="Check "+state->comparison;
+#endif
         link("Cancel",Operation::Cancel,{},state->address);
         return;
     }
@@ -550,31 +558,13 @@ void Desk::list() {
             add("Settings",[this]{show(View::Settings);});
             add("Receive files",[this]{show(View::Files);receive(true);});
             break;
-        case View::Settings:
-            title="Settings";
-            add("Network",[this]{show(View::Network);},pocketlink::online() ? "Tailscale connected" : "Wi-Fi and Tailscale");
-            add("Display",[this]{show(View::Display);},"Frontlight brightness");
-#ifdef EEGO_A4_TRIAL
-            add("Open CrossPoint",[this]{show(View::Restart);},"Restart into the reader");
-#endif
-            add("Sleep",[this]{sleep();},"Power down the screen");
-            break;
-        case View::Display: {
-            title="Frontlight";
-            int current=std::atoi(load("lamp").c_str());
-            for (int level : {0,10,25,50,75,100}) add(level ? std::to_string(level)+"%" : "Off",[this,level]{
-                if (save("lamp",std::to_string(level))) light(level);
-                else note="Could not save brightness.";
-            },current==level ? "Selected" : "");
-            break;
-        }
+        case View::Settings: case View::Reading: break;
 #else
             add("Network",[this]{show(View::Network);},pocketlink::online() ? "Tailscale connected" : "Wi-Fi and Tailscale");
             add("Receive files",[this]{show(View::Files);receive(true);},"Taildrop");
             add("Sleep",[this]{sleep();});
             break;
-        case View::Settings:
-        case View::Display:
+        case View::Settings: case View::Reading:
             break;
 #endif
         case View::Restart:
@@ -649,7 +639,7 @@ void Desk::page() {
         next=offset+screen.passage(title,buffer,bookType,total ? 100*uint64_t(offset)/total : 0);
 #else
         bookPage();
-        if (bookView.mode==books::Mode::Illustration) return;
+        if (bookView.mode==books::Mode::Illustration || (immersive && !revealed)) return;
 #endif
     } else {
         std::string_view body=passage;
@@ -689,8 +679,24 @@ void Desk::draw() {
     list();
 #if FREEINK_DEVICE_EEGO_A4
     if (view==View::Home) { home(); return; }
+    if (view==View::Settings) { settings(); return; }
+    if (view==View::Reading) { readingControls(); return; }
+    if (view==View::Restart) { restartPage(); return; }
+    if (view==View::Network && url.empty()) { networks(); return; }
+    if (view==View::Evener && !reader.view()->comparison.empty()) {
+        auto value=reader.view()->comparison;
+        screen.heading(title);
+        screen.text(Serif(29),20,160,"Check all eight groups before",512,true);
+        screen.text(Serif(29),20,201,"approving this reader.",512,true);
+        screen.text(Sans(35,true),18,318,value.substr(0,19),516,true);
+        screen.text(Sans(35,true),18,382,value.substr(20),516,true);
+        screen.text(Sans(26),18,476,reader.view()->address,516,true);
+        screen.fill(18,686,516,1);
+        screen.button({0,691,552,76,"Cancel"},false);
+        return;
+    }
     if (view==View::Edition && !menu && edition && Newspaper::visible(*edition->view())) {
-        newspaper.draw(screen,*edition->view(),newsType,pocketlink::online());
+        newspaper.draw(screen,*edition->view(),newsType,pocketlink::online(),immersive && !revealed);
         return;
     }
 #endif
@@ -783,6 +789,37 @@ bool Desk::input(Input input) {
     auto k=input.key;
     if (k==Key::None) return false;
     if (k==Key::Power) { sleep(); return false; }
+#if FREEINK_DEVICE_EEGO_A4
+    if (k==Key::Slide || k==Key::Release) return adjustLight(input);
+    if ((view==View::Settings || view==View::Reading) && k==Key::Tap) return settingInput(input);
+    if (view==View::Evener && !reader.view()->comparison.empty()) {
+        if (k!=Key::Back && (k!=Key::Tap || input.y<686)) return false;
+        session(Operation::Cancel);
+        return true;
+    }
+    if (view==View::Restart && k==Key::Tap) {
+        if (input.y<435 || input.y>=530) return false;
+        focus=input.x<276 ? 0 : 1;
+        k=Key::Confirm;
+    }
+    if (view==View::Network && entry==Entry::None && url.empty() && k==Key::Tap)
+        return networkInput(input);
+    if (immersive && reading() && ((view==View::Books && bookView.mode==books::Mode::Reading) ||
+                                   (view==View::Edition && Newspaper::visible(*edition->view())))) {
+        // A first tap anywhere reveals the controls without activating hidden
+        // links. A center tap dismisses them. Keys keep turning clean pages.
+        if (k==Key::Tap && !revealed) { revealed=true; return true; }
+        if (k==Key::Tap && input.y>=66 && input.y<686 &&
+            input.x>=184 && input.x<368) {
+            if (view==View::Books && bookHit(input)) { revealed=false; return true; }
+            bool link=false;
+            if (view==View::Edition)
+                for (auto& target:newspaper.links) link |= target.first.contains(input);
+            if (!link) { revealed=false; return true; }
+        }
+        revealed=false;
+    }
+#endif
     if (entry!=Entry::None) {
         Edit outcome=keyboard.press(screen,input,typed,entry==Entry::Ssid ? 32 : entry==Entry::Password ? 64 : 1024);
         if (outcome==Edit::Idle) return false;
@@ -892,7 +929,7 @@ bool Desk::tick(int64_t time) {
     if (saveAt && now>=saveAt) bookmark();
 #endif
     auto status=pocketlink::status();
-    bool dirty=(view==View::Home || view==View::Network) && status!=network;
+    bool dirty=(view==View::Home || view==View::Network || view==View::Settings) && status!=network;
 #if FREEINK_DEVICE_EEGO_A4
     if (view==View::Network && entry==Entry::None && time-lastWork>=250 && status.stage!=Stage::Login) {
         dirty |= scanVersion!=pocket::WifiConnectionSnapshot().revision;

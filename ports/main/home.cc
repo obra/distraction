@@ -3,7 +3,6 @@
 
 namespace folio {
 using namespace evener;
-namespace {
 std::string connection(Stage stage) {
     switch (stage) {
         case Stage::Online: return "Online";
@@ -16,6 +15,7 @@ std::string connection(Stage stage) {
     }
 }
 
+namespace {
 void symbol(Canvas screen, int app, int y) {
     auto box=[&](int x,int top,int w,int h) {
         screen.fill(x,y+top,w,4);
@@ -74,7 +74,7 @@ void Desk::networkList() {
         add(pocket::WifiSsidLabel(ap.ssid),[this,id=ap.ssid]{
             ssid=id;
             edit(Entry::Password);
-        },joined ? "Connected" : ap.secured ? "Password required" : "Open   ·   Leave password empty");
+        },joined ? "Connected" : ap.secured ? "Secured" : "Open");
     }
     add("Other network",[this]{edit(Entry::Ssid);},"Enter a Wi-Fi name");
     add("Scan again",[this]{

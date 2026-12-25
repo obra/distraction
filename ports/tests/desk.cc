@@ -23,9 +23,10 @@ void pocketboard::pixel(int x,int y,bool black) {
     if (black) cell |= 128>>(x%8);
     else cell &= ~(128>>(x%8));
 }
-void pocketboard::present(bool) {}
+void pocketboard::present(bool,int) {}
 void pocketboard::clear() { std::fill(pixels.begin(),pixels.end(),0); }
-void pocketboard::light(int,int) {}
+static int brightness, warmth;
+void pocketboard::light(int value,int temperature) { brightness=value; warmth=temperature; }
 void pocketboard::sleep() { assert(false); }
 static bool mounted=true;
 bool pocketboard::card() { return mounted; }
@@ -263,6 +264,20 @@ static void exercisePaper(uint16_t port,const std::string& root) {
     assert(card.completed && card.posts.size()==132 && card.paper);
     auto photo=card.image(card.paper->sections.at(8));
     assert(photo);
+    records["immersive"]="1";
+    {
+        Desk quiet({width,height},root,evener::Wire{port});
+        quiet.draw();
+        auto read=[&](Input in) { assert(quiet.input(in)); quiet.draw(); };
+        openApp(read,1);
+        assert(quiet.reading() && pixels!=lead);
+        auto clean=pixels;
+        read({Key::Tap,425,28});
+        assert(pixels==lead);
+        read({Key::Tap,250,410});
+        assert(pixels==clean);
+    }
+    records.erase("immersive");
     Desk offline({width,height},root,evener::Wire{port});
     auto tap=[&](Input key) { assert(offline.input(key)); offline.draw(); };
     offline.draw();
@@ -503,32 +518,83 @@ int main(int argc,char** argv) {
         render("settings");
         auto settings=pixels;
         assert(home!=settings);
-        selectRow(tap,0);
+        tap({Key::Tap,62,558});
         render("network");
-        selectRow(tap,0);
+        tap({Key::Tap,135,289});
         assert(chosenNetwork.empty());
         tap({Key::Tap,501,715});
         assert(chosenNetwork=="Workshop");
         tap({Key::Back});
         assert(pixels==settings);
-        selectRow(tap,2);
+        tap({Key::Tap,82,630});
         assert(pixels!=settings && !restarts);
         render("restart");
         tap({Key::Confirm});
         assert(pixels==settings && !restarts);
-        selectRow(tap,2);
+        tap({Key::Tap,82,630});
         tap({Key::Back});
         assert(pixels==settings && !restarts);
-        selectRow(tap,2);
+        tap({Key::Tap,82,630});
         canRestart=false;
-        selectRow(tap,1);
+        assert(!desk.input({Key::Tap,82,630}));
+        tap({Key::Tap,432,482});
         assert(!restarts && pixels!=settings);
         canRestart=true;
-        selectRow(tap,1);
+        tap({Key::Tap,432,482});
         assert(restarts==1);
         tap({Key::Back});
         tap({Key::Back});
         assert(pixels==home);
+        assert(!desk.input({Key::Slide,541,200}));
+        assert(brightness==50 && warmth==50 && !records.count("lamp"));
+        assert(!desk.input({Key::Slide,520,240}));
+        assert(brightness==60 && !records.count("lamp"));
+        assert(!desk.input({Key::Release}));
+        assert(records.at("lamp")=="60");
+        assert(!desk.input({Key::Slide,10,108}));
+        assert(!desk.input({Key::Release}));
+        assert(warmth==77 && brightness==60 && pixels==home);
+        tap({Key::Tap,101,700});
+        render("lights");
+        tap({Key::Tap,167,410});
+        tap({Key::Tap,85,306}); // disable left edge
+        tap({Key::Tap,490,440}); // right edge controls warmth
+        tap({Key::Tap,488,133}); // immersive
+        tap({Key::Tap,234,612});
+        assert(desk.refreshEvery()==5);
+        tap({Key::Tap,415,703});
+        assert(desk.takeClear() && !desk.takeClear());
+        render("display");
+        Desk quiet({w,height},root);
+        quiet.draw();
+        assert(quiet.refreshEvery()==5);
+        assert(!quiet.input({Key::Slide,2,-60}));
+        assert(!quiet.input({Key::Release}));
+        assert(warmth==77);
+        assert(!quiet.input({Key::Slide,546,-60}));
+        assert(!quiet.input({Key::Release}));
+        assert(warmth==62 && brightness==60);
+        auto read=[&](Input in) { assert(quiet.input(in));quiet.draw(); };
+        openApp(read,0);
+        selectRow(read,0);
+        assert(quiet.reading());
+        auto content=pixels;
+        render("immersive");
+        auto blank=[](int from,int to) {
+            return std::all_of(pixels.begin()+from*width/8,pixels.begin()+to*width/8,[](auto v){return !v;});
+        };
+        assert(blank(0,62) && !blank(66,678) && blank(686,768));
+        read({Key::Tap,449,710});
+        assert(!blank(0,62) && !blank(686,768));
+        read({Key::Tap,240,330});
+        assert(pixels==content);
+        read({Key::Down});
+        assert(pixels!=content && blank(0,62) && blank(686,768));
+        read({Key::Up});
+        assert(pixels==content);
+        tap({Key::Tap,488,133});
+        tap({Key::Back});
+        tap({Key::Back});
 #endif
         tap({Key::Confirm});
         tap({Key::Confirm});

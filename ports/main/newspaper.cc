@@ -247,7 +247,7 @@ bool Newspaper::turn(bool next) {
     return true;
 }
 
-void Newspaper::read(Canvas screen,const Issue& issue,const books::Format& type,bool online) {
+void Newspaper::read(Canvas screen,const Issue& issue,const books::Format& type,bool online,bool immersive) {
     auto item=issue.article.get();
     auto id=item ? item->id : "";
     auto current=issue.topic ? issue.topic : issue.paper;
@@ -296,18 +296,24 @@ void Newspaper::read(Canvas screen,const Issue& issue,const books::Format& type,
     size_t count=layout.pages.size();
     auto progress=parts.size()==2 ? number(page,count) :
         std::to_string(100*(anchor.section*count+page+1)/(count*(parts.size()-1)))+"%";
-    screen.button({176,footer,200,82,progress},false);
-    if (page || anchor.section) screen.button({0,footer,176,82,"Previous"},false);
-    else if (item && issue.front && !item->read) {
+    if (!immersive) screen.button({176,footer,200,82,progress},false);
+    if (page || anchor.section) {
+        if (!immersive) screen.button({0,footer,176,82,"Previous"},false);
+    }
+    else if (!immersive && item && issue.front && !item->read) {
         Hit mark{0,footer,176,82,"Mark read"};
         screen.button(mark,false);
         links.push_back({mark,{News::ReadNext}});
     }
-    if (page+1<count || anchor.section+2<parts.size()) screen.button({376,footer,176,82,"Next >"},false);
+    if (page+1<count || anchor.section+2<parts.size()) {
+        if (!immersive) screen.button({376,footer,176,82,"Next >"},false);
+    }
     else if (issue.topic && (!item || issue.contents==News::Topic)) {
         if (issue.section+1<issue.topic->sections.size() || (online && !issue.topic->next.empty()))
             forward={News::Full,issue.section+1};
-        else if (!issue.topic->next.empty()) screen.button({376,footer,176,82,"More online"},false);
+        else if (!issue.topic->next.empty()) {
+            if (!immersive) screen.button({376,footer,176,82,"More online"},false);
+        }
         else forward=back;
     } else if (!item) {
         auto i=issue.section+1;
@@ -316,7 +322,7 @@ void Newspaper::read(Canvas screen,const Issue& issue,const books::Format& type,
     }
 }
 
-void Newspaper::draw(Canvas screen,const Issue& issue,const books::Format& type,bool online) {
+void Newspaper::draw(Canvas screen,const Issue& issue,const books::Format& type,bool online,bool immersive) {
     links.clear();
     previous=forward=back={};
     std::string label="Home", context;
@@ -335,6 +341,10 @@ void Newspaper::draw(Canvas screen,const Issue& issue,const books::Format& type,
         label=issue.topic ? "Story list" : "Stories";
         back={issue.topic ? News::TopicBack : News::Stories};
         context=issue.brief()->topic;
+    }
+    if (immersive && !listing) {
+        read(screen,issue,type,online,true);
+        return;
     }
     screen.button({0,0,152,top,"< "+label},false);
     int right=listing ? 476 : 398;

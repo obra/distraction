@@ -25,9 +25,9 @@ struct Newspaper {
     bool turn(bool next);
 
     static bool visible(const evener::Issue& issue);
-    void draw(Canvas screen, const evener::Issue& issue, const books::Format& type, bool online);
+    void draw(Canvas screen, const evener::Issue& issue, const books::Format& type, bool online, bool immersive=false);
     void briefs(Canvas screen, const evener::Issue& issue);
     void stories(Canvas screen, const evener::Issue& issue, bool online);
-    void read(Canvas screen, const evener::Issue& issue, const books::Format& type, bool online);
+    void read(Canvas screen, const evener::Issue& issue, const books::Format& type, bool online, bool immersive=false);
 };
 }

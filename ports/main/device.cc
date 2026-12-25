@@ -127,7 +127,6 @@ extern "C" void app_main() {
     folio::Canvas screen{480,800};
 #else
     folio::Canvas screen{552,768};
-    light(std::clamp(std::atoi(folio::load("lamp").c_str()),0,100));
 #endif
     ESP_LOGI("Distraction","card=%d internal=%u psram=%u",int(card()),
              unsigned(heap_caps_get_free_size(MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT)),
@@ -159,7 +158,11 @@ extern "C" void app_main() {
         dirty |= desk.tick(esp_timer_get_time()/1000);
         if (dirty) {
             desk.draw();
+#if FREEINK_DEVICE_EEGO_A4
+            present(desk.takeClear() || first,desk.refreshEvery());
+#else
             present(first);
+#endif
             first=false;
             dirty=false;
             ESP_LOGI("Distraction","heap=%u largest=%u stack=%u",

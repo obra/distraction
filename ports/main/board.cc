@@ -269,14 +269,14 @@ void clear() {
     panel.clearScreen(0xff);
 }
 
-void present(bool full) {
+void present(bool full,int interval) {
     // Background sync can publish many status snapshots while the visible
     // page stays identical. Count actual panel drives toward the next clear.
     static uint32_t prior = 0;
     static int turns = 0;
     auto current = esp_rom_crc32_le(0,panel.getFrameBuffer(),profile.displayWidth*profile.displayHeight/8);
     if (!full && current==prior) return;
-    full = full || turns>=9;
+    full = full || turns>=interval-1;
 #ifdef EEGO_A4_PANEL_CHECK
     auto start=esp_timer_get_time();
 #endif

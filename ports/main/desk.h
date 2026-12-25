@@ -17,6 +17,7 @@ std::string load(const char* name);
 bool save(const char* name, const std::string& bytes);
 void receive(bool enable);
 std::string transfer();
+std::string connection(evener::Stage stage);
 #ifdef EEGO_A4_TRIAL
 bool restartReader();
 #endif
@@ -28,13 +29,17 @@ public:
     bool tick(int64_t now);
     void draw();
     bool reading();
+#if FREEINK_DEVICE_EEGO_A4
+    int refreshEvery() const { return interval; }
+    bool takeClear() { bool requested=clean; clean=false; return requested; }
+#endif
     void sleep();
 #ifdef EEGO_A4_PANEL_CHECK
     void panelCheck();
 #endif
 
 private:
-    enum class View { Home, Library, Books, Edition, Evener, Network, Type, Review, Files, Settings, Display, Restart };
+    enum class View { Home, Library, Books, Edition, Evener, Network, Type, Review, Files, Settings, Reading, Restart };
     enum class Entry { None, Ssid, Password, Message };
     struct Item {
         std::string title, detail;
@@ -83,8 +88,22 @@ private:
     void bookmark();
     void type();
 #if FREEINK_DEVICE_EEGO_A4
+    enum class Edge { Off, Brightness, Warmth };
+    Edge left=Edge::Warmth, right=Edge::Brightness, dragging=Edge::Off;
+    int brightness=0, warmth=50, initial=0;
+    bool immersive=false, revealed=false;
+    int interval=10;
+    bool clean=false;
+    void settings();
+    void readingControls();
+    bool settingInput(pocketboard::Input input);
+    void restoreDisplay();
+    bool adjustLight(pocketboard::Input input);
     void home();
     void networkList();
+    void networks();
+    bool networkInput(pocketboard::Input input);
+    void restartPage();
     uint32_t scanVersion=0;
     Newspaper newspaper;
     bool paperInput(pocketboard::Input input);

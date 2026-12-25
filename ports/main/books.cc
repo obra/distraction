@@ -87,7 +87,7 @@ void Desk::bookMenu() {
 
 void Desk::bookPage() {
     screen.sheet(*bookView.sheet);
-    if (bookView.mode==Mode::Illustration) return;
+    if (bookView.mode==Mode::Illustration || (immersive && !revealed)) return;
     const auto& b=bookView;
     auto count=std::to_string(b.page+1)+" / "+std::to_string(b.pages);
     screen.text(Sans(26,true),18,39,note.empty() ? (b.page ? b.chapter : b.title) : note,screen.width-164);
