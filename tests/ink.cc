@@ -60,10 +60,15 @@ int main() {
             }
         }
         assert(step == (n%2 ? -1 : 1));
+        assert(!run.reference(45000000));
         run.displayed();
+        assert(!run.reference(44999999));
+        assert(run.reference(45000000) == (n == TurnCheck::total));
     }
     run.request(1200000);
     assert(run.number() == TurnCheck::total && baseline == TurnCheck::rested/2);
+    run.stop();
+    assert(!run.reference(45000000));
     TurnCheck takeover;
     takeover.request(1200000);
     bool up = true, down = false;

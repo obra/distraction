@@ -58,7 +58,7 @@ public:
         return ready && up != down && (directions & (up ? previous : next));
     }
 };
-void setBookPage(uint8_t directions, bool day);
+void setPageKeys(uint8_t directions);
 
 // Owned by the display worker. A superseding frame replaces both deadlines.
 // A full clean is part of a substantial frame change, never an idle event.

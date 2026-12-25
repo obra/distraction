@@ -35,7 +35,7 @@
 @@ -83,2 +89,4 @@
  std::atomic<int> s_volume_delta{0};
 +std::atomic<uint8_t> s_page_keys{0};
-+std::atomic<bool> s_prime{false}, s_day_page{false};
++std::atomic<bool> s_prime{false};
  std::atomic<uint32_t> s_volume_epoch{0}, s_volume_event_epoch{0};
 @@ -219,3 +227,6 @@
      // Touch overflow and motor-queue rejection are independently diagnostic.
@@ -395,7 +395,7 @@
 +                else if (s_pending_width == kWidth)
 +                    evener::expandPanel(s_pending, hl->front_fb, kMonoBytes);
                  else ExpandMono(s_pending, s_pending_width, s_pending_height, hl->front_fb);
-@@ -619,3 +876,19 @@
+@@ -619,3 +876,24 @@
              const char* kind = app_frame ? "frame" : locked ? "LOCKSCREEN" : "RESTORE_APP";
 -            const auto err = PresentNative(hl, full, state_known, partials, kind, revision,mode);
 +            const unsigned erased = mode == plus_hal::DisplayMode::MonoFast && state_known && !full ?
@@ -404,10 +404,15 @@
 +            const auto interval = s_refresh_interval.load();
 +            const bool clean = app_frame && paper.clean(erased, interval);
 +            const auto drive = clean ? plus_hal::DisplayMode::GrayQuality : mode;
-+            // The shorter table keeps the white reversal but drives less black.
-+            // Reserve it for adaptive cleanup between known binary book pages.
-+            const bool fast = clean && !interval && !full && state_known && s_day_page.load() &&
-+                mode == plus_hal::DisplayMode::MonoFast;
++#ifdef EVENER_FAST_CLEAN_CHECK
++            // Only the diagnostic can request the shorter table. Its reduced
++            // black drive needs an optical check on the specific panel.
++            const bool fast = clean && !interval && !full && state_known && s_page_keys.load() &&
++                mode == plus_hal::DisplayMode::MonoFast && evener::turns.number() &&
++                !evener::turns.baseline() && !evener::turns.stopped();
++#else
++            constexpr bool fast = false;
++#endif
 +            const auto err = PresentNative(hl, full, state_known, partials, kind, revision, drive, fast);
 +            binary = mono && err == EPD_DRAW_SUCCESS;
 +            if (!state_known || !partials || (app_frame && partials!=before))
@@ -416,7 +421,7 @@
 +            if (erased) ESP_LOGI(kTag, "erased_permille=%u clean=%d", erased, int(!partials));
 +#endif
              if (app_frame) {
-@@ -697,6 +970,9 @@
+@@ -697,6 +975,9 @@
      s_init_attempted = true;
 -    if (!plus_assets::Validate(app_assets::Lock, size_t(app_lock_end - app_lock_start)) ||
 -        !plus_assets::Validate(app_assets::Deep, size_t(app_deep_end - app_deep_start)))
@@ -429,26 +434,25 @@
 +        !plus_assets::Validate(app_assets::Deep, evener::assets::Deep.size))
 +        return Fail(error, "invalid power screen");
      s_frame_gate = xSemaphoreCreateMutex();
-@@ -1015,2 +1291,3 @@
+@@ -1015,2 +1296,3 @@
      if (ok) { panel = TakeUntil(s_panel_gate, deadline); ok = panel; }
 +    if (ok) ReleasePanel();
      if (ok) { aux = TakeUntil(s_aux_gate, deadline); ok = aux; }
-@@ -1070,3 +1347,3 @@
+@@ -1070,3 +1352,3 @@
          EpdiyHighlevelState* state = MetalioEpd_Hl();
 -        if (locked) plus_assets::Decode(app_assets::Lock, app_lock_start, size_t(app_lock_end - app_lock_start), state->front_fb, kGrayBytes);
 +        if (locked) plus_assets::Decode(app_assets::Lock, lock_screen.get(), evener::assets::Lock.size, state->front_fb, kGrayBytes);
          else if (SupportedSize(s_pending_width, s_pending_height)) {
-@@ -1092,3 +1369,3 @@
+@@ -1092,3 +1374,3 @@
      EpdiyHighlevelState* hl = MetalioEpd_Hl();
 -    plus_assets::Decode(app_assets::Deep, app_deep_start, size_t(app_deep_end - app_deep_start), hl->front_fb, kGrayBytes);
 +    plus_assets::Decode(app_assets::Deep, sleep_screen.get(), evener::assets::Deep.size, hl->front_fb, kGrayBytes);
      bool state_known = s_healthy.load();
-@@ -1142 +1419,33 @@
+@@ -1142 +1424,32 @@
  } // namespace plus_hal
 +
 +namespace evener {
-+void setBookPage(uint8_t directions, bool day) {
-+    s_day_page.store(day && directions);
++void setPageKeys(uint8_t directions) {
 +    s_page_keys.store(directions);
 +}
 +

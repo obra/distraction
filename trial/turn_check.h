@@ -52,6 +52,9 @@ public:
         return requestedAt && !stopped() && step == (index%2 ? -1 : 1);
     }
     void displayed() { requestedAt = 0; }
+    bool reference(int64_t idle) const {
+        return index == total && !requestedAt && !stopped() && idle >= 45000000;
+    }
 };
 inline TurnCheck turns;
 }

@@ -253,8 +253,19 @@ void run(const plus_font::Font& font, uint8_t* portrait, uint8_t* native) {
 #ifdef EVENER_TURN_CHECK
                 if (input) turns.stop();
                 if (check.atTurns()) {
-                    if (screen.booksVisible() && last.books && last.books->mode == books::Mode::Reading)
-                        turns.request(esp_timer_get_time()-displayed);
+                    if (screen.booksVisible() && last.books && last.books->mode == books::Mode::Reading) {
+                        const auto idle = esp_timer_get_time()-displayed;
+                        turns.request(idle);
+                        if (turns.reference(idle)) {
+                            check.stop();
+                            for (const auto& button : screen.controls()) {
+                                if (button.action != Action::CleanScreen) continue;
+                                x = button.x + button.width/2;
+                                y = button.y + button.height/2;
+                                return true;
+                            }
+                        }
+                    }
                     if (turns.stopped()) ESP_LOGW("Evener","turn_check=interrupted");
                     else return false;
                 }
@@ -392,8 +403,7 @@ void run(const plus_font::Font& font, uint8_t* portrait, uint8_t* native) {
                 if (button.book.op == books::Op::Next) directions |= PageKeys::next;
             }
         }
-        const bool fromPage = last.books && last.books->mode == books::Mode::Reading;
-        setBookPage(directions, !baseline && fromPage && !screen.display.night);
+        setPageKeys(directions);
         queued = plus_hal::QueueMono(native, plus_hal::kNativeWidth, plus_hal::kNativeHeight,
                                      full, revision + 1);
         dirty = !queued;
