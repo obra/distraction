@@ -174,6 +174,18 @@ void tick() {
     }
 }
 
+bool shutdown() {
+    if (changing) return false;
+    if (active) {
+        transition(0);
+        for (int i=0; i<500 && changing; ++i) vTaskDelay(pdMS_TO_TICKS(10));
+        if (changing) return false;
+    }
+    if (pocket::SuspendWifiConnection(5000)) return true;
+    pocket::ResumeWifiConnection();
+    return false;
+}
+
 evener::Status status() { return displayed; }
 bool online() { return displayed.stage == Stage::Online; }
 }

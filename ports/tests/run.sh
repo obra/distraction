@@ -22,7 +22,7 @@ json=$components/espressif__cjson/cJSON
 cc -std=c99 -c "$json/cJSON.c" -o build-host/folio-json.o
 cc -std=c99 -c vendor/md4c/src/md4c.c -o build-host/folio-md.o
 case "${BOARD:-a4}" in
-    a4) target="-DFREEINK_DEVICE_EEGO_A4=1 -DFREEINK_DEVICE_X4=0" ;;
+    a4) target="-DEEGO_A4_TRIAL=1 -DFREEINK_DEVICE_EEGO_A4=1 -DFREEINK_DEVICE_X4=0" ;;
     x4) target="-DFREEINK_DEVICE_X4=1" ;;
     *) echo "Set BOARD to a4 or x4" >&2; exit 1 ;;
 esac

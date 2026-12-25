@@ -16,4 +16,5 @@ void pixel(int x, int y, bool black);
 void present(bool full);
 void light(int percent);
 void sleep();
+void powerOffDisplay();
 }

@@ -12,6 +12,9 @@ std::string load(const char* name);
 bool save(const char* name, const std::string& bytes);
 void receive(bool enable);
 std::string transfer();
+#ifdef EEGO_A4_TRIAL
+bool restartReader();
+#endif
 
 class Desk {
 public:
@@ -23,7 +26,7 @@ public:
     void sleep();
 
 private:
-    enum class View { Home, Library, Books, Edition, Evener, Network, Type, Review, Files };
+    enum class View { Home, Library, Books, Edition, Evener, Network, Type, Review, Files, Restart };
     enum class Entry { None, Ssid, Password, Message };
     struct Item {
         std::string title, detail;

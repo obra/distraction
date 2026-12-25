@@ -452,6 +452,19 @@ void Desk::list() {
             add("Receive files",[this]{show(View::Files);receive(true);},"Taildrop");
             add("Sleep",[this]{sleep();});
             break;
+        case View::Restart:
+#ifdef EEGO_A4_TRIAL
+            title="Open CrossPoint?";
+            add("Cancel",[this]{back();},"Stay in Distraction");
+            add("Restart",[this]{
+                if (!draft.text.empty() || !draft.mutation.empty()) {
+                    note="Finish the Evener draft first.";
+                    return;
+                }
+                if (!restartReader()) note="Could not restart safely.";
+            },"Return to CrossPoint");
+#endif
+            break;
         case View::Network:
             title="Network";
             if (network.stage==Stage::Login && network.detail.starts_with("https://login.tailscale.com/")) {
@@ -572,7 +585,13 @@ void Desk::draw() {
         screen.button({2*w,y,w,76,"OK selects"},false);
     }
 #else
-    if (view==View::Home) return;
+    if (view==View::Home) {
+#ifdef EEGO_A4_TRIAL
+        screen.fill(20,y,screen.width-40,1);
+        screen.button({0,y,screen.width,76,"Open CrossPoint"},false);
+#endif
+        return;
+    }
     screen.fill(15,y,screen.width-30,1);
     screen.button({0,y,w,76,"Back"},false);
     if (items.size()>6) {
@@ -671,7 +690,14 @@ bool Desk::input(Input input) {
         return true;
     }
     if (k==Key::Tap && input.y>=screen.height-76) {
-        if (view==View::Home) return false;
+        if (view==View::Home) {
+#ifdef EEGO_A4_TRIAL
+            show(View::Restart);
+            return true;
+#else
+            return false;
+#endif
+        }
         if (input.x<screen.width/3) {
             back();
             return true;

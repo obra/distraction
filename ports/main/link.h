@@ -11,6 +11,7 @@ void begin();
 bool join(const std::string& ssid, const std::string& password);
 void prioritizeHub(const std::string& host);
 void tick();
+bool shutdown();
 evener::Status status();
 bool online();
 }

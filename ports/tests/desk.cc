@@ -12,6 +12,9 @@ using namespace folio;
 using namespace pocketboard;
 static std::vector<uint8_t> pixels;
 static int width;
+static int restarts=0;
+static bool canRestart=true;
+namespace folio { bool restartReader() { if (canRestart) ++restarts; return canRestart; } }
 static std::map<std::string,std::string> records;
 void pocketboard::pixel(int x,int y,bool black) {
     assert(x>=0 && y>=0 && x<width && y<(width==480 ? 800 : 768));
@@ -198,6 +201,25 @@ int main(int argc,char** argv) {
             desk.draw();
         };
         render("home");
+#if EEGO_A4_TRIAL
+        auto home=pixels;
+        tap({Key::Tap,244,721});
+        assert(pixels!=home && !restarts);
+        tap({Key::Confirm});
+        assert(pixels==home && !restarts);
+        tap({Key::Tap,226,712});
+        tap({Key::Back});
+        assert(pixels==home && !restarts);
+        tap({Key::Tap,247,736});
+        canRestart=false;
+        selectRow(tap,1);
+        assert(!restarts && pixels!=home);
+        canRestart=true;
+        selectRow(tap,1);
+        assert(restarts==1);
+        tap({Key::Back});
+        assert(pixels==home);
+#endif
         tap({Key::Confirm});
         tap({Key::Confirm});
         assert(desk.reading());

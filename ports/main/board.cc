@@ -304,6 +304,11 @@ void light(int percent) {
 #endif
 }
 
+void powerOffDisplay() {
+    light(0);
+    panel.deepSleep();
+}
+
 void sleep() {
     while (powerDown()) delay(20);
 #if FREEINK_DEVICE_EEGO_A4
@@ -316,8 +321,7 @@ void sleep() {
     if (wake!=ESP_OK) return;
     if (mounted && esp_vfs_fat_sdcard_unmount("/sdcard",mounted)!=ESP_OK) return;
     mounted = nullptr;
-    light(0);
-    panel.deepSleep();
+    powerOffDisplay();
 #if FREEINK_DEVICE_EEGO_A4
     writeReg(touch,0xe0,0x88,20);
     digitalWrite(resetPin,LOW);

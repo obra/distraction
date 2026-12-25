@@ -83,6 +83,15 @@ bool save(const char* name,const std::string& bytes) {
 }
 
 #ifdef EEGO_A4_TRIAL
+bool folio::restartReader() {
+    const auto* target=esp_ota_get_boot_partition();
+    if (receiving || !target || target->subtype!=ESP_PARTITION_SUBTYPE_APP_OTA_0 ||
+        target->address!=0x10000 || target->size!=0x640000 || !pocketlink::shutdown()) return false;
+    pocketboard::powerOffDisplay();
+    ESP_LOGI("Distraction","Restarting into app0");
+    esp_restart();
+}
+
 // The installed loader may leave NEW images selected across resets. Retire
 // only the trial entry while it runs, before initializing the peripherals.
 static bool selectFallback() {
