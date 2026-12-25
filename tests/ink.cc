@@ -76,6 +76,11 @@ int main() {
     locked.sample(up,down,true,100);
     locked.sample(up,down,false,200);
     assert(!up && !down && !locked.accept(-1) && !locked.baseline());
+    TurnCheck takeoverDuringScan;
+    takeoverDuringScan.request(1200000);
+    assert(takeoverDuringScan.accept(-1) && takeoverDuringScan.baseline());
+    takeoverDuringScan.sample(up,down,true,250);
+    assert(takeoverDuringScan.stopped() && !takeoverDuringScan.baseline());
     TurnCheck missed;
     missed.request(1200000);
     missed.sample(up,down,false,100);

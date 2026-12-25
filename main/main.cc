@@ -156,8 +156,11 @@ void run(const plus_font::Font& font, uint8_t* portrait, uint8_t* native) {
             if (turnStart) ESP_LOGI("Evener","turn_us=%lld", (long long)(displayed-turnStart));
 #ifdef EVENER_TURN_CHECK
             if (turnStart && check.atTurns()) {
-                ESP_LOGI("Evener","press_us=%u step=%u baseline=%d",
-                         unsigned(uint32_t(displayed)-turns.pressTime()), turns.number(), int(turns.baseline()));
+                const bool control = turns.baseline();
+                if (!turns.stopped()) {
+                    ESP_LOGI("Evener","press_us=%u step=%u baseline=%d",
+                             unsigned(uint32_t(displayed)-turns.pressTime()), turns.number(), int(control));
+                }
                 turns.displayed();
             }
 #endif
