@@ -1,12 +1,20 @@
 # Distraction on the EEGO A4 and Xteink X4
 
-These are experimental native builds for firmware developers. Both profiles pass the host tests. Neither has booted on a physical reader in this test series. **Expect SD books only on the X4** until the network memory problem below is resolved.
+These are experimental native builds for firmware developers. Both profiles pass the host tests. On one physical A4, Home, touch, page buttons and the return to CrossPoint worked. The X4 still needs a hardware trial. **Expect SD books only on the X4** until the network memory problem below is resolved.
 
 ![X4 Home and button keyboard, followed by an A4 book page](../docs/readers.png)
 
 *Host renders from the firmware, using a test reply and the bundled book.*
 
 **Keep these builds off stock readers.** The [development partition table](partitions.csv) defines one factory app. It provides no second slot or CrossPoint fallback. Never use the Plus installer on either target. Before a hardware trial, identify the exact variant, inspect its flash and boot layout, make and verify a private full backup and prove recovery for that layout.
+
+## EEGO A4 hardware trial
+
+One ESP32-S3 A4 running CrossPoint had 16 MiB of flash, 8 MiB of PSRAM and two 6.25 MiB OTA slots. Build `d05d02e` passed the PSRAM self-test and mounted the microSD. At startup before the network worker, it reported 279,951 bytes of free internal 8-bit RAM and 8,327,992 bytes of free PSRAM. The first display call returned at 5.25 seconds on the firmware clock. This includes initialization and trial verification. It does not measure when the pixels became readable.
+
+The trial used a verified full-chip backup. Only the app image extent in the inactive slot and the second OTA record were written. A full-chip comparison verified those changes before boot. The original loader, partition table, first OTA record and CrossPoint image stayed in place. The optional `EEGO_A4_TRIAL` build checks the running slot and trial state, asks ESP-IDF to validate the other image and invalidate the trial, then checks the next boot target before initializing the UI. A failure before that code runs can require USB recovery. This option does not install an image or make the development partition table safe to flash.
+
+The operator confirmed the reading controls and CrossPoint returned after using power or sleep. No app switcher was installed. Serial reported GPIO 47 ownership warnings at card mount and unmount. The dedicated bus now leaves chip select to SDSPI at mount. Recheck both events on hardware. Wireless services, frontlight control, sustained page turns and independent sleep and wake behavior still need testing on the A4.
 
 ## Controls and reading
 
