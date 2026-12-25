@@ -69,7 +69,7 @@
 +                    bool up_down = !(port1 & (1u << (EPD_IO_VOL_UP & 7)));
 +                    bool down_down = !(port1 & (1u << (EPD_IO_VOL_DOWN & 7)));
 +#ifdef EVENER_TURN_CHECK
-+                    evener::turns.sample(up_down, down_down, volume_blocked, sampled_at);
++                    evener::turns.sample(up_down, down_down, down || volume_blocked, sampled_at);
 +#endif
                      if (!volume_blocked && (up_down || down_down)) RecordActivity(uint64_t(sampled_at));
 +                    const auto allowed = volume_blocked ? 0 : s_page_keys.load();

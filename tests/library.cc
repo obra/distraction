@@ -225,7 +225,7 @@ int main() {
         evener::ReadingCheck check;
         auto issue = std::make_shared<evener::Issue>();
         issue->paired = true;
-        snapshot.issue = issue;
+        if (!card.empty()) snapshot.issue = issue;
         snapshot.tailnet.stage = evener::Stage::Offline;
         snapshot.books = std::make_shared<View>();
         plus_font::Font font;

@@ -249,11 +249,13 @@ void run(const plus_font::Font& font, uint8_t* portrait, uint8_t* native) {
 #ifdef EVENER_READING_CHECK
 #ifdef EVENER_TURN_CHECK
                 if (input) turns.stop();
-                if (!input && check.atTurns()) {
+                if (check.atTurns()) {
                     if (screen.booksVisible() && last.books && last.books->mode == books::Mode::Reading)
                         turns.request(esp_timer_get_time()-displayed);
-                    return false;
+                    if (turns.stopped()) ESP_LOGW("Evener","turn_check=interrupted");
+                    else return false;
                 }
+                if (turns.stopped()) check.stop();
 #endif
                 if (input) check.stop();
                 else if (esp_timer_get_time()-displayed >= check.pauseUs()) {
@@ -307,7 +309,11 @@ void run(const plus_font::Font& font, uint8_t* portrait, uint8_t* native) {
                     if (style != screen.editionStyle) saveEditionStyle(screen.editionStyle);
                 } else if (display != screen.display) {
                     if (display.night != screen.display.night) clean = true;
-                    screen.settingsError = !apply() || !requestSettingsSave(screen.display);
+                    screen.settingsError = !apply();
+#ifndef EVENER_TURN_CHECK
+                    // The benchmark overrides the display profile in RAM only.
+                    if (!screen.settingsError) screen.settingsError = !requestSettingsSave(screen.display);
+#endif
                 } else if (previous != screen.settings) {
                     screen.settingsError = !apply() || !requestSettingsSave(screen.settings);
                 } else if (action == Action::Standby) {

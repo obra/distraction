@@ -70,6 +70,19 @@ int main() {
     takeover.sample(up, down, false, 100);
     assert(up && !down && !takeover.accept(-1));
 
+    TurnCheck locked;
+    locked.request(1200000);
+    up = down = false;
+    locked.sample(up,down,true,100);
+    locked.sample(up,down,false,200);
+    assert(!up && !down && !locked.accept(-1) && !locked.baseline());
+    TurnCheck missed;
+    missed.request(1200000);
+    missed.sample(up,down,false,100);
+    assert(down);
+    missed.request(3200000);
+    assert(!missed.accept(-1) && !missed.baseline());
+
     PageKeys keys;
     assert(!keys.pressed(true, false, PageKeys::previous, 0, 0));
     assert(!keys.pressed(false, false, PageKeys::previous, 0, 20000));

@@ -10,29 +10,33 @@ class TurnCheck {
     std::atomic<uint32_t> started{0};
     std::atomic<bool> interrupted{false};
     int held = 0;  // Power task only
-    bool pending = false;
+    int64_t requestedAt = 0;
     std::atomic<unsigned> index{0};
 public:
     static constexpr unsigned rested = 56, total = rested + 321;
     unsigned number() const { return index; }
     uint32_t pressTime() const { return started.load(); }
     bool baseline() const {
-        return index && index <= rested && (index%4 == 1 || index%4 == 0);
+        const auto n = number();
+        return !interrupted.load() && n && n <= rested && (n%4 == 1 || n%4 == 0);
     }
+    bool stopped() const { return interrupted.load(); }
     void stop() {
         interrupted.store(true);
-        pending = false;
+        requestedAt = 0;
     }
     void request(int64_t idle) {
-        if (interrupted.load() || pending || index == total ||
+        // Never retry a missed press. Its inclusion would skew the timings.
+        if (requestedAt && idle-requestedAt >= 2000000) stop();
+        if (stopped() || requestedAt || index == total ||
             idle < (index < rested ? 1200000 : 80000)) return;
         ++index;
-        pending = true;
+        requestedAt = idle;
         requested.store(index%2 ? -1 : 1);
     }
     void sample(bool& up, bool& down, bool blocked, uint32_t now) {
-        if (up || down) interrupted.store(true);
-        if (interrupted.load() || blocked) {
+        if (up || down || blocked) interrupted.store(true);
+        if (stopped()) {
             held = 0;
             return;
         }
@@ -45,9 +49,9 @@ public:
         down = held < 0;
     }
     bool accept(int step) {
-        return pending && !interrupted.load() && step == (index%2 ? -1 : 1);
+        return requestedAt && !stopped() && step == (index%2 ? -1 : 1);
     }
-    void displayed() { pending = false; }
+    void displayed() { requestedAt = 0; }
 };
 inline TurnCheck turns;
 }

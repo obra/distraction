@@ -13,10 +13,9 @@ public:
         return phase == Reverse && rounds <= 5 && (rounds & 1) ? 1400000 : 0;
     }
     bool tap(const Screen& screen, const Snapshot& state, Stage network, uint32_t revision, int& x, int& y) {
-        if (!state.issue || phase == Done || last == revision || state.issue->busy) return false;
-        const auto& issue = *state.issue;
+        if (phase == Done || last == revision) return false;
         if (phase == Start && !state.books) phase = Edition;
-        if (phase >= Edition && (!issue.paired || !issue.error.empty())) {
+        if (phase >= Edition && (!state.issue || !state.issue->paired || !state.issue->error.empty())) {
             stop();
             return false;
         }
@@ -69,6 +68,8 @@ public:
 #endif
                 if (phase == Exit && button.action == Action::Home) return hit(Edition);
             }
+            if (!state.issue || state.issue->busy) continue;
+            const auto& issue = *state.issue;
             if (phase == Edition && screen.homeVisible() && network == Stage::Online &&
                 button.action == Action::Edition) return hit(Headline);
             if (!screen.editionVisible()) continue;
