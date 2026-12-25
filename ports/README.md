@@ -14,21 +14,40 @@ One ESP32-S3 A4 running CrossPoint had 16 MiB of flash, 8 MiB of PSRAM and two 6
 
 The trial used a verified full-chip backup. Only the app image extent in the inactive slot and the second OTA record were written. A full-chip comparison verified those changes before boot. The original loader, partition table, first OTA record and CrossPoint image stayed in place. The optional `EEGO_A4_TRIAL` build checks the running slot and trial state, asks ESP-IDF to validate the other image and invalidate the trial, then checks the next boot target before initializing the UI. A failure before that code runs can require USB recovery. This option does not install an image or make the development partition table safe to flash.
 
-The operator confirmed the reading controls and CrossPoint returned after using power or sleep. No app switcher was installed. Serial reported GPIO 47 ownership warnings at card mount and unmount. The dedicated bus now leaves chip select to SDSPI at mount. Recheck both events on hardware. Wireless services, frontlight control, sustained page turns and independent sleep and wake behavior still need testing on the A4.
+### Switching on a prepared A4
+
+A matching local CrossPoint build adds **Settings → System → Open Distraction**. Cancel is selected first. Confirm to launch Distraction once. In Distraction choose **Settings → Open CrossPoint → Restart**. The original CrossPoint build has no launcher. CrossPoint updates can remove this option or overwrite the other slot. Keep an independent USB recovery path and the original verified backup.
+
+The launcher expects the specific two-slot map above, the first selector on sequence 1, the second retired on sequence 2 and an intact Distraction image identified by `a4-once-<12 hex digits>`. These checks do not authenticate the publisher. For this configuration use `-DEEGO_A4_TRIAL=ON -DEEGO_A4_PANEL_CHECK=OFF` and build only the app. The diagnostic image has a different identifier and runs page turns at startup. Never write the combined development image on a prepared reader.
+
+### A4 display measurements
+
+A diagnostic build at `50e2b89` exercised the sample book forward and backward on hardware for 209 turns. Timing starts when the reader accepts a simulated page key and ends when the blocking display call returns. It excludes key debounce and does not measure the first visible change. Every tenth change requested a full clear.
+
+| Change | Turns | Median display call | Median total |
+|---|---:|---:|---:|
+| Fast after 1.2 s | 18 | 680 ms | 751 ms |
+| Fast after 40 ms | 171 | 630 ms | 700 ms |
+| Full after 1.2 s | 2 | 1,046 ms | 1,127 ms |
+| Full after 40 ms | 18 | 997 ms | 1,071 ms |
+
+The observer reported clean margins after the final fast turn and after a full clear of the same frame. The first hold lasted 30 seconds and the second ended on input after 18 seconds. These baseline figures predate the density-specific type and adjacent-page cache. The A4 idles the panel power supply after 500 ms. Fast turns use the SDK's standard monochrome drive.
 
 ## Controls and reading
 
+- On the **A4**, open **Settings** at the foot of Home. Tap either light track or use the minus and plus buttons. On lit models, swipe vertically within 44 pixels of the right edge to change brightness or the left edge to change warmth. Up increases the value. **Reading controls** lets you reassign each edge or turn it off, request a full clear and set the interval in changed frames. Identical frames do not advance the counter.
+- **Immersive reading** hides the heading, progress and buttons in Books and Edition. The page keys still work. The first tap anywhere reveals controls without activating a link. Tap the center away from a link or picture to hide them again. Page turns hide them too. Text stays in place.
+- **Aa** previews the current passage. Books and Edition remember separate type and page choices. The 238 PPI A4 uses native 21, 24, 28, 34 and 39 px faces. Books defaults to 28 px and Edition to 24 px. Normal builds use the committed packs under `fonts/a4`. To rebuild them with the [font prerequisites](../books.md), run `python3 tools/typefaces.py --a4 /path/to/node_modules/@fontsource-variable`.
+- **Books on A4** uses the Plus EPUB engine with illustrations, links, contents, bookmarks and publisher or card fonts. Put DRM-free EPUBs on the card. The sample also works without a card.
 - On the **X4**, use Up and Down to move through a list, Left and Right to jump by six rows, OK to select and Back to return. In a book or conversation, use the side keys to turn pages. OK opens the menu. Choose **Reading style** to change the page or **Reply** to start typing.
-- On the **A4**, tap a row to open it. In a passage, use the outer thirds or the page buttons to turn pages. Tap **Menu**, **Aa** or **Reply** along the bottom. The **Network** screen also offers brightness steps on units equipped with a lamp.
-- Put DRM-free EPUBs in the root of a writable microSD card. The shelf lists up to 95 files and a sample. Even the sample uses the card. The [streaming reader](tests/volume.md) extracts one book in reading order to `.distraction/volume.txt`. It renders UTF-8 text with four built-in faces. Images, CSS, embedded fonts and link navigation remain outside this renderer. The most recently opened book and its byte offset are saved when leaving the book or sleeping. Books and Edition remember their typography independently.
-- Both profiles skip identical frames and request a full refresh every tenth changed frame. Actual contrast, ghosting and turn latency need panel measurements.
+- **Books on X4** requires a writable microSD even for the sample. The shelf lists up to 95 root-level EPUBs and the sample. The [streaming reader](tests/volume.md) extracts one book to `.distraction/volume.txt`. It renders UTF-8 text with four built-in faces. Images, CSS, embedded fonts and link navigation remain outside this renderer. The most recent book and byte offset are saved on exit or sleep.
 
 ## Connected features
 
 The X4 defers Wi-Fi until a network feature is opened. A4 starts it at boot. **Network** accepts an SSID and visible password. Successful association with a new IP lease saves the profile. Tailscale requires time sync, enough free memory and approval via its QR code. The A4 has room for a larger peer table. On the X4, Wi-Fi association alone does not establish a tunnel.
 
-- **Evener** reads a temporary invitation from `evener.invite` at the card root. Compare codes on the Hub and reader before approving, then remove the invitation from the card. Select an existing conversation or pick a directory and model for a new session. Use touch or move the highlight with the directional keys and press OK. The keyboard supports printable ASCII and up to 1,024 bytes per prompt. **Done** opens a paginated review. Read through the end, then explicitly choose **Send reply** or **Start session**. Neither profile needs a microphone.
-- **Edition** uses its own phone approval and credential. Open the paper, browse stories by topic or select sources, feeds and saved posts. Choose **Open section** in a brief’s menu for the ranked unread stream. **Read & next** marks an article read. On A4, **Sync** offers 16, 32 or 64 MiB of card storage. The X4 has live requests only. The [Edition server instructions](../edition.md) describe the required endpoints.
+- **Evener** uses a temporary `evener.invite` at the card root. On A4 open **Receive files** to receive that exact filename by authenticated Taildrop. The reader refuses an invalid file, an overwrite or a partial transfer. **Pair with Hub** validates and removes the file before submitting the claim. Compare every group on the Hub and reader before approving. On X4 remove the file manually. Select an existing conversation or pick a directory and model for a new session. Use touch or move the highlight with the directional keys and press OK. The keyboard supports printable ASCII and up to 1,024 bytes per prompt. **Done** opens a paginated review. Read through the end, then explicitly choose **Send reply** or **Start session**. Neither profile needs a microphone.
+- **Edition** uses its own phone approval and credential. Open the paper, browse stories by topic or select sources, feeds and saved posts. On A4 use the page keys to reach Sections, tap a brief for its story list or choose **First story**. **Read & next** marks an article read. On A4, **Sync** offers 16, 32, 64, 128 or 256 MiB of card storage. The X4 has live requests only. The [Edition server instructions](../edition.md) describe the required endpoints.
 - **Receive files** opens Taildrop while this screen is active, subject to available memory, card and network. See [Taildrop](../transfers.md) for the file and sender restrictions.
 
 Credentials in internal flash and book text, articles and invitations on the card are unencrypted. Keep configured images, cards, backups and logs private.
