@@ -1,0 +1,33 @@
+#pragma once
+#include "edition.h"
+#include "folio.h"
+
+namespace folio {
+struct Newspaper {
+    struct Brief {
+        size_t row;
+        std::vector<std::string> lines;
+    };
+    std::weak_ptr<const evener::Paper> paper;
+    std::vector<std::vector<Brief>> sections;
+    std::vector<std::pair<Hit,evener::NewsRequest>> links;
+    evener::NewsRequest back, previous, forward;
+
+    books::Layout layout;
+    books::Chapter chapter;
+    books::Format format;
+    books::Location anchor, returnTo;
+    std::weak_ptr<const evener::Paper> publication;
+    std::string article;
+    size_t section = 0, page = 0;
+    int imageHeight = 0;
+    std::vector<size_t> parts;
+    bool turn(bool next);
+
+    static bool visible(const evener::Issue& issue);
+    void draw(Canvas screen, const evener::Issue& issue, const books::Format& type, bool online);
+    void briefs(Canvas screen, const evener::Issue& issue);
+    void stories(Canvas screen, const evener::Issue& issue, bool online);
+    void read(Canvas screen, const evener::Issue& issue, const books::Format& type, bool online);
+};
+}

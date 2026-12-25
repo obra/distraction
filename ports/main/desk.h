@@ -6,6 +6,9 @@
 #include "link.h"
 #include "reader.h"
 #include "edition.h"
+#if FREEINK_DEVICE_EEGO_A4
+#include "newspaper.h"
+#endif
 #include "draft.h"
 #include <functional>
 
@@ -76,6 +79,10 @@ private:
 #endif
     void bookmark();
     void type();
+#if FREEINK_DEVICE_EEGO_A4
+    Newspaper newspaper;
+    bool paperInput(pocketboard::Input input);
+#endif
     void news();
     void news(evener::News action, size_t row = 0);
     void sessions();

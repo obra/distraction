@@ -25,7 +25,7 @@ case "${BOARD:-a4}" in
     a4)
         target="-DEEGO_A4_TRIAL=1 -DFREEINK_DEVICE_EEGO_A4=1 -DFREEINK_DEVICE_X4=0 -DEVENER_PACKED_ASSETS -DPUGIXML_NO_XPATH"
         make build-host/type/libbook_type.a build-host/images.o build-host/xml.o
-        books="-I vendor/freetype/include -I vendor/pugixml/src ports/main/books.cc main/books/type.cc main/books/library.cc
+        books="-I vendor/freetype/include -I vendor/pugixml/src ports/main/newspaper.cc ports/main/books.cc main/books/type.cc main/books/library.cc
             main/books/epub.cc main/books/layout.cc main/generated/packed.cc main/packed.cc
             build-host/images.o build-host/xml.o build-host/type/libbook_type.a" ;;
     x4) target="-DFREEINK_DEVICE_X4=1"; books="ports/main/volume.cc main/generated/reading.cc" ;;

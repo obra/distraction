@@ -49,7 +49,7 @@ Desk::Desk(Canvas canvas, std::string folder, Wire transport)
     });
 #if !FREEINK_DEVICE_X4
     auto limit = load("budget");
-    unsigned mib = limit=="16" || limit=="32" || limit=="64" ? std::atoi(limit.c_str()) : 0;
+    unsigned mib = limit=="16" || limit=="32" || limit=="64" || limit=="128" || limit=="256" ? std::atoi(limit.c_str()) : 0;
     edition->configure(card() ? root : "",mib,[](unsigned n){return save("budget",std::to_string(n));});
 #endif
 #endif
@@ -61,6 +61,9 @@ void Desk::show(View target) {
     note.clear();
     if (view==View::Books && target!=View::Books) bookmark();
     if (view==View::Files && target!=View::Files) receive(false);
+#if FREEINK_DEVICE_EEGO_A4
+    if (target==View::Edition && edition && !edition->view()->paper) edition->restorePaper();
+#endif
     view=target;
     entry=Entry::None;
     focus=0;
@@ -108,7 +111,7 @@ void Desk::back() {
     else if (view==View::Books) show(View::Library);
     else if (view==View::Evener && (reader.view()->conversation || reader.view()->picker))
         session(Operation::Back);
-    else if (view==View::Edition && edition && (edition->view()->article || edition->view()->storage ||
+    else if (view==View::Edition && edition && (edition->view()->article || edition->view()->storage || edition->view()->scope=="sources" ||
              edition->view()->grouped())) news(News::Back);
     else show(View::Home);
 }
@@ -205,8 +208,9 @@ static std::string prose(const std::string& source) {
 }
 
 void Desk::news(News action,size_t row) {
+    auto before=edition->view();
     edition->submit({action,row});
-    edition->work(pocketlink::online(),now);
+    if (before==edition->view()) edition->work(pocketlink::online(),now);
     offset=focus=0;
     earlier.clear();
     menu=false;
@@ -229,14 +233,52 @@ void Desk::news() {
     if (issue->storage) {
         auto& info=issue->offline;
         title="Sync";
+#if FREEINK_DEVICE_EEGO_A4
+        auto used=std::to_string((info.bytes+1048575)/1048576);
+        link("Done",News::Back,0,info.budget ? used+" / "+std::to_string(info.budget)+" MiB used" : "Sync off");
+        link(info.syncing ? "Syncing" : "Sync now",info.syncing ? News::Storage : info.budget ? News::Sync : News::Refresh,
+             0,std::to_string(info.available)+" posts, "+std::to_string(info.waiting)+" reads queued");
+        if (info.card) {
+            for (auto n:{16,32,64,128,256,0})
+                link(n ? std::to_string(n)+" MiB" : "Turn off",News::Budget,n,info.budget==unsigned(n) ? "Selected" : "");
+        } else note="Insert a card and restart.";
+#else
         link("Done",News::Back);
         link("Sync now",info.budget ? News::Sync : News::Refresh,0,std::to_string(info.available)+" posts");
-#if !FREEINK_DEVICE_X4
-        for (auto n:{16,32,64,0}) link(n ? std::to_string(n)+" MiB" : "Turn off",News::Budget,n,info.budget==unsigned(n) ? "Selected" : "");
 #endif
         if (note.empty()) note=info.message;
         return;
     }
+#if FREEINK_DEVICE_EEGO_A4
+    if (Newspaper::visible(*issue) && !menu) return;
+    if (issue->article) {
+        auto& article=*issue->article;
+        if (!issue->front) link(article.read ? "Next article" : "Read & next",News::ReadNext);
+        else if (!article.read) link("Mark read",News::ReadNext);
+        if (pocketlink::online()) link(article.saved ? "Unsave" : "Save",News::Save);
+        link("Back",News::Back);
+    } else if (menu && issue->brief() && issue->contents==News::None) {
+        auto& brief=*issue->brief();
+        for (size_t i=0;i<brief.credits.size();++i)
+            link(brief.credits[i].title,News::Citation,i,brief.credits[i].outlet);
+        if (issue->local && brief.credits.empty() && !brief.sources.empty()) link("Sources",News::Sources);
+    }
+    link("Paper",News::Paper);
+    link("Sections",News::Topics);
+    link("Stories",News::Stories);
+    link("Sync",News::Storage);
+    link("Inbox",News::Inbox);
+    link("Feeds",News::Feeds);
+    link("Saved",News::Saved);
+    add("Home",[this]{show(View::Home);});
+    if (menu) return;
+    size_t nav=items.size();
+    if (!issue->front) {
+        title=issue->directory ? "Feeds" : issue->name;
+        if (!issue->directory && !issue->grouped() && issue->scope!="sources" && issue->scope!="saved")
+            link(issue->all ? "Unread" : "All articles",issue->all ? News::Unread : News::All);
+        if (issue->nextFeed!=std::string::npos) link("Next unread feed",News::NextFeed);
+#else
     if (issue->article) {
         const auto& a=*issue->article;
         title=a.title;
@@ -281,6 +323,7 @@ void Desk::news() {
         if (issue->topic && !issue->topic->next.empty()) link("More",News::TopicNext);
         if (issue->topic && !issue->pages.empty()) link("Previous",News::TopicPrevious);
     } else if (!issue->front) {
+#endif
         auto start=issue->offset;
         if (issue->directory) {
             for (size_t i=start;i<issue->feeds.size() && i<start+Issue::feedRows;++i)
@@ -536,7 +579,7 @@ void Desk::list() {
             add("Done",[this]{back();},transfer());
             break;
     }
-    if (menu && (view==View::Books || view==View::Edition)) {
+    if (menu && (view==View::Books || (view==View::Edition && (edition->view()->article || edition->view()->contents==News::None)))) {
         Item style{"Reading style","Aa",[this]{origin=view;show(View::Type);}};
         items.insert(items.begin(),std::move(style));
     }
@@ -600,6 +643,12 @@ void Desk::draw() {
         return;
     }
     list();
+#if FREEINK_DEVICE_EEGO_A4
+    if (view==View::Edition && !menu && edition && Newspaper::visible(*edition->view())) {
+        newspaper.draw(screen,*edition->view(),newsType,pocketlink::online());
+        return;
+    }
+#endif
     if (reading()) { page(); return; }
     screen.heading(title);
     if (!url.empty()) {
@@ -711,6 +760,10 @@ bool Desk::input(Input input) {
         entry=Entry::None;
         return true;
     }
+#if FREEINK_DEVICE_EEGO_A4
+    if (view==View::Edition && !menu && edition && Newspaper::visible(*edition->view()))
+        return paperInput(input);
+#endif
     if (k==Key::Back) { back(); return true; }
     if (reading()) {
 #if FREEINK_DEVICE_EEGO_A4
