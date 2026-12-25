@@ -62,6 +62,54 @@ static void receiveControls(View shelf) {
     tap(340,1110,Action::Book,Op::Shelf);
 }
 
+static void panelTurns(const View& first, const View& next, const View& marked) {
+    using namespace evener;
+    Screen screen;
+    Snapshot state;
+    plus_font::Font font;
+    assert(font.Open(plus_font_data,plus_font_data_size));
+    std::vector<uint8_t> pixels(Screen::bytes), native(Screen::nativeBytes), reference(Screen::nativeBytes);
+    state.books = std::make_shared<View>(first);
+    screen.draw(font,pixels.data(),state);
+    Profile profile;
+    assert(screen.touch(270,550,profile) == Action::Books);
+
+    auto check = [&](const View& view) {
+        state.books = std::make_shared<View>(view);
+        screen.draw(font,pixels.data(),state);
+        bool changed = Screen::rotate(pixels.data(),reference.data());
+        assert(screen.rotateFrame(pixels.data(),native.data(),state) == changed);
+        assert(native == reference);
+        assert(!screen.rotateFrame(pixels.data(),native.data(),state));
+        return changed;
+    };
+    assert(first.panel && next.panel && marked.panel);
+    for (bool night : {false,true}) {
+        screen.display.night = night;
+        assert(check(first));
+        const auto& image = first.sheet->pictures.front();
+        assert(screen.touch(image.left+1,image.top+1,profile) == Action::Book);
+        assert(screen.book().op == Op::Illustration);
+        assert(check(next));
+        // A body overlay must take precedence over the prepared text.
+        pixels[512*Screen::stride+7] ^= 1;
+        assert(Screen::rotate(pixels.data(),reference.data()));
+        assert(screen.rotateFrame(pixels.data(),native.data(),state));
+        assert(native == reference);
+        assert(screen.touch(20,500,profile) == Action::Book);
+        assert(screen.book().op == Op::Previous);
+        assert(check(marked));
+        auto error = marked;
+        error.error = "All 32 bookmarks are in use";
+        error.canReturn = true;
+        assert(check(error));
+        assert(screen.touch(20,30,profile) == Action::Book);
+        assert(screen.book().op == Op::Return);
+        error.mode = Mode::Type;
+        assert(check(error));
+    }
+}
+
 int main() {
     const auto root = fs::path("build-host/card");
     fs::create_directories(root/"Fiction");
@@ -93,9 +141,11 @@ int main() {
     auto page = reader.act({Op::Next});
     auto turn = std::chrono::steady_clock::now()-now;
     assert(page.previous && reader.cached());
-    assert(reader.act({Op::Previous}).sheet == start.sheet);
+    auto previous = reader.act({Op::Previous});
+    assert(previous.sheet == start.sheet && !start.panel);
     reader.act({Op::Next});
-    reader.act({Op::ToggleMark});
+    auto marked = reader.act({Op::ToggleMark});
+    panelTurns(previous,page,marked);
     const auto saved = reader.progress();
     assert(!saved.empty() && saved.size()<2048);
     Library reopened;
@@ -103,6 +153,11 @@ int main() {
     assert(last.rows.at(0).recent);
     auto resumed = reopened.act({Op::Select,0});
     assert(resumed.marked && resumed.page == page.page && resumed.sheet->ink == page.sheet->ink);
+    reopened.prepare();
+    auto earlier = reopened.act({Op::Previous});
+    assert(earlier.panel && earlier.sheet->ink == start.sheet->ink);
+    resumed = reopened.act({Op::Next});
+    assert(resumed.panel && resumed.marked && resumed.page == page.page);
     while (resumed.sheet->links.empty() && resumed.next) resumed = reopened.act({Op::Next});
     assert(!resumed.sheet->links.empty());
     auto note = reopened.act({Op::Follow,0});

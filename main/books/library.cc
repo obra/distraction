@@ -297,6 +297,7 @@ void Library::move(Location at, bool end) {
     if (view.section != at.section) {
         cache.clear();
         view.sheet.reset();
+        view.panel.reset();
         chapter = {};
         chapter = book->chapter(at.section);
         view.chapter = book->spine[at.section].label;
@@ -336,14 +337,28 @@ void Library::display(size_t page) {
         else ++it;
     }
     hit = cache.count(page);
-    if (!hit) cache[page] = layout.render(*book,chapter,page);
-    view.sheet = cache[page];
+    auto& cached = pageImage(page);
+    view.sheet = cached.sheet;
+    view.panel = cached.panel;
+}
+
+Library::CachedPage& Library::pageImage(size_t page) {
+    auto& cached = cache[page];
+    if (!cached.sheet) cached.sheet = layout.render(*book,chapter,page);
+    return cached;
 }
 
 void Library::prepare() {
-    if (view.mode != Mode::Reading || !view.next || view.page+1 >= view.pages) return;
-    auto page = view.page+1;
-    if (!cache.count(page)) cache[page] = layout.render(*book,chapter,page);
+    if (view.mode != Mode::Reading || !view.sheet) return;
+    // Publish demand renders immediately. Prepare both directions and a
+    // return trip in the worker's cache without mutating the visible sheet.
+    auto preparePage = [&](size_t page) {
+        auto& cached = pageImage(page);
+        if (!cached.panel) cached.panel = preparePanel(cached.sheet);
+    };
+    if (view.page+1 < view.pages) preparePage(view.page+1);
+    preparePage(view.page);
+    if (view.page) preparePage(view.page-1);
 }
 
 void Library::follow(const std::string& path) {
@@ -366,7 +381,7 @@ void Library::typesetting() {
     view.previous = view.next = false;
     view.rows.clear();
     auto current = cache.find(view.page);
-    if (current != cache.end()) view.sheet = current->second;
+    if (current != cache.end()) view.sheet = current->second.sheet;
 }
 
 void Library::reflow(Format format) {

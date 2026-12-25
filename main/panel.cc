@@ -1,8 +1,19 @@
 #include "screen.h"
 #include <array>
+#include <cstring>
+#include <new>
 
-namespace evener {
-bool Screen::rotate(const uint8_t* pixels, uint8_t* native) {
+namespace {
+using evener::Screen;
+constexpr int width = Screen::width, height = Screen::height;
+constexpr int pitch = height/8;
+
+// Only the middle of a reading page is immutable. The return button,
+// bookmark, progress bar and footer all belong to the live frame.
+constexpr int top = 80, bottom = 1152, body = (bottom-top)/8;
+static_assert(top%8 == 0 && bottom%8 == 0 && height%8 == 0);
+
+bool rotateRows(const uint8_t* pixels, uint8_t* native, int rows, int outputStride = pitch) {
     // Compare the packed bytes used by the panel. Portrait row padding
     // and non-visible state changes don't warrant an e-ink refresh.
     // Transpose 8x8 tiles. Each byte of the lookup word holds one
@@ -15,18 +26,83 @@ bool Screen::rotate(const uint8_t* pixels, uint8_t* native) {
         return lut;
     }();
     bool changed = false;
-    for (int y=0; y<height; y+=8) {
+    for (int y=0; y<rows; y+=8) {
         for (int x=0; x<width; x+=8) {
-            const auto* src = pixels+y*stride+x/8;
+            const auto* src = pixels+y*Screen::stride+x/8;
             uint64_t tile = 0;
             for (int row=0; row<8; ++row)
-                tile = (tile<<1) | columns[src[row*stride]];
+                tile = (tile<<1) | columns[src[row*Screen::stride]];
             for (int bit=0; bit<8 && x+bit<width; ++bit) {
-                auto& out = native[(width-1-x-bit)*(height/8)+y/8];
+                auto& out = native[(width-1-x-bit)*outputStride+y/8];
                 changed |= out != uint8_t(tile);
                 out = uint8_t(tile);
                 tile >>= 8;
             }
+        }
+    }
+    return changed;
+}
+}
+
+namespace books {
+struct PanelPage {
+    std::shared_ptr<const Sheet> source;
+    std::array<uint8_t,width*body> ink{};
+
+    bool matches(const uint8_t* pixels, bool night) const {
+        constexpr int stride = Sheet::stride;
+        const auto* page = source->ink.data();
+        if (!night) return !std::memcmp(pixels+top*stride,page+top*stride,(bottom-top)*stride);
+
+        // Night mode preserves contrast inside picture bounds. Only reuse
+        // the inverted body when every visible pixel is the complement.
+        if (!source->pictures.empty()) return false;
+        for (int y=top; y<bottom; ++y) {
+            int i = y*stride;
+            for (int x=0; x<stride-1; ++x, ++i)
+                if ((pixels[i]^page[i]) != 0xff) return false;
+            if (((pixels[i]^page[i]) & 0xf0) != 0xf0) return false;
+        }
+        return true;
+    }
+};
+
+std::shared_ptr<const PanelPage> preparePanel(const std::shared_ptr<const Sheet>& sheet) {
+    auto panel = std::shared_ptr<PanelPage>(new(std::nothrow) PanelPage);
+    if (!panel) return {};
+    panel->source = sheet;
+    rotateRows(sheet->ink.data()+top*Sheet::stride,panel->ink.data(),bottom-top,body);
+    return panel;
+}
+}
+
+namespace evener {
+bool Screen::rotate(const uint8_t* pixels, uint8_t* native) {
+    return rotateRows(pixels,native,height);
+}
+
+bool Screen::rotateFrame(const uint8_t* pixels, uint8_t* native, const Snapshot& state) const {
+    const auto& view = state.books;
+    if (!booksVisible() || !view || view->mode != books::Mode::Reading ||
+        !view->panel || view->panel->source != view->sheet ||
+        !view->panel->matches(pixels,display.night))
+        return rotate(pixels,native);
+
+    bool changed = rotateRows(pixels,native,top);
+    changed |= rotateRows(pixels+bottom*stride,native+bottom/8,height-bottom);
+    for (int row=0; row<width; ++row) {
+        auto* out = native+row*pitch+top/8;
+        const auto* src = view->panel->ink.data()+row*body;
+        if (display.night) {
+            for (int i=0; i<body; ++i) {
+                auto value = uint8_t(~src[i]);
+                changed |= out[i] != value;
+                out[i] = value;
+            }
+        } else {
+            if (!changed && !std::memcmp(out,src,body)) continue;
+            std::memcpy(out,src,body);
+            changed = true;
         }
     }
     return changed;

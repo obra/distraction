@@ -65,9 +65,13 @@ struct Row {
     std::string title, detail;
     bool folder = false, recent = false;
 };
+struct PanelPage;
+std::shared_ptr<const PanelPage> preparePanel(const std::shared_ptr<const Sheet>& sheet);
+
 struct View {
     Mode mode = Mode::Shelf;
     std::shared_ptr<const Sheet> sheet;
+    std::shared_ptr<const PanelPage> panel;
     std::string title, author, chapter, folder, error;
     std::vector<Row> rows;
     Format format;
@@ -101,7 +105,11 @@ private:
     std::vector<Record> recent;
     std::vector<std::string> arrivals;
     std::vector<Location> history;
-    std::map<size_t, std::shared_ptr<Sheet>> cache;
+    struct CachedPage {
+        std::shared_ptr<const Sheet> sheet;
+        std::shared_ptr<const PanelPage> panel;
+    };
+    std::map<size_t, CachedPage> cache;
     std::unique_ptr<Publication> book;
     View view;
     Layout layout;
@@ -118,6 +126,7 @@ private:
     void move(Location at, bool end = false);
     void follow(const std::string& path);
     void display(size_t page);
+    CachedPage& pageImage(size_t page);
     size_t adjacent(bool forward) const;
     std::string filename(const std::string& path) const;
 };
