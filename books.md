@@ -76,6 +76,29 @@ This is a reflowable reader. It has no DRM support, embedded font deobfuscation,
 
 For side-key turns, the first sample after a stable release can wake the panel while the key debounces. The page stays put until the key qualifies. A canceled press cannot draw and releases an unused power lease 150 ms after startup. Touch turns can reuse prepared pages but get no early power hint.
 
+### Side-key timings from rest
+
+On 25 December 2026 UTC, one-boot trial `fe280ff` ran on a Metalio E-Ink 4 Plus. It alternated two cached pages of *The Tidal Railway*, one illustrated and one text. On each turn the power task injected an 80 ms press at the first hardware sample. Timing includes button debounce, the library worker, drawing and the panel driver through the first healthy display receipt. It excludes time from finger contact to the first poll, optical settling and later white conditioning.
+
+The [button benchmark](trial/turn_check.h) used Day, Auto and no Wi-Fi. The first 56 turns waited 1.2 seconds each. The control used ordinary rotation and powered up after the page was queued. The candidate used prepared pixels and started power during debounce. Both used the standard 48-phase maintenance table in the same binary. The two groups had equal numbers of forward and reverse turns in each category.
+
+| Turn from rest | Per path | Control median | Candidate median | Control p95 | Candidate p95 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Partial | 24 | 359.9 ms | 293.0 ms | 437.7 ms | 316.3 ms |
+| Maintenance | 4 | 1,024.1 ms | 959.5 ms | 1,029.5 ms | 979.5 ms |
+
+The 95th percentile uses nearest rank. For four samples it is the maximum. Median rotation on partial turns fell from 13.0 to 5.6 ms. Power started early on every candidate turn from rest. These stages overlap, so their times cannot be added to estimate a turn. This test covers repeated cached pages. Opening a chapter or connecting to the network can add work.
+
+After the rested comparison the candidate made another 321 turns with an 80 ms pause between frames and the next press request. Median key sample to healthy display was 251.5 ms for 275 partials and 918.7 ms for 46 maintenance turns. Median time from accepting the action was 202.9 ms and 870.1 ms respectively. Every seventh turn after the first cleanup used maintenance. The period depends on the pages and the refresh setting.
+
+All 377 frames were consecutive and successful, with 54 standard maintenance cycles and no logged recovery retries. All 349 candidate turns reused prepared panel pixels. The final text page came three partial turns after the last maintenance refresh. The white pass took 76 ms and all three power controls read low.
+
+**Idle darkening is unresolved.** The observer saw gray during a 45-second hold. The diagnostic then invoked the normal manual clear on the same page. The 1.78-second update included an 878 ms clear. The driver reported an unchanged framebuffer, a successful full redraw and all three power controls low. The page looked clean briefly and then darkened again with no further frame in the log. That observation excludes another page update as the immediate cause. Pin readings cannot measure residual electrode voltage or ink movement. The automatic comparison runs only in the diagnostic.
+
+An earlier test, `4628c6f`, tried the vendor’s 36-phase GC16 table on the same 56 rested and 321 continuous turns. Median candidate maintenance from rest was 779.5 ms. The observer saw a gray background after the final partials. All three power controls read low after the white pass. There was no new frame for 44 seconds. The capture recorded successful final frames but its log filter omitted retry warnings. Every timed waveform was shorter than the clear alone in a recovery cycle. The shorter table is restricted to an explicit diagnostic build. The observation alone does not identify which part of the drive caused the gray.
+
+An initial run stopped after nine turns while Tailscale started. Its flash lock resets pending key input. The standalone [trial procedure](trial/README.md#bench-check-for-reading-and-transfers) leaves Wi-Fi inactive and excludes interrupted runs. Daily Home keeps networking enabled.
+
 ### Historical action timings
 
 On 23 December 2026 the diagnostic trial used the real screen controls to turn between the same cached pages of *The Tidal Railway*. It waited 1.4 seconds before three of the reverse turns. Timing runs from accepting the action until the input loop observes a successful displayed revision. It includes waiting for the library worker, drawing, rotation, queuing, power and panel drive. It excludes physical key debounce and optical settling after the driver returns. The test uses a private reading position and does not save it.
