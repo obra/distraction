@@ -755,6 +755,16 @@ void Desk::page() {
 
 void Desk::draw() {
     clear();
+#if FREEINK_DEVICE_EEGO_A4
+    // Remove traces of the password or pairing codes even when a successful
+    // background sign-in changes the page without another tap.
+    bool compare=view==View::Evener && !reader.view()->comparison.empty();
+    clean |= (passwordVisible && entry!=Entry::Password) || (comparing && !compare);
+    passwordVisible=entry==Entry::Password;
+    comparing=compare;
+    auto previousCode=std::move(url);
+    if (!previousCode.empty() && entry!=Entry::None) clean=true;
+#endif
     if (entry!=Entry::None) {
         keyboard.draw(screen,entry==Entry::Ssid ? "Network name" : entry==Entry::Password ? "Wi-Fi password" :
                       draft.target.source.empty() ? "Reply" : "First prompt",typed);
@@ -762,6 +772,7 @@ void Desk::draw() {
     }
     list();
 #if FREEINK_DEVICE_EEGO_A4
+    clean |= !previousCode.empty() && previousCode!=url;
     if (view==View::Type && !bookList()) return;
     if (view==View::Home) { home(); return; }
     if (view==View::Settings) { settings(); return; }

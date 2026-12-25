@@ -95,7 +95,7 @@ private:
     int brightness=0, warmth=50, initial=0;
     bool immersive=false, revealed=false;
     int interval=10;
-    bool clean=false;
+    bool clean=false, passwordVisible=false, comparing=false;
     void settings();
     void readingControls();
     bool settingInput(pocketboard::Input input);

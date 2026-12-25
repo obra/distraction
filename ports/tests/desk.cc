@@ -561,7 +561,10 @@ int main(int argc,char** argv) {
         render("network");
         tap({Key::Tap,135,289});
         assert(chosenNetwork.empty());
+        tap({Key::Tap,32,378});
+        assert(!desk.takeClear());
         tap({Key::Tap,501,715});
+        assert(desk.takeClear() && !desk.takeClear());
         assert(chosenNetwork=="Workshop");
         tap({Key::Back});
         assert(pixels==settings);
