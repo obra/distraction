@@ -1,4 +1,7 @@
 #pragma once
+#if FREEINK_DEVICE_EEGO_A4
+#include "hub.h"
+#endif
 #include <cerrno>
 #include <cstdio>
 #include <cstring>
@@ -39,6 +42,9 @@ bool validName(const std::string& name) {
 struct Incoming {
     std::string temporary, target;
     int fd = -1;
+#if FREEINK_DEVICE_EEGO_A4
+    bool invitation = false;
+#endif
     ~Incoming() {
         if (fd >= 0) close(fd);
         if (!temporary.empty()) unlink(temporary.c_str());
@@ -56,7 +62,14 @@ struct Incoming {
             struct stat info{};
             if (lstat(folder.c_str(), &info) || !S_ISDIR(info.st_mode)) return 'N';
 #endif
-        } else if (strcasecmp(ext, ".epub")) return 'N';
+        } else if (strcasecmp(ext, ".epub")) {
+#if FREEINK_DEVICE_EEGO_A4
+            if (name != evener::invitationName) return 'N';
+            invitation = true;
+#else
+            return 'N';
+#endif
+        }
         target = folder + "/" + name;
         struct stat info{};
         if (!stat(target.c_str(), &info)) return 'E';
@@ -73,6 +86,9 @@ struct Incoming {
         int result = close(fd);
         fd = -1;
         if (result) return 'N';
+#if FREEINK_DEVICE_EEGO_A4
+        if (invitation && evener::readInvitationFile(temporary).empty()) return 'I';
+#endif
 #ifdef ESP_PLATFORM
         // FatFs f_rename refuses to replace a destination, including case aliases.
         if (!rename(temporary.c_str(), target.c_str())) {

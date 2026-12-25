@@ -13,6 +13,15 @@ import unittest
 from urllib.parse import quote
 
 server = sys.argv.pop()
+a4 = sys.argv[1:] == ["--a4"]
+if a4:
+    sys.argv.pop()
+
+
+def invitation(host=b"100.64.1.2", port=9180, scheme=1, path=b"/rpc", magic=b"EVI1"):
+    data = (magic + bytes([scheme]) + port.to_bytes(2, "big") + bytes([len(host), len(path)])
+            + bytes(range(24)) + host + path)
+    return b"EVENER-INVITE1:" + data.hex().encode()
 
 
 class Taildrop(unittest.TestCase):
@@ -77,6 +86,53 @@ class Taildrop(unittest.TestCase):
         self.request("PUT", "size.epub", b"x", 413, **{"Content-Length":"134217729"})
         self.request("PUT", "size.epub", b"x", 400, Range="bytes=0-1")
         self.request("PUT", "size.epub", b"x", 400, **{"Transfer-Encoding":"chunked"})
+        self.assertFalse(list(self.card.iterdir()))
+
+    def test_invitation_name(self):
+        names = ["Evener.invite", "evener.INVITE", "other.invite", "evener.invite.bak",
+                 "..%2Fevener.invite", "evener%2Einvite", "evener.invite%00.epub"]
+        if not a4:
+            names.append("evener.invite")
+        for name in names:
+            self.request("PUT", name, invitation(), 400)
+        self.assertFalse(list(self.card.iterdir()))
+
+    @unittest.skipUnless(a4, "A4 only")
+    def test_invitation(self):
+        name = "evener.invite"
+        target = self.card / name
+        for ending in [b"", b"\n", b"\r\n"]:
+            payload = invitation() + ending
+            self.request("PUT", name, payload)
+            self.request("PUT", name, invitation(port=80), 409)
+            self.assertEqual(target.read_bytes(), payload)
+            self.assertEqual(json.loads(self.request("GET", "")), [])
+            subprocess.run([server, self.card, "pair"], check=True)
+            self.assertFalse(target.exists())
+
+    @unittest.skipUnless(a4, "A4 only")
+    def test_invalid_invitation(self):
+        name = "evener.invite"
+        for data in [invitation(scheme=2), invitation(magic=b"EVI2"), invitation(port=0),
+                     invitation(host=b"100.128.0.1"), invitation(host=b"100.064.0.1"),
+                     invitation(path=b"/api"), invitation()[:-2], invitation()+b"00",
+                     invitation()+b"\n\n", b"x"*122]:
+            self.request("PUT", name, data, 400)
+            self.assertFalse(list(self.card.iterdir()))
+        target = self.card / name
+        target.write_bytes(b"invalid")
+        subprocess.run([server, self.card, "invalid"], check=True)
+        self.assertEqual(target.read_bytes(), b"invalid")
+
+    @unittest.skipUnless(a4, "A4 only")
+    def test_interrupted_invitation(self):
+        with self.connect() as conn:
+            conn.sendall(b"PUT /v0/put/evener.invite HTTP/1.1\r\nContent-Length: 110\r\n\r\n"
+                         + invitation()[:40])
+            conn.shutdown(socket.SHUT_WR)
+            conn.recv(1024)
+        self.assertEqual(json.loads(self.request("GET", "")), [])
+        self.request("PUT", "evener.invite", invitation(), 400, Range="bytes=65536-")
         self.assertFalse(list(self.card.iterdir()))
 
     def test_segmented_header(self):

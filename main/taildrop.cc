@@ -55,6 +55,9 @@ struct Request {
         first.remove_suffix(9);
         if (!first.starts_with("/v0/put/")) return false;
         first.remove_prefix(8);
+#if FREEINK_DEVICE_EEGO_A4
+        bool literalInvitation = first == evener::invitationName;
+#endif
         while (!first.empty()) {
             if (first.front() == '%') {
                 if (first.size() < 3) return false;
@@ -89,6 +92,10 @@ struct Request {
                 expect = true;
             } else if (!strcasecmp(key.c_str(),"Transfer-Encoding")) return false;
         }
+#if FREEINK_DEVICE_EEGO_A4
+        if (name == evener::invitationName && (!literalInvitation || offset || size > evener::invitationLimit))
+            return false;
+#endif
         return put ? length && size : !range && !size && !expect;
     }
 };
@@ -195,6 +202,9 @@ struct Receiver {
         auto status = partial->commit();
         partial.reset();
         if (status == 'E') return respond("409 Already exists");
+#if FREEINK_DEVICE_EEGO_A4
+        if (status == 'I') return respond("400 Invalid invitation");
+#endif
         if (status != 'Y') return respond("500 Card error");
         ++state.saved;
         state.percent = 100;
@@ -246,6 +256,10 @@ struct Receiver {
         memcpy(block,headers.data()+end+4,pending);
         unsigned before = state.saved;
         upload(request,pending);
+#if FREEINK_DEVICE_EEGO_A4
+        // An invitation is smaller than one resumable block. Discard interrupted copies.
+        if (partial && partial->invitation) partial.reset();
+#endif
         state.active = false;
         if (before == state.saved && state.error.empty()) state.error = "Transfer interrupted.";
         publish(state);

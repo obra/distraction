@@ -1,7 +1,9 @@
 #include "hub.h"
 #include "json.h"
 #include <algorithm>
+#include <cstdio>
 #include <cstring>
+#include <unistd.h>
 #include <sodium.h>
 #include <sys/socket.h>
 #include <arpa/inet.h>
@@ -30,7 +32,46 @@ std::vector<unsigned char> decode(const std::string& text) {
     return bytes;
 }
 uint16_t number(const unsigned char* p) { return (p[0] << 8) | p[1]; }
+
+std::vector<unsigned char> parseInvitation(const std::string& text, Hub& target) {
+    constexpr std::string_view prefix = "EVENER-INVITE1:";
+    if (!text.starts_with(prefix)) return {};
+    auto data = decode(text.substr(prefix.size()));
+    if (data.size() < 38 || memcmp(data.data(), "EVI1", 4) || data[4] != 1 ||
+        data[8] != 4 || data.size() != 37u + data[7] ||
+        memcmp(data.data() + data.size() - 4, "/rpc", 4)) return {};
+    std::string host(reinterpret_cast<char*>(data.data()+33), data[7]);
+    uint16_t port = number(data.data()+5);
+    if (!port || !tailnetAddress(host)) return {};
+    target = {host, port, {}};
+    return data;
 }
+}
+
+#if FREEINK_DEVICE_EEGO_A4
+std::string readInvitationFile(const std::string& path) {
+    auto file = fopen(path.c_str(), "rb");
+    if (!file) return {};
+    std::string text(invitationLimit+1, 0);
+    size_t n = fread(text.data(), 1, text.size(), file);
+    bool complete = feof(file) && !ferror(file);
+    fclose(file);
+    if (!complete) return {};
+    text.resize(n);
+    if (text.ends_with("\r\n")) text.resize(n-2);
+    else if (text.ends_with("\n")) text.pop_back();
+    Hub target;
+    if (parseInvitation(text, target).empty()) return {};
+    return text;
+}
+
+std::string consumeInvitation(const std::string& folder) {
+    auto path = folder + "/" + invitationName;
+    auto text = readInvitationFile(path);
+    if (text.empty() || unlink(path.c_str())) return {};
+    return text;
+}
+#endif
 
 std::string Hub::stored() const {
     if (!valid()) return {};
@@ -112,16 +153,8 @@ bool Pairing::begin(const std::string& text, Secret key) {
     comparison.clear();
     invitation.clear();
     target = {};
-    constexpr std::string_view prefix = "EVENER-INVITE1:";
-    if (!text.starts_with(prefix)) return false;
-    auto data = decode(text.substr(prefix.size()));
-    if (data.size() < 38 || memcmp(data.data(), "EVI1", 4) || data[4] != 1 ||
-        data[8] != 4 || data.size() != 37u + data[7] ||
-        memcmp(data.data() + data.size() - 4, "/rpc", 4)) return false;
-    std::string host(reinterpret_cast<char*>(data.data()+33), data[7]);
-    uint16_t port = number(data.data()+5);
-    if (!port || !tailnetAddress(host)) return false;
-    target = {host, port, {}};
+    auto data = parseInvitation(text, target);
+    if (data.empty()) return false;
     invitation = hex(data.data()+9, 24);
     unsigned char pub[crypto_box_PUBLICKEYBYTES];
     crypto_scalarmult_base(pub, secret.data());

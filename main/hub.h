@@ -30,6 +30,14 @@ struct ProjectTarget {
 
 bool tailnetAddress(const std::string& host);
 
+#if FREEINK_DEVICE_EEGO_A4
+inline constexpr char invitationName[] = "evener.invite";
+// Text prefix, hex-encoded EVI1 record with a full IPv4 address, optional CRLF.
+inline constexpr size_t invitationLimit = 15 + 2 * (37 + 15) + 2;
+std::string readInvitationFile(const std::string& path);
+std::string consumeInvitation(const std::string& folder);
+#endif
+
 struct Hub {
     std::string host;
     uint16_t port = 0;

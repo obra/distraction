@@ -12,6 +12,9 @@ using namespace evener;
 using namespace pocketboard;
 
 static std::string invitation() {
+#if FREEINK_DEVICE_EEGO_A4
+    return consumeInvitation("/sdcard");
+#else
     auto file = fopen("/sdcard/evener.invite","rb");
     if (!file) return {};
     std::string text(2324,0);
@@ -22,6 +25,7 @@ static std::string invitation() {
     text.resize(n);
     while (!text.empty() && (text.back()=='\r' || text.back()=='\n')) text.pop_back();
     return text;
+#endif
 }
 
 static books::Format style(const char* key, books::Format f) {
@@ -376,7 +380,11 @@ void Desk::sessions() {
         return;
     }
     if (!state->paired) {
+#if FREEINK_DEVICE_EEGO_A4
+        link("Pair with Hub",Operation::Pair,{},"Send evener.invite by Taildrop or use the card");
+#else
         link("Pair with Hub",Operation::Pair,{},"Use evener.invite on the card");
+#endif
         return;
     }
     if (state->picker) {

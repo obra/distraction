@@ -226,6 +226,8 @@ taildrop-check: $(HUBLIB)
 	$(HOST)/peers
 	$(CXX) $(CXXFLAGS) $(HUBFLAGS) $(SANITIZE) tests/taildrop.cc main/taildrop.cc $(HUBLIB) -o $(HOST)/taildrop-test
 	python3 -B tests/taildrop.py $(HOST)/taildrop-test
+	$(CXX) $(CXXFLAGS) $(HUBFLAGS) $(SANITIZE) -DFREEINK_DEVICE_EEGO_A4=1 tests/taildrop.cc main/taildrop.cc $(HUB) $(HOST)/drop-json.o $(HUBLIB) -o $(HOST)/taildrop-a4
+	python3 -B tests/taildrop.py --a4 $(HOST)/taildrop-a4
 
 .PHONY: archive-check
 archive-check: $(HUBLIB)
