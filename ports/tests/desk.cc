@@ -27,7 +27,8 @@ void pocketboard::present(bool) {}
 void pocketboard::clear() { std::fill(pixels.begin(),pixels.end(),0); }
 void pocketboard::light(int) {}
 void pocketboard::sleep() { assert(false); }
-bool pocketboard::card() { return true; }
+static bool mounted=true;
+bool pocketboard::card() { return mounted; }
 void pocketlink::begin() {}
 void pocketlink::prioritizeHub(const std::string&) {}
 static pocket::WifiConnectionView nearby;
@@ -224,10 +225,105 @@ static void exercisePaper(uint16_t port,const std::string& root) {
 #endif
 }
 
+#if FREEINK_DEVICE_EEGO_A4
+static void exerciseBooks() {
+    using books::Op;
+    width=552;
+    constexpr int height=768;
+    pixels.assign(width*height/8,0);
+    records.clear();
+    mounted=false;
+    Desk reader({width,height},"");
+    reader.draw();
+    auto press=[&](Input key) { assert(reader.input(key)); reader.draw(); };
+    auto row=[&](int n) { selectRow(press,n); };
+    row(0);
+    row(0);
+    assert(reader.reading());
+
+    // Use the actual book's hit boxes and compare the immutable body
+    // against the renderer, leaving the device header and footer free.
+    books::Library source;
+    source.catalog("",{});
+    auto page=source.act({Op::Sample});
+    auto samePage=[&] {
+        auto start=66*width/8, end=(height-90)*width/8;
+        assert(page.sheet && page.sheet->ink.size()==pixels.size());
+        assert(std::equal(pixels.begin()+start,pixels.begin()+end,page.sheet->ink.begin()+start));
+    };
+    auto touch=[&](const books::Hit& hit) {
+        press({Key::Tap,(hit.left+hit.right)/2,(hit.top+hit.bottom)/2});
+    };
+    samePage();
+    assert(!page.sheet->pictures.empty());
+    auto first=pixels;
+    touch(page.sheet->pictures.front());
+    assert(pixels!=first && pixels==source.act({Op::Illustration}).sheet->ink);
+    press({Key::Tap,width/2,height/2});
+    assert(pixels==first);
+    page=source.act({Op::Read});
+    while (page.sheet->links.empty()) {
+        assert(page.next && page.section==0);
+        press({Key::Down});
+        page=source.act({Op::Next});
+        samePage();
+    }
+    auto linked=pixels;
+    touch(page.sheet->links.front());
+    page=source.act({Op::Follow});
+    assert(page.section==2 && page.canReturn);
+    samePage();
+    press({Key::Confirm});
+    row(4);
+    assert(reader.reading() && pixels==linked);
+    press({Key::Confirm});
+    row(2);
+    auto marked=pixels;
+    assert(reader.reading() && marked!=linked);
+    press({Key::Confirm});
+    row(1);
+    row(1);
+    assert(reader.reading() && pixels!=marked);
+    press({Key::Back});
+
+    mounted=true;
+    auto root=std::filesystem::path("build-host/desk-books");
+    std::filesystem::create_directories(root/"Shelf");
+    for (int i=0;i<7;++i)
+        std::filesystem::copy_file("main/generated/railway.epub",root/"Shelf"/(std::to_string(i)+".epub"),
+                                   std::filesystem::copy_options::overwrite_existing);
+    Desk reopened({width,height},root.string());
+    reopened.draw();
+    auto enter=[&](Input key) { assert(reopened.input(key)); reopened.draw(); };
+    selectRow(enter,0);
+    selectRow(enter,0);
+    assert(reopened.reading() && pixels!=marked);
+    enter({Key::Confirm});
+    selectRow(enter,3);
+    selectRow(enter,0);
+    assert(reopened.reading() && pixels==marked);
+    enter({Key::Back});
+    selectRow(enter,1);
+    assert(!reopened.reading());
+    enter({Key::Tap,width-50,height-40});
+    selectRow(enter,0);
+    assert(reopened.reading() && pixels==first);
+    enter({Key::Down});
+    reopened.tick(2400);
+    books::Library saved;
+    auto shelf=saved.catalog(root.string(),records.at("books"));
+    assert(shelf.rows.front().recent && saved.act({Op::Select}).page==1);
+    assert(!std::filesystem::exists(root/".distraction"/"volume.txt"));
+}
+#endif
+
 int main(int argc,char** argv) {
     assert(sodium_init()>=0);
     if (argc==3) { exercisePaper(std::stoi(argv[1]),argv[2]); return 0; }
     if (argc==2) { exerciseHub(std::stoi(argv[1])); return 0; }
+#if FREEINK_DEVICE_EEGO_A4
+    exerciseBooks();
+#endif
     std::string root="build-host/desk-card";
     std::filesystem::create_directories(root);
     {
