@@ -14,6 +14,22 @@ void Desk::prepareTurn(bool textOnly) {
         newspaper.prepare();
 }
 
+bool Desk::drawPrediction() {
+    if (!paging() || dragging!=Edge::Off) return false;
+    try {
+        if (view==View::Edition)
+            return newsType.smooth && newspaper.predict(screen,*edition->view(),pocketlink::online());
+        auto next=book.prediction();
+        if (!next.sheet || next.sheet->gray.empty()) return false;
+        clear();
+        page(&next);
+        return true;
+    } catch (const std::bad_alloc&) {
+        // Speculative drawing must never force a turn or advance progress.
+        return false;
+    }
+}
+
 void Desk::bookmark() {
     saveAt=0;
     if (!bookView.title.empty() && !save("books",book.progress()))
@@ -94,15 +110,13 @@ void Desk::bookMenu() {
     add("Back to library",[this]{show(View::Library);});
 }
 
-void Desk::bookPage() {
-    if (bookView.mode==Mode::Illustration) {
-        screen.sheet(*bookView.sheet);
+void Desk::bookPage(const books::View& b,Bars area) {
+    if (b.mode==Mode::Illustration) {
+        screen.sheet(*b.sheet);
         return;
     }
-    auto area=bars();
-    screen.sheet(*bookView.sheet,area.first(),area.first(),area.end()-area.first());
+    screen.sheet(*b.sheet,area.first(),area.first(),area.end()-area.first());
     if (!area.header) return;
-    const auto& b=bookView;
     auto count=std::to_string(b.page+1)+" / "+std::to_string(b.pages);
     screen.text(Sans(labelSize,true),18,39,note.empty() ? (b.page ? b.chapter : b.title) : note,screen.width-164);
     screen.text(Sans(labelSize),screen.width-150,39,count,132,true);

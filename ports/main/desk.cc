@@ -48,6 +48,9 @@ Desk::Desk(Canvas canvas, std::string folder, Wire transport)
       wire(std::move(transport)), reader(wire,invitation,[](const Hub& hub) { return save("hub",hub.stored()); }) {
 #if FREEINK_DEVICE_EEGO_A4
     restoreDisplay();
+#ifdef EEGO_A4_PREDICT
+    bookType.smooth=newsType.smooth=true;
+#endif
 #endif
     reader.start(Hub::restore(load("hub")));
     pocketlink::prioritizeHub(reader.peerHost());
@@ -775,14 +778,18 @@ bool Desk::reading() {
     return !issue->storage && (issue->article || (issue->front && issue->brief() && issue->contents==News::None));
 }
 
-void Desk::page() {
+void Desk::page([[maybe_unused]] const books::View* forecast) {
+#if FREEINK_DEVICE_EEGO_A4
+    const auto& b=forecast ? *forecast : bookView;
+#endif
     if (view==View::Books) {
 #if FREEINK_DEVICE_X4
         auto buffer=book.read(offset,4096);
         next=offset+screen.passage(title,buffer,bookType,total ? 100*uint64_t(offset)/total : 0);
 #else
-        bookPage();
-        if (bookView.mode==books::Mode::Illustration || !bars().footer) return;
+        auto area=forecast && immersive ? Bars{} : bars();
+        bookPage(b,area);
+        if (b.mode==books::Mode::Illustration || !area.footer) return;
 #endif
     } else {
         std::string_view body=passage;
@@ -807,7 +814,7 @@ void Desk::page() {
     }
     screen.button({0,y,w,78,"Menu"},false);
     screen.button({w,y,w,78,view==View::Evener ? "Reply" : "Aa"},false);
-    bool more=view==View::Books ? bookView.next : next<total;
+    bool more=view==View::Books ? b.next : next<total;
     screen.button({2*w,y,w,78,more ? "Next" : "Options"},false);
 #endif
 }

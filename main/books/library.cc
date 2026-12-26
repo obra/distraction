@@ -348,6 +348,28 @@ void Library::move(Location at) {
         recent.front().at = at;
 }
 
+bool Library::marked(size_t page) const {
+    const auto& marks = recent.front().marks;
+    return std::any_of(marks.begin(),marks.end(),[&](Location at) {
+        return at.section == view.section && layout.pageAt(at) == page;
+    });
+}
+
+#if FREEINK_DEVICE_EEGO_A4
+View Library::prediction() const {
+    if (view.mode != Mode::Reading || view.page+1 >= view.pages) return {};
+    auto found = cache.find(view.page+1);
+    if (found == cache.end()) return {};
+    auto next = view;
+    ++next.page;
+    next.sheet = found->second.sheet;
+    next.previous = true;
+    next.next = next.page+1 < next.pages || adjacent(true)<view.sections;
+    next.marked = marked(next.page);
+    return next;
+}
+#endif
+
 void Library::display(size_t page) {
     view.mode = Mode::Reading;
     view.rows.clear();
@@ -358,9 +380,7 @@ void Library::display(size_t page) {
     view.canReturn = !history.empty();
     auto& record = recent.front();
     record.at = layout.pages[page].start;
-    view.marked = std::any_of(record.marks.begin(),record.marks.end(),[&](Location at) {
-        return at.section == view.section && layout.pageAt(at) == page;
-    });
+    view.marked = marked(page);
     for (auto it=cache.begin(); it!=cache.end();) {
         if (it->first+1<page || it->first>page+1) it = cache.erase(it);
         else ++it;

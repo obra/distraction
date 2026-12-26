@@ -41,6 +41,7 @@ public:
 #if FREEINK_DEVICE_EEGO_A4
     bool paging();
     void prepareTurn(bool textOnly=false);
+    bool drawPrediction();
     void refresh(bool full);
     void reportState();
 #ifdef EEGO_A4_USB_TOUCH
@@ -102,7 +103,7 @@ private:
     bool bookList() const;
     bool bookMore(bool forward);
     void bookMenu();
-    void bookPage();
+    void bookPage(const books::View& b,Bars area);
     bool bookHit(pocketboard::Input tap, bool activate=true);
 #endif
     void bookmark();
@@ -145,7 +146,7 @@ private:
     void checkDraft();
     void review();
     void send();
-    void page();
+    void page(const books::View* forecast=nullptr);
     bool turn(bool forward);
 };
 }

@@ -286,7 +286,14 @@ static void checkLongPaper() {
     auto standardPages=newspaper.layout.pages.size();
     newspaper.prepare();
     auto adjacent=newspaper.prepared;
+    auto location=newspaper.anchor;
+    auto links=newspaper.links.size();
+    assert(newspaper.predict({552,768},issue,false));
+    auto prediction=pixels;
+    assert(newspaper.page==0 && newspaper.anchor==location && newspaper.links.size()==links);
     assert(adjacent && newspaper.turn(true));
+    draw();
+    assert(prediction==pixels);
     assert(newspaper.sheet(books::editionDefaults())==adjacent);
     assert(newspaper.turn(false));
     assert(newspaper.sheet(books::editionDefaults())==current);
@@ -690,6 +697,42 @@ static void checkInk() {
     }
 }
 
+static void exercisePrediction() {
+    width=552;
+    pixels.assign(width*768/8,0);
+    mounted=false;
+    for (bool immersive:{false,true}) {
+        records.clear();
+        records["immersive"]=immersive ? "1" : "0";
+        auto type=books::Format{};
+        type.smooth=true;
+        auto saved=books::ReadingSettings(type);
+        records["bookType"]=std::string(reinterpret_cast<const char*>(&saved),sizeof(saved));
+        Desk reader({width,768},"");
+        auto press=[&](Input key) { assert(reader.input(key)); reader.draw(); };
+        reader.draw();
+        selectRow(press,0);
+        selectRow(press,0);
+        auto current=pixels, gray=overlay;
+        auto progress=records;
+        assert(!gray.empty() && reader.paging());
+        reader.prepareTurn();
+        assert(reader.drawPrediction());
+        auto expected=pixels, edges=overlay;
+        assert(expected!=current && records==progress);
+        reader.draw();
+        assert(pixels==current && overlay==gray);
+        press({Key::Down});
+        assert(pixels==expected && overlay==edges);
+        reader.prepareTurn();
+        reader.drawPrediction();
+        press({Key::Up});
+        assert(pixels==current && overlay==gray);
+        press({Key::Confirm});
+        assert(!reader.drawPrediction());
+    }
+}
+
 static void exerciseBooks() {
     using books::Op;
     width=552;
@@ -900,6 +943,7 @@ int main(int argc,char** argv) {
     if (argc==2) { exerciseHub(std::stoi(argv[1])); return 0; }
 #if FREEINK_DEVICE_EEGO_A4
     checkInk();
+    exercisePrediction();
     exerciseBooks();
 #endif
     std::string root="build-host/desk-card";
