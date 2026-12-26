@@ -1,10 +1,18 @@
 #include "type.h"
 #include "typefaces.h"
 #include <cassert>
+#include FT_MODULE_H
 
 using namespace books;
 
 int main() {
+    // Tricky fonts can require subglyph positioning instructions even
+    // when the caller requests unhinted outlines.
+    FT_Library engine;
+    assert(FT_Init_FreeType(&engine)==0);
+    assert(FT_Get_TrueType_Engine_Type(engine)!=FT_TRUETYPE_ENGINE_TYPE_NONE);
+    FT_Done_FreeType(engine);
+
     // The bitmap font renderer provides an independent per-pixel reference.
     // Exercise every bit alignment, clipped edges and overlapping ink.
     const auto& face = evener::Serif(28);
