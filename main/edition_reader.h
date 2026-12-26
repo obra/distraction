@@ -127,7 +127,7 @@ inline void menu(auto view,const Issue& issue,bool online,bool readOnly) {
         if (!issue.front) item(News::ReadNext,article.read ? "Next article" : "Read & next");
         else if (!article.read) item(News::ReadNext,"Mark read");
         if (online) item(News::Save,article.saved ? "Unsave" : "Save");
-    } else if (issue.front && issue.contents==News::None && issue.brief()) {
+    } else if (!issue.article && issue.front && issue.contents==News::None && issue.brief()) {
         const auto& brief=*issue.brief();
         auto count=brief.credits.size();
         if (!count && issue.local) count=brief.sources.size();
@@ -185,7 +185,7 @@ inline Pager list(auto view,const Issue& issue,bool online) {
             if (names.empty()) names=story.topic;
             else if (measure(face,label)<=column) names=label;
         }
-        view.text(face,margin,bottom-small,names,column);
+        view.text(face,margin,std::min(bottom-small,baseline+small/3),names,column);
         view.row(y,bottom-y,{story.kind=="article" ? News::Single : News::Section,rows[i]});
     }
     Pager pager;

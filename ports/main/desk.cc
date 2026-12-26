@@ -871,6 +871,10 @@ void Desk::draw() {
     if (view==View::Edition && newspaper.loading) {
         screen.heading("Loading...");
         screen.button(newspaper.cancel,false);
+    } else if (view==View::Edition && edition && edition->view()->paired) {
+        screen.text(Serif(titleSize,true),18,49,title,450);
+        screen.fill(18,69,516,3);
+        screen.fill(18,77,516,1);
     } else
 #endif
     screen.heading(title);

@@ -66,6 +66,7 @@ int main(int argc, char** argv) {
     app.work(true, 10000);
     assert(saved.valid());
     assert(app.view()->front && app.view()->paper);
+    tap(Action::EditionMenu);
     auto first = act(News::Inbox);
     assert(first->stories.size() == Issue::pageSize && first->stories[0].sources.size() == 2);
     assert(first->next.size() && first->code.empty());

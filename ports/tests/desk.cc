@@ -303,6 +303,32 @@ static void checkLongPaper() {
     draw();
     assert(newspaper.layout.pages.size()==1 && newspaper.forward.action==News::Full);
     assert(newspaper.links.size()==1 && newspaper.links.front().second.action==News::Citation);
+    issue.contents=News::Sources;
+    size_t source=0;
+    for (;;) {
+        draw();
+        for (auto& [hit,request]:newspaper.links) {
+            assert(request.action==News::Citation && request.row==source++);
+            assert(hit.y>=66 && hit.y+hit.h<=686);
+        }
+        if (newspaper.forward.action==News::None) break;
+        assert(newspaper.forward.action==News::Next && newspaper.forward.row==source);
+        issue.offset=source;
+    }
+    assert(source==27 && newspaper.previous.action==News::Previous);
+    issue.offset=0;
+    issue.contents=News::None;
+    issue.article=std::make_shared<Story>();
+    auto menuHas=[&](News action) {
+        return std::any_of(newspaper.links.begin(),newspaper.links.end(),
+            [&](const auto& link){return link.second.action==action;});
+    };
+    newspaper.menu({552,768},issue,true,false);
+    assert(menuHas(News::ReadNext) && menuHas(News::Save));
+    newspaper.menu({552,768},issue,true,true);
+    assert(!menuHas(News::ReadNext) && !menuHas(News::Save) && !menuHas(News::Sources));
+    assert(menuHas(News::Saved) && menuHas(News::Storage));
+    issue.article.reset();
     issue.topic.reset();
     auto article=std::make_shared<Story>();
     article->id="47";
