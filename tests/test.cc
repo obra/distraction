@@ -226,6 +226,18 @@ static void setupOnThePanel() {
     shelf->total = shelf->rows.size();
     state.books = shelf;
     preview("home");
+    // Both readers present the same three apps above a persistent utility row.
+    auto atHome = [&](int x, int y) {
+        for (const auto& b : screen.controls())
+            if (x>=b.x && x<b.x+b.width && y>=b.y && y<b.y+b.height) return b.action;
+        return Action::None;
+    };
+    assert(atHome(80,250)==Action::Books);
+    assert(atHome(80,570)==Action::Edition);
+    assert(atHome(80,895)==Action::Evener);
+    assert(atHome(98,1152)==Action::Settings);
+    assert(atHome(510,1152)==Action::Book);
+    assert(atHome(160,33)==Action::None);
     assert(tap(Action::Books) == Action::Books);
     preview("shelf");
     assert(screen.touch(111,300,request) == Action::Book && screen.book().op == books::Op::Select);

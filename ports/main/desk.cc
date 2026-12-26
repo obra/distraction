@@ -101,13 +101,17 @@ void Desk::show(View target) {
     revealed={};
     if (view==View::Network && network.stage!=Stage::Login && !pocket::WifiConnectionSnapshot().connecting)
         pocket::RequestWifiScan();
-    if (view==View::Library) bookAction(books::Op::Shelf);
+    if (view==View::Library) {
+        recentBook.remember(bookView);
+        bookAction(books::Op::Shelf);
+    }
     if (view==View::Type) {
         pageOptions=false;
         if (origin==View::Books) bookAction(books::Op::Type);
     }
     if (view==View::Books && bookView.mode==books::Mode::Type) bookAction(books::Op::Read);
     if (view==View::Home) {
+        recentBook.remember(bookView);
         bookView={};
         book.release();
     }
@@ -675,16 +679,15 @@ void Desk::list() {
 #endif
     switch (view) {
         case View::Home:
+#if FREEINK_DEVICE_EEGO_A4
+            home();
+            break;
+        case View::Settings: case View::Reading: break;
+#else
             title="Distraction";
             add("Books",[this]{show(View::Library);},"Library and recent book");
             add("Edition",[this]{show(View::Edition);offset=0;passage.clear();earlier.clear();},"Paper, stories and feeds");
             add("Evener",[this]{show(View::Evener);offset=0;passage.clear();earlier.clear();},"Projects and sessions");
-#if FREEINK_DEVICE_EEGO_A4
-            add("Settings",[this]{show(View::Settings);});
-            add("Receive files",[this]{show(View::Files);});
-            break;
-        case View::Settings: case View::Reading: break;
-#else
             add("Network",[this]{show(View::Network);},pocketlink::online() ? "Tailscale connected" : "Wi-Fi and Tailscale");
             add("Receive files",[this]{show(View::Files);},"Taildrop");
             add("Sleep",[this]{sleep();});
@@ -736,6 +739,7 @@ void Desk::list() {
         case View::Files: {
             title="Taildrop";
             std::string detail="Waiting for Tailscale";
+            if (wire.readOnly()) detail="Available on the physical reader";
             if (receiverRequested) {
                 receiver=transfer();
                 detail=receiver.text;
@@ -841,7 +845,7 @@ void Desk::draw() {
     if (!sessionHits.empty() || view==View::Files) return;
     if (view==View::Edition && edition && edition->view()->storage) return;
     if (view==View::Type && !bookList()) return;
-    if (view==View::Home) { home(); return; }
+    if (view==View::Home) return;
     if (view==View::Settings) { settings(); return; }
     if (view==View::Reading) { readingControls(); return; }
     if (view==View::Restart) { restartPage(); return; }
@@ -1146,9 +1150,9 @@ bool Desk::dispatch(Input input) {
     }
 #if FREEINK_DEVICE_EEGO_A4
     if (view==View::Home && k==Key::Tap) {
-        if (input.y>=96 && input.y<606) focus=(input.y-96)/170;
-        else if (input.y>=650) focus=input.x<screen.width/2 ? 3 : 4;
-        else return false;
+        auto hit=std::find_if(homeHits.begin(),homeHits.end(),[&](auto& target){return target.contains(input);});
+        if (hit==homeHits.end()) return false;
+        focus=hit-homeHits.begin();
         k=Key::Confirm;
     }
 #endif

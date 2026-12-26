@@ -8,6 +8,7 @@
 #include "edition.h"
 #if FREEINK_DEVICE_EEGO_A4
 #include "newspaper.h"
+#include "home.h"
 #endif
 #include "draft.h"
 #include <functional>
@@ -128,6 +129,8 @@ private:
     std::vector<std::pair<Hit,books::Request>> styleChoices;
     bool styleInput(pocketboard::Input input);
     void home();
+    evener::Home::RecentBook recentBook;
+    std::vector<Hit> homeHits;
     std::vector<std::pair<Hit,evener::Request>> sessionHits;
     void sessionList(const evener::Reading& state);
     bool sessionInput(pocketboard::Input input);

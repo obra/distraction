@@ -15,50 +15,29 @@ std::string connection(Stage stage) {
     }
 }
 
-namespace {
-void symbol(Canvas screen, int app, int y) {
-    auto box=[&](int x,int top,int w,int h) {
-        screen.fill(x,y+top,w,4);
-        screen.fill(x,y+top+h-4,w,4);
-        screen.fill(x,y+top,4,h);
-        screen.fill(x+w-4,y+top,4,h);
-    };
-    if (app==0) {
-        for (int i=0;i<48;++i) {
-            int dy=std::min(i,47-i)/4;
-            screen.fill(30+i,y+dy,1,4);
-            screen.fill(30+i,y+dy+38,1,4);
-        }
-        for (int x : {30,52,74}) screen.fill(x,y+(x==52 ? 6 : 0),4,40);
-    } else if (app==1) {
-        box(30,0,48,46);
-        screen.fill(38,y+8,32,7);
-        for (int x : {38,56})
-            for (int row=0;row<3;++row) screen.fill(x,y+20+7*row,14,3);
-    } else {
-        box(30,1,48,44);
-        for (int i=0;i<18;++i) screen.fill(39+std::min(i,17-i),y+13+i,5,2);
-        screen.fill(53,y+29,15,4);
-    }
-    for (int i=0;i<26;++i) screen.fill(502+std::min(i,25-i),y+10+i,5,2);
-}
-}
-
 void Desk::home() {
-    screen.heading(title);
-    screen.text(Sans(labelSize,true),313,48,connection(network.stage),212,true);
-    for (int i=0;i<3;++i) {
-        int y=96+i*170;
-        if (i) screen.fill(21,y,510,1);
-        if (focus==size_t(i)) screen.fill(9,y+47,5,76);
-        symbol(screen,i,y+63);
-        screen.text(Serif(titleSize,true),107,y+79,items[i].title,380);
-        screen.text(Sans(labelSize),107,y+119,items[i].detail,390);
-    }
-    screen.fill(21,606,510,3);
-    if (!note.empty()) screen.text(Sans(labelSize),20,641,note,512,true);
-    screen.fill(275,663,2,66);
-    for (int i=0;i<2;++i) screen.button({12+264*i,653,264,92,items[i+3].title},focus==size_t(i+3));
+    auto issue=edition ? edition->view() : nullptr;
+    auto state=reader.view();
+    Home page{&recentBook,issue.get(),state.get(),connection(network.stage),note};
+    homeHits.clear();
+    page.render([&](auto& face,int x,int y,const auto& label,int w){ screen.text(face,x,y,label,w); },
+                [&](int x,int y,int w,int h){ screen.fill(x,y,w,h); },
+                [&](Destination to,int x,int y,int w,int h) {
+        homeHits.push_back({x,y,w,h,{}});
+        add({},[this,to] {
+            offset=0;
+            passage.clear();
+            earlier.clear();
+            switch (to) {
+            case Destination::Books: show(View::Library); break;
+            case Destination::Edition: show(View::Edition); break;
+            case Destination::Evener: show(View::Evener); break;
+            case Destination::Settings: show(View::Settings); break;
+            case Destination::Receive: show(View::Files); break;
+            case Destination::Sleep: sleep(); break;
+            }
+        });
+    });
 }
 
 void Desk::sessionList(const Reading& state) {

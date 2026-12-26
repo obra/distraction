@@ -1,4 +1,5 @@
 #include "screen.h"
+#include "home.h"
 #include "typefaces.h"
 #include "qrcodegen.h"
 #include <algorithm>
@@ -469,62 +470,29 @@ void setting(Panel& panel, Action action, const std::string& title, int x, int y
 }
 
 void home(Panel& p, const Snapshot& state) {
-    p.type(Label(), 36, 62, "METALIO   /   PLUS");
-    if (state.battery >= 0) p.type(Label(), 540, 62, std::to_string(state.battery)+"%", 108, true);
-    p.fill(36, 91, 612, 3);
-    p.type(Title(), 34, 183, "Home");
-    setting(p, Action::Settings, "Settings", 481, 132, 167);
-    auto app = [&](Action action, int y, const char* title, const std::string& detail) {
-        p.fill(36, y, 612, 2);
-        const int x = 48;
-        if (action == Action::Books) {
-            for (int j=0; j<3; ++j) {
-                const int spine = x+24*j;
-                const int h = j==1 ? 73 : 61;
-                p.fill(spine, y+125-h, 18, h-16);
-                p.fill(spine, y+115, 18, 10);
-            }
-        } else if (action == Action::Edition) {
-            p.fill(x, y+54, 76, 7);
-            for (int i = 0; i < 4; ++i) {
-                p.fill(x, y+72+i*13, 34, 5);
-                p.fill(x+42, y+72+i*13, i == 3 ? 17 : 34, 5);
-            }
-        } else {
-            for (int i = 0; i < 3; ++i) p.fill(x, y+56+i*22, i == 1 ? 46 : 76, 12);
+    Home::RecentBook book;
+    if (state.books) book.remember(*state.books);
+    if (state.incoming && state.incoming->active)
+        book.title = "Receiving   /   "+std::to_string(state.incoming->percent)+"%";
+    else if (state.incoming && state.incoming->saved && book.title.empty())
+        book.title = "Received   /   "+state.incoming->file;
+    std::string status = state.tailnet.stage == Stage::Online ? "Online" : "Offline";
+    if (state.battery >= 0) status += "   "+std::to_string(state.battery)+"%";
+    Home page{state.books ? &book : nullptr,state.issue.get(),state.reading.get(),status};
+    page.render([&](auto& face,int x,int y,const auto& text,int w){ p.type(face,x,y,text,w); },
+                [&](int x,int y,int w,int h){ p.fill(x,y,w,h); },
+                [&](Destination to,int x,int y,int w,int h) {
+        Button hit{x,y,w,h,Action::None,{}};
+        switch (to) {
+        case Destination::Books: hit.action=Action::Books; break;
+        case Destination::Edition: hit.action=Action::Edition; break;
+        case Destination::Evener: hit.action=Action::Evener; break;
+        case Destination::Settings: hit.action=Action::Settings; break;
+        case Destination::Receive: hit.action=Action::Book; hit.book={books::Op::Receive}; break;
+        case Destination::Sleep: hit.action=Action::Standby; break;
         }
-        p.type(Title(), 171, y+90, title);
-        p.type(Label(), 171, y+145, detail, 418);
-        for (int i = 0; i < 14; ++i) {
-            p.fill(617+i, y+86+i, 4, 4);
-            p.fill(617+i, y+114-i, 4, 4);
-        }
-        p.controls.push_back({24,y,636,205,action,{}});
-    };
-    auto view = state.reading;
-    app(Action::Evener, 242, "Evener", view && view->conversation ?
-        view->conversation->session.title : "Sessions and projects");
-    int y = 447;
-    if (state.issue) {
-        app(Action::Edition, y, "Edition", state.issue->article ? state.issue->article->title : "Front page and stories");
-        y += 205;
-    }
-    if (state.books) {
-        auto detail = state.books->title.empty() ? "Library and bookmarks" : state.books->title;
-        if (state.incoming && state.incoming->active)
-            detail = "Taildrop   /   "+std::to_string(state.incoming->percent)+"%";
-        else if (state.incoming && state.incoming->saved && state.books->title.empty())
-            detail = "Received   /   "+state.incoming->file;
-        app(Action::Books, y, "Books", detail);
-        y += 205;
-    }
-    p.fill(36, y, 612, 2);
-    p.type(Label(), 36, 1020, state.tailnet.stage == Stage::Online ? "Tailscale connected" : "Network settings", 371);
-    p.controls.push_back({24,960,385,82,Action::Network,{}});
-#ifdef EVENER_TRIAL
-    setting(p, Action::CrossPoint, "CrossPoint", 436, 972, 212);
-#endif
-    p.button(Action::Standby, "Sleep now", 36, 1074, 612, 90);
+        p.controls.push_back(std::move(hit));
+    });
 }
 
 void typography(Panel& p, const books::Format& f, bool edition, bool page, bool fontReady = true) {
@@ -2203,6 +2171,7 @@ Action Screen::touch(int x, int y, Profile& request) {
             case Action::Evener: page = Page::Status; break;
             case Action::Books: page = Page::Books; break;
             case Action::Book:
+                if (b.book.op == books::Op::Receive) page = Page::Books;
                 if (b.book.op == books::Op::Type) pageOptions = false;
                 bookRequest = b.book;
                 break;
