@@ -131,7 +131,13 @@ void folio::Desk::refresh(bool full) {
     // The SDK calls this synchronously during the Gray3 drive, after BUSY
     // asserts. Lookahead changes only the library cache, never the display.
     pocketboard::present(full,refreshEvery(),[](void* ctx) {
+#ifdef EEGO_A4_PANEL_CHECK
+        auto start=esp_timer_get_time();
+#endif
         static_cast<Desk*>(ctx)->prepareTurn(true);
+#ifdef EEGO_A4_PANEL_CHECK
+        ESP_LOGI("Panel","wave=gray3 prepare_us=%lld",esp_timer_get_time()-start);
+#endif
     },this);
 }
 
