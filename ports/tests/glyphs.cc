@@ -1,4 +1,5 @@
 #include "type.h"
+#include "../../tests/reading_margins.h"
 #include "typefaces.h"
 #include <cassert>
 #include FT_MODULE_H
@@ -42,6 +43,7 @@ int main() {
         }
     }
     Publication book;
+    checkMargins(book);
     auto page = layout.render(book,chapter,0);
     assert(page->ink == expected.ink);
     assert(page->gray == expected.gray);

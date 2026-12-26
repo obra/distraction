@@ -1,4 +1,5 @@
 #include "books/layout.h"
+#include "reading_margins.h"
 #include "../trial/japanese.h"
 #include "books/zip.h"
 #include "screen.h"
@@ -204,6 +205,7 @@ int main(int argc, char** argv) {
     assert(layout.render(book,art,0)->ink == plate->ink);
     checkParagraphs(book);
     checkSizes(book);
+    checkMargins(book);
     checkHeadings();
 
     Chapter paragraph;
