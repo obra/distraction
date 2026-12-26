@@ -50,20 +50,6 @@ int main() {
             }
         }
     }
-    // An erased pixel needs one more white pass on the following turn,
-    // but a blank margin must not be driven over and over. A new gray
-    // edge at the same location takes precedence over the second erase.
-    for (uint32_t priorGray:{0u,1u}) {
-        auto cleared=a4::grayTransition(~0u,0,~1u,priorGray);
-        auto repeat=a4::grayTransition(~0u,0,cleared.white,cleared.middle);
-        assert(repeat.high==1 && repeat.low==1);
-        auto held=a4::grayTransition(~0u,0,repeat.white,repeat.middle);
-        assert(!held.high && !held.low);
-        auto edge=a4::grayTransition(~0u,1,cleared.white,cleared.middle);
-        assert(!edge.high && edge.low==1 && edge.middle==1 && !(edge.white&1));
-        auto dark=a4::grayTransition(~1u,0,cleared.white,cleared.middle);
-        assert(dark.high==1 && !dark.low && !dark.middle && !(dark.white&1));
-    }
     struct Wire {
         std::vector<uint8_t> sent;
         int packets=0;

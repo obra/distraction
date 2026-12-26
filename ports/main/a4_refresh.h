@@ -83,16 +83,13 @@ inline bool readingDrive(bool gray,bool full) {
     return !gray || !full;
 }
 
-// Combine 32 Gray3 pixels at a time. The white and middle masks overlap
-// only for ink just erased. Repeat that erase once if the pixel stays
-// white. A gray edge replacing it must be drawn rather than held.
-struct GrayCode { uint32_t high,low,white,middle; };
+// Combine 32 Gray3 pixels at a time. History uses independent white
+// and edge masks. A black target gets fresh ink even over old black.
+struct GrayCode { uint32_t high,low,white; };
 constexpr GrayCode grayTransition(uint32_t base,uint32_t edge,uint32_t wasWhite,uint32_t wasGray) {
     uint32_t white=base & ~edge;
-    uint32_t erased=white & ~wasWhite;
-    uint32_t clear=erased | (white & wasGray);
-    uint32_t draw=edge & ~(wasGray & ~wasWhite);
-    return {clear | ~(white | edge),clear | draw,white,edge | erased};
+    uint32_t clear=white & ~wasWhite;
+    return {clear | ~(white | edge),clear | (edge & ~wasGray),white};
 }
 
 inline uint32_t word(const uint8_t* data) {

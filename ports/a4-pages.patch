@@ -48,7 +48,7 @@
    auto txn = bus.beginTxn();
 +  a4::Rows rows;
    size_t out = 0;
-@@ -479,3 +491,16 @@
+@@ -479,3 +491,12 @@
      if (_gray3Light) memcpy(wasLight, _gray3Light + row, w);
 -    for (uint16_t xb = 0; xb < w; ++xb) {
 +    if (_readerRefresh && !twoGrays && !_gray3Light && !inverted && w == MAX_ROW) {
@@ -57,14 +57,10 @@
 +        memcpy(hi+x, &code.high, 4);
 +        memcpy(lo+x, &code.low, 4);
 +        memcpy(wasWhite+x, &code.white, 4);
-+        memcpy(gray+x, &code.middle, 4);
 +        anyBlack |= (code.high & ~code.low) != 0;
 +        anyWhiteClear |= (code.high & code.low) != 0;
 +      }
 +    } else for (uint16_t xb = 0; xb < w; ++xb) {
-+      // A white pixel awaiting reinforcement is not a held gray edge
-+      // when crossing into an SDK cleanup or a menu.
-+      wasGray[xb] &= ~wasWhite[xb];
        const uint8_t g = gray[xb];
 @@ -498,3 +519,6 @@
      }
