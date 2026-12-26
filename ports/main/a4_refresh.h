@@ -7,6 +7,9 @@ namespace a4 {
 // The shortest clean monochrome sample on the test A4. Gray edges
 // require a longer two-polarity pulse, so their timing stays independent.
 constexpr uint8_t monoFrames=12;
+#ifdef EEGO_A4_PANEL_CHECK
+inline bool compareGrayBase=false;
+#endif
 #ifdef EEGO_A4_COMPARE_DURATIONS
 // Each band is exposed separately. Hold the other four rows steady
 // during this comparison, including their unchanged black dots.

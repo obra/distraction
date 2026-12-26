@@ -401,7 +401,16 @@ void present(bool full,int interval,void (*prepare)(void*),void* context,[[maybe
     bool turn=reading && lastReading && !forced && grayPage==panel.canUpdateGrayscaleWindow() &&
               a4::readingDrive(grayPage,full);
     panel.setReaderRefresh(turn);
-    if (grayPage && panel.displayGrayscaleBase(freeink::GrayscaleMode::Overlay,mode,false)) {
+    bool baseShown=false;
+#ifdef EEGO_A4_PANEL_CHECK
+    if (a4::compareGrayBase && grayPage && full) {
+        // Displaying a normal base invalidates Gray3 history, so the SDK
+        // computes every edge from the known ink underneath it.
+        panel.displayBuffer(Display::FULL_REFRESH,false);
+        baseShown=true;
+    }
+#endif
+    if (grayPage && (baseShown || panel.displayGrayscaleBase(freeink::GrayscaleMode::Overlay,mode,false))) {
         panel.copyGrayscaleBuffers(grayPlanes,grayPlanes+frameSize);
         if (prepare) panel.setRefreshIdleHook(prepare,context);
         panel.displayGrayBuffer(true);

@@ -243,7 +243,16 @@ void Desk::panelCheck() {
         ESP_LOGI("Panel","capture mono_reference=%u",stressCount);
         if (!wait(20000) || !sequence(true,true)) return false;
         ESP_LOGI("Panel","capture hold=%u",2*stressCount);
-        if (!wait(75000)) return false;
+        if (!wait(60000)) return false;
+        // Keep the frame fixed across the cleanup, then replay precisely
+        // the same chapter crossings and final nine ordinary transitions.
+        a4::compareGrayBase=true;
+        refresh(true);
+        ESP_LOGI("Panel","capture base_hold=%u",stressCount);
+        if (!wait(40000) || !sequence(true,true)) return false;
+        ESP_LOGI("Panel","capture replay_hold=%u",stressCount);
+        if (!wait(60000)) return false;
+        a4::compareGrayBase=false;
         // A same-mode cleanup holds unchanged edge pixels. Seed the
         // reference from white so that all edges use the SDK gray drive.
         clear();
@@ -254,6 +263,7 @@ void Desk::panelCheck() {
         return wait(45000);
     };
     bool complete=compare();
+    a4::compareGrayBase=false;
     capturePages(false);
     interval=savedInterval;
     bookType=savedType;
