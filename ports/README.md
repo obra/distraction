@@ -79,9 +79,9 @@ Edition retains two rendered pages. On a synthetic text page, the median of five
 
 ### UC8279C single-page measurements
 
-The [A4 timing code](main/a4_refresh.h) applies to consecutive reading pages in the same display mode. The [pinned timing tables](https://github.com/Free-Ink/freeink-sdk/blob/3b5b9b60ec6ef086498862cbbd8784c8eeda6c80/libs/display/FreeInkDisplay/src/lut/Uc8279cA4Luts.h) use a 36-frame monochrome drive. Distraction’s [build-time patch](a4-pages.patch) selects 12 frames for these monochrome turns in a build copy of the FreeInk driver. The submodule stays unchanged. The 20 MHz SPI bus sends 40 scanlines at a time for monochrome and the first gray plane. The driver prepares more text while the controller is busy. The panel voltages and idle timeout stay unchanged. Full clears, the first page and transitions through menus use the standard timing.
+For the `8ad9114` measurement, the [A4 timing code](main/a4_refresh.h) applied to consecutive reading pages in the same display mode. The [pinned timing tables](https://github.com/Free-Ink/freeink-sdk/blob/3b5b9b60ec6ef086498862cbbd8784c8eeda6c80/libs/display/FreeInkDisplay/src/lut/Uc8279cA4Luts.h) use a 36-frame monochrome drive. Distraction’s [build-time patch](a4-pages.patch) selects 12 frames for these monochrome turns in a build copy of the FreeInk driver. The submodule stays unchanged. The 20 MHz SPI bus sends 40 scanlines at a time for monochrome and the first gray plane. The driver prepares more text while the controller is busy. The panel voltages and idle timeout stay unchanged. Full clears, the first page and transitions through menus use the standard timing.
 
-In a supervised one-boot panel check, `-DEEGO_A4_COMPARE_DURATIONS=ON` adds a one-minute comparison before the book run. Each row alternates seven times between two text samples, one with a black rectangle. Inspect the blank margin for remaining ink and compare letter density. On this unit 12 frames was the shortest clean sample among 8, 12, 16, 20 and 24. This is a result for one reader and environment. The Gray3 sequence needs 18 black frames followed by five white frames at the text edges, with 24 frames to clear white. It retains those pulses and drops the trailing holds.
+In a supervised one-boot panel check, `-DEEGO_A4_COMPARE_DURATIONS=ON` adds a one-minute comparison before the book run. Each row alternates seven times between two text samples, one with a black rectangle. Inspect the blank margin for remaining ink and compare letter density. On this unit 12 frames was the shortest clean sample among 8, 12, 16, 20 and 24. This is a result for one reader and environment. Gray3 at `8ad9114` used 18 black frames followed by five white frames at the text edges, with 24 frames to clear white.
 
 Each diagnostic used the same sequence of 118 simulated page keys with the bundled book before network startup. Timings cover dispatch through display completion. A delay of 1.2 s lets the controller power down. The 40 ms interval keeps it awake. All 118 page checksums matched. A GPIO edge trace measured the final active-low BUSY pulse separately.
 
@@ -92,6 +92,41 @@ Each diagnostic used the same sequence of 118 simulated page keys with the bundl
 | Full clear | 1023 ms | 991 ms | 1981 ms | 1965 ms |
 
 Across all 59 turns per mode, including the five clears, mean latency fell from 715 to 408 ms in monochrome and from 833 to 685 ms in Gray3. On the fast monochrome turns the median final BUSY pulse was 241 ms, down from 549 ms on the standard timing reference. For the eight-key test above, individual turns took 2561 ms in total. The queued keys reached the same page in 334 ms.
+
+### Reading latency and scheduled clears
+
+The scheduled monochrome clear uses the SDK half-duration bank between consecutive reading pages. It drives every visible pixel through both polarities. A forced clear, the first page and a change of mode keep the standard timing. The clear interval, panel voltages and idle shutdown are unchanged.
+
+The opening page of *The Tidal Railway* includes a monochrome PNG. The decoder can sample several opaque grayscale pixels directly from one unfiltered byte. The A4 also retains one illustrated sheet across chapter changes. On a 552 × 768 screen this holds up to 105,984 bytes of ink and edge masks plus links and metadata. Reflowing or opening a book releases it. During three rapid returns to the illustration per mode, median draw time fell from 228 to 12 ms in monochrome and from 242 to 20 ms in Gray3. In five independent calls to `Layout::render` without that cache, the same illustrated page took a median 118 ms. The renderer starts with a composed chapter and stops before rotation and display.
+
+A controlled run of *The Tidal Railway* at `f51906e` reproduced all 118 page checksums and refresh selections at `8ad9114`. Timing runs from simulated key dispatch through display completion and excludes the wait between inputs. Scheduled clears have their own row. The 95th percentile uses linear interpolation.
+
+| Monochrome | Pairs | Previous median | Measured median | Previous p95 | Measured p95 |
+|---|---:|---:|---:|---:|---:|
+| After 1.2 s | 18 | 368 ms | 368 ms | 391 ms | 391 ms |
+| After 40 ms | 36 | 319 ms | 318 ms | 535 ms | 342 ms |
+| Scheduled clear | 5 | 991 ms | 592 ms | 1,050 ms | 651 ms |
+
+The same code path at `7f33059` produced a 592 ms median clear. The observer saw clean margins both before and after a forced reference at turn 238. The largest improvement on ordinary pages came from avoiding repeated image decoding. Among the 12 rapid turns per mode that missed the cache in both runs, drawing time stayed around 33 ms in monochrome and 49 ms in gray.
+
+### Checking for gray shadows
+
+Two trials shortened the scheduled Gray3 cleanup to a single controller update. The first used 17 frames for ordinary turns. The second used 22, giving erased pixels five more white frames with the edges held. Both trials showed previous lettering after 358 turns, despite correct framebuffer checksums. In the repeat with the SDK cleanup, input ended the final reference hold after 36 seconds. All 358 turns and the white-reference comparison were recorded. Neither single-pass combination is used in normal reading.
+
+| Gray3 timing | Rested median | Repeated median | Scheduled clear |
+|---|---:|---:|---:|
+| 24 frames, SDK cleanup at `8ad9114` | 578 ms | 529 ms | 1,965 ms |
+| 17 frames, single pass at `7f33059` | 489 ms | 439 ms | 817 ms |
+| 22 frames, single pass at `f51906e` | 557 ms | 500 ms | 817 ms |
+| 17 frames, SDK cleanup at `7d17883` | 489 ms | 439 ms | 1,965 ms |
+
+The 17-frame trial with the SDK cleanup at `7d17883` still showed old text nine ordinary turns after the last scheduled clear. After a white frame and the same page rendered from scratch, the previous lettering was gone. Restoring the three-pass cleanup alone did not prevent the problem. The tests did not isolate the physical cause or establish a ghost-free interval. Normal reading keeps the 24-frame gray drive and the SDK cleanup. The shorter gray timings are confined to the test strips.
+
+The normal build at `e7a82af` is 2,175,856 bytes, 912 bytes larger than `8ad9114`. It uses the same two card fonts.
+
+For a supervised trial with `EEGO_A4_PANEL_CHECK`, leave the reader untouched. After the first 118 turns and the key burst check, it turns 120 more pages per mode with a clear every tenth change. Each sequence begins with a forced clear and ends nine ordinary turns after a scheduled clear. Compare the final stationary page with the automatic reference. Monochrome holds for 30 seconds before and 20 seconds after the clear. Gray3 holds for 75 and 45 seconds. White precedes the gray reference so every edge receives fresh ink. Look for `capture reference=240` followed by `done=118`. The latter counts the initial timed turns. Input stops the test.
+
+A separate `-DEEGO_A4_GRAY_CHECK=ON` panel check holds a fresh first row and exercises five combinations of timing and cleanup in isolation. Each row receives 20 updates including two scheduled clears. All looked clean on this A4, even the two that ghosted on full pages. Use this test only to compare short exposures. Keep it off for endurance testing and normal use.
 
 ## Controls and reading
 
@@ -153,7 +188,7 @@ To include Edition, export `EDITION_NODE` as the Edition machine's Tailscale nod
 
 ## Test on a Mac
 
-After configuration, the host tests use the downloaded cJSON and libsodium sources and macOS CommonCrypto. Run the profiles one at a time. Optionally export `EDITION_SOURCE` for a local [Edition checkout](https://github.com/obra/edition/tree/037148c7505e4ea7ed1927e2ee0cc2fd091b2709) and `EVENER_SOURCE` for an [Evener checkout](https://github.com/prime-radiant-inc/evener/tree/07973926fff9fc911bf9ab8c4ade9d00f760d920) with its Hub frontend dependencies installed. The service tests require Go and the Hub fixture also needs Node and uv. They use disposable data and a fake model provider.
+After configuration, the host tests use the downloaded cJSON and libsodium sources and macOS CommonCrypto. Run the profiles one at a time. Optionally export `EDITION_SOURCE` for a local [Edition checkout](https://github.com/obra/edition/tree/1b8d6baf90ba9bdc468bb191c98d31414a6fbf19) and `EVENER_SOURCE` for an [Evener checkout](https://github.com/prime-radiant-inc/evener/tree/07973926fff9fc911bf9ab8c4ade9d00f760d920) with its Hub frontend dependencies installed. The service tests require Go and the Hub fixture also needs Node and uv. They use disposable data and a fake model provider.
 
 ```sh
 BOARD=x4 sh ports/tests/run.sh
