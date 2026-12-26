@@ -4,12 +4,19 @@
 #include <cstring>
 
 namespace a4 {
+constexpr uint8_t monoFrames=16;
+#ifdef EEGO_A4_PANEL_CHECK
+// Each band is exposed separately. Hold the other four rows steady
+// during this comparison, including their unchanged black dots.
+inline uint8_t bandFrames=0;
+#endif
+
 // UC8279C register 0x20 is VCOM. The next four select the transition
 // identified by the two data planes. The high bits select drive polarity.
 // Use one group with a common end time. Gray3 keeps the SDK's 18 black
 // frames followed by five white frames for a new gray pixel. White needs
 // 24 frames. No pulse extends past it, so omit the remaining holds.
-constexpr std::array<uint8_t,49> transition(bool gray,unsigned index) {
+constexpr std::array<uint8_t,49> transition(bool gray,unsigned index,uint8_t frames=monoFrames) {
     constexpr uint8_t black=0x40, white=0x80;
     uint8_t first=24,second=0,last=0;
     if (gray) {
@@ -21,8 +28,9 @@ constexpr std::array<uint8_t,49> transition(bool gray,unsigned index) {
         }
     } else {
         // Re-drive held black so retained and fresh dots match in pictures.
-        if (index==2) first=white|24;
-        if (index==3 || index==4) first=black|24;
+        first=frames;
+        if (index==2) first=white|frames;
+        if (index==3 || index==4) first=black|frames;
     }
     return {1,first,second,last,0,1,1};
 }
@@ -62,6 +70,9 @@ public:
 inline void loadTransitions(auto& bus,bool gray) {
     for (unsigned i=0;i<5;++i) {
         auto record=transition(gray,i);
+#ifdef EEGO_A4_PANEL_CHECK
+        if (!gray && bandFrames) record=transition(false,i==4 ? 1 : i,bandFrames);
+#endif
         bus.cmdData(0x20+i,record.data(),record.size());
     }
 }

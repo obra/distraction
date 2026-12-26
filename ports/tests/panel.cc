@@ -1,4 +1,5 @@
 #include "desk.h"
+#include "a4_refresh.h"
 #include "board_input.h"
 #include "packed_font.h"
 #include "esp_log.h"
@@ -47,6 +48,37 @@ void Desk::panelCheck() {
         }
         return true;
     };
+    // Start each band with the same full-clear text. Repeatedly switch
+    // one row at a time between dark marks and a fresh reading sample.
+    // The empty right margin reveals any footprint of the previous box.
+    auto band=[&](int i,bool sample) {
+        int y=16+i*148;
+        screen.text(evener::Sans(24,true),16,y+40,std::to_string(8+i*4),60);
+        if (sample) {
+            screen.text(evener::Serif(28),83,y+43,"The tide is turning.",430);
+            screen.text(evener::Serif(24),83,y+87,"Morning light on the water.",430);
+        } else {
+            screen.text(evener::Serif(34,true),90,y+68,"Evening edition",405);
+            screen.fill(468,y+20,50,82);
+        }
+        screen.fill(16,y+131,520,1);
+    };
+    clear();
+    for (int i=0;i<5;++i) band(i,false);
+    present(true,64,nullptr,nullptr,true);
+    bool comparing=true;
+    for (int i=0;i<5 && comparing;++i) {
+        a4::bandFrames=8+i*4;
+        for (int pass=0;pass<7;++pass) {
+            if (!wait(45)) { comparing=false; break; }
+            clear();
+            for (int row=0;row<5;++row) band(row,row<i || (row==i && pass%2==0));
+            present(false,64,nullptr,nullptr,true);
+        }
+        ESP_LOGI("Panel","capture band=%u",unsigned(a4::bandFrames));
+    }
+    a4::bandFrames=0;
+    if (!comparing || !wait(60000)) return;
     const auto savedType=bookType;
     // Hold an ordinary partial turn before comparing it with a clear.
     constexpr unsigned count=59;
