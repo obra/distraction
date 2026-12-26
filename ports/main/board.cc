@@ -7,6 +7,7 @@
 #include <XteinkDetect.h>
 #include "esp_adc/adc_oneshot.h"
 #else
+#include <array>
 #include <mutex>
 #include <EegoDeviceId.h>
 #include <EegoUnlitUnits.h>
@@ -92,22 +93,36 @@ bool readReg(i2c_master_dev_handle_t device, uint8_t reg, uint8_t* data, size_t 
 
 // The GSL digitizer has volatile program memory. Its firmware contains page
 // selects and little-endian words that can be written in contiguous bursts.
-bool uploadTouch() {
+// Pack only the bytes sent over I2C. Reject a different register sequence
+// at compile time instead of silently treating it as a contiguous page.
+consteval auto touchPages() {
     constexpr auto& words = freeink::EEGO_A4_GSL_FIRMWARE;
-    for (size_t i=0; i<freeink::EEGO_A4_GSL_FIRMWARE_LEN;) {
-        if (words[i].reg==0xf0) {
-            if (!writeReg(touch,0xf0,words[i].value)) return false;
-            ++i;
-            continue;
+    static_assert(std::size(words)%33==0);
+    struct Page { uint8_t select, packets[2][65]; };
+    std::array<Page,std::size(words)/33> pages{};
+    size_t i=0;
+    for (auto& page:pages) {
+        if (words[i].reg!=0xf0 || words[i].value>255) throw "Invalid GSL page";
+        page.select=words[i++].value;
+        for (auto& packet:page.packets) {
+            packet[0]=words[i].reg;
+            size_t bytes=1;
+            while (bytes<sizeof(packet)) {
+                if (words[i].reg!=packet[0]+bytes-1 || words[i].reg==0xf0) throw "Split GSL packet";
+                for (int shift=0;shift<32;shift+=8) packet[bytes++]=words[i].value>>shift;
+                ++i;
+            }
         }
-        uint8_t packet[65] = {words[i].reg};
-        size_t bytes = 1;
-        while (i<freeink::EEGO_A4_GSL_FIRMWARE_LEN && bytes<sizeof(packet) && words[i].reg!=0xf0 &&
-               words[i].reg==packet[0]+bytes-1) {
-            for (int shift=0; shift<32; shift+=8) packet[bytes++] = words[i].value>>shift;
-            ++i;
-        }
-        if (i2c_master_transmit(touch,packet,bytes,50)!=ESP_OK) return false;
+    }
+    return pages;
+}
+
+bool uploadTouch() {
+    static constexpr auto pages=touchPages();
+    for (const auto& page:pages) {
+        if (!writeReg(touch,0xf0,page.select)) return false;
+        for (const auto& packet:page.packets)
+            if (i2c_master_transmit(touch,packet,sizeof(packet),50)!=ESP_OK) return false;
     }
     return true;
 }
