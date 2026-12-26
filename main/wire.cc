@@ -2,6 +2,7 @@
 #include "books/zip.h"
 #include <algorithm>
 #include <chrono>
+#include <cstdio>
 #include <cstring>
 #include <fcntl.h>
 #include <sys/poll.h>
@@ -515,7 +516,20 @@ Json Wire::call(const Hub& hub, const std::string& method, const std::string& pa
     auto& socket = connection->socket;
     if (!socket.frame(R"({"id":2,"method":)" + quote(method) + R"(,"params":)" + params + "}"))
         return {nullptr, cJSON_Delete};
+#if defined(A4_SIMULATOR) || defined(PLUS_SIMULATOR)
+    // Service error messages can include private text. Only classify failed
+    // read-only requests, without printing identifiers, parameters or replies.
+    Json diagnostic(nullptr, cJSON_Delete);
+    if (readOnly() && !error) error = &diagnostic;
+#endif
     auto result = socket.response(2, error);
+#if defined(A4_SIMULATOR) || defined(PLUS_SIMULATOR)
+    if (readOnly() && !result && !socket.cancelled()) {
+        auto code = get(error->get(), "code");
+        if (cJSON_IsNumber(code)) std::fprintf(stderr, "%s: Hub error %d\n", method.c_str(), code->valueint);
+        else std::fprintf(stderr, "%s: no complete response\n", method.c_str());
+    }
+#endif
     if (result && watch) *watch = std::move(connection);
     return result;
 }

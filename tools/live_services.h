@@ -28,27 +28,32 @@ inline bool checkEvenerList(evener::Reader& reader,auto visible,auto drive) {
     size_t total=projects ? batch->projects.size() : batch->sessions.size();
     std::vector<EvenerTargets> pages;
     size_t position=0;
+    auto failed=[&](const char* step) {
+        std::cerr<<(projects ? "Projects" : "Live")<<" failed at "<<step<<" after "<<position
+                 <<" records. Hub error: "<<!reader.view()->problem.empty()<<"\n";
+        return false;
+    };
     while (position<total) {
-        if (position && !drive(Operation::Next)) return false;
+        if (position && !drive(Operation::Next)) return failed("next screen");
         auto rows=visible(op);
-        if (rows.empty()) return false;
+        if (rows.empty()) return failed("empty screen");
         for (const auto& [ref,height]:rows) {
-            if (position>=total || height<=0) return false;
-            if (ref!=(projects ? batch->projects[position].key : batch->sessions[position].ref)) return false;
+            if (position>=total || height<=0) return failed("row bounds");
+            if (ref!=(projects ? batch->projects[position].key : batch->sessions[position].ref)) return failed("row identity");
             ++position;
         }
         pages.push_back(rows);
         // Return to a record beyond the first screen whenever possible.
         if (pages.size()==2 || (projects && pages.size()==1 && position==total)) {
-            if (!drive(op)) return false;
+            if (!drive(op)) return failed("open row");
             auto state=reader.view();
             if (projects ? state->project.key!=rows.front().first :
-                !state->conversation || state->conversation->session.ref!=rows.front().first) return false;
-            if (!drive(Operation::Back) || visible(op)!=rows) return false;
+                !state->conversation || state->conversation->session.ref!=rows.front().first) return failed("opened identity");
+            if (!drive(Operation::Back) || visible(op)!=rows) return failed("return to list");
         }
     }
     for (size_t i=pages.size();i>1;--i)
-        if (!drive(Operation::Previous) || visible(op)!=pages[i-2]) return false;
+        if (!drive(Operation::Previous) || visible(op)!=pages[i-2]) return failed("previous screen");
     std::cout<<(projects ? "Projects" : "Live")<<": "<<total<<" records. Screen counts";
     for (const auto& page:pages) std::cout<<" "<<page.size();
     std::cout<<"\n";
