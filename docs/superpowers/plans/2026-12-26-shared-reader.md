@@ -9,7 +9,7 @@
 
 ## Global constraints
 
-Stay local. No physical device access. Use read-only service requests and synthetic test data. No new persistence or service APIs. Preserve X4 behavior.
+Stay local. No physical device access. Use read-only service requests and synthetic test data. Extend existing reading preferences for margins and remember the Plus immersive switch. Keep service APIs unchanged. Preserve X4 behavior.
 
 ## Review focus
 
@@ -21,8 +21,8 @@ Stay local. No physical device access. Use read-only service requests and synthe
 
 ## Tasks
 
-- [ ] Home and shared text. Test long labels and hit boundaries with both panel sizes. Introduce shared controller and measured label function in main, call from ports/main/home.cc, ports/main/folio.cc, main/screen.cc and ports/main/desk.cc. Keep the same three app destinations and device-appropriate effects.
-- [ ] Evener. Cover paging through four and six rows, project disambiguation and the latest exchange. Share session browsing via main/reader.cc and a common list controller for both surfaces. Check the page footer on errors.
-- [ ] Edition. Exercise a section of long stories, inline citations and return anchors. Share summary rows, menu and source navigation between main/screen.cc and ports/main/newspaper.cc. Expose all destinations on one page. No source appendix in the paging path.
-- [ ] Books and typography. Test normal and immersive navigation, preview, menus and separate preferences. Share reading controls in the Plus and A4 frontends. Keep return and bookmark actions.
-- [ ] Run make test, BOARD=a4 sh ports/tests/run.sh, make a4-simulator-check, live check, and inspect resulting screens at both sizes. Reopen a separate verified read-only simulator for Jesse. Commit each tested change by path.
+- [x] Home and shared text. Test long labels and hit boundaries with both panel sizes. Introduce shared controller and measured label function in main, call from ports/main/home.cc, ports/main/folio.cc, main/screen.cc and ports/main/desk.cc. Keep the same three app destinations and device-appropriate effects.
+- [x] Evener. Cover paging through four and six rows, project disambiguation and the latest exchange. Share session browsing via main/reader.cc and a common list controller for both surfaces. Check the page footer on errors.
+- [x] Edition. Exercise a section of long stories, inline citations and return anchors. Share summary rows, menu and source navigation between main/screen.cc and ports/main/newspaper.cc. Expose all destinations on one page. No source appendix in the paging path.
+- [x] Books and typography. Use the whole page for immersive reading. Cover adjustable side and vertical margins, opening the controls over a link and changing layout on the current passage. Test normal and immersive navigation, preview, menus and separate preferences. Share reading controls in the Plus and A4 frontends. Keep return and bookmark actions.
+- [x] Run make test, BOARD=a4 sh ports/tests/run.sh, make a4-simulator-check, live check, and inspect resulting screens at both sizes. Reopen a separate verified read-only simulator for Jesse. Commit each tested change by path.

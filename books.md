@@ -24,6 +24,10 @@ To see the drawing at the start of the included story, select **Contents → The
 
 ### Tune the page
 
+For a page with just the book, turn on **Settings → Immersive** from Home. On A4, use **Settings → Reading controls → Immersive reading**. The text fills the space used by the toolbars. Turn pages with the side keys, or tap once to show the controls. Tap the center of the text to hide them again. You can follow a link or enlarge a picture with a second tap, even if it sits near an edge.
+
+With immersive reading on, **Aa → Page** offers **Left/right** and **Top/bottom**. Choose **Slim**, **Normal** or **Wide** independently for each pair. Side margins also apply in standard mode. Standard pages reserve space for the controls and leave your immersive top and bottom setting alone. Books and Edition remember separate choices.
+
 Choose **Compact**, **Classic** or **Open** to set a starting point and keep your typeface. The preview uses the actual book page. On a cover or plate, turn to a page of text first.
 
 - **Type** offers four faces directly, five sizes from 26 to 49 pixels, regular or darker ink and three line spacings.
