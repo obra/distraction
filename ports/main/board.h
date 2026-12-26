@@ -4,9 +4,16 @@
 namespace pocketboard {
 enum class Key { None, Up, Down, Left, Right, Confirm, Back, Power, Tap, Slide, Release };
 
+struct PageTurns {
+    uint32_t directions=0;
+    unsigned count=0;
+    bool forward(unsigned i) const { return directions & (1u<<i); }
+};
+
 struct Input {
     Key key = Key::None;
     int x = 0, y = 0;
+    PageTurns turns{};
 };
 
 bool begin();
@@ -15,6 +22,7 @@ Input poll();
 void clear();
 void pixel(int x, int y, bool black);
 #if FREEINK_DEVICE_EEGO_A4
+void capturePages(bool enabled);
 void keepGraySession();
 void pagePixels(const uint8_t* base,const uint8_t* mask,int first,int y,int rows);
 #endif

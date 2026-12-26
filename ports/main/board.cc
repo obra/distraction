@@ -7,6 +7,7 @@
 #include <XteinkDetect.h>
 #include "esp_adc/adc_oneshot.h"
 #else
+#include <mutex>
 #include <EegoDeviceId.h>
 #include <EegoUnlitUnits.h>
 #include <gsl/EegoA4GslFirmware.h>
@@ -26,10 +27,10 @@ namespace {
 using Display = freeink::FreeInkDisplay;
 Display panel(0,0,0,0,0,0);
 sdmmc_card_t* mounted = nullptr;
-Press press;
 bool powerReleased = false;
 
 #if FREEINK_DEVICE_X4
+Press press;
 constexpr auto profile = BoardConfig::XTEINK_X4;
 constexpr auto cardBus = SPI2_HOST;
 adc_oneshot_unit_handle_t adc = nullptr;
@@ -60,6 +61,10 @@ constexpr auto cardBus = SPI3_HOST;
 i2c_master_bus_handle_t bus = nullptr;
 i2c_master_dev_handle_t touch = nullptr, lamp = nullptr;
 Contact contact;
+PageKeys pageKeys;
+std::mutex keyLock;
+esp_timer_handle_t keyTimer=nullptr;
+bool capturing=false;
 bool lit = false;
 constexpr int resetPin = 3, lightPin = 12;
 
@@ -180,9 +185,8 @@ bool beginKeys() {
 }
 
 Key buttons() {
-    if (!digitalRead(profile.input.up)) return Key::Up;
-    if (!digitalRead(profile.input.down)) return Key::Down;
-    return Key::None;
+    bool up=!digitalRead(profile.input.up), down=!digitalRead(profile.input.down);
+    return up==down ? Key::None : up ? Key::Up : Key::Down;
 }
 #endif
 
@@ -241,6 +245,15 @@ bool begin() {
         return false;
     }
 #if FREEINK_DEVICE_EEGO_A4
+    esp_timer_create_args_t timer{};
+    timer.name="page-keys";
+    timer.skip_unhandled_events=true;
+    timer.callback=[](void*) {
+        std::lock_guard guard(keyLock);
+        if (capturing && !powerDown()) pageKeys.sample(buttons(),millis());
+    };
+    if (esp_timer_create(&timer,&keyTimer)!=ESP_OK)
+        ESP_LOGW("board","Page keys limited to foreground polling");
     if (startCardBus()) mountCard();
 #endif
     powerReleased = !powerDown();
@@ -248,6 +261,19 @@ bool begin() {
 }
 
 bool card() { return mounted!=nullptr; }
+
+#if FREEINK_DEVICE_EEGO_A4
+void capturePages(bool enabled) {
+    std::lock_guard guard(keyLock);
+    if (!keyTimer || enabled==capturing) return;
+    pageKeys.cancel();
+    if (enabled) capturing=esp_timer_start_periodic(keyTimer,5000)==ESP_OK;
+    else {
+        capturing=false;
+        esp_timer_stop(keyTimer);
+    }
+}
+#endif
 
 Input poll() {
 #if FREEINK_DEVICE_EEGO_A4
@@ -257,10 +283,21 @@ Input poll() {
 #endif
     bool power = powerDown();
     if (!power) powerReleased = true;
+#if FREEINK_DEVICE_EEGO_A4
+    {
+        std::lock_guard guard(keyLock);
+        if (capturing && !power) {
+            auto pages=pageKeys.take();
+            if (pages.key!=Key::None) return pages;
+        } else {
+            auto key=pageKeys.ordinary(power && powerReleased ? Key::Power : buttons(),millis());
+            if (key!=Key::None) return {key};
+        }
+    }
+    if (!power) return finger();
+#else
     auto key = press.update(power && powerReleased ? Key::Power : buttons(),millis());
     if (key!=Key::None) return {key};
-#if FREEINK_DEVICE_EEGO_A4
-    if (!power) return finger();
 #endif
     return {};
 }

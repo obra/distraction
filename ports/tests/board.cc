@@ -74,6 +74,42 @@ int main() {
     assert(press.update(Key::None,567)==Key::None);
     assert(press.update(Key::Confirm,598)==Key::None);
     assert(press.update(Key::Confirm,628)==Key::Confirm);
+    PageKeys keys;
+    auto sample=[&](Key key,uint32_t start,unsigned ms) {
+        for (unsigned i=0;i<ms;i+=5) keys.sample(key,start+i);
+    };
+    sample(Key::Down,0,15);
+    sample(Key::None,15,30);
+    assert(!keys.take().turns.count);
+    sample(Key::Down,45,25);
+    sample(Key::None,70,15);
+    sample(Key::Down,85,500);
+    auto held=keys.take();
+    assert(held.key==Key::Down && held.turns.count==1);
+    sample(Key::Down,585,80);
+    assert(!keys.take().turns.count);
+    sample(Key::None,665,25);
+    for (unsigned i=0;i<8;++i) {
+        sample(i%2 ? Key::Down : Key::Up,690+60*i,30);
+        sample(Key::None,720+60*i,30);
+    }
+    auto burst=keys.take();
+    assert(burst.key==Key::Up && burst.turns.count==8);
+    for (unsigned i=0;i<8;++i) assert(burst.turns.forward(i)==bool(i%2));
+    assert(!keys.take().turns.count);
+    sample(Key::Power,1170,35);
+    assert(!keys.take().turns.count);
+    sample(Key::None,1205,30);
+    sample(Key::Up,1235,10);
+    keys.cancel();
+    sample(Key::Up,1245,110);
+    assert(!keys.take().turns.count);
+    sample(Key::None,1355,30);
+    for (unsigned i=0;i<40;++i) {
+        sample(Key::Down,1385+60*i,30);
+        sample(Key::None,1415+60*i,30);
+    }
+    assert(keys.take().turns.count==32);
     Contact touch;
     assert(touch.update(1,{Key::Tap,540,480}).key==Key::None);
     assert(touch.update(1,{Key::Tap,538,473}).key==Key::None);

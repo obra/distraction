@@ -56,6 +56,8 @@ class Press {
     uint32_t since = 0;
     bool held = false;
 public:
+    void cancel() { if (pending!=Key::None) held=true; }
+
     Key update(Key current, uint32_t now) {
         if (current != pending) {
             pending = current;
@@ -66,6 +68,36 @@ public:
         if (held || current==Key::None) return Key::None;
         held = true;
         return current;
+    }
+};
+
+// Preserve direction changes at page boundaries. One word holds at least
+// a second of presses even at the debounce limit. Ignore overflow until drain.
+class PageKeys {
+    Press press;
+    Input pending;
+public:
+    Key ordinary(Key key,uint32_t now) { return press.update(key,now); }
+
+    void sample(Key key,uint32_t now) {
+        auto event=press.update(key,now);
+        if (event!=Key::Up && event!=Key::Down) return;
+        auto& turns=pending.turns;
+        if (turns.count==32) return;
+        if (!turns.count) pending.key=event;
+        if (event==Key::Down) turns.directions|=1u<<turns.count;
+        ++turns.count;
+    }
+
+    Input take() {
+        auto result=pending;
+        pending={};
+        return result;
+    }
+
+    void cancel() {
+        press.cancel();
+        pending={};
     }
 };
 
