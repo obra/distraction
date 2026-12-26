@@ -72,6 +72,7 @@ void Newspaper::sync(Canvas screen,const Issue& issue,bool readOnly) {
     Hit back{0,685,166,80,"Back"}, start{332,691,201,68,info.syncing ? "Syncing" : "Sync now"};
     screen.button(back,false);
     links.push_back({back,{News::Back}});
+    if (readOnly) return;
     screen.button(start,!info.syncing);
     if (!info.syncing) links.push_back({start,{info.budget ? News::Sync : News::Refresh}});
 }

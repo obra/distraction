@@ -477,16 +477,27 @@ static void setupOnThePanel() {
     readOnlyControls();
     assert(tap(Action::EditionMenu)==Action::EditionMenu);
     state.readOnly = false;
+    auto pageArticle = [&] {
+        draw();
+        for (const auto& b : screen.controls())
+            assert(b.news.action != News::ReadNext && b.news.action != News::Save);
+        assert(screen.touch(552,1170,request)==Action::PageNext);
+        draw();
+        assert(screen.scroll(1)==Action::PageBack);
+        assert(tap(Action::EditionMenu)==Action::EditionMenu);
+        draw();
+        for (auto action : {News::ReadNext,News::Save})
+            assert(std::any_of(screen.controls().begin(),screen.controls().end(),
+                [=](const Button& b){ return b.news.action==action; }));
+    };
+    pageArticle();
+    assert(tap(Action::EditionMenu)==Action::EditionMenu);
     paper->topic.reset();
     paper->paper.reset();
     paper->article = article;
     paper->front = false;
     paper->contents = News::None;
-    draw();
-    assert(screen.scroll(-1) == Action::PageNext);
-    draw();
-    assert(screen.scroll(1) == Action::PageBack);
-    assert(tap(Action::EditionMenu) == Action::EditionMenu);
+    pageArticle();
     assert(tap(Action::Home) == Action::Home);
     state = {};
     screen = {};

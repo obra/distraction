@@ -935,7 +935,7 @@ void editionPage(Panel& p, const Issue& issue, bool online, SectionIndex& index,
             } else status = "Ready to sync";
         }
         p.type(Label(),36,695,status,612,true);
-        if (online && !info.syncing)
+        if (!readOnly && online && !info.syncing)
             link(info.budget ? News::Sync : News::Refresh,"Sync now",36,768,612,true);
         link(News::Back,"Done",36,1077,612);
         pages = 0;
@@ -989,8 +989,7 @@ void editionPage(Panel& p, const Issue& issue, bool online, SectionIndex& index,
             };
             if (single || (issue.topic && !issue.article)) {
                 if (single) {
-                    if (!issue.article->read && !readOnly) link(News::ReadNext,"Mark read",0,readingFooter,220);
-                    else if (issue.article->read) p.type(Label(),20,readingFooter+49,"Read",190);
+                    if (issue.article->read) p.type(Label(),20,readingFooter+49,"Read",190);
                 } else p.type(Label(),20,readingFooter+49,coverage(*section),218);
                 auto next = issue.section+1;
                 if (more) nextPage();
@@ -1000,14 +999,9 @@ void editionPage(Panel& p, const Issue& issue, bool online, SectionIndex& index,
                 else link(single ? News::Back : News::TopicBack,"End  /  List",444,readingFooter,240);
             } else if (issue.article) {
                 const auto& article = *issue.article;
-                if (online && !readOnly) link(News::Save,article.saved ? "Unsave" : "Save",0,readingFooter,210);
-                else if (article.saved) p.type(Label(),20,readingFooter+49,"Saved",190);
-                if (readOnly) {
-                    if (more) nextPage();
-                    else link(News::Back,"Back",438,readingFooter,246);
-                } else if (issue.front) link(article.read ? News::Back : News::ReadNext,
-                    article.read ? (issue.contents==News::Topic ? "Back to list" : "Back to story") : "Mark read",438,readingFooter,246);
-                else link(News::ReadNext,article.read ? "Next article" : "Read & next",438,readingFooter,246);
+                if (article.saved) p.type(Label(),20,readingFooter+49,"Saved",190);
+                if (more) nextPage();
+                else link(News::Back,issue.front ? "Back to story" : "Back to list",438,readingFooter,246);
             } else {
                 const auto& paper = *issue.publication();
                 const auto next = issue.section+1;

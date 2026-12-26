@@ -43,6 +43,7 @@ int main(int argc, char** argv) {
     };
     tap(Action::Edition);
     auto act = [&](News action, size_t row = 0) {
+        if (action == News::Save || action == News::ReadNext) tap(Action::EditionMenu);
         if (action == News::Previous || action == News::Next) {
             draw();
             assert(screen.scroll(action == News::Next ? -1 : 1) == Action::News);

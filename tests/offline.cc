@@ -619,8 +619,10 @@ int main(int argc, char** argv) {
     tap(Action::News,News::Back);
     draw();
     assert(app.view()->article && pixels == passage);
+    tap(Action::EditionMenu);
     tap(Action::News,News::ReadNext);
     assert(app.view()->article && app.view()->article->id == second);
+    tap(Action::EditionMenu);
     tap(Action::News,News::ReadNext);
     assert(app.view()->article && app.view()->article->id != second);
     tap(Action::News,News::Back);
