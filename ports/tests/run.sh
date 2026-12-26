@@ -24,6 +24,8 @@ cc -std=c99 -c vendor/md4c/src/md4c.c -o build-host/folio-md.o
 case "${BOARD:-a4}" in
     a4)
         target="-DEEGO_A4_TRIAL=1 -DFREEINK_DEVICE_EEGO_A4=1 -DFREEINK_DEVICE_X4=0 -DEVENER_PACKED_ASSETS -DPUGIXML_NO_XPATH"
+        c++ $flags -I ports/main ports/tests/refresh.cc -o build-host/a4-refresh
+        build-host/a4-refresh
         sh ports/tests/card_fonts.sh
         make build-host/type/libbook_type.a build-host/images.o build-host/xml.o
         layout="-I vendor/freetype/include -I vendor/pugixml/src main/books/type.cc main/books/epub.cc

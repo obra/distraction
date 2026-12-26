@@ -31,7 +31,7 @@ void capturePages(bool enabled);
 void keepGraySession();
 void pagePixels(const uint8_t* base,const uint8_t* mask,int first,int y,int rows);
 #endif
-void present(bool full,int interval=10,void (*prepare)(void*)=nullptr,void* context=nullptr);
+void present(bool full,int interval=10,void (*prepare)(void*)=nullptr,void* context=nullptr,bool reading=false);
 void light(int percent, int warmth=50);
 void sleep();
 void powerOffDisplay();

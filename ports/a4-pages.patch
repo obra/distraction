@@ -1,0 +1,64 @@
+--- Uc8279cA4Driver.cpp
++++ Uc8279cA4Driver.cpp
+@@ -8,2 +8,3 @@
+ #include "../lut/Uc8279cA4Luts.h"
++#include "a4_refresh.h"
+ #include "UcVcom.h"
+@@ -137,2 +138,6 @@
+ void Uc8279cA4Driver::loadFastLut(EpdBus& bus, const bool longToBlack, const bool holdBlack) {
++  if (_readerRefresh && !_darkBackground && !_redriveAfterGray) {
++    a4::loadTransitions(bus, false);
++    return;
++  }
+   const uint8_t* const lut[] = {A4_UC8279C_FAST_LUT_20, A4_UC8279C_FAST_LUT_21, A4_UC8279C_FAST_LUT_22,
+@@ -193,2 +198,3 @@
+   auto txn = bus.beginTxn();
++  a4::Rows rows;
+   for (int y = static_cast<int>(_height) - 1; y >= 0; --y) {
+@@ -199,7 +205,8 @@
+     }
+-    txn.writeBytes(row, _widthBytes);
++    rows.write(txn, row, _widthBytes);
+   }
+   for (uint16_t y = 0; y < PADDING_ROWS; ++y) {
+-    txn.writeBytes(white, _widthBytes);
+-  }
++    rows.write(txn, white, _widthBytes);
++  }
++  rows.finish(txn);
+ }
+@@ -314,3 +321,3 @@
+   displayBw(bus, fb, mode, !_readerRefresh);
+-  // A B/W refresh never runs the idle hook; it must not outlive this call.
++  // A busy-time hook must not outlive this call.
+   clearIdleHook();
+@@ -388,3 +395,3 @@
+   writeFrame(bus, CMD_DTM2, fb);
+-  refresh(bus, fb);
++  refresh(bus, fb, _readerRefresh);
+   // The displayed B/W frame is the base any following overlay gray pass folds
+@@ -470,2 +477,3 @@
+   auto txn = bus.beginTxn();
++  a4::Rows rows;
+   size_t out = 0;
+@@ -498,3 +506,3 @@
+     }
+-    txn.writeBytes(hi, w);
++    rows.write(txn, hi, w);
+     memcpy(_gray3Code + out, lo, w);
+@@ -506,3 +514,3 @@
+   memset(hi, 0x00, sizeof(hi));  // padding rows hold
+-  for (uint16_t y = 0; y < PADDING_ROWS; ++y) txn.writeBytes(hi, w);
++  for (uint16_t y = 0; y < PADDING_ROWS; ++y) rows.write(txn, hi, w);
+   use.black = anyBlack != 0;
+@@ -510,2 +518,3 @@
+   use.lighten = anyLighten != 0;
++  rows.finish(txn);
+ }
+@@ -529,2 +538,6 @@
+ void Uc8279cA4Driver::loadGray3Lut(EpdBus& bus, const bool anyBlack, const bool anyWhiteClear) {
++  if (_readerRefresh && !_darkBackground && _gray3HistoryValid && !_cleanupPage && !_fullTone) {
++    a4::loadTransitions(bus, true);
++    return;
++  }
+   for (uint8_t r = 0; r < 5; ++r) {

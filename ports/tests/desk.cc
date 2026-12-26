@@ -32,7 +32,7 @@ void pocketboard::pixel(int x,int y,bool black) {
     if (black) cell |= 128>>(x%8);
     else cell &= ~(128>>(x%8));
 }
-void pocketboard::present(bool,int,void (*)(void*),void*) {}
+void pocketboard::present(bool,int,void (*)(void*),void*,bool) {}
 #if FREEINK_DEVICE_EEGO_A4
 static std::vector<uint8_t> overlay;
 void pocketboard::pagePixels(const uint8_t* base,const uint8_t* mask,int first,int y,int rows) {

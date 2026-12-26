@@ -1,0 +1,53 @@
+#pragma once
+#include <array>
+#include <cstdint>
+#include <cstring>
+
+namespace a4 {
+// UC8279C register 0x20 is VCOM. The next four select the transition
+// identified by the two data planes. The high bits select drive polarity.
+// Use one group with a common end time. Gray3 keeps the SDK's 18 black
+// frames followed by five white frames for a new gray pixel. White needs
+// 24 frames. No pulse extends past it, so omit the remaining holds.
+constexpr std::array<uint8_t,49> transition(bool gray,unsigned index) {
+    constexpr uint8_t black=0x40, white=0x80;
+    uint8_t first=24,second=0,last=0;
+    if (gray) {
+        if (index==4) first=white|24;
+        if (index==2 || index==3) {
+            first=black|18;
+            second=index==2 ? 6 : white|5;
+            last=index==2 ? 0 : 1;
+        }
+    } else {
+        // Differential monochrome. Preserve the hold for unchanged pixels.
+        if (index==2) first=white|24;
+        if (index==3) first=black|24;
+    }
+    return {1,first,second,last,0,1,1};
+}
+
+// Each SPI transaction uses a 4092-byte DMA buffer. Combine whole scan
+// lines without modifying the scan direction, polarity or padding.
+class Rows {
+    uint8_t chunk[96*40];
+    unsigned used=0;
+public:
+    void finish(auto& bus) {
+        if (used) bus.writeBytes(chunk,used);
+        used=0;
+    }
+    void write(auto& bus,const uint8_t* data,unsigned width) {
+        if (used+width>sizeof(chunk)) finish(bus);
+        std::memcpy(chunk+used,data,width);
+        used+=width;
+    }
+};
+
+inline void loadTransitions(auto& bus,bool gray) {
+    for (unsigned i=0;i<5;++i) {
+        auto record=transition(gray,i);
+        bus.cmdData(0x20+i,record.data(),record.size());
+    }
+}
+}

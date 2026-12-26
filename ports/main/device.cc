@@ -131,7 +131,7 @@ void folio::Desk::refresh(bool full) {
     if (!full && (view==View::Type || (view==View::Books && menu) ||
         (view==View::Edition && newsType.smooth && edition && edition->view()->paired && !reading())))
         pocketboard::keepGraySession();
-    // The SDK calls this synchronously during the Gray3 drive, after BUSY
+    // The SDK calls this while the panel is driving, after BUSY
     // asserts. Lookahead changes only the page cache, never the display.
     pocketboard::present(full,refreshEvery(),[](void* ctx) {
 #ifdef EEGO_A4_PANEL_CHECK
@@ -139,9 +139,9 @@ void folio::Desk::refresh(bool full) {
 #endif
         static_cast<Desk*>(ctx)->prepareTurn(true);
 #ifdef EEGO_A4_PANEL_CHECK
-        ESP_LOGI("Panel","wave=gray3 prepare_us=%lld",esp_timer_get_time()-start);
+        ESP_LOGI("Panel","capture prepare_us=%lld",esp_timer_get_time()-start);
 #endif
-    },this);
+    },this,paging());
 }
 
 void folio::Desk::reportState() {

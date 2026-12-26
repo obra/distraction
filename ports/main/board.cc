@@ -351,7 +351,7 @@ void clear() {
     panel.clearScreen(0xff);
 }
 
-void present(bool full,int interval,void (*prepare)(void*),void* context) {
+void present(bool full,int interval,void (*prepare)(void*),void* context,[[maybe_unused]] bool reading) {
     // Background sync can publish many status snapshots while the visible
     // page stays identical. Count actual panel drives toward the next clear.
     static uint32_t prior = 0;
@@ -367,14 +367,23 @@ void present(bool full,int interval,void (*prepare)(void*),void* context) {
 #endif
     auto mode=full ? Display::FULL_REFRESH : Display::FAST_REFRESH;
 #if FREEINK_DEVICE_EEGO_A4
+    // Only consecutive reading pages with the same plane encoding can
+    // share the short transition. Keep every cleanup and menu on the SDK path.
+    static bool lastReading=false, lastGray=false;
+    bool turn=reading && lastReading && lastGray==grayPage && !full;
+    panel.setReaderRefresh(turn);
     if (grayPage && panel.displayGrayscaleBase(freeink::GrayscaleMode::Overlay,mode,false)) {
         panel.copyGrayscaleBuffers(grayPlanes,grayPlanes+frameSize);
         if (prepare) panel.setRefreshIdleHook(prepare,context);
         panel.displayGrayBuffer(true);
         panel.cleanupGrayscaleBuffers(panel.getFrameBuffer());
     } else {
+        if (turn && prepare) panel.setRefreshIdleHook(prepare,context);
         panel.displayBuffer(mode,true);
     }
+    panel.setReaderRefresh(false);
+    lastReading=reading;
+    lastGray=grayPage;
 #else
     panel.displayBuffer(mode,true);
 #endif
