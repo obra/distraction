@@ -504,6 +504,13 @@ static void exercisePaper(uint16_t port,const std::string& root) {
         Desk quiet({width,height},root,evener::Wire{port});
         quiet.draw();
         auto read=[&](Input in) { assert(quiet.input(in)); quiet.draw(); };
+        // The saved lead is collected by the same loop as a live read.
+        // A Back key arriving before collection must leave us on Home.
+        auto home=pixels;
+        assert(!quiet.input({Key::Tap,130,340}));
+        read({Key::Back});
+        assert(pixels==home);
+        settle(quiet,1000);
         openApp(read,1);
         assert(quiet.reading() && pixels!=lead);
         auto clean=pixels;
@@ -518,7 +525,7 @@ static void exercisePaper(uint16_t port,const std::string& root) {
         Desk syncing({width,height},root,evener::Wire{port});
         auto tap=[&](Input key) { assert(syncing.input(key)); syncing.draw(); };
         syncing.draw();
-        openApp(tap,1);
+        openApp([&](Input key){ apply(syncing,key,1000); },1);
         connected=true;
         syncing.tick(2000);
         std::cin>>signal;
