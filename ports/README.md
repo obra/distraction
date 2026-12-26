@@ -32,7 +32,7 @@ With the same Edition configuration, the normal app went from 4,056,784 bytes at
 
 ### Compact A4 build
 
-At `bb44ab7` the same configuration produced a 2,173,520-byte application. The two files on the card are unchanged. This saves another 87,488 bytes. The A4 generator crops empty bitmap borders while preserving the baseline and advance. FreeType retains the TrueType interpreter for fonts that require it. The reader requests gray outlines. Its A4 build omits unused color layers and packs Adobe glyph names in blocks with shared prefixes. The host profile exercises these same options.
+At `8ad9114` the same configuration produced a 2,174,944-byte application. The two files on the card are unchanged. This saves another 86,064 bytes. The A4 generator crops empty bitmap borders while preserving the baseline and advance. FreeType retains the TrueType interpreter for fonts that require it. The reader requests gray outlines. Its A4 build omits unused color layers and packs Adobe glyph names in blocks with shared prefixes. The host profile exercises these same options.
 
 Keep a matching ELF for every release. A4 defaults retain assertion checks but omit their embedded messages. Decode a panic backtrace with `xtensa-esp-elf-addr2line -pfiaC -e build-a4/distraction.elf` followed by the program counter addresses. ESP-IDF defaults apply to a fresh SDK configuration. Check `CONFIG_COMPILER_OPTIMIZATION_ASSERTIONS_SILENT=y` if reusing a build directory.
 
@@ -76,6 +76,22 @@ A repeat at `3322aab` matched the earlier 118 page checksums, delays and refresh
 The same diagnostic sent eight synthetic forward presses through the sample book across a chapter boundary. Eight individual refreshes took 5.284 s. Eight presses already queued at dispatch took 0.665 s with one refresh. Both ended at the same chapter, page and frame checksum. This single pair of runs measures the time from dispatch through display completion, excluding the preceding refresh and time between physical presses.
 
 Edition retains two rendered pages. On a synthetic text page, the median of five renderings was 12,659 µs. Reusing the same ink took 6 µs at the median. This measures page preparation only. A changed frame still needs the panel.
+
+### UC8279C single-page measurements
+
+The [A4 timing code](main/a4_refresh.h) applies to consecutive reading pages in the same display mode. The [pinned timing tables](https://github.com/Free-Ink/freeink-sdk/blob/3b5b9b60ec6ef086498862cbbd8784c8eeda6c80/libs/display/FreeInkDisplay/src/lut/Uc8279cA4Luts.h) use a 36-frame monochrome drive. Distraction’s [build-time patch](a4-pages.patch) selects 12 frames for these monochrome turns in a build copy of the FreeInk driver. The submodule stays unchanged. The 20 MHz SPI bus sends 40 scanlines at a time for monochrome and the first gray plane. The driver prepares more text while the controller is busy. The panel voltages and idle timeout stay unchanged. Full clears, the first page and transitions through menus use the standard timing.
+
+In a supervised one-boot panel check, `-DEEGO_A4_COMPARE_DURATIONS=ON` adds a one-minute comparison before the book run. Each row alternates seven times between two text samples, one with a black rectangle. Inspect the blank margin for remaining ink and compare letter density. On this unit 12 frames was the shortest clean sample among 8, 12, 16, 20 and 24. This is a result for one reader and environment. The Gray3 sequence needs 18 black frames followed by five white frames at the text edges, with 24 frames to clear white. It retains those pulses and drops the trailing holds.
+
+Each diagnostic used the same sequence of 118 simulated page keys with the bundled book before network startup. Timings cover dispatch through display completion. A delay of 1.2 s lets the controller power down. The 40 ms interval keeps it awake. All 118 page checksums matched. A GPIO edge trace measured the final active-low BUSY pulse separately.
+
+| Median per turn | Monochrome at `3322aab` | Monochrome at `8ad9114` | Gray3 at `3322aab` | Gray3 at `8ad9114` |
+|---|---:|---:|---:|---:|
+| After 1.2 s | 695 ms | 368 ms | 738 ms | 578 ms |
+| After 40 ms | 665 ms | 319 ms | 691 ms | 529 ms |
+| Full clear | 1023 ms | 991 ms | 1981 ms | 1965 ms |
+
+Across all 59 turns per mode, including the five clears, mean latency fell from 715 to 408 ms in monochrome and from 833 to 685 ms in Gray3. On the fast monochrome turns the median final BUSY pulse was 241 ms, down from 549 ms on the standard timing reference. For the eight-key test above, individual turns took 2561 ms in total. The queued keys reached the same page in 334 ms.
 
 ## Controls and reading
 
