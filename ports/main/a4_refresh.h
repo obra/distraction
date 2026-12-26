@@ -14,8 +14,9 @@ inline uint8_t bandFrames=0;
 #endif
 
 #ifdef EEGO_A4_OPTICS
-// The short Gray3 bank is a comparison sample from the strip test.
-inline bool shortGray=false;
+// Fixed comparison banks for the optical trial. A value of zero uses
+// the regular Gray3 drive, including on a full reference.
+inline uint8_t grayFramesOverride=0;
 #endif
 
 // UC8279C register 0x20 is VCOM. The next four select the transition
@@ -27,13 +28,14 @@ constexpr std::array<uint8_t,49> transition(bool gray,unsigned index,uint8_t fra
     uint8_t first=24,second=0,last=0;
     if (gray) {
 #ifdef EEGO_A4_OPTICS
-        if (shortGray) {
-            first=17;
+        if (grayFramesOverride) {
+            first=grayFramesOverride;
+            uint8_t lift=first==20 ? 4 : 5;
             if (index==2 || index==3) {
-                first=black|12;
-                second=index==2 ? 5 : white|5;
+                first=black|(first-lift);
+                second=index==2 ? lift : white|lift;
             }
-            if (index==4) first=white|17;
+            if (index==4) first=white|grayFramesOverride;
             return {1,first,second,0,0,1,1};
         }
 #endif

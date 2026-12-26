@@ -179,13 +179,13 @@ std::vector<Page> pages(bool gray) {
 }
 
 static void checkStaging() {
-    for (unsigned first:{0,8,17}) {
+    for (unsigned first:{0,8,17,20}) {
         for (bool success:{true,false}) {
             Simulation sim(true);
             auto& reader=sim.reader;
             reader.previewFrames=first;
             reader.enabled=first==8;
-            a4::shortGray=first==17;
+            a4::grayFramesOverride=first>=17 ? first : 0;
             Page page;
             page.base[0]=0x7f;
             page.edge[0]=0x40;
@@ -199,6 +199,11 @@ static void checkStaging() {
             assert(sim.bus.high[0]==(first==8 ? 0xe0 : 0xa0));
             assert(sim.bus.low[0]==(first==8 ? 0x20 : 0x60));
             assert(sim.bus.lut[0][1]==(first ? first : 24));
+            if (first==20) {
+                assert(sim.bus.lut[2][1]==0x50 && sim.bus.lut[2][2]==4);
+                assert(sim.bus.lut[3][1]==0x50 && sim.bus.lut[3][2]==0x84);
+                assert(sim.bus.lut[4][1]==0x94);
+            }
             unsigned triggers=0;
             reader.drive(sim.bus,target,history,[&] {
                 assert(sim.white[0]==0xdf && !sim.middle[0] && !sim.owed[0]);
@@ -213,7 +218,7 @@ static void checkStaging() {
             assert(sim.owed[0]==(reader.pending ? 0x20 : 0));
         }
     }
-    a4::shortGray=false;
+    a4::grayFramesOverride=0;
 }
 
 int main() {
