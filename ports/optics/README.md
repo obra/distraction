@@ -98,6 +98,66 @@ absolute old contrast gives `read_ms`. A missing crossing is recorded as null.
 This proxy has roughly one video frame of sampling uncertainty. Inspect the
 settled page and the entire trace separately for residual ink and flicker.
 
+## Timing and gray boundary experiments
+
+The isolated diagnostic accepts a third and fourth option after the lift
+and previous-gray policy. For example, the following finite list for
+`on_boot` measures the effect of the old white-to-gray boundary.
+
+```python
+profiles = [(18, 'settled-bars', 3, 2, 2, side)
+            for side in (0, 1, 2, 2, 1, 0)]
+profiles += [(0, 'settled-bars'), (18, 'bars', 3, 2, 2, 1)]
+```
+
+With policy 2, trim removes zero to eight black frames from a repeated
+gray pixel. On settled turns there is no prior erase to finish, so the
+controller can use its fourth transition for this shorter pulse. Border
+0 leaves the boundary alone. Border 1 gives the gray side of a previous
+paper-to-gray boundary one more white frame, and 2 does so on the paper
+side. This applies to connected new gray pixels. An interrupted preview
+needs the fourth transition for an unfinished erase and skips both changes.
+
+Measure the spread among the three errors on new gray after subtracting
+the full reference. Also compare the two columns straddling an old
+paper-to-gray boundary against the two neighboring interiors, five to
+nine pixels away, on the same new gray band. The signed result is
+`stripe_line`. Positive is a dark line. Check absolute tone and photographs
+too. Uniform bars can all be the wrong shade.
+
+For a timing comparison use these conditions with the same USB dispatch
+clock and independent cleared references.
+
+```python
+profiles = [(0, 'rested'), (18, 'staged', 3, 2, 2), (18, 'wake', 3, 2, 2),
+            (0, 'warm'), (18, 'warm-staged', 3, 2, 2),
+            (0, 'series'), (18, 'series-wake', 3, 2, 2)]
+```
+
+* `wake` starts from idle after staging. Simulate touch-down by powering
+  the controller, then wait 100 ms after its reply before the turn.
+  This measures latency from a later commit, such as finger lift. Include
+  the power-on duration and the 100 ms wait for elapsed time from contact.
+  No refresh is issued by wake. If the controller is already powered,
+  wake leaves the existing half-second cutoff unchanged.
+* `series`, `series-staged` and `series-wake` time the ninth turn, after
+  eight alternating prepared pages with enough idle time to finish every
+  correction. The final change precedes the ordinary scheduled clear.
+* `probe1` and `probe2` spend one or two frames of the preview during
+  preparation. These tests can change the current picture. A different
+  target requires a reference. The runner excludes the turn if new ink
+  or lost lettering exceeds one percentage point before dispatch. These
+  probes are unsuitable for reading.
+
+The original `trace` and `read_ms` use the independent reference pages.
+The additional `calibrated_trace` and `calibrated_ms` use the same two
+consecutive samples rule, dividing each contrast by the simultaneous
+contrast of the four fixed registration marks before normalizing to
+the two reference pages. `marker_gain` is relative to the clean target.
+Large changes can indicate camera exposure drift. The correction assumes
+a common linear gain across the display. It cannot repair clipping,
+motion blur or temporal filtering.
+
 ## Reading a run
 
 The controls cover direct 12-frame monochrome, ordinary 24-frame Gray3,

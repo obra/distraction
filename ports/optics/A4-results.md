@@ -141,3 +141,56 @@ registration evolved during calibration, so compare paired controls within
 one boot. The candidate is confined to the diagnostic. The ordinary
 reader still needs a real prediction policy, cancellation and measurement
 from physical input through layout and the scheduled full page clear.
+
+## Repeated gray, early wake and precharging
+
+The next two diagnostic builds keep the same voltage, clock, first-ink
+and reading thresholds. Their USB commands isolate display work on
+prepared samples. A simulated contact event can wake the analog supply
+before the final command. The camera is a laptop camera at 30 fps.
+
+On `f711e9ddfee8` the diagnostic reduced the black pulse specifically
+for old gray going back to gray. Black and white going to gray retained
+the 18-frame preview and four or three white frames respectively. There
+was no pending erase on the first turn after a cleared source. That left
+a spare transition available for the repeated gray.
+
+| Black frames on repeated gray | 18 | 17 | 16 | 15 | 14 | 13 | 12 | 11 | 10 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Gray spread in points | 3.07 | 1.54 | 0.92 | 2.60 | 3.86 | 6.93 | 6.50 | 9.15 | 12.15 |
+
+The second 18-frame control gave 3.19 and ordinary Gray3 gave 17.07.
+The 16-frame repeat gave 0.49 and 1.80 on a separate boot. The two rapid
+tests gave 1.77 and 2.39. On one rapid sample all three gray errors
+were between 8.6 and 10.4 points too light. Uniformity alone is
+insufficient. Camera exposure changed considerably during this run.
+
+Two rejected experiments split one or two frames off the start of the
+ordinary preview, then reloaded the rest of the waveform. Before the
+turn, the camera already saw 3.91 and 17.23 percentage points of extra
+darkness on the future letters. Even one early pulse spoiled the old
+page. The diagnostic excluded both measurements from latency results.
+
+In the separate validation boot, the median from an idle panel was
+278 ms for ordinary Gray3, 200 ms with the page prepared and 137 ms
+with preparation plus advance wake. Each median uses three trials.
+Advance wake took 51 ms followed by 100 ms of simulated contact before
+dispatch. Its 137 ms figure starts at dispatch. From the start of the
+simulated contact the elapsed time was 288 ms. On a warm panel the
+prepared median was 129 ms. Two of the three warm controls failed the
+initial contrast check, leaving only one control at 231 ms.
+
+After eight fully settled replacements, ordinary turns measured 288
+and 297 ms. One prepared wake trial failed the initial contrast check.
+The other took 822 ms to cross the reading threshold, with old letters
+already below threshold at 155 ms. The smallest of the four marker
+contrasts changed from 62 to 94.5 luma levels between the
+old and held page. The new stroke trace jumped from 74% to 99% around
+800 ms. This sample stays in the measurements. No per-frame gain data
+was collected on that boot. The next boot also recorded a separate
+trace referenced to the four static marks.
+
+Averaging across entire stripes missed narrow ghosts. The two columns
+at old paper-to-gray boundaries were 3.13 points darker than the nearby
+interiors in the initial 16-frame test, and 2.42 and 3.56 points darker
+on its repeats. These values use the saved display-only photographs.
