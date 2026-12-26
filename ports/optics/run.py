@@ -165,8 +165,11 @@ class Session:
             lift, redraw, *trim = edges
             self.link.send(f'edges {lift} {redraw}', -1)
             if trim:
-                amount, = trim
+                amount, *border = trim
                 self.link.send(f'trim {amount}', -1)
+                if border:
+                    side, = border
+                    self.link.send(f'border {side}', -1)
         self.pose = None
         self.pages = [target(BUILD/'targets', gray, i) for i in range(5)]
         self.profile_id = (gray, first, delay)

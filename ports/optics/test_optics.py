@@ -148,12 +148,13 @@ class Protocol(unittest.TestCase):
         with tempfile.TemporaryDirectory() as out, transport(None) as streams:
             options = argparse.Namespace(port=None, camera=None, version='simulator')
             session = Session(streams, options, Path(out))
-            session.profile(1, 18, 80, 3, 1)
+            session.profile(1, 18, 80, 3, 2, 2, 1)
             session.measure(pattern=True, settled=True)
             session.link.send('finish')
             events = list(map(json.loads, (Path(out)/'events.jsonl').read_text().splitlines()))
             result = next(e for e in events if e['type']=='measurement')
             self.assertEqual(result['source'], 'cleared')
+            self.assertEqual(result['edges'], [3, 2, 2, 1])
             turn = next(e for e in events if e.get('command')=='turn 4')
             self.assertEqual(int(turn['drives']), 2)
             self.assertEqual(int(turn['pending']), 1)
@@ -288,7 +289,8 @@ class Protocol(unittest.TestCase):
         setup = 'lab 1 waveform 1 8 80\nlab 2 reference 0\n'
         gray = 'lab 1 waveform 1 18 80\n'
         ready = gray+'lab 2 edges 3 2\nlab 3 reference 1\n'
-        for invalid in (gray+'lab 2 trim 1', gray+'lab 2 edges 3 2\nlab 3 trim 9',
+        for invalid in (gray+'lab 2 border 1', gray+'lab 2 edges 3 2\nlab 3 border 3',
+                        gray+'lab 2 trim 1', gray+'lab 2 edges 3 2\nlab 3 trim 9',
                         ready+'lab 4 probe 0 3', ready+'lab 4 wake',
                         ready+'lab 4 probe 0 1\nlab 5 turn 2',
                         ready+'lab 4 stage 0\nlab 5 wake\nlab 6 wake',

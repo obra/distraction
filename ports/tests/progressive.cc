@@ -262,7 +262,44 @@ static void checkPreparation() {
     }
 }
 
+static void checkBorder() {
+    for (unsigned side:{1,2}) {
+        Simulation sim(true);
+        auto& reader=sim.reader;
+        reader.previewFrames=18;
+        reader.redrawGray=2;
+        reader.paperLift=3;
+        reader.trim=2;
+        reader.border=side;
+        Page page;
+        // Old gray occupies one whole row and one byte. Check both
+        // screen axes, byte boundaries, and the end of a scan line.
+        constexpr unsigned start=96*257;
+        std::fill_n(sim.middle.data()+start,96,255);
+        sim.middle[65]=255;
+        for (unsigned i=0;i<a4::bytes;++i) sim.white[i]=~sim.middle[i];
+        page.edge.fill(255);
+        a4::Target target{page.base.data(),page.edge.data()};
+        a4::History history{sim.white.data(),sim.middle.data(),sim.owed.data()};
+        reader.drive(sim.bus,target,history,[]{});
+        assert(reader.pending);
+        assert(sim.owed[start+10]==(side==1 ? 0 : 255));
+        assert(sim.owed[start-86]==(side==1 ? 255 : 0));
+        assert(sim.owed[start+106]==(side==1 ? 255 : 0));
+        assert(sim.owed[65]==(side==1 ? 0 : 255));
+        assert(sim.owed[64]==(side==1 ? 255 : 254));
+        assert(sim.owed[66]==(side==1 ? 255 : 127));
+        assert(sim.owed[96]==255);
+        reader.refining=true;
+        reader.drive(sim.bus,target,history,[]{});
+        assert(!reader.pending);
+        assert(sim.bus.lut[2][1]==0x83 && sim.bus.lut[3][1]==0x84);
+        assert(sim.bus.low[start+10]==(side==1 ? 255 : 0));
+    }
+}
+
 int main() {
+    checkBorder();
     checkPreparation();
     checkStaging();
     checkGrayPulses();

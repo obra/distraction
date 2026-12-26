@@ -220,6 +220,7 @@ struct Trial {
             a4::reading.paperLift=4;
             a4::reading.redrawGray=0;
             a4::reading.trim=0;
+            a4::reading.border=0;
             a4::grayFramesOverride=a4::reading.enabled ? 0 : b;
         } else if (line.starts_with("edges ")) {
             line.remove_prefix(6);
@@ -228,6 +229,12 @@ struct Trial {
             a4::reading.paperLift=a;
             a4::reading.redrawGray=b;
             a4::reading.trim=0;
+            a4::reading.border=0;
+        } else if (line.starts_with("border ")) {
+            line.remove_prefix(7);
+            if (current!=-1 || a4::reading.redrawGray!=2 ||
+                !number(a) || !line.empty() || a>2) return false;
+            a4::reading.border=a;
         } else if (line.starts_with("trim ")) {
             line.remove_prefix(5);
             if (current!=-1 || a4::reading.redrawGray!=2 ||

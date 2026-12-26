@@ -31,6 +31,29 @@ struct Reading {
     uint8_t redrawGray=0;
 #ifdef EEGO_A4_OPTICS
     uint8_t trim=0;
+    uint8_t border=0;
+    // Bits are MSB-first in controller rows. Do not wrap a neighbor
+    // across a scan line or count padding as an old gray pixel.
+    static uint8_t adjacent(const uint8_t* plane,unsigned at) {
+        uint8_t b=plane[at];
+        uint8_t bits=(b<<1) | (b>>1);
+        if (at%96) bits|=plane[at-1]<<7;
+        if (at%96!=95) bits|=plane[at+1]>>7;
+        if (at>=96) bits|=plane[at-96];
+        if (at+96<bytes) bits|=plane[at+96];
+        return bits;
+    }
+    // The previous paper/gray boundary can survive as a narrow dark line
+    // even when both interiors match. Mark one side for the longer lift
+    // only inside a new gray area. Leave isolated letter edges alone.
+    void markBorders(Target page,History history) const {
+        auto other=border==1 ? history.white : history.middle;
+        auto side=border==1 ? history.middle : history.white;
+        for (unsigned at=0;at<bytes;++at) {
+            uint8_t edge=page.edge[at] & side[at];
+            history.erasing[at]=edge ? edge & adjacent(other,at) & adjacent(page.edge,at) : 0;
+        }
+    }
     uint8_t early=0;
     bool waking=false;
     enum class Transfer { Normal, Loading, Ready };
@@ -188,9 +211,18 @@ struct Reading {
             pending=false;
             return;
         }
+#ifdef EEGO_A4_OPTICS
+        // Only a settled preview has a free scratch plane. Read both
+        // neighboring masks before publishing any changes to history.
+        bool correct=border && page.edge && !refining && !pending;
+        if (correct) markBorders(page,history);
+#endif
         uint32_t remaining=0;
         for (unsigned at=0;at<bytes;at+=4) {
             auto bits=plan(page,history,at);
+#ifdef EEGO_A4_OPTICS
+            if (correct) bits.erasing&=~word(history.erasing+at);
+#endif
             remaining|=bits.erasing | (~bits.white & ~bits.middle);
             std::memcpy(history.white+at,&bits.white,4);
             if (page.edge) std::memcpy(history.middle+at,&bits.middle,4);
