@@ -45,6 +45,8 @@ static bool expectSleep=false;
 void pocketboard::sleep() { assert(expectSleep); expectSleep=false; }
 static bool mounted=true;
 bool pocketboard::card() { return mounted; }
+static int networkPolls=0;
+void pocketlink::tick() { ++networkPolls; }
 void pocketlink::begin() {}
 void pocketlink::prioritizeHub(const std::string&) {}
 static pocket::WifiConnectionView nearby;
@@ -323,7 +325,11 @@ static void exercisePaper(uint16_t port,const std::string& root) {
         std::cin>>signal;
         assert(signal=="stalled");
     };
+    desk.pollNetwork();
+    int polls=networkPolls;
     stall();
+    desk.pollNetwork();
+    assert(networkPolls==polls);
     assert(!desk.tick(2050) && desk.tick(2300));
     desk.draw();
     preview("section-loading");
@@ -334,7 +340,8 @@ static void exercisePaper(uint16_t port,const std::string& root) {
     auto waiting=pixels;
     assert(!desk.input(transportRow) && !desk.tick(2350));
     press({Key::Tap,480,30}); // Cancel
-    assert(pixels==sections);
+    desk.pollNetwork();
+    assert(networkPolls==polls+1 && pixels==sections);
     auto retry=[&] {
         assert(!desk.input(transportRow));
         auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds(2);

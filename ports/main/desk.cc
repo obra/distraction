@@ -1108,6 +1108,15 @@ bool Desk::dispatch(Input input) {
     return true;
 }
 
+void Desk::pollNetwork() {
+#if FREEINK_DEVICE_EEGO_A4
+    // The section worker borrows the live tunnel. Resume route polling
+    // and teardown only after its socket is closed and the worker joined.
+    if (edition && edition->loadingSection()) return;
+#endif
+    pocketlink::tick();
+}
+
 bool Desk::tick(int64_t time) {
     now=time;
 #if FREEINK_DEVICE_EEGO_A4

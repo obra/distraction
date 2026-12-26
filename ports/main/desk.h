@@ -31,6 +31,7 @@ class Desk {
 public:
     Desk(Canvas screen, std::string cardRoot, evener::Wire transport = {});
     bool input(pocketboard::Input input);
+    void pollNetwork();
     bool tick(int64_t now);
     void draw();
     bool reading();

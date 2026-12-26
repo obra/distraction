@@ -206,7 +206,7 @@ extern "C" void app_main() {
     bool first=true;
     bool dirty=true;
     while (true) {
-        pocketlink::tick();
+        desk.pollNetwork();
 #if FREEINK_DEVICE_EEGO_A4
         static auto previous=evener::Stage::Offline;
         auto current=pocketlink::status().stage;
