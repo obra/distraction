@@ -71,7 +71,8 @@ void Desk::sessionList(const Reading& state) {
     };
     button({15,4,174,71,"Live"},Op::Live,!catalog && !project);
     button({189,4,174,71,"Projects"},Op::Projects,catalog || project);
-    button({363,4,174,71,"+ New"},Op::NewSession);
+    if (wire.readOnly()) screen.text(Sans(labelSize),363,48,"Read-only",174,true);
+    else button({363,4,174,71,"+ New"},Op::NewSession);
     screen.fill(20,74,512,1);
     if (project) {
         button({12,76,176,64,"Current"},Op::Current,state.section==Op::Current);

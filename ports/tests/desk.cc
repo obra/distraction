@@ -77,7 +77,12 @@ std::string pocket::WifiSsidLabel(const std::string& raw) { return raw; }
 bool pocketlink::join(const std::string& ssid,const std::string&) { chosenNetwork=ssid; return true; }
 static bool connected=false;
 bool pocketlink::online() { return connected; }
-evener::Status pocketlink::status() { return {}; }
+evener::Status pocketlink::status() {
+#ifdef A4_SIMULATOR
+    if (connected) return {evener::Stage::Online,{}};
+#endif
+    return {};
+}
 std::string folio::load(const char* name) {
     auto it=records.find(name);
     return it==records.end() ? std::string{} : it->second;
@@ -93,6 +98,9 @@ books::Arrivals folio::takeArrivals() {
 #endif
 static bool listening=false;
 bool folio::receive(bool enable) {
+#ifdef A4_SIMULATOR
+    if (connected) return false;
+#endif
     if (enable && connected) assert(!listening);
     listening=enable && connected;
     return true;
@@ -902,12 +910,15 @@ int main(int argc,char** argv) {
     renderFolder=std::filesystem::absolute(argv[0]).parent_path();
     assert(sodium_init()>=0);
 #ifdef A4_SIMULATOR
-    if (argc==2 && (std::string(argv[1])=="--window" || std::string(argv[1])=="--check")) {
-        extern int simulateA4(bool,const std::vector<uint8_t>&,const std::vector<uint8_t>&,const bool&,const int&);
+    if (argc==2) {
+        std::string_view mode=argv[1];
+        connected=mode=="--live" || mode=="--live-check";
+        if (!connected && mode!="--window" && mode!="--check") return 1;
+        extern int simulateA4(bool,bool,const std::vector<uint8_t>&,const std::vector<uint8_t>&,const bool&,const int&);
         width=552;
         pixels.assign(width*768/8,0);
         expectSleep=true;
-        return simulateA4(std::string(argv[1])=="--check",pixels,overlay,expectSleep,restarts);
+        return simulateA4(connected,mode=="--check" || mode=="--live-check",pixels,overlay,expectSleep,restarts);
     }
 #endif
     if (argc==3) { exercisePaper(std::stoi(argv[1]),argv[2]); return 0; }

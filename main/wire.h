@@ -21,6 +21,12 @@ struct Wire {
 #else
     static constexpr size_t sectionReplyBytes = 256 * 1024;
 #endif
+#ifndef ESP_PLATFORM
+    // The desktop Hub transport always connects to loopback. For a live Hub,
+    // also require the invitation to identify this Mac's advertised endpoint.
+    uint16_t loopbackPort = 0;
+    std::string expectedAuthority{};
+#endif
 #ifdef A4_SIMULATOR
     Hub liveHub{}, liveEdition{};
     bool readOnly() const { return !liveHub.host.empty() || !liveEdition.host.empty(); }
@@ -41,10 +47,6 @@ struct Wire {
     static constexpr bool readOnly() { return false; }
 #endif
 #ifndef ESP_PLATFORM
-    // The desktop Hub transport always connects to loopback. For a live Hub,
-    // also require the invitation to identify this Mac's advertised endpoint.
-    uint16_t loopbackPort = 0;
-    std::string expectedAuthority{};
     bool accepts(const Hub& hub) const {
 #ifdef A4_SIMULATOR
         if (readOnly()) return hub.authority() == liveHub.authority() && hub.token == liveHub.token;

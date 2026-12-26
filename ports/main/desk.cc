@@ -53,6 +53,9 @@ Desk::Desk(Canvas canvas, std::string folder, Wire transport)
     pocketlink::prioritizeHub(reader.peerHost());
 #ifdef EDITION_HOST
     Hub site{EDITION_HOST,8080,{}};
+#ifdef A4_SIMULATOR
+    if (wire.readOnly()) site=wire.liveEdition;
+#endif
     auto saved = Hub::restore(load("edition"));
     if (saved.authority()==site.authority()) site.token=saved.token;
     edition = std::make_unique<Edition>(wire,site,EDITION_SITE,[](const Hub& hub) {
@@ -364,6 +367,7 @@ void Desk::news() {
     auto issue=edition->view();
     note=issue->error;
     auto link=[&](const std::string& label,News action,size_t row=0,const std::string& detail={}) {
+        if (wire.readOnly() && (action==News::ReadNext || action==News::Save || action==News::Pair)) return;
         add(label,[this,action,row]{news(action,row);},detail);
     };
     if (!issue->paired) {
@@ -550,7 +554,8 @@ void Desk::sessions() {
             total=passage.size();
             return;
         }
-        add(chat.starting() ? "Write first prompt" : "Reply",[this]{edit(Entry::Message);},chat.session.project);
+        if (!wire.readOnly())
+            add(chat.starting() ? "Write first prompt" : "Reply",[this]{edit(Entry::Message);},chat.session.project);
         if (chat.starting()) {
             link("Directory",Operation::Locations,{},chat.target.cwd);
             link("Model",Operation::Models,{},chat.target.model.empty() ? "Hub default" : chat.target.model);
@@ -806,7 +811,8 @@ void Desk::page() {
         return;
     }
     screen.button({0,y,w,78,"Menu"},false);
-    screen.button({w,y,w,78,view==View::Evener ? "Reply" : "Aa"},false);
+    if (view!=View::Evener || !wire.readOnly())
+        screen.button({w,y,w,78,view==View::Evener ? "Reply" : "Aa"},false);
     bool more=view==View::Books ? bookView.next : next<total;
     screen.button({2*w,y,w,78,more ? "Next" : "Options"},false);
 #endif
@@ -1124,6 +1130,7 @@ bool Desk::dispatch(Input input) {
                     if (next<total) return turn(true);
 #endif
                 } else if (input.x>=screen.width/3) {
+                    if (view==View::Evener && wire.readOnly()) return false;
                     if (view==View::Evener) edit(Entry::Message);
                     else {origin=view; show(View::Type);}
                     return true;

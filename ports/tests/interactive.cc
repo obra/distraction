@@ -14,6 +14,16 @@ namespace {
 constexpr int w=552,h=768;
 
 bool seed(const std::string& root);
+bool liveServices(evener::Wire& wire) {
+    auto& hub=wire.liveHub;
+    auto& site=wire.liveEdition;
+    site.port=8080;
+    if (!(std::cin>>hub.host>>hub.port>>hub.token>>site.host>>site.token) ||
+        !hub.valid() || !site.valid() || hub.host==site.host || hub.token==site.token) return false;
+    wire.loopbackPort=hub.port;
+    return save("hub",hub.stored());
+}
+
 int run(Desk& app,bool check,const std::vector<uint8_t>& ink,const std::vector<uint8_t>& gray,
         const bool& awake,const int& restarts);
 
@@ -60,14 +70,78 @@ bool checkWindow(Desk& app,auto& step,const std::vector<uint8_t>& ink) {
 }
 }
 
-int simulateA4(bool check,const std::vector<uint8_t>& ink,const std::vector<uint8_t>& gray,
+// Drive the same touch targets and background work as the window. Report
+// only counts, never account names, article text or conversation contents.
+bool Desk::checkLive() {
+    if (!wire.readOnly() || !edition) return false;
+    auto press=[&](Input event) {
+        if (input(event)) draw();
+    };
+    auto wait=[&](auto ready) {
+        auto until=SDL_GetTicks64()+25000;
+        do {
+            pollNetwork();
+            if (tick(SDL_GetTicks64())) draw();
+            if (ready()) return true;
+            SDL_Delay(10);
+        } while (SDL_GetTicks64()<until);
+        return false;
+    };
+    draw();
+    press({Key::Tap,140,510});
+    if (!wait([&]{return !reader.view()->sessions.empty() || !reader.view()->problem.empty();}) ||
+        reader.view()->sessions.empty()) {
+        std::cerr<<"Could not load a live Hub session list.\n";
+        return false;
+    }
+    auto count=reader.view()->sessions.size();
+    press({Key::Tap,140,170});
+    auto chat=reader.view()->conversation;
+    if (!reading() || !chat || chat->messages.empty()) {
+        std::cerr<<"Could not open messages in the first session.\n";
+        return false;
+    }
+    std::cout<<"Evener: "<<count<<" sessions on screen, "<<chat->messages.size()<<" messages in the first conversation window.\n";
+    press({Key::Back});
+    press({Key::Back});
+    press({Key::Tap,140,340});
+    if (!wait([&]{return reading() || !edition->view()->error.empty();}) || !edition->view()->paper) {
+        std::cerr<<"Could not open the live paper.\n";
+        return false;
+    }
+    press({Key::Tap,510,32});
+    press({Key::Tap,120,315}); // Reading style, Paper, Sections
+    if (edition->view()->contents!=evener::News::Topics) {
+        std::cerr<<"Could not reach Sections from the paper menu.\n";
+        return false;
+    }
+    press({Key::Tap,120,102});
+    if (!wait([&]{return edition->view()->topic || !edition->view()->error.empty();}) ||
+        !edition->view()->topic || edition->view()->topic->sections.empty()) {
+        std::cerr<<"Could not open the first section.\n";
+        return false;
+    }
+    press({Key::Tap,396,32});
+    if (!wait([&]{return !edition->navigating();}) || !reading() || !edition->view()->topic ||
+        !edition->view()->error.empty()) {
+        std::cerr<<"Could not open a full story.\n";
+        return false;
+    }
+    std::cout<<"Edition: paper, "<<edition->view()->topic->sections.size()
+             <<" items in the first section window and full story rendered.\n";
+    return true;
+}
+
+int simulateA4(bool live,bool check,const std::vector<uint8_t>& ink,const std::vector<uint8_t>& gray,
                const bool& awake,const int& restarts) {
     char root[]="/tmp/distraction-a4.XXXXXX";
     if (!mkdtemp(root)) return 1;
     int result=1;
-    if (seed(root)) {
-        Desk app({w,h},root);
-        result=run(app,check,ink,gray,awake,restarts);
+    evener::Wire wire;
+    if (live ? liveServices(wire) : seed(root)) {
+        Desk app({w,h},root,std::move(wire));
+        if (live && check) result=app.checkLive() ? 0 : 1;
+        else result=run(app,check,ink,gray,awake,restarts);
     }
     std::filesystem::remove_all(root);
     return result;
@@ -135,7 +209,9 @@ Input eventInput(Contact& touch,const SDL_Event& e) {
 int run(Desk& app,bool check,const std::vector<uint8_t>& ink,const std::vector<uint8_t>& gray,
         const bool& awake,const int& restarts) {
     if (SDL_Init(SDL_INIT_VIDEO)) return 1;
-    auto window=SDL_CreateWindow("Distraction  /  EEGO A4  ·  Offline sample",SDL_WINDOWPOS_CENTERED,
+    auto title=pocketlink::online() ? "Distraction  /  EEGO A4  ·  Live  ·  Read-only" :
+                                      "Distraction  /  EEGO A4  ·  Offline sample";
+    auto window=SDL_CreateWindow(title,SDL_WINDOWPOS_CENTERED,
                                  SDL_WINDOWPOS_CENTERED,w,h,check ? SDL_WINDOW_HIDDEN : SDL_WINDOW_SHOWN);
     if (!window) return 1;
     auto surface=SDL_GetWindowSurface(window);

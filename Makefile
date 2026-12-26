@@ -126,7 +126,7 @@ $(HOST)/simulator: $(SIM_BOOKS) $(BOOK_HEADERS) tools/simulator.cc tools/input.c
 	    -Wl,-sectcreate,__TEXT,__info_plist,tools/Info.plist -o $@
 	codesign --force --sign - --identifier local.evener.metalio.simulator $@
 
-$(HOST)/a4-simulator: Makefile ports/tests/run.sh ports/tests/desk.cc ports/tests/interactive.cc $(wildcard ports/main/*.cc ports/main/*.h main/*.cc main/*.h main/books/*.cc main/books/*.h) tools/draft.cc
+$(HOST)/a4-simulator: Makefile ports/tests/run.sh ports/tests/desk.cc ports/tests/interactive.cc ports/tests/live.cc $(wildcard ports/main/*.cc ports/main/*.h main/*.cc main/*.h main/books/*.cc main/books/*.h) tools/draft.cc
 	BOARD=a4 sh ports/tests/run.sh simulator
 
 # Homebrew's SDL2 compatibility library loads SDL3 at runtime on macOS.
@@ -136,7 +136,13 @@ a4-simulator: $(HOST)/a4-simulator
 	$(A4_WINDOW) --window
 
 a4-simulator-check: $(HOST)/a4-simulator
+	python3 -B tests/a4_launcher.py
 	SDL_VIDEODRIVER=dummy $(A4_WINDOW) --check
+
+.PHONY: a4-simulator-live a4-simulator-live-check
+a4-simulator-live a4-simulator-live-check: $(HOST)/a4-simulator
+	@test -n "$(EDITION_NODE)" || { echo "Set EDITION_NODE to the Edition Tailscale machine name."; exit 1; }
+	python3 -B tools/a4_live.py "$(EDITION_NODE)" $(if $(filter a4-simulator-live-check,$@),--check)
 
 .PHONY: books-simulator books-simulator-check
 books-simulator: $(HOST)/simulator

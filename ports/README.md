@@ -217,7 +217,21 @@ Run `make a4-simulator` with SDL2 and the host dependencies below installed. The
 
 Click to tap. Drag sideways for a page swipe or vertically along an edge for a light gesture. Use Up and Down for the page keys, Return for Select and Escape or right-click for Back. Close the window to finish. Sleep and a confirmed restart also close it.
 
-This is an offline UI simulator. It has no real Hub, Wi-Fi, Taildrop or pairing access. Changes to light settings affect the controls only. The window draws complete frames without emulating panel timing or ghosting. For a headless smoke test, run `make a4-simulator-check` to open Edition, page in both directions, return Home and turn a page in Books.
+The default window stays offline. Run `make a4-simulator-check` to test the sample paper and book without any account access. Both simulator modes draw complete frames without emulating panel timing or ghosting. Wi-Fi, Taildrop, frontlight and restart controls are simulated.
+
+### Browse real data in a read-only window
+
+Start Tailscale and the local Evener Hub on the Mac. Replace `my-edition` with the Tailscale machine name of your Edition server.
+
+```sh
+make a4-simulator-live EDITION_NODE=my-edition
+```
+
+On first use, approve **Distraction Mac Simulator** in your browser. The launcher remembers this separate Edition login in Mac Keychain under the server’s Tailscale DNS name. It uses the existing Mac login for the local Hub. The Hub connection stays on loopback and Edition goes directly to the chosen peer on port 8080. Neither service needs a login from a physical reader.
+
+Look for **Live · Read-only** in the title bar. Open **Edition** to read the paper or **Evener** to browse projects, sessions and conversations. The simulator hides editing controls and only allows browsing requests on its network connections. This restriction belongs to the simulator. The underlying service logins retain their normal permissions. Edition starts with on-demand reads. Choose a storage size under **Sync** to try the temporary card cache, including images. Closing the window removes the card.
+
+With a populated paper and Hub, run `make a4-simulator-live-check EDITION_NODE=my-edition` to open a conversation, the paper and a full story without showing a window. The check reports counts and keeps the contents private.
 
 ## Test on a Mac
 

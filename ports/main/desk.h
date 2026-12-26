@@ -38,6 +38,9 @@ public:
     bool tick(int64_t now);
     void draw();
     bool reading();
+#ifdef A4_SIMULATOR
+    bool checkLive();
+#endif
 #if FREEINK_DEVICE_EEGO_A4
     bool paging();
     void prepareTurn(bool textOnly=false);
