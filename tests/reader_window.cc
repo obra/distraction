@@ -7,6 +7,14 @@
 namespace evener {
 static std::function<void(const std::atomic<bool>*)> interrupt;
 static bool toolOnly=false;
+static bool unavailable=false;
+static bool loseReply=false;
+static bool staleRow=false;
+
+static Json missingSession(Json* error) {
+    if (error && unavailable) *error = parse(R"({"code":-32014,"data":{"evenerErrorInfo":"sessionUnavailable"}})");
+    return {nullptr, cJSON_Delete};
+}
 struct Subscription {
     const std::atomic<bool>* cancel;
 };
@@ -16,7 +24,8 @@ std::shared_ptr<Subscription> Wire::initialize(const Hub&, bool*, const std::ato
 Change receive(Subscription&, const std::string&) { std::abort(); }
 std::string threadHeader(const std::string& ref) { return R"({"ref":)" + quote(ref); }
 
-Json latestTurns(Subscription& subscription, const std::string& ref, const std::string& params) {
+Json latestTurns(Subscription& subscription, const std::string& ref, const std::string& params, Json* error) {
+    if (unavailable) return missingSession(error);
     if (interrupt) interrupt(subscription.cancel);
     auto request = parse(params);
     auto latest = get(get(request.get(), "turnWindow"), "latest");
@@ -33,7 +42,7 @@ Json latestTurns(Subscription& subscription, const std::string& ref, const std::
 }
 
 Json Wire::call(const Hub&, const std::string& method, const std::string& params,
-                std::shared_ptr<Subscription>* watch, Json*, bool*, const std::atomic<bool>* cancel) const {
+                std::shared_ptr<Subscription>* watch, Json* error, bool*, const std::atomic<bool>* cancel) const {
     if (method == "evener/navigation/read" && interrupt) interrupt(cancel);
     if (method == "evener/navigation/read" && field(parse(params).get(), "resource") == "catalog")
         return parse(R"({"data":{"metadata":{"offset":0,"remaining":0},
@@ -43,8 +52,9 @@ Json Wire::call(const Hub&, const std::string& method, const std::string& params
     if (method == "evener/navigation/read") return parse(R"({"data":{
         "metadata":{"offset":0,"remaining":0},
         "containers":[{"owner":{"kind":"resource_root"},"children":["session","local"]}],
-        "entities":[{"key":"session","value":{"ref":"test","host_id":"studio"}},
+        "entities":[{"key":"session","value":{"ref":"test","host_id":"studio","last_message":"From the list","offline":)" + std::string(staleRow ? "true" : "false") + R"(}},
                     {"key":"local","value":{"ref":"desk","host_id":"local"}}]}})");
+    if (loseReply || (unavailable && method != "thread/read")) return missingSession(error);
     if (method == "thread/read") {
         assert(!readOnly());
         *watch = std::make_shared<Subscription>(Subscription{cancel});
@@ -57,7 +67,7 @@ Json Wire::call(const Hub&, const std::string& method, const std::string& params
     if (get(get(request.get(), "turnWindow"), "latest")) {
         assert(readOnly());
         Subscription subscription{cancel};
-        return latestTurns(subscription, field(request.get(), "ref"), params);
+        return latestTurns(subscription, field(request.get(), "ref"), params, error);
     }
     if (interrupt) interrupt(cancel);
     auto before = get(get(request.get(), "turnWindow"), "before");
@@ -133,6 +143,12 @@ int main() {
     turn(Operation::Newer,"second","B");
     turn(Operation::Newer,"third","C");
     assert(!reader.view()->history);
+    auto loaded = reader.view()->conversation;
+    unavailable=true;
+    reader.submit({Operation::Older});
+    reader.work(true,3);
+    assert(!reader.view()->problem.empty() && reader.view()->conversation==loaded && !reader.view()->history);
+    unavailable=false;
     toolOnly=true;
     turn(Operation::Refresh,"second","B");
     turn(Operation::Older,"first","");
@@ -140,6 +156,32 @@ int main() {
     toolOnly=false;
     reader.submit({Operation::Back});
     reader.work(true,3);
+    // A host can drop out after the list was drawn. The list excerpt must
+    // remain clearly separate from the messages and have no writable identity.
+    for (bool dropped : {false,true}) {
+        unavailable=!dropped;
+        loseReply=dropped;
+        reader.submit({Operation::Open,"test"});
+        reader.work(true,4);
+        auto fallback=reader.view();
+        assert(fallback->conversation && !fallback->problem.empty() && fallback->listAnchor=="test");
+        assert(fallback->conversation->messages.empty() && fallback->conversation->instance.empty());
+        assert(fallback->conversation->emptyText(false,false).find("From the list")!=std::string::npos);
+        assert(!fallback->canDictate() && !fallback->history);
+        unavailable=loseReply=false;
+        turn(Operation::Refresh,"third","C");
+        reader.submit({Operation::Back});
+        reader.work(true,5);
+    }
+    staleRow=true;
+    reader.submit({Operation::Live});
+    reader.work(true,6);
+    assert(reader.view()->sessions.front().offline);
+    turn(Operation::Open,"third","C");
+    assert(!reader.view()->conversation->session.offline);
+    reader.submit({Operation::Back});
+    reader.work(true,7);
+    staleRow=false;
     reader.submit({Operation::Open,"desk"});
     reader.work(true,4);
     auto local = reader.view()->conversation;
@@ -150,8 +192,14 @@ int main() {
     Reader device(paired,nullptr,nullptr);
     device.start(wire.liveHub);
     device.work(true,0);
+    unavailable=true;
     device.submit({Operation::Open,"test"});
     device.work(true,1);
+    auto preview=device.view()->conversation;
+    assert(preview && preview->previewOnly && preview->instance.empty() && !device.view()->canDictate());
+    unavailable=false;
+    device.submit({Operation::Refresh});
+    device.work(true,2);
     auto chat=device.view()->conversation;
     assert(chat && chat->instance=="instance" && chat->messages.size()==2);
 }

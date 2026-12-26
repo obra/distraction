@@ -53,9 +53,14 @@ struct Conversation {
     std::string older, instance;
     std::vector<Message> messages;
     bool partial = false;
+    bool previewOnly = false;
     ProjectTarget target{};
     bool starting() const { return !target.source.empty(); }
     std::string emptyText(bool history, bool active) const {
+        if (previewOnly) {
+            std::string retry = "Tap Latest to try again.";
+            return session.preview.empty() ? retry : retry + "  Session preview: " + session.preview;
+        }
         if (!history && !session.preview.empty()) return "Session preview: " + session.preview;
         if (!older.empty()) return "No messages in this turn. Choose Previous to read earlier messages.";
         return active ? "Waiting for a reply." : "No messages yet.";
@@ -78,6 +83,10 @@ struct Reading {
     std::shared_ptr<const LaunchMenu> picker;
     bool restoringList = false;
     bool canTranscribe = false;
+    const Session* session(const std::string& ref) const {
+        for (const auto& row : sessions) if (row.ref == ref) return &row;
+        return nullptr;
+    }
     bool canDictate() const {
         return paired && canTranscribe && !picker && !busy && !pending && comparison.empty() &&
                conversation && !conversation->instance.empty();

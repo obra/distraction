@@ -264,8 +264,8 @@ int browse(SDL_Window* window, SDL_Renderer* renderer, SDL_Texture* texture, boo
                 if (b.op==op) rows.emplace_back(b.value,b.height);
             return rows;
         };
-        auto navigate=[&](Operation op) {
-            bool moved=op==Operation::Back ? back(Action::Reader) : choose(Action::Reader,op);
+        auto navigate=[&](Operation op,const std::string& ref="") {
+            bool moved=op==Operation::Back ? back(Action::Reader) : choose(Action::Reader,op,News::None,ref);
             return moved && state.reading->problem.empty();
         };
         if (!checkEvenerList(reader,targets,navigate)) return failed("Live paging");
@@ -383,7 +383,9 @@ int browse(SDL_Window* window, SDL_Renderer* renderer, SDL_Texture* texture, boo
                              loading==Action::Edition ? "Opening paper…" :
                              loading==Action::Evener || (!reader.view()->conversation &&
                              screen.command().op!=Operation::Open) ? "Opening sessions…" : "Opening conversation…";
-                screen.waiting(font,pixels.data(),message,loading==Action::News && passage);
+                auto selected = loading==Action::Reader && screen.command().op==Operation::Open ?
+                                state.reading->session(screen.command().ref) : nullptr;
+                screen.waiting(font,pixels.data(),message,loading==Action::News && passage,selected);
                 waiting=true;
                 present(renderer,texture,pixels,surface);
             } else if (event.type==SDL_WINDOWEVENT) present(renderer,texture,pixels,surface);

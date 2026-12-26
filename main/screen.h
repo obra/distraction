@@ -138,7 +138,8 @@ public:
     struct Rotation { bool changed, reused; };
     Rotation rotateFrame(const uint8_t* pixels, uint8_t* native, const Snapshot& state) const;
     void draw(const plus_font::Font& font, uint8_t* pixels, const Snapshot& state);
-    void waiting(const plus_font::Font& font, uint8_t* pixels, const char* message, bool keepPassage);
+    void waiting(const plus_font::Font& font, uint8_t* pixels, const char* message, bool keepPassage,
+                 const Session* opening = nullptr);
     bool showsPassword() const { return page == Page::Password && !password.empty(); }
     bool showsLogin(const Snapshot& state) const {
         if (editionVisible()) return state.issue && !state.issue->url.empty();

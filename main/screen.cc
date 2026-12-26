@@ -1254,7 +1254,8 @@ bool Snapshot::needsRefresh(const Snapshot& displayed) const {
                        });
 }
 
-void Screen::waiting(const plus_font::Font& font, uint8_t* pixels, const char* message, bool keepPassage) {
+void Screen::waiting(const plus_font::Font& font, uint8_t* pixels, const char* message, bool keepPassage,
+                     const Session* opening) {
     // Keep the passage stationary. The previous navigation must disappear
     // while only Cancel is available, including in a night-mode window.
     buttons.clear();
@@ -1264,6 +1265,7 @@ void Screen::waiting(const plus_font::Font& font, uint8_t* pixels, const char* m
     if (keepPassage) std::memset(pixels+readingFooter*stride,0,(height-readingFooter)*stride);
     Panel panel{font,pixels,buttons,bool(display.night)};
     nav::waiting(panel,message);
+    if (opening) sessionPreview(panel,*opening);
     if (display.night) {
         for (int y=0;y<height;++y) {
             if (y>=rows && y<readingFooter) continue;
@@ -1588,7 +1590,7 @@ void Screen::compose(const plus_font::Font& font, uint8_t* pixels, const Snapsho
             }
             paging = !view->busy && !chat->starting();
             auto counter=std::to_string(leaf+1)+" / "+std::to_string(leaves);
-            if (state.readOnly) {
+            if (state.readOnly || chat->previewOnly) {
                 panel.type(Label(),36,1084,notice.empty() ? counter : notice,612,true);
             } else if (ui && notice.empty()) {
                 panel.button(Action::Compose, "Write", 36, 1046, 195, 72);

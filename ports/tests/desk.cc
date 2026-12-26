@@ -943,6 +943,15 @@ static void checkSessionLists() {
     Canvas panel{width,768};
     for (auto section:{Operation::Live,Operation::Projects}) {
         auto state=sampleList(section);
+        if (section==Operation::Live) {
+            pixels.assign(width*768/8,0);
+            nav::waiting(panel,"Opening conversation…");
+            auto header=pixels;
+            sessionPreview(panel,state.sessions[1]);
+            assert(header!=pixels);
+            assert(std::equal(header.begin(),header.begin()+nav::bar*width/8,pixels.begin()));
+            snapshot("a4-conversation-opening");
+        }
         auto op=section==Operation::Live ? Operation::Open : Operation::Project;
         unsigned index=0;
         do {

@@ -230,12 +230,15 @@ static void setupOnThePanel() {
         assert(false && "Control unavailable");
         return Action::None;
     };
-    auto preview = [&](const std::string& name) {
-        draw();
+    auto snapshot = [&](const std::string& name) {
         std::ofstream out("build-host/" + name + ".pbm", std::ios::binary);
         out << "P4\n684 1216\n";
         out.write(reinterpret_cast<const char*>(pixels.data()), pixels.size());
         assert(out.good());
+    };
+    auto preview = [&](const std::string& name) {
+        draw();
+        snapshot(name);
     };
     state.wifi.startup_complete = state.wifi.ready = true;
     state.wifi.connected = true;
@@ -929,7 +932,14 @@ static void setupOnThePanel() {
         for (const auto& b : screen.controls()) if (b.op==op) rows.push_back(b);
         assert(rows.size()>6 && rows.size()<12);
         assert(rows[1].height>rows[0].height);
-        if (op==Operation::Open) assert(rows[2].height<rows[0].height);
+        if (op==Operation::Open) {
+            assert(rows[2].height<rows[0].height);
+            screen.waiting(font,pixels.data(),"Opening conversation…",false,reading->session(rows[1].value));
+            assert(screen.controls().empty());
+            assert(std::any_of(pixels.begin()+nav::bar*Screen::stride,pixels.end(),[](uint8_t b){return b;}));
+            snapshot("conversation-opening");
+            draw();
+        }
         assert(screen.scroll(-1)==Action::Reader && screen.command().op==Operation::Next);
         assert(screen.command().ref==std::to_string(rows.size()));
         for (const auto& row : rows) {

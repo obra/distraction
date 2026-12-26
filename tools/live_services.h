@@ -2,6 +2,7 @@
 #include "wire.h"
 #include "reader.h"
 #include "edition.h"
+#include <cstdlib>
 #include <iostream>
 #include <algorithm>
 #include <SDL.h>
@@ -24,6 +25,8 @@ inline bool checkEvenerList(evener::Reader& reader,auto visible,auto drive) {
     using evener::Operation;
     auto batch=reader.view();
     bool projects=batch->section==Operation::Projects;
+    auto exhaustive=std::getenv("DISTRACTION_CHECK_ALL_SESSIONS");
+    bool all=!projects && exhaustive && std::string_view(exhaustive)=="1";
     auto op=projects ? Operation::Project : Operation::Open;
     size_t total=projects ? batch->projects.size() : batch->sessions.size();
     std::vector<EvenerTargets> pages;
@@ -44,12 +47,18 @@ inline bool checkEvenerList(evener::Reader& reader,auto visible,auto drive) {
         }
         pages.push_back(rows);
         // Return to a record beyond the first screen whenever possible.
-        if (pages.size()==2 || (projects && pages.size()==1 && position==total)) {
-            if (!drive(op)) return failed("open row");
+        bool sample=pages.size()==2 || (projects && pages.size()==1 && position==total);
+        if (!all && !sample) continue;
+        for (const auto& row:rows) {
+            auto started=SDL_GetTicks64();
+            if (!drive(op,row.first)) return failed("open row");
             auto state=reader.view();
-            if (projects ? state->project.key!=rows.front().first :
-                !state->conversation || state->conversation->session.ref!=rows.front().first) return failed("opened identity");
+            if (projects ? state->project.key!=row.first :
+                !state->conversation || state->conversation->previewOnly || state->conversation->session.ref!=row.first)
+                return failed("opened identity");
+            if (all) std::cout<<"Conversation opened in "<<SDL_GetTicks64()-started<<" ms"<<std::endl;
             if (!drive(Operation::Back) || visible(op)!=rows) return failed("return to list");
+            if (!all) break;
         }
     }
     for (size_t i=pages.size();i>1;--i)

@@ -100,7 +100,7 @@ private:
     evener::Reader reader;
 #ifdef A4_SIMULATOR
     std::future<bool> hubRead;
-    evener::Operation opening = evener::Operation::None;
+    evener::Request opening;
 #endif
     std::unique_ptr<evener::Edition> edition;
     evener::Draft draft;

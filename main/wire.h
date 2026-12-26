@@ -11,10 +11,13 @@ Change receive(Subscription& subscription, const std::string& ref);
 
 // A windowed thread/read also includes unrelated daemon diagnostics.
 std::string threadHeader(const std::string& ref);
-Json latestTurns(Subscription& subscription, const std::string& ref, const std::string& params);
+Json latestTurns(Subscription& subscription, const std::string& ref, const std::string& params, Json* error);
 
 struct Wire {
     static constexpr int editionSeconds = 20;
+    // A remote Hub can take three 15-second SSH keepalives to detect a lost
+    // peer. Only a foreground read with a working Cancel control can wait for it.
+    static constexpr int conversationSeconds = 45;
     // The Plus can decode several complete section pages together in PSRAM.
 #if FREEINK_DEVICE_X4 || FREEINK_DEVICE_EEGO_A4
     static constexpr size_t sectionReplyBytes = 64 * 1024;

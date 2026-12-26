@@ -71,6 +71,7 @@ bool Desk::checkLive() {
     };
     auto wait=[&](auto ready) {
         auto until=SDL_GetTicks64()+25000;
+        if (hubRead.valid()) until+=evener::Wire::conversationSeconds*1000;
         do {
             pollNetwork();
             if (tick(SDL_GetTicks64())) draw();
@@ -112,13 +113,13 @@ bool Desk::checkLive() {
             if (request.op==op) items.emplace_back(request.ref,hit.h);
         return items;
     };
-    auto navigate=[&](Operation op) {
+    auto navigate=[&](Operation op,const std::string& ref="") {
         if (op==Operation::Back) press({Key::Back});
         else if (op==Operation::Next) press({Key::Down});
         else if (op==Operation::Previous) press({Key::Up});
         else {
             auto found=std::find_if(sessionHits.begin(),sessionHits.end(),
-                                    [&](auto& row){return row.second.op==op;});
+                                    [&](auto& row){return row.second.op==op && (ref.empty() || row.second.ref==ref);});
             if (found==sessionHits.end()) return false;
             auto hit=found->first;
             press({Key::Tap,hit.x+hit.w/2,hit.y+hit.h/2});

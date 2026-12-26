@@ -2,6 +2,9 @@
 #include "books/typography.h"
 #include "markdown.h"
 #include "transcript.h"
+#ifdef A4_SIMULATOR
+#include "sessions.h"
+#endif
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
@@ -109,7 +112,7 @@ void Desk::show(View target) {
     if (wire.readOnly() && view==View::Evener && !reader.view()->conversation &&
         reader.view()->section==Operation::Live && reader.view()->sessions.empty()) {
         session(Operation::Refresh);
-        opening=Operation::None;
+        opening={};
     }
 #endif
     updateReceiver();
@@ -471,7 +474,7 @@ void Desk::conversationPage() {
     screen.fill(18,685,516,1);
     screen.fill(18,683,int(516*(transcript.page+1)/transcript.count),4);
     if (transcript.previous()) screen.button(earlierMessages,false);
-    if (wire.readOnly()) {
+    if (wire.readOnly() || reader.view()->conversation->previewOnly) {
         auto counter=std::to_string(transcript.page+1)+" / "+std::to_string(transcript.count);
         screen.text(Sans(labelSize),reply.x,41,counter,reply.w,true);
     } else screen.button(reply,false);
@@ -484,7 +487,7 @@ bool Desk::conversationInput(Input input) {
         if (parent.contains(input)) { back(); return true; }
         if (latest.contains(input)) { session(Operation::Refresh); return true; }
         if (reply.contains(input)) {
-            if (wire.readOnly()) return false;
+            if (wire.readOnly() || reader.view()->conversation->previewOnly) return false;
             edit(Entry::Message);
             return true;
         }
@@ -514,10 +517,12 @@ void Desk::session(Operation op,std::string ref) {
 #if FREEINK_DEVICE_EEGO_A4
     auto previous=reader.view()->conversation;
 #endif
+#ifdef A4_SIMULATOR
+    opening={op,ref};
+#endif
     reader.submit({op,std::move(ref)});
 #ifdef A4_SIMULATOR
     if (wire.readOnly() && (op!=Operation::Back || !reader.view()->project.key.empty())) {
-        opening=op;
         hubRead=std::async(std::launch::async,[this,previous,time=now,online=pocketlink::online()] {
             reader.work(online,time);
             return reader.view()->conversation!=previous;
@@ -605,7 +610,7 @@ void Desk::sessions() {
 #endif
             return;
         }
-        if (!wire.readOnly())
+        if (!wire.readOnly() && !chat.previewOnly)
             add(chat.starting() ? "Write first prompt" : "Reply",[this]{edit(Entry::Message);},chat.session.project);
         if (chat.starting()) {
             link("Directory",Operation::Locations,{},chat.target.cwd);
@@ -869,8 +874,12 @@ void Desk::draw() {
     clear();
 #ifdef A4_SIMULATOR
     if (hubRead.valid()) {
-        bool chat=opening==Operation::Open || (opening!=Operation::Back && reader.view()->conversation);
+        auto state=reader.view();
+        bool chat=opening.op==Operation::Open || (opening.op!=Operation::Back && state->conversation);
         nav::waiting(screen,chat ? "Opening conversation…" : "Opening sessions…");
+        if (opening.op==Operation::Open) {
+            if (auto selected=state->session(opening.ref)) sessionPreview(screen,*selected);
+        }
         return;
     }
 #endif
@@ -1057,7 +1066,7 @@ bool Desk::input(Input input) {
     if (hubRead.valid()) {
         if (input.key==Key::Back || (input.key==Key::Tap && nav::cancelAt(input.x,input.y))) {
             reader.cancelRead();
-            if (opening==Operation::None) show(View::Home);
+            if (opening.op==Operation::None) show(View::Home);
         }
         return false;
     }
@@ -1312,8 +1321,8 @@ bool Desk::tick(int64_t time) {
 #ifdef A4_SIMULATOR
     if (hubRead.valid()) {
         if (hubRead.wait_for(std::chrono::seconds(0))!=std::future_status::ready) return false;
-        if (hubRead.get()) openTranscript(*reader.view(),opening);
-        opening=Operation::None;
+        if (hubRead.get()) openTranscript(*reader.view(),opening.op);
+        opening={};
         focus=offset=0;
         earlier.clear();
         passage.clear();

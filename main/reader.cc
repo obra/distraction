@@ -193,6 +193,10 @@ std::shared_ptr<Conversation> transcript(const cJSON* result, const Session& ses
     if (!window || (!cJSON_IsArray(turns) && count(window, "servedTurns") != 0)) return {};
     auto page = std::make_shared<Conversation>();
     page->session = session;
+    if (page->session.offline) {
+        page->session.offline = false;
+        page->session.reason.clear();
+    }
     // The Hub counts logical turns, and one turn can arrive in interleaved
     // fragments. Remove every fragment of the remote lookahead together.
     auto start = cJSON_GetArrayItem(turns, 0);
@@ -242,27 +246,40 @@ std::string turnPage(const std::string& ref, const std::string& window) {
         R"(,"windowBudgetBytes":)" + std::to_string(windowBudget) + "}";
 }
 
+// A typed session outage can arrive even when the list still shows the
+// host online. Access errors and invalid pages must not become previews.
+void readFailure(Reading& next, const Json& error) {
+    if (!error) next.problem = "No Hub reply";
+    else if (count(error.get(), "code") == -32014 &&
+             field(get(error.get(), "data"), "evenerErrorInfo") == "sessionUnavailable")
+        next.problem = "Session unavailable";
+}
+
 // Keep the subscription and its bounded first page on one authenticated socket.
 // A daemon restart between the two responses invalidates the session identity.
 std::shared_ptr<Conversation> latestPage(const Wire& wire, const Hub& hub, const Session& session,
                                          Reading& next, std::shared_ptr<Subscription>* watch, int limit,
                                          const std::atomic<bool>* cancel = nullptr) {
     auto request = turnPage(session.ref, R"({"latest":)" + std::to_string(limit) + "}");
+    Json error(nullptr, cJSON_Delete);
     // A read-only preview needs no subscription or writable instance identity.
     // Fetching the thread header would add a second trip to the remote host.
     if (wire.readOnly() && !watch) {
-        auto turns = wire.call(hub, "thread/turns/list", request, nullptr, nullptr, nullptr, cancel);
+        auto turns = wire.call(hub, "thread/turns/list", request, nullptr, &error, nullptr, cancel);
+        if (!turns) readFailure(next, error);
         next.active = session.state == "active";
         return transcript(turns.get(), session);
     }
     std::shared_ptr<Subscription> connection;
     auto params = threadHeader(session.ref);
     if (watch) params += R"(,"subscribe":true,"replaceSubscription":true)";
-    auto header = wire.call(hub, "thread/read", params + "}", &connection, nullptr, &next.canTranscribe, cancel);
+    auto header = wire.call(hub, "thread/read", params + "}", &connection, &error, &next.canTranscribe, cancel);
+    if (!header) readFailure(next, error);
     auto thread = get(header.get(), "thread");
     auto meta = get(thread, "evener");
     if (!connection || field(meta, "ref") != session.ref) return {};
-    auto turns = latestTurns(*connection, session.ref, request);
+    auto turns = latestTurns(*connection, session.ref, request, &error);
+    if (!turns) readFailure(next, error);
     for (auto key : {"bootGeneration", "epoch"}) {
         auto start = get(header.get(), key);
         auto end = get(turns.get(), key);
@@ -418,9 +435,8 @@ void Reader::load(Reading& next, const Request& command, std::string before) {
         (op == Operation::Refresh && next.conversation)) {
         Session selected;
         if (op == Operation::Open) {
-            auto row = std::find_if(next.sessions.begin(), next.sessions.end(),
-                                    [&](const Session& item){ return item.ref == command.ref; });
-            if (row == next.sessions.end()) return;
+            auto row = next.session(command.ref);
+            if (!row) return;
             selected = *row;
         } else {
             if (!next.conversation) return;
@@ -439,14 +455,27 @@ void Reader::load(Reading& next, const Request& command, std::string before) {
         } else {
             auto window = R"({"before":{"turnId":)" + quote(before) + R"(,"limit":)" +
                 std::to_string(limit) + "}}";
+            Json error(nullptr, cJSON_Delete);
             auto result = wire.call(hub, "thread/turns/list", turnPage(selected.ref, window),
-                                    nullptr, nullptr, &next.canTranscribe, cancel);
+                                    nullptr, &error, &next.canTranscribe, cancel);
+            if (!result) readFailure(next, error);
             chat = transcript(result.get(), selected);
             if (chat) chat->instance = next.conversation->instance;
         }
         if (cancel && !finishRead(next)) return;
         if (!chat || (!before.empty() && chat->older == before)) {
-            next.problem = "Could not read this conversation.";
+            if (op == Operation::Open && !next.problem.empty()) {
+                // Keep the tapped row and its excerpt available. Latest can
+                // resolve the same ref again, without binding a draft to it.
+                auto preview = std::make_shared<Conversation>();
+                preview->session = selected;
+                preview->previewOnly = true;
+                next.conversation = std::move(preview);
+                next.listAnchor = selected.ref;
+                next.history = next.active = next.updates = false;
+                boundaries.clear();
+                watch.reset();
+            } else if (next.problem.empty()) next.problem = "Could not read this conversation.";
             return;
         }
         if (op == Operation::Older) boundaries.push_back(before);
@@ -713,7 +742,7 @@ bool Reader::browse(Reading& next, const Request& command) {
 // Keep the displayed window immutable until the reader asks for the latest page.
 void Reader::listen(int64_t now) {
     auto chat = current->conversation;
-    if (chat && chat->starting()) return;
+    if (chat && (chat->starting() || chat->previewOnly)) return;
     auto ref = chat ? chat->session.ref : "";
     if (!watch) {
         if (now < reconnectAt) return;

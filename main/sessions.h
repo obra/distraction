@@ -27,6 +27,28 @@ inline std::string projectLocation(const Project& project, const std::string& ho
     return location;
 }
 
+// Keep the selected row visible while the remote host supplies the transcript.
+// Only the Cancel target in the waiting header is live.
+inline void sessionPreview(auto& surface, const Session& session) {
+    constexpr int margin = nav::inset*2, width = nav::width-2*margin;
+    constexpr int label = books::sizes[3], title = books::sizes[0];
+    int y = nav::bar+2*title;
+    auto& face = Serif(title,true);
+    for (const auto& line : nav::headline(session.title,face,width)) {
+        surface.text(face,margin,y,line,width);
+        y += title+6;
+    }
+    if (session.preview.empty()) return;
+    y += label;
+    surface.text(Sans(label,true),margin,y,"Session preview",width);
+    auto& body = Serif(title);
+    int lines = (books::Sheet::height-margin-y)/(title+8);
+    for (const auto& line : nav::wrap(session.preview,body,width,lines)) {
+        y += title+8;
+        surface.text(body,margin,y,line,width);
+    }
+}
+
 struct SessionList {
     const Reading& state;
     bool readOnly, home;

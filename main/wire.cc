@@ -479,11 +479,11 @@ std::string threadHeader(const std::string& ref) {
         R"(,"includeToolCallIntents":false,"includeSystemMessages":false,"includeDiagnostics":false)";
 }
 
-Json latestTurns(Subscription& subscription, const std::string& ref, const std::string& params) {
+Json latestTurns(Subscription& subscription, const std::string& ref, const std::string& params, Json* error) {
     auto& socket = subscription.socket;
     if (!socket.frame(R"({"id":3,"method":"thread/turns/list","params":)" + params + "}"))
         return {nullptr, cJSON_Delete};
-    return socket.response(3, nullptr, ref);
+    return socket.response(3, error, ref);
 }
 
 std::shared_ptr<Subscription> Wire::initialize(const Hub& hub, bool* canTranscribe,
@@ -522,6 +522,10 @@ Json Wire::call(const Hub& hub, const std::string& method, const std::string& pa
     Json diagnostic(nullptr, cJSON_Delete);
     if (readOnly() && !error) error = &diagnostic;
 #endif
+    // Authentication is local to the Hub. A transcript can then cross a
+    // second connection. Give that response its own bounded, cancellable
+    // lifetime without resending the request or extending it on notifications.
+    if (cancel && method == "thread/turns/list") socket.timeout(conversationSeconds);
     auto result = socket.response(2, error);
 #if defined(A4_SIMULATOR) || defined(PLUS_SIMULATOR)
     if (readOnly() && !result && !socket.cancelled()) {
