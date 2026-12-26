@@ -54,7 +54,7 @@ void Desk::bookAction(Op action,size_t index,std::span<const bool> turns) {
         // The A4 shares 8 MiB of PSRAM with the network. A large book can
         // exhaust it mid-chapter, before there is a complete position to save.
         bookView={};
-        book={};
+        book.release();
         saveAt=0;
         show(View::Home);
         note="Not enough memory for this book.";

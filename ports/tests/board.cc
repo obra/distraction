@@ -147,6 +147,10 @@ int main() {
     };
     assert(drag(85,312)==Key::SwipeLeft);
     assert(drag(405,301)==Key::SwipeRight);
+    touch.update(1,{Key::Tap,270,300});
+    touch.update(1,{Key::Tap,245,286});
+    touch.update(1,{Key::Tap,110,285});
+    assert(touch.update(0,{}).key==Key::SwipeLeft);
     assert(drag(130,182)==Key::None);
     assert(drag(301,304)==Key::None);
     for (auto last:{Input{Key::Tap,271,300},Input{Key::Back}}) {

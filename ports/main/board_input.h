@@ -135,7 +135,7 @@ public:
             if (std::abs(dy)<24 && dx<24) return {};
             bool edge=start.x<44 || start.x>=508;
             sliding=edge && std::abs(dy)>dx;
-            sideways=!edge && start.y>=66 && start.y<686 && dx>=2*std::abs(dy);
+            sideways=!edge && start.y>=66 && start.y<686 && dx>std::abs(dy);
             if (!sliding && !sideways) {
                 cancelled=true;
                 return {};
