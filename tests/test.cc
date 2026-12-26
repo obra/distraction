@@ -1,4 +1,5 @@
 #include "screen.h"
+#include "edition_reader.h"
 #include "panel_pixels.h"
 #include "mono_frame.h"
 #include "voice.h"
@@ -428,16 +429,54 @@ static void setupOnThePanel() {
     std::set<News> destinations;
     for (const auto& b : screen.controls()) {
         assert(b.y+b.height<=Screen::height);
+        if (b.action==Action::News) {
+            assert(screen.touch(b.x+20,b.y,request)==Action::News);
+            assert(screen.news().action==b.news.action);
+        }
         destinations.insert(b.news.action);
     }
     for (auto action : {News::Paper,News::Topics,News::Stories,News::Inbox,News::Feeds,News::Saved,News::Storage,News::Sources})
         assert(destinations.contains(action));
-    assert(tap(Action::EditionMenu)==Action::EditionMenu);
+    paper->contents = News::Sources;
+    size_t source = 0;
+    for (;;) {
+        draw();
+        for (const auto& b : screen.controls()) {
+            if (b.news.action!=News::Citation) continue;
+            assert(b.news.row==source++);
+            assert(b.y+b.height<=edition_ui::footer);
+        }
+        if (screen.scroll(-1)==Action::None) break;
+        assert(screen.news().action==News::Next && screen.news().row==source);
+        paper->offset = source;
+    }
+    assert(source==27);
+    assert(screen.scroll(1)==Action::News && screen.news().action==News::Previous);
+    paper->offset = 0;
     paper->contents = News::Topic;
+    auto& longStory = stream->sections[2];
+    longStory.title = "A second life for the old pier after the last ferry has left the harbor";
+    longStory.text = "At dawn the names of a hundred sailors can be seen in the new timber. Each one was carved by a local boatbuilder.";
+    longStory.credits = {{"Coast Review",{}},{"Coast Review",{}},{std::string(80,'W'),{}},{"Field Notes",{}}};
+    auto credits = edition_ui::outlets(longStory,Sans(26,true));
+    assert(credits.starts_with("Coast Review") && credits.ends_with("+2") && credits.find('/')==credits.npos);
     preview("edition-story-list");
     assert(std::count_if(screen.controls().begin(),screen.controls().end(),[](const Button& b) {
         return b.news.action==News::Section;
     })==4);
+    paper->article = article;
+    paper->contents = News::None;
+    state.readOnly = true;
+    auto readOnlyControls = [&] {
+        draw();
+        for (const auto& b : screen.controls())
+            assert(b.news.action!=News::ReadNext && b.news.action!=News::Save && b.news.action!=News::Sources);
+    };
+    readOnlyControls();
+    assert(tap(Action::EditionMenu)==Action::EditionMenu);
+    readOnlyControls();
+    assert(tap(Action::EditionMenu)==Action::EditionMenu);
+    state.readOnly = false;
     paper->topic.reset();
     paper->paper.reset();
     paper->article = article;

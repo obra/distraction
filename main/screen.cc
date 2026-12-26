@@ -847,9 +847,9 @@ void editionPage(Panel& p, const Issue& issue, bool online, SectionIndex& index,
     if (!issue.paired || issue.storage || issue.busy) menu = false;
     if (menu) {
         pages = 0;
-        setting(p,Action::Home,"< Home",12,12,146);
+        setting(p,Action::Home,"< Home",12,8,146);
         p.type(Title(),168,68,"Edition",348,true);
-        setting(p,Action::EditionMenu,"Close",526,12,146);
+        setting(p,Action::EditionMenu,"Close",526,8,146);
         edition_ui::menu(EditionPanel{p},issue,online,readOnly);
         return;
     }
@@ -1046,7 +1046,7 @@ void editionPage(Panel& p, const Issue& issue, bool online, SectionIndex& index,
                 p.type(Label(), 36, 876, "Opening an article leaves it unread.");
                 p.type(Label(), 36, 918, "Choose Read & next when you finish.");
                 if (online && !readOnly) link(News::Pair, "Get sign-in code", 36, 1090, 612, true);
-                else notice = "Waiting for Tailscale";
+                else notice = readOnly ? "Read-only preview" : "Waiting for Tailscale";
             } else {
                 p.type(Book(), 36, 219, "Scan to approve this reader", 612, true);
                 p.type(Title(), 36, 338, issue.code, 612, true);
@@ -1056,10 +1056,10 @@ void editionPage(Panel& p, const Issue& issue, bool online, SectionIndex& index,
             p.type(Label(), 36, 1041, notice, 612, true);
             return;
         }
-        if (!issue.grouped()) {
-            link(News::Paper,"Paper",26,124,122,issue.front && issue.contents!=News::Stories);
-            link(News::Stories,"Stories",148,124,144,issue.contents==News::Stories);
-            link(News::Inbox,"Inbox",292,124,120,!issue.front && !issue.directory && issue.scope == "all");
+        if (!issue.front && !issue.grouped()) {
+            link(News::Paper,"Paper",26,124,122);
+            link(News::Stories,"Stories",148,124,144);
+            link(News::Inbox,"Inbox",292,124,120,!issue.directory && issue.scope == "all");
             link(News::Feeds,"Feeds",412,124,122,issue.directory || issue.scope == "feed");
             link(News::Saved,"Saved",534,124,124,issue.scope == "saved" && !issue.directory);
         }
