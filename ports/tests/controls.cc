@@ -29,6 +29,16 @@ int main() {
         ink.assign(w*h/8,0);
         Keyboard keys;
         Canvas page(w,h);
+        // A long title must end on a complete character and indicate omission.
+        const auto& face = evener::Sans(26);
+        std::string expected = "Café…";
+        int limit = plus_font::MeasureText(face,expected.data(),expected.size()).width;
+        page.text(face,20,82,expected,limit);
+        auto fitted = ink;
+        std::fill(ink.begin(),ink.end(),0);
+        page.text(face,20,82,"Café questions and answers",limit);
+        assert(ink==fitted);
+        std::fill(ink.begin(),ink.end(),0);
         keys.draw(page,"Reply","Keep the first paragraph.");
         save("keyboard");
         std::string draft;

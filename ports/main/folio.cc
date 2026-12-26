@@ -1,4 +1,5 @@
 #include "folio.h"
+#include "labels.h"
 #include "qrcodegen.h"
 #include <algorithm>
 #include <array>
@@ -32,6 +33,12 @@ void Canvas::text(const Face& face, int x, int baseline, std::string_view label,
     size_t end = label.find('\n');
     if (end!=label.npos) label = label.substr(0,end);
     int used = plus_font::MeasureText(face,label.data(),label.size()).width;
+    std::string fitted;
+    if (used>w) {
+        fitted = shorten(face,label,w);
+        label = fitted;
+        if (center) used = plus_font::MeasureText(face,label.data(),label.size()).width;
+    }
     int left = center ? std::max(0,(w-used)/2) : 0;
     plus_font::DrawText(face,line,label.data(),label.size(),left,ascent);
     for (int r=0;r<h;++r) {

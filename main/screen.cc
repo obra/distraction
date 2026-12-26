@@ -1,5 +1,6 @@
 #include "screen.h"
 #include "home.h"
+#include "labels.h"
 #include "typefaces.h"
 #include "qrcodegen.h"
 #include <algorithm>
@@ -86,21 +87,7 @@ struct Panel {
               bool center = false, bool black = true) {
         const auto& font = plus_font::MeasureText(face, value.data(), value.size()).missing_glyphs ? this->font : face;
         auto measure = [&] { return plus_font::MeasureText(font, value.data(), value.size()).width; };
-        if (measure() > width) {
-            const int budget = width - plus_font::MeasureText(font, "...", 3).width;
-            if (budget < 0) return;
-            int used = 0;
-            size_t last = 0;
-            while (last < value.size()) {
-                size_t end = last+1;
-                while (end < value.size() && (static_cast<unsigned char>(value[end]) & 0xc0) == 0x80) ++end;
-                used += plus_font::MeasureText(font, value.data()+last, end-last).width;
-                if (used > budget) break;
-                last = end;
-            }
-            value.resize(last);
-            value += "...";
-        }
+        if (measure() > width) value = shorten(font,value,width);
         if (center) x += (width - measure()) / 2;
         plus_font::Surface1bpp surface{pixels, Screen::bytes, Screen::width, Screen::height, Screen::stride, true};
         plus_font::DrawText(font, surface, value.data(), value.size(), x, baseline, black);
