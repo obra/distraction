@@ -95,6 +95,7 @@ public:
     void prepare(bool textOnly = false);
 #if FREEINK_DEVICE_EEGO_A4
     View prediction() const;
+    bool flushPicture() { return book && book->pictures.flushOne(); }
 #endif
     void received(const std::string& file) { arrivals.add(file); }
     void release();

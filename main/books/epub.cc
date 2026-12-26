@@ -7,6 +7,9 @@
 #include <cctype>
 #include <string_view>
 #include <set>
+#if FREEINK_DEVICE_EEGO_A4
+#include <sodium.h>
+#endif
 
 namespace books {
 namespace {
@@ -89,6 +92,9 @@ std::string resolve(const std::string& from, const std::string& reference) {
 
 struct Publication::Archive {
     mz_zip_archive zip{};
+#if FREEINK_DEVICE_EEGO_A4
+    std::string source;
+#endif
     ~Archive() { if (zip.m_pState) mz_zip_reader_end(&zip); }
 };
 
@@ -108,8 +114,31 @@ std::string Publication::member(const std::string& path, size_t limit) {
     return data;
 }
 
+#if FREEINK_DEVICE_EEGO_A4
+Picture::Key Publication::pictureKey(const std::string& path,int width,int height,bool enlarge) const {
+    if (pictures.root.empty() || !archive || path.empty()) return {};
+    auto& zip=archive->zip;
+    int id=mz_zip_reader_locate_file(&zip,path.c_str(),nullptr,MZ_ZIP_FLAG_CASE_SENSITIVE);
+    mz_zip_archive_file_stat item{};
+    if (id<0 || !mz_zip_reader_file_stat(&zip,id,&item) || item.m_is_encrypted ||
+        !item.m_is_supported || !item.m_uncomp_size || item.m_uncomp_size>2*1024*1024) return {};
+    // Use the ZIP directory to identify changed artwork before decompression.
+    // Bump the raster version when the sampling or dithering algorithm changes.
+    auto label=archive->source+'\0'+path+'\0';
+    uint32_t spec[]={1,item.m_crc32,uint32_t(item.m_uncomp_size),uint32_t(width),uint32_t(height),enlarge};
+    label.append(reinterpret_cast<const char*>(spec),sizeof spec);
+    Picture::Key key;
+    crypto_generichash(key.data(),key.size(),reinterpret_cast<const uint8_t*>(label.data()),label.size(),nullptr,0);
+    return key;
+}
+#endif
+
 bool Publication::open(const std::string& file) {
     archive = std::make_unique<Archive>();
+#if FREEINK_DEVICE_EEGO_A4
+    archive->source=file;
+    pictures={};
+#endif
     title.clear();
     author.clear();
     cover.clear();

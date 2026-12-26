@@ -223,6 +223,7 @@ extern "C" void app_main() {
 #endif
 #if FREEINK_DEVICE_EEGO_A4
     int64_t prepareAt=0;
+    bool savingPictures=false;
 #endif
 #ifdef EEGO_A4_USB_TOUCH
     UsbTouch usb;
@@ -300,15 +301,19 @@ extern "C" void app_main() {
                      unsigned(uxTaskGetStackHighWaterMark(nullptr)));
         }
 #if FREEINK_DEVICE_EEGO_A4
-        if (prepareAt && start>=prepareAt && input.key==Key::None) {
+        if (prepareAt && start>=prepareAt && input.key==Key::None && idleForBooks()) {
             prepareAt=0;
             desk.prepareTurn();
+            savingPictures=true;
 #ifdef EEGO_A4_PREDICT
             if (canStage() && desk.drawPrediction()) {
                 bool staged=stageGrayPage();
                 ESP_LOGI("Panel","prediction staged=%d",int(staged));
             }
 #endif
+        } else if (!prepareAt && savingPictures && input.key==Key::None && idleForBooks()) {
+            // Check input between SD writes. Turning never waits for a batch.
+            savingPictures=desk.flushPicture();
         }
 #endif
         vTaskDelay(pdMS_TO_TICKS(8));

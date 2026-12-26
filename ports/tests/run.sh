@@ -34,12 +34,17 @@ case "${BOARD:-a4}" in
         cmake -S main/books/fonts -B build-host/a4-type -DCMAKE_BUILD_TYPE=Release -DBOOK_OUTLINES_ONLY=ON
         cmake --build build-host/a4-type --parallel 4
         layout="-I vendor/freetype/include -I vendor/pugixml/src main/books/type.cc main/books/epub.cc
-            main/books/layout.cc main/generated/a4.cc main/packed.cc
+            main/books/layout.cc main/books/pictures.cc main/generated/a4.cc main/packed.cc
             build-host/images.o build-host/xml.o build-host/a4-type/libbook_type.a"
         c++ $flags $target -DEEGO_A4_CARD_FONTS=1 -I "$sodium/include" -I main -I main/books -I "$font/include" \
             ports/tests/glyphs.cc $layout main/generated/railway.cc "$font/plus_font.cc" build-host/codec.o \
             "$sodium/lib/libsodium.a" -o build-host/glyphs-test
         build-host/glyphs-test
+        python3 -B ports/tests/illustrations.py
+        c++ $flags $target -I "$sodium/include" -I main -I main/books -I "$font/include" \
+            ports/tests/pictures.cc $layout main/generated/railway.cc "$font/plus_font.cc" build-host/codec.o \
+            "$sodium/lib/libsodium.a" -o build-host/pictures-test
+        build-host/pictures-test
         c++ $flags -O2 $target -DEEGO_A4_OPTICS=1 -I ports/main -I "$sodium/include" -I main -I main/books -I "$font/include" \
             ports/tests/progressive.cc $layout main/generated/railway.cc "$font/plus_font.cc" build-host/codec.o \
             "$sodium/lib/libsodium.a" -o build-host/a4-simulator

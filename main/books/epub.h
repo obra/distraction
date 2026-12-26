@@ -1,5 +1,8 @@
 #pragma once
 #include <cstdint>
+#if FREEINK_DEVICE_EEGO_A4
+#include "pictures.h"
+#endif
 #include <map>
 #include <memory>
 #include <string>
@@ -45,6 +48,10 @@ class Publication {
 public:
     std::string title, author, error, cover;
     std::vector<Section> spine, contents;
+#if FREEINK_DEVICE_EEGO_A4
+    PictureCache pictures;
+    Picture::Key pictureKey(const std::string& path,int width,int height,bool enlarge) const;
+#endif
     Publication();
     ~Publication();
     bool open(const std::string& file);

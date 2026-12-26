@@ -292,6 +292,7 @@ void Library::open(const std::string& path) {
     std::erase(arrivals.files,path);
 #if FREEINK_DEVICE_EEGO_A4
     illustrated = {};
+    candidate->pictures.root = root;
 #endif
     book = std::move(candidate);
     view.title = book->title;

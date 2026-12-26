@@ -414,16 +414,24 @@ static void displayPage(Display::RefreshMode mode,bool turn,void (*prepare)(void
 }
 #endif
 
+#if FREEINK_DEVICE_EEGO_A4
+bool idleForBooks() {
+#ifdef EEGO_A4_PROGRESSIVE
+    if (a4::reading.pending) return false;
+#endif
+    if (contact.touching() || powerDown() || buttons()!=Key::None) return false;
+    std::lock_guard guard(keyLock);
+    return !pageKeys.queued();
+}
+#endif
+
 #ifdef EEGO_A4_PREDICT
 static bool predictNext=false;
 
 bool canStage() {
     auto& state=a4::reading;
-    if (!predictNext || !grayPage || !panel.canUpdateGrayscaleWindow() ||
-        state.pending || state.ready() || !state.confirmed ||
-        contact.touching() || powerDown() || buttons()!=Key::None) return false;
-    std::lock_guard guard(keyLock);
-    return !pageKeys.queued();
+    return predictNext && grayPage && panel.canUpdateGrayscaleWindow() &&
+           !state.ready() && state.confirmed && idleForBooks();
 }
 #endif
 

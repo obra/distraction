@@ -113,9 +113,27 @@ void dot(Sheet& page, int x, int y) {
 
 bool illustrate(Sheet& page, Publication& book, const std::string& path, int y, int width, int height,
                 bool enlarge = false) {
+#if FREEINK_DEVICE_EEGO_A4
+    Picture picture;
+    try {
+        picture.key=book.pictureKey(path,width,height,enlarge);
+        if (book.pictures.find(picture,width,height)) {
+            int left=(Sheet::width-picture.width)/2, top=y+(height-picture.height)/2;
+            if (top>=0 && top+picture.height<=Sheet::height) {
+                page.pictures.push_back({left,top,left+picture.width,top+picture.height,path});
+                auto* dst=page.ink.data()+top*Sheet::stride;
+                for (auto byte:picture.ink) *dst++ |= byte;
+                return true;
+            }
+        }
+    } catch (const std::bad_alloc&) {
+        picture={};
+    }
+#endif
     auto data = book.member(path);
     int w = width, h = height;
-    auto* image = book_image(reinterpret_cast<const uint8_t*>(data.data()), data.size(), &w, &h);
+    std::unique_ptr<uint8_t,decltype(&free)> image(
+        book_image(reinterpret_cast<const uint8_t*>(data.data()), data.size(), &w, &h),free);
     if (!image) return false;
     const int sourceWidth = w, sourceHeight = h;
     if (enlarge && w < width && h < height) {
@@ -124,16 +142,34 @@ bool illustrate(Sheet& page, Publication& book, const std::string& path, int y, 
     }
     const int left = (Sheet::width-w)/2, top = y+(height-h)/2;
     page.pictures.push_back({left,top,left+w,top+h,path});
+#if FREEINK_DEVICE_EEGO_A4
+    // Only collect the image dots, never text or controls on the same rows.
+    if (picture.key!=Picture::Key{} && w>0 && h>0 && left>=0 && w<=Sheet::width && h<=Sheet::height) {
+        try {
+            picture.width=w;
+            picture.height=h;
+            picture.ink.assign(h*Sheet::stride,0);
+        } catch (const std::bad_alloc&) {
+            picture={};
+        }
+    }
+#endif
 
     // Serpentine error diffusion preserves fine lines and gradients without
     // a periodic screen pattern. Keep all error inside the illustration.
     std::vector<int> row(w+2), next(w+2);
     for (int j=0; j<h; ++j) {
         int step = j%2 ? -1 : 1;
-        auto* scan = image + (j*sourceHeight/h)*sourceWidth;
+        auto* scan = image.get() + (j*sourceHeight/h)*sourceWidth;
         for (int i=step == 1 ? 1 : w; i>=1 && i<=w; i+=step) {
             int value = std::clamp(scan[(i-1)*sourceWidth/w] + row[i]/16, 0, 255);
-            if (value<128) dot(page,left+i-1,top+j);
+            if (value<128) {
+                int x=left+i-1;
+                dot(page,x,top+j);
+#if FREEINK_DEVICE_EEGO_A4
+                if (!picture.ink.empty()) picture.ink[j*Sheet::stride+x/8] |= 128>>(x%8);
+#endif
+            }
             int error = value < 128 ? value : value-255;
             row[i+step] += 7*error;
             next[i-step] += 3*error;
@@ -143,7 +179,9 @@ bool illustrate(Sheet& page, Publication& book, const std::string& path, int y, 
         row.swap(next);
         std::fill(next.begin(),next.end(),0);
     }
-    free(image);
+#if FREEINK_DEVICE_EEGO_A4
+    if (!picture.ink.empty()) book.pictures.queue(std::move(picture));
+#endif
     return true;
 }
 }
