@@ -129,10 +129,18 @@ void deviceSettings(const plus_font::Font& font) {
         assert(false && "Missing settings action");
     };
     tap(Action::Settings);
-    draw();
-    assert(screen.touch(100,Screen::height-32,profile)==Action::CleanScreen);
+    auto openReading = [&] {
+        draw();
+        for (const auto& button:screen.controls())
+            assert(button.action!=Action::Immersive && button.action!=Action::RefreshEvery);
+        assert(screen.touch(92,536,profile)!=Action::None);
+        draw();
+        assert(!screen.homeVisible());
+    };
     draw();
     assert(screen.touch(Screen::width-68,Screen::height-32,profile)==Action::Standby);
+    openReading();
+    assert(screen.touch(Screen::width-92,Screen::height-32,profile)==Action::CleanScreen);
     tap(Action::Immersive);
     state.immersive=true;
     auto beforeMode = pixels;
@@ -140,6 +148,7 @@ void deviceSettings(const plus_font::Font& font) {
     assert(pixels!=beforeMode);
     tap(Action::Immersive);
     state.immersive=false;
+    tap(Action::Settings);
     state.readOnly=true;
     draw();
     for (const auto& button:screen.controls())
@@ -147,6 +156,9 @@ void deviceSettings(const plus_font::Font& font) {
     for (const auto& button:screen.controls())
         assert(button.action!=Action::Standby && button.action!=Action::CleanScreen &&
                button.action!=Action::CrossPoint && button.action!=Action::Feedback);
+    openReading();
+    for (const auto& button:screen.controls()) assert(button.action!=Action::CleanScreen);
+    tap(Action::Settings);
     state.readOnly=false;
     auto adjust = [&](Action channel, int x) {
         draw();
@@ -165,11 +177,12 @@ void deviceSettings(const plus_font::Font& font) {
     adjust(Action::Brightness,382);
     adjust(Action::Warmth,402);
     adjust(Action::Warmth,600);
+    openReading();
     tap(Action::Timeout, "10");
-    draw();
-    assert(screen.touch(95,735,profile)==Action::Feedback);
-    draw();
-    assert(screen.touch(404,735,profile)==Action::Taildrop);
+    tap(Action::Feedback);
+    preview("settings-reading");
+    tap(Action::Settings);
+    tap(Action::Taildrop);
     auto on = pixels;
     state.taildrop = false;
     draw();
@@ -184,17 +197,21 @@ void deviceSettings(const plus_font::Font& font) {
     assert(screen.display.night && screen.display.active(daytime).brightness==15);
     adjust(Action::Brightness,182);
     adjust(Action::Warmth,502);
+    openReading();
     for (auto interval : refreshOptions) {
         tap(Action::RefreshEvery, std::to_string(interval));
         assert(screen.display.valid() && screen.display.interval==interval);
     }
     tap(Action::RefreshEvery, "5");
+    tap(Action::Settings);
     preview("settings-night");
     assert(screen.settings==daytime && pixels.front()==0xff);
     assert(screen.display.active(daytime)==(DeviceSettings{10,90,10,0}));
     tap(Action::NightMode);
     assert(!screen.display.night && screen.display.interval==5 && screen.display.active(daytime)==daytime);
+    openReading();
     tap(Action::RefreshEvery, "0");
+    tap(Action::Settings);
     draw();
     assert(original==pixels);
     auto saved = pixels;
@@ -223,8 +240,10 @@ void deviceSettings(const plus_font::Font& font) {
 #endif
     adjust(Action::Brightness,142);
     assert(screen.settings.brightness == 0);
+    openReading();
     tap(Action::Timeout, "0");
     assert(!screen.settings.sleepMinutes);
+    tap(Action::Settings);
     tap(Action::Network);
     tap(Action::Settings);
     tap(Action::Hubs);

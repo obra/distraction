@@ -1,5 +1,5 @@
 #include "desk.h"
-#include "light_control.h"
+#include "settings_ui.h"
 #include "navigation.h"
 #include <algorithm>
 #include <cstdlib>
@@ -8,11 +8,6 @@ namespace folio {
 using namespace pocketboard;
 using namespace evener;
 namespace {
-constexpr LightControl lightScale{552,90,9};
-constexpr int intervals[]={1,3,5,10,20};
-constexpr int edgeStart[]={18,142,351,534};
-constexpr const char* assignments[]={"Off","Brightness","Warmth"};
-
 int setting(const char* name,int fallback,int high) {
     auto value=load(name);
     if (value.empty()) return fallback;
@@ -30,7 +25,7 @@ void Desk::restoreDisplay() {
     right=Edge(setting("rightEdge",int(Edge::Brightness),2));
     immersive=setting("immersive",0,1);
     int cadence=setting("refresh",10,20);
-    for (int n:intervals) if (cadence==n) interval=n;
+    for (int n:refreshOptions) if (n && cadence==n) interval=n;
 }
 
 bool Desk::adjustLight(Input input) {
@@ -60,95 +55,70 @@ bool Desk::adjustLight(Input input) {
     return view==View::Settings;
 }
 
-void Desk::settings() {
-    nav::heading(screen,"Home","Settings");
-    auto slider=[&](int y,std::string name,int level,std::string value) {
-        screen.text(Serif(textSize),30,y+30,name,326);
-        screen.text(Sans(labelSize),507-plus_font::MeasureText(Sans(labelSize),value.data(),value.size()).width,y+29,value,180);
-        screen.button({12,y+33,72,65,"−"},false);
-        screen.button({468,y+33,72,65,"+"},false);
-        lightScale.draw(y+65,level,[&](int x,int top,int w,int h){ screen.fill(x,top,w,h); });
-    };
-    slider(107,"Brightness",brightness,brightness ? std::to_string(brightness)+"%" : "Off");
-    slider(230,"Warmth",warmth,std::to_string(warmth)+"%");
-    auto row=[&](int y,std::string label,std::string value) {
-        screen.fill(18,y,516,1);
-        screen.text(Serif(textSize),30,y+60,label,315);
-        screen.text(Sans(labelSize),476-plus_font::MeasureText(Sans(labelSize),value.data(),value.size()).width,y+57,value,212);
-        nav::chevron(screen,505,y+49,true);
-    };
-    row(367,"Reading controls",immersive ? "Immersive" : "Standard");
-    row(466,wire.readOnly() ? "Mac connection" : "Network",connection(network.stage));
-#ifdef EEGO_A4_TRIAL
-    if (!wire.readOnly()) row(565,"Open CrossPoint","");
-#endif
-    screen.fill(18,663,516,2);
-    if (!note.empty()) screen.text(Sans(labelSize),18,730,note,516,true);
-    else if (wire.readOnly()) screen.text(Sans(labelSize),18,730,"Changes last until you close this window.",516,true);
-    else screen.button({374,673,166,84,"Sleep"},false);
-}
+void Desk::settings() { drawSettings(false); }
+void Desk::readingControls() { drawSettings(true); }
 
-void Desk::readingControls() {
-    nav::heading(screen,"Settings","Reading controls");
-    nav::toggle(screen,28,128,496,"Immersive reading",immersive);
-    screen.text(Sans(labelSize),28,184,"Tap the page to show controls.",496);
-    screen.fill(20,218,512,1);
-    for (int i=0;i<2;++i) {
-        int y=226+131*i;
-        screen.text(Serif(textSize),28,y+40,i ? "Swipe on the right" : "Swipe on the left",490);
-        for (int j=0;j<3;++j)
-            screen.choice({edgeStart[j],y+54,edgeStart[j+1]-edgeStart[j],65,assignments[j]},(i ? right : left)==Edge(j));
+void Desk::drawSettings(bool reading) {
+    settingTargets.clear();
+    auto target=[&](Setting item,int x,int y,int w,int h,int value=0) {
+        settingTargets.push_back({item,x,y,w,h,value});
+    };
+    if (reading) {
+        settings_ui::reading<Setting>(screen,target,{immersive,wire.readOnly(),interval,note,int(left),int(right)});
+    } else {
+        settings_ui::Settings values{brightness,warmth,immersive,wire.readOnly(),connection(network.stage),note};
+#ifdef EEGO_A4_TRIAL
+        values.crosspoint=true;
+#endif
+        settings_ui::root<Setting>(screen,target,values,"Home");
     }
-    screen.fill(20,508,512,1);
-    screen.text(Serif(textSize),28,558,"Full refresh",220);
-    screen.text(Sans(labelSize),251,556,interval==1 ? "Every change" : "Every "+std::to_string(interval)+" changes",278,true);
-    for (int i=0;i<5;++i)
-        screen.choice({18+i*103,576,103,70,std::to_string(intervals[i])},intervals[i]==interval);
-    screen.fill(18,674,516,2);
-    if (!note.empty()) screen.text(Sans(labelSize),18,730,note,516,true);
-    else if (!wire.readOnly()) screen.button({285,681,250,84,"Clear screen"},false);
 }
 
 bool Desk::settingInput(Input tap) {
     if (!note.empty()) { note.clear(); return true; }
-    int x=tap.x,y=tap.y;
-    if (y<nav::bar && x<nav::parentWidth) { back(); return true; }
+    if (tap.y<nav::bar && tap.x<nav::parentWidth) { back(); return true; }
     auto store=[&](const char* name,int value) {
         if (save(name,std::to_string(value))) return true;
         note="Could not save settings.";
         return false;
     };
-    if (view==View::Reading) {
-        if (y>=83 && y<218) {
+    for (const auto& t:settingTargets) {
+        if (tap.x<t.x || tap.x>=t.x+t.w || tap.y<t.y || tap.y>=t.y+t.h) continue;
+        switch (t.item) {
+        case Setting::Immersive:
             if (store("immersive",!immersive)) immersive=!immersive;
-        } else if ((y>=275 && y<350) || (y>=406 && y<481)) {
-            int choice=x<edgeStart[1] ? 0 : x<edgeStart[2] ? 1 : 2;
-            bool first=y<350;
-            if (store(first ? "leftEdge" : "rightEdge",choice)) (first ? left : right)=Edge(choice);
-        } else if (y>=570 && y<655) {
-            int value=intervals[std::clamp((x-18)/103,0,4)];
-            if (store("refresh",value)) interval=value;
-        } else if (!wire.readOnly() && y>=674 && x>=285) clean=true;
-        else return false;
+            break;
+        case Setting::LeftEdge:
+        case Setting::RightEdge: {
+            bool first=t.item==Setting::LeftEdge;
+            if (store(first ? "leftEdge" : "rightEdge",t.value)) (first ? left : right)=Edge(t.value);
+            break;
+        }
+        case Setting::RefreshEvery:
+            if (store("refresh",t.value)) interval=t.value;
+            break;
+        case Setting::CleanScreen: clean=true; break;
+        case Setting::Brightness:
+        case Setting::Warmth: {
+            bool first=t.item==Setting::Brightness;
+            auto& level=first ? brightness : warmth;
+            int value=settings_ui::lightScale.select(tap.x,level,!first);
+            if (value==level) return false;
+            if (store(first ? "lamp" : "warmth",value)) {
+                level=value;
+                light(brightness,warmth);
+            }
+            break;
+        }
+        case Setting::ReadingControls: show(View::Reading); break;
+        case Setting::MacConnection:
+        case Setting::Network: show(View::Network); break;
+        case Setting::CrossPoint: show(View::Restart); break;
+        case Setting::Standby: sleep(); break;
+        }
         return true;
     }
-    if ((y>=140 && y<215) || (y>=263 && y<338)) {
-        bool first=y<215;
-        auto& level=first ? brightness : warmth;
-        int value=lightScale.select(x,level,!first);
-        if (value==level) return false;
-        if (store(first ? "lamp" : "warmth",value)) {
-            level=value;
-            light(brightness,warmth);
-        }
-    } else if (y>=367 && y<466) show(View::Reading);
-    else if (y>=466 && y<565) show(View::Network);
-#ifdef EEGO_A4_TRIAL
-    else if (!wire.readOnly() && y>=565 && y<663) show(View::Restart);
-#endif
-    else if (!wire.readOnly() && y>=663 && x>=360) sleep();
-    else return false;
-    return true;
+    return false;
 }
 }
 
@@ -167,9 +137,7 @@ void Desk::restartPage() {
 
 void Desk::networks() {
     if (wire.readOnly()) {
-        nav::heading(screen,"Settings","Mac connection");
-        screen.text(Serif(textSize),22,151,"Edition and Evener are read-only.",508);
-        screen.text(Sans(labelSize),22,214,"Using the Mac’s network.",508);
+        settings_ui::macConnection(screen);
         return;
     }
     auto wifi=pocket::WifiConnectionSnapshot();

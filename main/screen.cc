@@ -1,7 +1,7 @@
 #include "screen.h"
 #include "home.h"
 #include "navigation.h"
-#include "light_control.h"
+#include "settings_ui.h"
 #include "labels.h"
 #include "sessions.h"
 #include "edition_reader.h"
@@ -1095,80 +1095,6 @@ void editionPage(Panel& p, const Issue& issue, bool online, SectionIndex& index,
     p.type(Label(),220,readingFooter+49,edition_ui::streamPage(issue),244,true);
 }
 
-constexpr LightControl lightScale{Screen::width,142,20};
-
-void lightControl(Panel& panel, Action action, const char* title, int value, int y) {
-    panel.type(Book(), 36, y, title, 356);
-    auto label = value || action == Action::Warmth ? std::to_string(value) + "%" : "Off";
-    int width = plus_font::MeasureText(Label(),label.data(),label.size()).width;
-    panel.type(Label(), 648-width, y, label, width);
-    panel.type(Bold(), 36, y+67, "−", 78, true);
-    panel.type(Bold(), 570, y+67, "+", 78, true);
-    lightScale.draw(y+57,value,[&](int x,int top,int w,int h){ panel.fill(x,top,w,h); });
-    panel.controls.push_back({36,y+18,612,78,action,{}});
-}
-
-void settingsPage(Panel& panel, const Snapshot& state, DeviceSettings settings, DisplaySettings display, bool failed) {
-    panel.type(Serif(35,true),nav::parentWidth,52,"Settings",nav::width-2*nav::parentWidth,true);
-    panel.fill(nav::inset,nav::bar-4,nav::width-2*nav::inset,2);
-    auto toggle = [&](int x, int y, const char* name, bool enabled, Action action) {
-        nav::toggle(panel,x,y+39,299,name,enabled);
-        panel.controls.push_back({x,y,299,78,action,{}});
-    };
-    toggle(36,82,"Immersive",state.immersive,Action::Immersive);
-    toggle(349,82,"Night mode",display.night,Action::NightMode);
-    panel.fill(36, 162, 612, 2);
-    lightControl(panel, Action::Brightness, "Brightness", settings.brightness, 202);
-    lightControl(panel, Action::Warmth, "Warmth", settings.warmth, 333);
-    panel.type(Book(), 36, 467, "Full refresh every");
-    auto count = display.interval;
-    auto cadence = !count ? "Automatic" : count==1 ? "Every change" : std::to_string(count)+" changes";
-    panel.type(Label(), 442, 467, cadence, 206, true);
-    int x = 36;
-    for (unsigned n : refreshOptions) {
-        setting(panel, Action::RefreshEvery, n ? std::to_string(n) : "Auto",
-                x, 479, 102, std::to_string(n), n==count);
-        x += 102;
-    }
-    panel.type(Book(), 36, 595, "Sleep after");
-    x = 36;
-    for (unsigned minutes : sleepOptions) {
-        setting(panel, Action::Timeout, minutes ? std::to_string(minutes)+" min" : "Never",
-                x, 605, 120, std::to_string(minutes), minutes == settings.sleepMinutes);
-        x += 123;
-    }
-    panel.fill(36, 688, 612, 1);
-    if (state.readOnly) {
-        panel.type(Bold(),36,771,"Mac connection");
-        panel.type(Label(),36,833,"Edition and Evener are read-only.");
-        panel.type(Label(),36,884,"Settings last until you close this window.");
-        return;
-    }
-    toggle(36,697,"Vibration",settings.feedback,Action::Feedback);
-    toggle(349,697,"Taildrop",state.taildrop,Action::Taildrop);
-    auto row = [&](Action what, int y, const char* title, const std::string& detail) {
-        panel.fill(36, y, 612, 1);
-        panel.type(Book(), 36, y+58, title, detail.empty() ? 536 : 264);
-        panel.type(Label(), 308, y+55, detail, 280);
-        nav::chevron(panel,627,y+47,true);
-        panel.controls.push_back({24,y,636,94,what,{}});
-    };
-    row(Action::Network, 787, "Network", state.wifi.connected ? pocket::WifiSsidLabel(state.wifi.ssid) : "Offline");
-    row(Action::Hubs, 881, "Evener Hubs", state.reading && state.reading->paired ? state.reading->address : "Pair a Hub");
-    panel.fill(36, 975, 612, 1);
-    if (failed || state.storageError)
-        panel.type(Label(), 36, 1030, "Could not apply or save settings.", 612, true);
-#ifdef EVENER_TRIAL
-    else if (!state.reading || !state.reading->busy)
-        row(Action::CrossPoint, 975, "Open CrossPoint", "");
-#endif
-    panel.fill(nav::inset,readingFooter,nav::width-2*nav::inset,2);
-    panel.type(Sans(books::sizes[3],true),36,readingFooter+49,"Clear screen",288);
-    panel.type(Sans(books::sizes[3],true),464,readingFooter+49,"Sleep",204,true);
-    panel.controls.push_back({0,readingFooter,324,80,Action::CleanScreen,{}});
-    panel.controls.push_back({444,readingFooter,240,80,Action::Standby,{}});
-}
-
 void hubsPage(Panel& panel, const Snapshot& state, bool online, const std::string& removing) {
     auto current = state.reading ? state.reading->address : "";
     const bool busy = state.reading && state.reading->busy;
@@ -1431,14 +1357,37 @@ void Screen::compose(const plus_font::Font& font, uint8_t* pixels, const Snapsho
         return;
     }
 #endif
-    if ((page == Page::Settings || page == Page::Hubs || page == Page::RemoveHub) &&
+    if ((page == Page::Settings || page == Page::ReadingControls || page == Page::MacConnection ||
+         page == Page::Hubs || page == Page::RemoveHub) &&
         (!view || view->comparison.empty()) && state.sound != Sound::Starting && state.sound != Sound::Listening) {
-        const bool settingsPageOpen = page == Page::Settings;
-        panel.parent(settingsPageOpen ? Action::Sessions : Action::Settings,
-                     settingsPageOpen ? (settingsReturn==Page::Home ? "Home" : "Evener") : "Settings");
+        const bool root = page == Page::Settings;
+        auto target = [&](Action action,int x,int y,int w,int h,int value=-1) {
+            buttons.push_back({x,y,w,h,action,value<0 ? "" : std::to_string(value)});
+        };
+        target(root ? Action::Sessions : Action::Settings,0,0,nav::parentWidth,nav::bar);
         if (state.battery >= 0) panel.type(Label(), 536, 55, std::to_string(state.battery)+"%", 112, true);
-        if (settingsPageOpen) settingsPage(panel, state, display.active(settings), display, settingsError);
-        else hubsPage(panel, state, online, page == Page::RemoveHub ? removingHub : "");
+        std::string note=settingsError || state.storageError ? "Could not apply or save settings." : "";
+        if (root) {
+            auto active=display.active(settings);
+            settings_ui::Settings values{active.brightness,active.warmth,state.immersive,state.readOnly,
+                state.wifi.connected ? pocket::WifiSsidLabel(state.wifi.ssid) : "Offline",note};
+            values.night=display.night;
+            values.taildrop=state.taildrop;
+            values.hub=view && view->paired ? view->address : "Pair a Hub";
+#ifdef EVENER_TRIAL
+            values.crosspoint=!view || !view->busy;
+#endif
+            settings_ui::root<Action>(panel,target,values,settingsReturn==Page::Home ? "Home" : "Evener");
+        } else if (page==Page::ReadingControls) {
+            settings_ui::Reading values{state.immersive,state.readOnly,display.interval,note};
+            values.sleepMinutes=settings.sleepMinutes;
+            values.feedback=settings.feedback;
+            settings_ui::reading<Action>(panel,target,values);
+        } else if (page==Page::MacConnection) settings_ui::macConnection(panel);
+        else {
+            nav::parent(panel,"Settings");
+            hubsPage(panel,state,online,page==Page::RemoveHub ? removingHub : "");
+        }
         return;
     }
     if (paired) {
@@ -1925,6 +1874,8 @@ Action Screen::touch(int x, int y, Profile& request) {
             case Action::PageBack: return scroll(1);
             case Action::PageNext: return scroll(-1);
             case Action::News: editionMenu = false; newsRequest = b.news; break;
+            case Action::ReadingControls: page=Page::ReadingControls; break;
+            case Action::MacConnection: page=Page::MacConnection; break;
             case Action::Settings:
                 if (page == Page::Home || page == Page::Status) settingsReturn = page;
                 page = Page::Settings;
@@ -1946,12 +1897,12 @@ Action Screen::touch(int x, int y, Profile& request) {
             case Action::RefreshEvery: display.interval = std::atoi(b.value.c_str()); break;
             case Action::Brightness: {
                 auto& level = display.night ? display.brightness : settings.brightness;
-                level = lightScale.select(x,level,false);
+                level = settings_ui::lightScale.select(x,level,false);
                 break;
             }
             case Action::Warmth: {
                 auto& level = display.night ? display.warmth : settings.warmth;
-                level = lightScale.select(x,level,true);
+                level = settings_ui::lightScale.select(x,level,true);
                 break;
             }
             case Action::Timeout: settings.sleepMinutes = std::atoi(b.value.c_str()); break;

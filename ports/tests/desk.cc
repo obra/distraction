@@ -1277,6 +1277,11 @@ int main(int argc,char** argv) {
         tap({Key::Tap,167,410});
         tap({Key::Tap,85,306}); // disable left edge
         tap({Key::Tap,490,440}); // right edge controls warmth
+        // Read the same page after toggling the setting from its row label.
+        tap({Key::Tap,65,130});
+        assert(records.at("immersive")=="1");
+        tap({Key::Tap,488,133});
+        assert(records.at("immersive")=="0");
         tap({Key::Tap,488,133}); // immersive
         tap({Key::Tap,234,612});
         assert(desk.refreshEvery()==5);

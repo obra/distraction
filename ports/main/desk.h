@@ -130,6 +130,11 @@ private:
     Bars revealed;
     Bars bars() const { return immersive ? revealed : Bars{true,true}; }
     int interval=10;
+    enum class Setting { Brightness, Warmth, ReadingControls, Network, MacConnection, CrossPoint, Standby,
+                         Immersive, LeftEdge, RightEdge, RefreshEvery, CleanScreen };
+    struct SettingTarget { Setting item; int x,y,w,h,value; };
+    std::vector<SettingTarget> settingTargets;
+    void drawSettings(bool reading);
     bool clean=false, passwordVisible=false, comparing=false;
     void settings();
     void readingControls();
