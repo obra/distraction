@@ -251,15 +251,18 @@ class Session:
         print('profile', self.profile_id, condition, 'optical', timing['read_ms'],
               'ms, history', history, flush=True)
 
-    def measure(self, pattern=False):
+    def measure(self, pattern=False, settled=False):
         gray, first, delay = self.profile_id
         page = 4 if pattern else 0
         history = [3] if pattern else [1, 2]
         if pattern and self.live:
             self.reference(0)
             self.pose = self.quality['transform']
-        self.link.send(f'reference {page}', page)
-        if pattern:
+        source = 3 if pattern and settled else page
+        self.link.send(f'reference {source}', source)
+        if pattern and settled:
+            self.link.send('idle', source)
+        elif pattern:
             self.link.send('turn 3', 3)
         else:
             self.link.send('burst 2 1 8 40', 1)
@@ -269,7 +272,7 @@ class Session:
         self.link.send('idle', page)
         simulated = None
         if not self.live:
-            ids = [4,3,4] if pattern else [0]+[2,1]*4+[0]
+            ids = ([3,4] if settled else [4,3,4]) if pattern else [0]+[2,1]*4+[0]
             simulated = Pigment().experiment([self.pages[i] for i in ids], gray, first, delay)
         expected = self.pages[page]
         held = self.capture('held', expected, simulated)
@@ -280,6 +283,7 @@ class Session:
             raise Unusable("Lighting or paper level changed during measurement")
         ages = residuals(held, clean, expected, old)
         self.log(type='measurement', profile=self.profile_id, edges=self.edges, page=page, previous=history,
+                 source='cleared' if pattern and settled else 'rapid',
                  history_fit=ages, turn_ms=int(last['ms']), **metrics)
         print("profile", self.profile_id, "page", page, "erased black %.4f" %
               metrics['black_to_white'], flush=True)
@@ -310,8 +314,8 @@ def on_boot(port, version, directory, name, crop, profiles):
             for first, condition, *edges in profiles:
                 session.profile(1, first, 80, *edges)
                 try:
-                    if condition=='bars':
-                        session.measure(pattern=True)
+                    if condition in ('bars','settled-bars'):
+                        session.measure(pattern=True, settled=condition=='settled-bars')
                     else:
                         session.timed(condition)
                     rejected = 0

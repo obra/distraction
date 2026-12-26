@@ -78,7 +78,11 @@ turn of the burst, so include `stage_ms` if measuring sustained throughput.
 The trial refuses to stage while an erase is pending or a full clear is due.
 Use `bars` for a four-presentation stationary tone check. This fits the plane
 from a fresh sheet of text, checks all four marks on the repeating stripes
-and measures each combination of old and new black, gray and white.
+and measures each combination of old and new black, gray and white. It
+immediately replaces the vertical bars, interrupting pending refinement.
+Use `settled-bars` to start from a cleared copy of the vertical bars after
+an idle period. This costs three presentations and isolates retained gray
+from the temporary black strokes of an interrupted preview.
 
 The sampler passes only that rectangle and host-clock capture timestamps
 to a two-second memory buffer. Rounded corners can obscure marker borders.

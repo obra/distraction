@@ -144,6 +144,20 @@ class Registration(unittest.TestCase):
 
 
 class Protocol(unittest.TestCase):
+    def test_settled_stripes_use_a_cleared_source(self):
+        with tempfile.TemporaryDirectory() as out, transport(None) as streams:
+            options = argparse.Namespace(port=None, camera=None, version='simulator')
+            session = Session(streams, options, Path(out))
+            session.profile(1, 18, 80, 3, 1)
+            session.measure(pattern=True, settled=True)
+            session.link.send('finish')
+            events = list(map(json.loads, (Path(out)/'events.jsonl').read_text().splitlines()))
+            result = next(e for e in events if e['type']=='measurement')
+            self.assertEqual(result['source'], 'cleared')
+            turn = next(e for e in events if e.get('command')=='turn 4')
+            self.assertEqual(int(turn['drives']), 2)
+            self.assertEqual(int(turn['pending']), 1)
+
     def test_timed_staging_with_simulated_camera(self):
         with tempfile.TemporaryDirectory() as out, transport(None) as streams:
             options = argparse.Namespace(port=None, camera=None, version='simulator')
