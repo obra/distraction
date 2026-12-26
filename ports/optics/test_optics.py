@@ -243,6 +243,40 @@ class Protocol(unittest.TestCase):
             self.assertEqual(len(timing['prior_turns']), 8)
             self.assertTrue(all(t['pending']=='1' for t in timing['prior_turns']))
 
+    def test_alternating_turns_keep_the_cleared_reference(self):
+        with tempfile.TemporaryDirectory() as out, transport(None) as streams:
+            options = argparse.Namespace(port=None, camera=None, version='simulator')
+            session = Session(streams, options, Path(out))
+            session.profile(1, 18, 80, 3, 2, 0, 1, 12, 1)
+            new, old = [photograph(p, 8) for p in session.pages[:2]]
+            def snapshots():
+                yield [(0, old)]*5
+                yield [(0, new)]*5
+                for _ in range(4):
+                    yield [(0, old)]*5
+                    yield [(0, old)]*5
+                    start = turn['sent']
+                    yield [(start+t, old if t<90 else new) for t in range(-90, 1050, 30)]
+                    yield [(0, new)]*5
+            turn = {}
+            def record(**event):
+                if event.get('command')=='turn 0':
+                    turn['sent'] = session.link.sent
+                session.log(**event)
+            session.link.log = record
+            session.frames = snapshots().__next__
+            session.cycle('cycle-wake')
+            session.link.send('finish')
+            records = [json.loads(s) for s in (Path(out)/'events.jsonl').read_text().splitlines()]
+            turns = [e for e in records if e['type']=='ack' and e['command'].startswith('turn ')]
+            self.assertEqual([int(t['page']) for t in turns], [1, 0]*4)
+            self.assertEqual([t['hit'] for t in turns], ['0', '1']*4)
+            results = [e for e in records if e['type']=='optical']
+            self.assertEqual([r['pair'] for r in results], [1, 2, 3, 4])
+            for r in results:
+                self.assertAlmostEqual(r['source_contrast'], 1, places=2)
+                self.assertAlmostEqual(r['read_ms'], 90, delta=1)
+
     def test_visible_precharge_is_excluded(self):
         with tempfile.TemporaryDirectory() as out, transport(None) as streams:
             options = argparse.Namespace(port=None, camera=None, version='simulator')

@@ -168,8 +168,11 @@ class Session:
                 amount, *border = trim
                 self.link.send(f'trim {amount}', -1)
                 if border:
-                    side, = border
+                    side, *solid = border
                     self.link.send(f'border {side}', -1)
+                    if solid:
+                        ink, release = solid
+                        self.link.send(f'solid {ink} {release}', -1)
         self.pose = None
         self.pages = [target(BUILD/'targets', gray, i) for i in range(5)]
         self.profile_id = (gray, first, delay)
@@ -191,21 +194,36 @@ class Session:
         if noise['noise']>.055 or abs(noise['black_to_white'])>.01:
             raise Unusable("Unstable control. Check lighting and focus")
 
+    def cycle(self, condition):
+        # A full reference resets the pigment history under test. Use the
+        # same two independent references for four consecutive round trips.
+        if condition not in ('cycle', 'cycle-staged', 'cycle-wake'):
+            raise ValueError(condition)
+        page, old = self.pages[:2]
+        masks = contrast_masks(old, page)
+        self.reference(1)
+        previous = contrasts(self.frame, self.quality['transform'], masks)
+        clean = self.reference(0)
+        reference = contrasts(self.frame, self.quality['transform'], masks)
+        for pair in range(1, 5):
+            source = self.link.send('turn 1', 1)
+            if bool(int(source['pending'])) != (self.profile_id[1] not in DIRECT):
+                raise RuntimeError("Unexpected clear during conditioning")
+            self.link.send('idle', 1)
+            original = self.capture('conditioned', old)
+            self.turn(condition, original, masks, previous, [], pair, clean, reference)
+
     def timed(self, condition):
-        gray, first, delay = self.profile_id
+        _, first, _ = self.profile_id
         series = condition in ('series', 'series-staged', 'series-wake')
-        probe = {'wake': 0, 'series-wake': 0, 'probe1': 1, 'probe2': 2}.get(condition)
-        if not series and probe is None and condition not in ('rested','staged','miss','warm','warm-staged','burst','burst-staged'):
+        if not series and condition not in ('wake','probe1','probe2','rested','staged','miss',
+                                             'warm','warm-staged','burst','burst-staged'):
             raise ValueError(condition)
         rapid = condition.startswith('burst')
-        staged = condition.endswith('staged') or probe is not None
-        page, old, older = self.pages[:3]
+        page, old = self.pages[:2]
         masks = contrast_masks(old, page)
         original = self.reference(1)
-        transform = self.quality['transform']
-        anchor = self.frame
-        corners = np.asarray(self.quality['corners'])
-        previous = contrasts(self.frame, transform, masks)
+        previous = contrasts(self.frame, self.quality['transform'], masks)
         if rapid:
             self.link.send('reference 0', 0)
             self.link.send('burst 2 1 8 40', 1)
@@ -221,9 +239,17 @@ class Session:
                 prior_turns.append(reply)
                 self.link.send('idle', target_id)
             original = self.capture('settled', old)
-            transform = self.quality['transform']
-            anchor = self.frame
-            corners = np.asarray(self.quality['corners'])
+        self.turn(condition, original, masks, previous, prior_turns)
+
+    def turn(self, condition, original, masks, previous, prior_turns, pair=None, clean=None, reference=None):
+        _, first, _ = self.profile_id
+        page, old, older = self.pages[:3]
+        rapid = condition.startswith('burst')
+        probe = {'wake': 0, 'series-wake': 0, 'cycle-wake': 0, 'probe1': 1, 'probe2': 2}.get(condition)
+        staged = condition.endswith('staged') or probe is not None
+        transform = self.quality['transform']
+        anchor = self.frame
+        corners = np.asarray(self.quality['corners'])
         if condition.startswith('warm'):
             # Allow identical time for the glass to settle, within the stock
             # half-second power hold. Never extend the panel's power policy.
@@ -235,7 +261,7 @@ class Session:
             if probe:
                 command = f'probe 0 {probe}'
             preparation = int(self.link.send(command, 1)['ms'])
-            if condition in ('staged','miss','series-staged') or probe is not None:
+            if condition in ('staged','miss','series-staged','cycle-staged') or probe is not None:
                 self.link.send('idle', 1)
                 unchanged = self.capture('loaded', old)
                 check = score(unchanged, original, page, old)
@@ -271,16 +297,18 @@ class Session:
         error = np.linalg.norm(predicted-self.quality['corners'], axis=1).max()
         if error > 1.5:
             raise Unusable(f"Tracked and printed corners disagree by {error:.2f} pixels")
-        clean = self.reference(0)
+        if clean is None:
+            clean = self.reference(0)
+            reference = contrasts(self.frame, self.quality['transform'], masks)
         metrics = score(held, clean, old, page)
         if metrics['noise'] > .075 or abs(metrics['paper_shift']) > .08:
             raise Unusable("Lighting or paper level changed during measurement")
         history = residuals(held, clean, page, [old, older])
-        timing = motion(frames, start, transform, masks, previous,
-                        contrasts(self.frame, self.quality['transform'], masks), anchor)
+        timing = motion(frames, start, transform, masks, previous, reference, anchor)
+        source = np.median([prior for t, prior, _ in timing['trace'] if t < 0])
         self.log(type='optical', profile=self.profile_id, edges=self.edges,
                  condition=condition, stage_ms=preparation, wake_ms=wake,
-                 prior_turns=prior_turns,
+                 prior_turns=prior_turns, pair=pair, source_contrast=float(source),
                  shift=float(shift), tracking_error=float(error), rapid=rapid,
                  history_fit=history, turn_ms=int(last['ms']), **metrics, **timing)
         print('profile', self.profile_id, condition, 'optical', timing['read_ms'],
@@ -386,7 +414,9 @@ def on_boot(port, version, directory, name, crop, profiles, observer=None):
             for first, condition, *edges in profiles:
                 session.profile(1, first, 80, *edges)
                 try:
-                    if condition in ('bars','settled-bars'):
+                    if condition.startswith('cycle'):
+                        session.cycle(condition)
+                    elif condition in ('bars','settled-bars'):
                         session.measure(pattern=True, settled=condition=='settled-bars')
                     else:
                         session.timed(condition)
