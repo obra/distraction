@@ -1,6 +1,6 @@
 #include "board.h"
 #include "board_input.h"
-#ifdef EEGO_A4_GRAY_CHECK
+#if FREEINK_DEVICE_EEGO_A4
 #include "a4_refresh.h"
 #endif
 #include "esp_rom_crc.h"
