@@ -13,6 +13,7 @@ struct EditionPanel {
     void disclosure(int x,int y) { nav::chevron(screen,x,y,true); }
     void selection(int y,int height) { screen.fill(5,y+10,5,height-20); }
     void chevron(int y) { nav::chevron(screen,nav::width-nav::inset-18,y,true); }
+    void bookmark(int y,bool marked) { nav::bookmark(screen,nav::width-nav::inset-14,y,marked); }
     void rule(int y) { screen.fill(left,y,width,1); }
     void text(const Face& face,int x,int y,const std::string& label,int w) {
         screen.text(face,x,y,label,w);
@@ -87,6 +88,14 @@ void Newspaper::feeds(Canvas screen,const Issue& issue) {
     const auto count=issue.directory ? issue.feeds.size() : issue.rows().size();
     const auto capacity=issue.directory ? Issue::feedRows : Issue::pageSize;
     int y=84, height=issue.directory ? 62 : 94;
+    if (!issue.directory && !issue.grouped() && issue.scope!="sources") {
+        if (!loading) edition_ui::filters(issue,[&](News action,const char* label,bool selected) {
+            Hit hit{action==News::Unread ? left : left+width/2,top,width/2,70,label};
+            screen.choice(hit,selected);
+            links.push_back({hit,{action}});
+        });
+        y=top+70;
+    }
     for (size_t i=issue.offset;i<count && i<issue.offset+capacity;++i,y+=height) {
         if (i>issue.offset) screen.fill(left,y,width,1);
         if (issue.directory) {
@@ -106,15 +115,12 @@ void Newspaper::feeds(Canvas screen,const Issue& issue) {
                    issue.all ? "No articles" : "No unread articles";
         screen.text(Serif(textSize),left,304,empty,width,true);
     }
-    auto choice=[&](int at,const char* label,News action) {
-        Hit hit{left,at,width,76,label};
-        screen.fill(left,at,width,1);
+    if (issue.nextFeed!=std::string::npos) {
+        Hit hit{left,472,width,76,"Next unread feed"};
+        screen.fill(left,hit.y,width,1);
         screen.button(hit,false);
-        links.push_back({hit,{action}});
-    };
-    if (issue.nextFeed!=std::string::npos) choice(472,"Next unread feed",News::NextFeed);
-    if (!issue.directory && !issue.grouped() && issue.scope!="sources" && issue.scope!="saved")
-        choice(554,issue.all ? "Show unread" : "Show all articles",issue.all ? News::Unread : News::All);
+        links.push_back({hit,{News::NextFeed}});
+    }
     if (!issue.error.empty()) screen.text(Sans(labelSize),left,671,issue.error,width,true);
     screen.fill(left,footer,width,1);
     if (issue.earlier()) screen.button({0,footer,176,82,"Previous"},false);

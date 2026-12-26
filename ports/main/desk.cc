@@ -998,6 +998,8 @@ void Desk::draw() {
             auto count=bookList() ? bookView.total : items.size();
             screen.text(Sans(labelSize),w,y+47,std::to_string(current/6+1)+" / "+std::to_string((count+5)/6),w,true);
         }
+    } else if (menu && (view==View::Books || view==View::Evener)) {
+        screen.text(Sans(labelSize),24,y+47,title,screen.width-48,true);
     } else if (!url.empty()) screen.button({2*w,y,w,76,items.front().title},false);
 #endif
 }

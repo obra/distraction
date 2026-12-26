@@ -15,6 +15,13 @@ Use shared controllers for navigation and tap targets as well as for the common 
 - Give Edition a stable menu with Paper, Sections, Stories, Inbox, Feeds, Saved, Sync and Home reachable without paging past citations. Separate transient loading from the menu. Keep opening a story free of read and save mutations.
 - Put the parent destination at the left and type and menu controls at the right of normal reading headers. Keep paging controls in the footer. Use the same reveal gesture in full-page reading on both touch devices. Preserve independent side and vertical margins in Books and Edition. The vertical margin applies to immersive reading, and the side margin is shared between modes within an app. Keep both apps' saved formats independent. Keep book-specific controls, A4 touch gestures, Plus dictation and existing device settings available. Reuse shared type, selection and light controls where applicable.
 
+## Controls and return paths
+
+- Give each row one target. Chevrons open a destination. Filled bookmark icons indicate saved pages and articles. Checkboxes change independent settings. An underline selects one of several fixed choices. Use bold sans text for toolbar and paging actions, regular text for counts and status. A source name beneath a summary describes its story. Links within the text remain underlined.
+- Preserve the place that led to a detail view. Returning from an inline citation restores the passage. Returning from the Sources list restores that list first. A feed remembers the directory page that opened it. The selection mark on a story list predicts what Full view will open.
+- A slow request replaces navigation with a named action and Cancel at the upper right. Taps on the waiting screen belong to that request. Cancellation must leave the navigation cursor and previous page intact.
+- The real-data windows use the subscription directory because the full sidebar computes unrelated paper counts. They show read-only service data and omit physical actions. Verify mutations separately against disposable services.
+
 ## Verification and boundaries
 
 Review both sizes with the firmware fonts. Exercise navigation, boundaries, pagination, long text and read-only behavior with host tests, and repeat the live read-only walkthrough on the Mac. Use examples in public fixtures. Keep personal data out of the repository. No physical device interaction, display driver changes, server or credential changes, publication or deployment. Exact spacing, labels and adapter details are implementation choices.

@@ -215,9 +215,9 @@ To include Edition, export `EDITION_NODE` as the Edition machine's Tailscale nod
 
 Run `make a4-simulator` with SDL2 and the host dependencies below installed. The window uses the A4’s 552 × 768 layout, firmware menus, gesture recognizer, text renderer and gray edge mask. Choose **Books → The Tidal Railway** or open **Edition** for a sample paper with sections, linked sources and saved articles. The simulated card and settings last for one run.
 
-Click to tap. Drag sideways for a page swipe or vertically along an edge for a light gesture. Use Up and Down for the page keys, Return for Select and Escape or right-click for Back. Close the window to finish. Sleep and a confirmed restart also close it.
+Click to tap. Drag sideways for a page swipe or vertically along an edge for a light gesture. Use Up and Down for the page keys, Return for Select and Escape or right-click for Back. Close the window to finish. In the offline simulator, Sleep and a confirmed restart also close the window.
 
-The default window stays offline. Run `make a4-simulator-check` to test the sample paper and book without any account access. Both simulator modes draw complete frames without emulating panel timing or ghosting. Wi-Fi, Taildrop, frontlight and restart controls are simulated.
+The default window stays offline. Run `make a4-simulator-check` to test the sample paper and book without any account access. Both simulator modes draw complete frames without emulating panel timing or ghosting. The offline window includes simulated Wi-Fi, Taildrop, frontlight and restart controls.
 
 ### Browse real data in a read-only window
 
@@ -232,11 +232,13 @@ On first use, approve **Distraction Mac Simulator** in your browser. The launche
 
 Look for **Live · Read-only** in the title bar. Open **Edition** to read the paper or **Evener** to browse projects, sessions and conversations. The simulator hides editing controls and only allows browsing requests on its network connections. This restriction belongs to the simulator. The underlying service logins retain their normal permissions. Edition loads on demand. Card sync and file transfers require a reader. Use Escape or right-click to go back. Use the arrow keys for page turns. The Plus also accepts Page Up, Page Down and the scroll wheel. Closing a window discards its local preferences.
 
-The upper-left arrow names the parent. Open the menu from the upper right or tap the center of a normal reading page. Page back and forward at the bottom corners. In Evener, **Latest** sits between them. In Books and Edition, tap the page count there to clean the screen.
+The upper-left arrow names the parent. Open the menu from the upper right or tap the center of a normal reading page. Page back and forward at the bottom corners. In Evener, **Latest** sits between them. During a slow request, use **Cancel** at the upper right or press Escape. The live windows omit commands that would operate the hardware, including sleep, restart, file transfers and clearing the display.
+
+**Feeds** in a live window lists subscriptions from Edition’s feed directory. It skips the web sidebar’s additional social links. Opening a post leaves its read state unchanged. Back returns to the same feed page. **‹ Feeds** returns to that feed’s place in the directory.
 
 The A4 shows four sessions or three section stories at a time. The Plus shows six sessions or four section stories. Both keep the preview under each session title. The screens share Home, session lists, transcript paging, section rows, source navigation, book navigation, reading settings and light controls. Network setup, audio, hardware input and panel refresh use the device adapters.
 
-With a populated paper and Hub, run `make a4-simulator-live-check plus-simulator-live-check EDITION_NODE=my-edition` to open a conversation, the paper and a full story on both layouts without showing a window. The checks report counts and keep the contents private.
+With a populated paper and Hub, run `make a4-simulator-live-check plus-simulator-live-check EDITION_NODE=my-edition` to open a conversation, projects, the paper, a full story and the feed directory on both layouts without showing a window. The checks report counts and keep the contents private.
 
 ## Test on a Mac
 

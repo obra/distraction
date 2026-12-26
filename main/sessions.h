@@ -47,8 +47,7 @@ struct SessionList {
             return plus_font::MeasureText(face, value.data(), value.size()).width;
         };
         auto control = [&](int x, int y, int w, const std::string& name, Op op, int align = 0, bool selected = false) {
-            const auto& face = Sans(label, selected || op == Op::Live || op == Op::Projects ||
-                                   op == Op::Next || op == Op::Previous || op == Op::None);
+            const auto& face = Sans(label,true);
             int size = std::min(measure(face, name), w-8);
             int left = align < 0 ? margin : align > 0 ? right-size : x+(w-size)/2;
             text(face, left, y+bar/2+label/3, name, size);

@@ -320,6 +320,20 @@ static void checkLongPaper() {
         assert((newspaper.previous.action==News::Previous)==(first>0));
         assert((newspaper.forward.action==News::Next)==(expected<directory.feeds.size()));
     }
+    Issue inbox;
+    inbox.paired=true;
+    inbox.stories.resize(Issue::pageSize);
+    for (bool all:{false,true}) {
+        inbox.all=all;
+        clear();
+        newspaper.feeds({552,768},inbox);
+        assert(newspaper.links.size()==Issue::pageSize+2);
+        auto unread=newspaper.links[0], everything=newspaper.links[1];
+        assert(unread.second.action==News::Unread && everything.second.action==News::All);
+        assert(unread.first.x+unread.first.w<=everything.first.x);
+        assert(unread.first.y+unread.first.h<=newspaper.links[2].first.y);
+        assert(newspaper.links.back().first.y+newspaper.links.back().first.h<=686);
+    }
     auto draw=[&] {
         clear();
         newspaper.draw({552,768},issue,books::editionDefaults(),false);
@@ -719,7 +733,7 @@ static void exercisePaper(uint16_t port,const std::string& root) {
     tap({Key::Down});
     auto later=pixels;
     assert(later!=feed);
-    tap({Key::Tap,72,112});
+    tap({Key::Tap,72,180});
     assert(offline.reading());
     tap({Key::Back});
     assert(!offline.reading() && pixels==later);

@@ -377,6 +377,7 @@ static void setupOnThePanel() {
     pageTap(85,1182,books::Op::Previous);
     assert(screen.touch(590,1182,request) == Action::None);
     shelf->mode = books::Mode::Menu;
+    shelf->error.clear();
     preview("book-menu");
     pageTap(100,470,books::Op::Type);
     pageTap(100,570,books::Op::Contents);

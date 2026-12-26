@@ -664,6 +664,10 @@ int main(int argc, char** argv) {
     assert(app.view()->pages.size() == 1);
     tap(Action::News,News::Saved);
     assert(app.view()->stories.size() == 1 && app.view()->stories.front().read);
+    tap(Action::News,News::Unread);
+    assert(app.view()->scope=="saved" && app.view()->stories.empty());
+    tap(Action::News,News::All);
+    assert(app.view()->scope=="saved" && app.view()->stories.size()==1);
     Edition reboot(wire,server,"reader.invalid",owner);
     reboot.configure(argv[2],preference,storeBudget);
     reboot.work(false,899);

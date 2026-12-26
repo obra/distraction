@@ -13,7 +13,8 @@ Open **Home → Books**. Read the included *The Tidal Railway* or browse a micro
 | Tap an illustration | Fill the page. Tap anywhere to return to the same passage. |
 | Tap the center of a text page | Open the book menu |
 | Tap the page count at bottom center | Clear residual ink and redraw this page in place |
-| Tap the bookmark beside **Aa** | Add or remove a bookmark |
+| Tap the bookmark beside **Aa** | Add or remove a bookmark. A filled bookmark marks a saved page. |
+| Tap the bookmark row in **☰** | Change the bookmark and see its new state without leaving the menu |
 | Tap underlined text | Follow an internal link. Use **‹ Return** at the top left to get back to your passage. |
 | **Contents** | Jump to a chapter or a linked passage |
 | **Reading settings** | Tap **Aa** or open **☰ → Reading settings**. Preview the passage you’re reading, then tap **Done** to resume. |
@@ -68,7 +69,7 @@ Click where you would tap, and use the arrow or Page Up and Page Down keys. **Ho
 
 The archive reader uses miniz and pugixml for the container, package, spine, EPUB 2 NCX and EPUB 3 navigation. The layout engine supports headings, emphasis, quotations, ordered and unordered lists, basic tables, captions, preformatted lines, superscripts, subscripts and internal notes. A discretionary hyphen appears only at a line break. Japanese line breaking keeps common punctuation attached to adjacent text. Simple element, class and ID selectors can set alignment, family, weight, italics, visibility and page breaks. See [EPUB 3.3](https://www.w3.org/TR/epub-33/) for the underlying format.
 
-The reader keeps the current page and its two neighbors within a chapter. Each 684 × 1216 sheet takes 104,576 bytes before metadata. After publishing a page, the Books worker prepares the middle of each sheet in the panel’s scan order. These three extra buffers use up to 274,968 bytes. The reader still draws the bookmark, progress, controls and footer on every turn. It checks the actual page pixels before reusing a buffer. A changed passage, an overlay or a picture in Night mode uses ordinary rotation. Crossing a chapter boundary requires opening and laying out another section. Use **Settings → Clean screen** to clear ghosting. The book view ignores unrelated radio updates.
+The reader keeps the current page and its two neighbors within a chapter. Each 684 × 1216 sheet takes 104,576 bytes before metadata. After publishing a page, the Books worker prepares the middle of each sheet in the panel’s scan order. These three extra buffers use up to 274,968 bytes. The reader still draws the bookmark, progress, controls and footer on every turn. It checks the actual page pixels before reusing a buffer. A changed passage, an overlay or a picture in Night mode uses ordinary rotation. Crossing a chapter boundary requires opening and laying out another section. Use **Settings → Clear screen** to clear ghosting. The book view ignores unrelated radio updates.
 
 PNG scanlines and baseline JPEG blocks are reduced into a page-sized buffer, composited on paper and dithered with serpentine error diffusion. An image may occupy an entire spine entry. The reader accepts up to 2 MiB per image and up to 4,096 pixels in either dimension. Progressive JPEG and first-frame GIF decoding use a full raster and are limited to 800,000 source pixels. Unsupported pictures use alternate text when present. The folder limit is 4,096 entries, the archive limit is 10,000 members and the maximum expanded chapter markup is 1.5 MiB.
 

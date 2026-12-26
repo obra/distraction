@@ -584,7 +584,7 @@ void bookPage(Panel& p, const books::View& view, const Snapshot& state, bool pag
         p.sheet(*view.sheet,first,first,end-first);
         using books::Bounds;
         auto label = [&](Bounds b, const std::string& name, bool strong) {
-            p.type(strong ? SmallBold() : Label(),b.x+4,b.y+b.h/2+10,name,b.w-8,true);
+            p.type(Sans(books::sizes[3],strong),b.x+4,b.y+b.h/2+10,name,b.w-8,true);
         };
         auto target = [&](Bounds b, Op op, size_t index) { area(op,b.x,b.y,b.w,b.h,index); };
         Page::draw(p,view,view.error,first,end,label,target);
@@ -611,7 +611,7 @@ void bookPage(Panel& p, const books::View& view, const Snapshot& state, bool pag
     p.type(Serif(35,true),nav::parentWidth,52,"Books",nav::width-2*nav::parentWidth,true);
     if (shelf && (!state.readOnly || view.card)) link(Op::Refresh,"Rescan",512,0,155);
     else if (view.mode==Mode::Menu) link(Op::Read,"Close",512,0,155);
-    p.fill(36,102,612,3);
+    p.fill(nav::inset,nav::bar-4,nav::width-2*nav::inset,2);
     if (view.mode == Mode::Menu) {
         p.type(Label(),36,166,"NOW READING",260);
         p.type(Label(),316,166,"Chapter "+number(view.section,view.sections),332,true);
@@ -630,7 +630,7 @@ void bookPage(Panel& p, const books::View& view, const Snapshot& state, bool pag
             y += 102;
         });
         p.type(Label(),36,1090,view.error.empty() ? "Turn pages with the side keys or tap the edges." : view.error,612,true);
-        if (!state.readOnly) p.type(Label(),36,1138,"Tap the page number to clean the screen.",612,true);
+        if (!state.readOnly) p.type(Label(),36,1138,"Tap the page number to clear the screen.",612,true);
         return;
     }
     auto title = shelf ? (view.folder.empty() ? "Library" : view.folder.substr(0,view.folder.size()-1)) :
@@ -666,8 +666,8 @@ void bookPage(Panel& p, const books::View& view, const Snapshot& state, bool pag
     else if (view.mode == Mode::Fonts) p.type(Label(),36,1068,"Add TTF or OTF files in /Fonts on your card.",612,true);
     else if (shelf && !view.card) p.type(Label(),36,1068,"Add EPUBs on a microSD card.",612,true);
     else if (shelf && view.canReceive) {
-        p.type(Label(),36,1068,"Read sample",288,true);
-        p.type(Label(),360,1068,"Taildrop",288,true);
+        p.type(Sans(books::sizes[3],true),36,1068,"Read sample",288,true);
+        p.type(Sans(books::sizes[3],true),360,1068,"Receive files",288,true);
         area(Op::Sample,36,1029,288,58);
         area(Op::Receive,360,1029,288,58);
     } else if (shelf) link(Op::Sample,"Read sample",234,1031,216);
@@ -682,6 +682,7 @@ struct EditionPanel {
     void disclosure(int x,int y) { nav::chevron(panel,x,y,true); }
     void selection(int y,int height) { panel.fill(5,y+10,5,height-20); }
     void chevron(int y) { nav::chevron(panel,nav::width-nav::inset-18,y,true); }
+    void bookmark(int y,bool marked) { nav::bookmark(panel,nav::width-nav::inset-14,y,marked); }
     void rule(int y) { panel.fill(20,y,644,1); }
     void text(const plus_font::Font& face, int x, int y, const std::string& label, int width) {
         panel.type(face,x,y,label,width);
@@ -872,13 +873,17 @@ void editionPage(Panel& p, const Issue& issue, bool online, SectionIndex& index,
             std::erase_if(p.controls,[](const Button& button) { return button.height<=0; });
         }
         if (bars.header) {
-            p.type(SmallBold(),504,49,"Aa",80,true);
+            p.type(Sans(books::sizes[3],true),504,49,"Aa",80,true);
             p.controls.push_back({500,0,88,78,Action::Typography,{}});
             p.controls.back().book = {books::Op::Type};
         }
     }
     auto link = [&](News action, const std::string& label, int x, int y, int width, bool solid = false, size_t value = 0) {
         if (x==0 && y==0) nav::parent(p,label);
+        else if (action==News::Budget || action==News::Unread || action==News::All ||
+                 action==News::Inbox || action==News::Feeds || action==News::Saved ||
+                 action==News::Paper || action==News::Stories)
+            nav::choice(p,x,y,width,80,label,solid);
         else {
             if (solid) p.fill(x, y+4, width, 72);
             p.type(Sans(books::sizes[3],true), x+4, y+49, label, width-8, true, !solid);
@@ -896,10 +901,9 @@ void editionPage(Panel& p, const Issue& issue, bool online, SectionIndex& index,
     auto notice = issue.busy ? "Loading..." : !issue.error.empty() ? issue.error : "";
     if (issue.storage) {
         const auto& info = issue.offline;
-        link(News::Back,"Back",0,0,nav::parentWidth);
-        p.type(Title(), 170, 69, "Edition", 344, true);
-        p.fill(36,101,612,4);
-        p.type(Label(),36,172,"SYNC");
+        link(News::Back,"Edition",0,0,nav::parentWidth);
+        p.type(Serif(35,true),nav::parentWidth,52,"Sync",nav::width-2*nav::parentWidth,true);
+        p.fill(nav::inset,nav::bar-4,nav::width-2*nav::inset,2);
         p.type(Title(),35,251,std::to_string(info.available)+(info.available == 1 ? " post" : " posts"));
         auto used = (info.bytes+1048575)/1048576;
         auto amount = info.budget ? std::to_string(used)+" of "+std::to_string(info.budget)+" MiB used" : "Sync off";
@@ -910,7 +914,7 @@ void editionPage(Panel& p, const Issue& issue, bool online, SectionIndex& index,
         p.type(Label(),36,426,"STORAGE   /   MiB");
         if (info.card && !readOnly) {
             int x = 36;
-            for (auto mib : {0u,16u,32u,64u,128u,256u}) {
+            for (auto mib : {16u,32u,64u,128u,256u,0u}) {
                 link(News::Budget,mib ? std::to_string(mib) : "Off",x,452,102,mib == info.budget,mib);
                 x += 102;
             }
@@ -1105,8 +1109,10 @@ void editionPage(Panel& p, const Issue& issue, bool online, SectionIndex& index,
             p.type(Bold(), 36, 246, issue.stories[issue.group].title);
         } else {
             p.type(Bold(), 36, 264, issue.name, 350);
-            link(News::Unread, "Unread", 402, 212, 143, !issue.all);
-            link(News::All, "All", 545, 212, 103, issue.all);
+            edition_ui::filters(issue,[&](News action,const char* label,bool selected) {
+                if (action==News::Unread) link(action,label,402,212,143,selected);
+                else link(action,label,545,212,103,selected);
+            });
         }
         int y = 301;
         auto& list = issue.rows();
@@ -1125,7 +1131,6 @@ void editionPage(Panel& p, const Issue& issue, bool online, SectionIndex& index,
         if (list.empty() && (notice.empty() || (issue.local && issue.error.empty()))) {
             p.type(Title(), 36, 535, issue.scope == "sources" ? "Sources not synced yet" : issue.all ? "Nothing here yet" : "All caught up", 612, true);
             if (issue.nextFeed != std::string::npos) link(News::NextFeed, "Next unread feed", 136, 612, 412, true);
-            if (!issue.all) link(News::All, "Browse all articles", 136, 712, 412);
         }
     }
     p.fill(36, 1060, 612, 2);
@@ -1141,7 +1146,7 @@ void editionPage(Panel& p, const Issue& issue, bool online, SectionIndex& index,
 constexpr LightControl lightScale{Screen::width,142,20};
 
 void lightControl(Panel& panel, Action action, const char* title, int value, int y) {
-    panel.type(Bold(), 36, y, title, 356);
+    panel.type(Book(), 36, y, title, 356);
     auto label = value || action == Action::Warmth ? std::to_string(value) + "%" : "Off";
     int width = plus_font::MeasureText(Label(),label.data(),label.size()).width;
     panel.type(Label(), 648-width, y, label, width);
@@ -1152,7 +1157,8 @@ void lightControl(Panel& panel, Action action, const char* title, int value, int
 }
 
 void settingsPage(Panel& panel, const Snapshot& state, DeviceSettings settings, DisplaySettings display, bool failed) {
-    panel.type(Bold(),180,53,"Settings",324,true);
+    panel.type(Serif(35,true),nav::parentWidth,52,"Settings",nav::width-2*nav::parentWidth,true);
+    panel.fill(nav::inset,nav::bar-4,nav::width-2*nav::inset,2);
     auto toggle = [&](int x, int y, const char* name, bool enabled, Action action) {
         nav::toggle(panel,x,y+39,299,name,enabled);
         panel.controls.push_back({x,y,299,78,action,{}});
@@ -1162,7 +1168,7 @@ void settingsPage(Panel& panel, const Snapshot& state, DeviceSettings settings, 
     panel.fill(36, 162, 612, 2);
     lightControl(panel, Action::Brightness, "Brightness", settings.brightness, 202);
     lightControl(panel, Action::Warmth, "Warmth", settings.warmth, 333);
-    panel.type(Bold(), 36, 467, "Full refresh every");
+    panel.type(Book(), 36, 467, "Full refresh every");
     auto count = display.interval;
     auto cadence = !count ? "Automatic" : count==1 ? "Every change" : std::to_string(count)+" changes";
     panel.type(Label(), 442, 467, cadence, 206, true);
@@ -1172,7 +1178,7 @@ void settingsPage(Panel& panel, const Snapshot& state, DeviceSettings settings, 
                 x, 479, 102, std::to_string(n), n==count);
         x += 102;
     }
-    panel.type(Bold(), 36, 595, "Sleep after");
+    panel.type(Book(), 36, 595, "Sleep after");
     x = 36;
     for (unsigned minutes : sleepOptions) {
         setting(panel, Action::Timeout, minutes ? std::to_string(minutes)+" min" : "Never",
@@ -1190,7 +1196,7 @@ void settingsPage(Panel& panel, const Snapshot& state, DeviceSettings settings, 
     toggle(349,697,"Taildrop",state.taildrop,Action::Taildrop);
     auto row = [&](Action what, int y, const char* title, const std::string& detail) {
         panel.fill(36, y, 612, 1);
-        panel.type(Book(), 36, y+58, title, 264);
+        panel.type(Book(), 36, y+58, title, detail.empty() ? 536 : 264);
         panel.type(Label(), 308, y+55, detail, 280);
         nav::chevron(panel,627,y+47,true);
         panel.controls.push_back({24,y,636,94,what,{}});
@@ -1202,10 +1208,13 @@ void settingsPage(Panel& panel, const Snapshot& state, DeviceSettings settings, 
         panel.type(Label(), 36, 1030, "Could not apply or save settings.", 612, true);
 #ifdef EVENER_TRIAL
     else if (!state.reading || !state.reading->busy)
-        row(Action::CrossPoint, 975, "CrossPoint", "Restart options");
+        row(Action::CrossPoint, 975, "Open CrossPoint", "");
 #endif
-    panel.button(Action::CleanScreen, "Clean screen", 36, 1074, 295, 90);
-    panel.button(Action::Standby, "Sleep now", 353, 1074, 295, 90, true);
+    panel.fill(nav::inset,readingFooter,nav::width-2*nav::inset,2);
+    panel.type(Sans(books::sizes[3],true),36,readingFooter+49,"Clear screen",288);
+    panel.type(Sans(books::sizes[3],true),464,readingFooter+49,"Sleep",204,true);
+    panel.controls.push_back({0,readingFooter,324,80,Action::CleanScreen,{}});
+    panel.controls.push_back({444,readingFooter,240,80,Action::Standby,{}});
 }
 
 void hubsPage(Panel& panel, const Snapshot& state, bool online, const std::string& removing) {
@@ -1463,7 +1472,7 @@ void Screen::compose(const plus_font::Font& font, uint8_t* pixels, const Snapsho
         panel.type(Book(), 36, 390, "in CrossPoint and tap Open Evener.");
         panel.type(Bold(), 36, 522, "Unsent drafts will be lost.");
         panel.type(Book(), 36, 583, "Wi-Fi and Hub pairings stay saved.");
-        panel.type(Label(), 36, 922, "To keep Evener running, choose Sleep now");
+        panel.type(Label(), 36, 922, "To keep Evener running, choose Sleep");
         panel.type(Label(), 36, 960, "in Settings or tap the power button.");
         panel.button(Action::Settings, "Cancel", 36, 1074, 260, 90, true);
         if (!view || !view->busy) panel.button(Action::RestartCrossPoint, "Restart", 320, 1074, 328, 90);

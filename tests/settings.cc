@@ -129,6 +129,10 @@ void deviceSettings(const plus_font::Font& font) {
         assert(false && "Missing settings action");
     };
     tap(Action::Settings);
+    draw();
+    assert(screen.touch(100,Screen::height-32,profile)==Action::CleanScreen);
+    draw();
+    assert(screen.touch(Screen::width-68,Screen::height-32,profile)==Action::Standby);
     tap(Action::Immersive);
     state.immersive=true;
     auto beforeMode = pixels;

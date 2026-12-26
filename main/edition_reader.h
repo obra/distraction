@@ -156,7 +156,7 @@ inline void briefs(auto view,const Issue& issue,const std::vector<Brief>& parts)
     for (const auto& part:parts) {
         const auto& story=issue.paper->sections[part.row];
         int start=y;
-        view.rule(y);
+        if (y!=top) view.rule(y);
         y+=line;
         view.text(Serif(heading,true),margin,y,story.title,column);
         for (const auto& text:part.lines) {
@@ -182,6 +182,13 @@ inline void briefs(auto view,const Issue& issue,const std::vector<Brief>& parts)
             view.row(start,y-start,{story.topicID ? News::Topic : News::Sources,part.row});
         }
     }
+}
+
+// Both filters keep the reader in the current stream. Give each a fixed
+// target so the same tap never alternates between two different commands.
+inline void filters(const Issue& issue,auto choice) {
+    choice(News::Unread,"Unread",!issue.all);
+    choice(News::All,"All",issue.all);
 }
 
 struct Heading {
@@ -245,7 +252,8 @@ inline void menu(auto view,const Issue& issue,bool online,bool readOnly) {
         view.rule(y);
         int baseline=y+menuRow/2+heading/3;
         view.text(Serif(heading,true),margin,baseline,label,column-40);
-        view.chevron(y+menuRow/2);
+        if (action==News::Save) view.bookmark(y+menuRow/2,issue.article->saved);
+        else if (action!=News::ReadNext || !issue.front) view.chevron(y+menuRow/2);
         view.row(y,menuRow,{action});
         y+=menuRow;
     };
@@ -291,7 +299,7 @@ inline Pager list(auto view,const Issue& issue,bool online) {
         int row=int(i-issue.offset);
         int y=top+(footer-top)*row/int(count);
         int bottom=top+(footer-top)*(row+1)/int(count);
-        view.rule(y);
+        if (y!=top) view.rule(y);
         if (sources) {
             const auto& credit=issue.brief()->credits[i];
             view.text(Sans(small,true),margin,y+line,credit.outlet,column);
