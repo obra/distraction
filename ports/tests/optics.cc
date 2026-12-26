@@ -95,6 +95,8 @@ struct Trial {
     Pages pages{};
     unsigned serial=0,displayed=0,sinceClear=0;
     int current=-1;
+    int staged=-1;
+    bool hit=false;
     bool gray=false,stopped=false;
     uint64_t start=now(),last=start;
 
@@ -118,11 +120,31 @@ struct Trial {
         return true;
     }
 
+    void discard() {
+        staged=-1;
+        a4::reading.transfer=a4::Reading::Transfer::Normal;
+    }
+
+    bool stage(unsigned id) {
+        if (!gray || current<0 || id>=pages.size() || int(id)==current || staged>=0 ||
+            sinceClear>=9 || a4::reading.pending || !a4::reading.confirmed) return false;
+#ifdef ESP_PLATFORM
+        auto& page=*pages[id];
+        clear();
+        pagePixels(page.ink.data(),page.gray.data(),0,0,height);
+        if (!stageGrayPage()) return false;
+#endif
+        staged=id;
+        return true;
+    }
+
     bool show(unsigned id,bool reference) {
         if (id>=pages.size() || !pages[id] || displayed>=400 ||
             (!reference && (current<0 || int(id)==current))) return false;
         auto& state=a4::reading;
         if (!service()) return false;
+        hit=!reference && int(id)==staged;
+        if (!hit) discard();
 #ifdef ESP_PLATFORM
         auto& page=*pages[id];
         if (reference) {
@@ -130,14 +152,18 @@ struct Trial {
             present(true);
             if (!state.confirmed || !service()) return false;
         }
-        clear();
-        pagePixels(page.ink.data(),gray ? page.gray.data() : nullptr,0,0,height);
+        if (!hit) {
+            clear();
+            pagePixels(page.ink.data(),gray ? page.gray.data() : nullptr,0,0,height);
+        }
         present(reference,10,nullptr,nullptr,true);
+        if (hit && state.transfer!=a4::Reading::Transfer::Normal) return false;
 #else
         ++ticks;
         state.pending=!reference && state.enabled && sinceClear<9;
         state.since=ticks;
 #endif
+        discard();
         sinceClear=reference || sinceClear>=9 ? 0 : sinceClear+1;
         current=id;
         ++displayed;
@@ -166,6 +192,7 @@ struct Trial {
         }
         if (seq!=serial+1 || seq>1000) return false;
         auto begin=now();
+        hit=false;
         unsigned a,b,n,gap;
         if (line.starts_with("waveform ")) {
             line.remove_prefix(9);
@@ -175,12 +202,16 @@ struct Trial {
             if (b && !allowed) return false;
             if ((!pages[0] || gray!=bool(a)) && !prepare(pages,a)) return false;
             gray=a;
+            discard();
             current=-1;
             a4::reading.pending=false;
             a4::reading.enabled=b!=0 && b!=17;
             a4::reading.previewFrames=b;
             a4::reading.delayMs=gap;
             a4::shortGray=b==17;
+        } else if (line.starts_with("stage ")) {
+            line.remove_prefix(6);
+            if (!number(a) || !line.empty() || !stage(a)) return false;
         } else if (line.starts_with("reference ") || line.starts_with("turn ")) {
             bool reference=line.front()=='r';
             line.remove_prefix(reference ? 10 : 5);
@@ -201,8 +232,8 @@ struct Trial {
         } else return false;
         ++serial;
         last=now();
-        std::printf("LAB %u ok page=%d drives=%u pending=%d ms=%u\n",serial,current,displayed,
-                    int(a4::reading.pending),unsigned(last-begin));
+        std::printf("LAB %u ok page=%d drives=%u pending=%d ms=%u hit=%d\n",serial,current,displayed,
+                    int(a4::reading.pending),unsigned(last-begin),int(hit));
         return true;
     }
 };

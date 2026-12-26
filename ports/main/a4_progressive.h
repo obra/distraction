@@ -25,6 +25,15 @@ struct Reading {
     unsigned delayMs=80;
     unsigned previewFrames=0;
     bool enabled=true;
+#ifdef EEGO_A4_OPTICS
+    enum class Transfer { Normal, Loading, Ready };
+    Transfer transfer=Transfer::Normal;
+    bool loading() const { return transfer==Transfer::Loading; }
+    bool handlesGray() const { return enabled || transfer!=Transfer::Normal; }
+#else
+    bool loading() const { return false; }
+    bool handlesGray() const { return enabled; }
+#endif
 
     bool due(uint32_t now) const {
         // Give a fresh gesture a chance to preempt refinement, including
@@ -35,6 +44,9 @@ struct Reading {
     // Interval 0 selects 0x22 for DTM1 alone (black) and 0x23 for
     // DTM2 alone (gray). In a preview the gray slot can finish an erase.
     std::array<uint8_t,49> waveform(bool gray,unsigned reg) const {
+#ifdef EEGO_A4_OPTICS
+        if (!enabled) return transition(true,reg);
+#endif
         uint8_t preview=previewFrames ? previewFrames : gray ? 12 : 8;
         uint8_t rest=(gray ? 24 : monoFrames)-preview;
         // A replacement may owe more white frames than its new ink needs.
@@ -67,6 +79,12 @@ struct Reading {
     Plan plan(Target page,History history,unsigned at) const {
         uint32_t base=word(page.base+at);
         uint32_t edge=page.edge ? word(page.edge+at) : 0;
+#ifdef EEGO_A4_OPTICS
+        if (!enabled) {
+            auto bits=grayTransition(base,edge,word(history.white+at),word(history.middle+at));
+            return {bits.high,bits.low,bits.white,edge,0};
+        }
+#endif
         uint32_t white=base & ~edge;
         uint32_t held=page.edge ? edge & word(history.middle+at) : 0;
         uint32_t owed=pending ? white & word(history.erasing+at) : 0;
@@ -76,9 +94,7 @@ struct Reading {
         return {~(white | held) | erased,erased | owed,white,held,erased};
     }
 
-    // Send the same selectors in two planes. Recompute the prediction after
-    // BUSY so a failed operation cannot publish a page that never arrived.
-    void drive(auto& bus,Target page,History history,auto refresh) {
+    void upload(auto& bus,Target page,History history) {
         for (bool low:{false,true}) {
             bus.cmd(low ? 0x13 : 0x10);
             auto&& txn=bus.beginTxn();
@@ -101,6 +117,21 @@ struct Reading {
             auto record=waveform(page.edge!=nullptr,i);
             bus.cmdData(0x20+i,record.data(),record.size());
         }
+    }
+
+    // The controller retains RAM across idle power-off. Only a confirmed
+    // refresh may publish the new history, even when both planes are ready.
+    void drive(auto& bus,Target page,History history,auto refresh) {
+#ifdef EEGO_A4_OPTICS
+        if (transfer!=Transfer::Ready) upload(bus,page,history);
+        if (loading()) {
+            transfer=Transfer::Ready;
+            return;
+        }
+        transfer=Transfer::Normal;
+#else
+        upload(bus,page,history);
+#endif
         refresh();
         if (!confirmed) {
             pending=false;
@@ -114,7 +145,7 @@ struct Reading {
             if (page.edge) std::memcpy(history.middle+at,&bits.middle,4);
             std::memcpy(history.erasing+at,&bits.erasing,4);
         }
-        pending=!refining && remaining;
+        pending=enabled && !refining && remaining;
     }
 };
 

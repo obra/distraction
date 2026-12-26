@@ -112,6 +112,21 @@ class Registration(unittest.TestCase):
 
 
 class Protocol(unittest.TestCase):
+    def test_prefetch_never_turns_the_page(self):
+        with transport(None) as streams:
+            link = Link(streams, 'simulator', lambda **kw: None)
+            for first in (0, 8, 17):
+                link.send(f'waveform 1 {first} 80', -1)
+                baseline = link.send('reference 1', 1)
+                staged = link.send('stage 0', 1)
+                self.assertEqual(baseline['drives'], staged['drives'])
+                link.send('idle', 1)
+                self.assertEqual(link.send('turn 0', 0)['hit'], '1')
+                link.send('idle', 0)
+                link.send('stage 1', 0)
+                self.assertEqual(link.send('turn 2', 2)['hit'], '0')
+            link.send('finish')
+
     def test_real_desktop_commands(self):
         with patch('run.still', side_effect=AssertionError), transport(None) as streams:
             link = Link(streams, 'simulator', lambda **kw: None)
@@ -128,7 +143,10 @@ class Protocol(unittest.TestCase):
         def run(lines):
             return subprocess.run([BUILD/'a4-optics'], input=lines, text=True,
                                   capture_output=True, check=True, timeout=5).stdout
-        for invalid in ('lab 1 waveform 1 19 80', 'lab 1 waveform 0 14 80',
+        setup = 'lab 1 waveform 1 8 80\nlab 2 reference 0\n'
+        for invalid in ('lab 1 stage 1', setup+'lab 3 stage 0',
+                        setup+'lab 3 turn 1\nlab 4 stage 2',
+                        'lab 1 waveform 1 19 80', 'lab 1 waveform 0 14 80',
                         'lab 1 waveform 1 12 1000', 'lab 1 turn 0', 'lab 1 idle junk',
                         'lab 2 finish', 'lab 1 waveform 1 12 80\nlab 1 reference 1',
                         'lab 1 waveform 0 6 80\nlab 2 reference 99', 'x'*70):

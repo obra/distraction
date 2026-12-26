@@ -125,9 +125,9 @@
 @@ -673,2 +730,17 @@
        for (size_t i = 0; i < n; ++i) _grayMsb[i] &= static_cast<uint8_t>(~_grayLsb[i]);
 +#ifdef EEGO_A4_PROGRESSIVE
-+    if (a4::reading.enabled && _readerRefresh && _gray3HistoryValid && _gray3Session && !_cleanupPage && !_darkBackground &&
++    if (a4::reading.handlesGray() && _readerRefresh && _gray3HistoryValid && _gray3Session && !_cleanupPage && !_darkBackground &&
 +        !_fullTone && !_gray3Light) {
-+      ensurePowerOn(bus);
++      if (!a4::reading.loading()) ensurePowerOn(bus);
 +      a4::reading.drive(bus, {_grayBase, _grayMsb}, {_gray3White, _gray3Middle, _gray3Code},
 +                        [&] { refresh(bus, nullptr, true); });
 +      _basePending = false;

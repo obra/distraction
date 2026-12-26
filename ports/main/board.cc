@@ -396,6 +396,17 @@ static void displayPage(Display::RefreshMode mode,bool turn,void (*prepare)(void
 }
 #endif
 
+#ifdef EEGO_A4_OPTICS
+bool stageGrayPage() {
+    auto& state=a4::reading;
+    if (!grayPage || !panel.canUpdateGrayscaleWindow() || state.pending || !state.confirmed)
+        return false;
+    state.transfer=a4::Reading::Transfer::Loading;
+    displayPage(Display::FAST_REFRESH,true,nullptr,nullptr);
+    return state.confirmed && state.transfer==a4::Reading::Transfer::Ready;
+}
+#endif
+
 #ifdef EEGO_A4_PROGRESSIVE
 void refinePage() {
     auto& state=a4::reading;

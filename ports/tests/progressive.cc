@@ -18,8 +18,9 @@ struct Panel {
     Plane high{},low{};
     std::array<std::array<uint8_t,49>,5> lut{};
     uint8_t command=0;
-    unsigned offset=0;
+    unsigned offset=0,transfers=0;
     void cmd(uint8_t c) {
+        ++transfers;
         assert(c==0x10 || c==0x13);
         if (command) assert(offset==600*96);
         command=c;
@@ -177,7 +178,46 @@ std::vector<Page> pages(bool gray) {
 }
 }
 
+static void checkStaging() {
+    for (unsigned first:{0,8,17}) {
+        for (bool success:{true,false}) {
+            Simulation sim(true);
+            auto& reader=sim.reader;
+            reader.previewFrames=first;
+            reader.enabled=first==8;
+            a4::shortGray=first==17;
+            Page page;
+            page.base[0]=0x7f;
+            page.edge[0]=0x40;
+            sim.white[0]=0xdf;
+            a4::Target target{page.base.data(),page.edge.data()};
+            a4::History history{sim.white.data(),sim.middle.data(),sim.owed.data()};
+            reader.transfer=a4::Reading::Transfer::Loading;
+            reader.drive(sim.bus,target,history,[]{ assert(false); });
+            assert(reader.transfer==a4::Reading::Transfer::Ready && !reader.pending);
+            assert(sim.white[0]==0xdf && !sim.middle[0] && !sim.owed[0]);
+            assert(sim.bus.high[0]==(first==8 ? 0xe0 : 0xa0));
+            assert(sim.bus.low[0]==(first==8 ? 0x20 : 0x60));
+            assert(sim.bus.lut[0][1]==(first ? first : 24));
+            unsigned triggers=0;
+            reader.drive(sim.bus,target,history,[&] {
+                assert(sim.white[0]==0xdf && !sim.middle[0] && !sim.owed[0]);
+                reader.confirmed=success;
+                ++triggers;
+            });
+            assert(sim.bus.transfers==2 && triggers==1);
+            assert(reader.transfer==a4::Reading::Transfer::Normal);
+            assert(reader.pending==(success && first==8));
+            assert(sim.white[0]==(success ? 0x3f : 0xdf));
+            assert(sim.middle[0]==(success && first!=8 ? 0x40 : 0));
+            assert(sim.owed[0]==(reader.pending ? 0x20 : 0));
+        }
+    }
+    a4::shortGray=false;
+}
+
 int main() {
+    checkStaging();
     checkGrayPulses();
     for (bool gray:{false,true}) {
         auto samples=pages(gray);

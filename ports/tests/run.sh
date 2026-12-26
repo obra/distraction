@@ -40,7 +40,7 @@ case "${BOARD:-a4}" in
             ports/tests/glyphs.cc $layout main/generated/railway.cc "$font/plus_font.cc" build-host/codec.o \
             "$sodium/lib/libsodium.a" -o build-host/glyphs-test
         build-host/glyphs-test
-        c++ $flags -O2 $target -I ports/main -I "$sodium/include" -I main -I main/books -I "$font/include" \
+        c++ $flags -O2 $target -DEEGO_A4_OPTICS=1 -I ports/main -I "$sodium/include" -I main -I main/books -I "$font/include" \
             ports/tests/progressive.cc $layout main/generated/railway.cc "$font/plus_font.cc" build-host/codec.o \
             "$sodium/lib/libsodium.a" -o build-host/a4-simulator
         build-host/a4-simulator
