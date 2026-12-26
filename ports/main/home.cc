@@ -31,7 +31,12 @@ void Desk::home() {
             passage.clear();
             earlier.clear();
             switch (to) {
-            case Destination::Books: show(View::Library); break;
+            case Destination::Books:
+                show(View::Library);
+                if (resumeBook && !bookView.rows.empty() && bookView.rows.front().recent &&
+                    bookView.rows.front().title==recentBook.title)
+                    bookAction(books::Op::Select,0);
+                break;
             case Destination::Edition: show(View::Edition); break;
             case Destination::Evener: show(View::Evener); break;
             case Destination::Settings: show(View::Settings); break;

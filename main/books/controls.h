@@ -45,19 +45,7 @@ struct ReadingPage {
             button(view.canReturn ? Op::Return : Op::Shelf,0,left,"");
             label({left,0,mark-left,header},notice.empty() ? (view.page || view.section ? view.chapter : view.title) : notice,false);
             button(Op::ToggleMark,mark,type,"");
-            int x = (mark+type)/2-12;
-            panel.fill(x,16,24,view.marked ? 23 : 3);
-            panel.fill(x,16,3,33);
-            panel.fill(x+21,16,3,33);
-            for (int i=0; i<11; ++i) {
-                if (view.marked) {
-                    panel.fill(x,39+i,12-i,1);
-                    panel.fill(x+12+i,39+i,12-i,1);
-                } else {
-                    panel.fill(x+10-i,39+i,3,1);
-                    panel.fill(x+11+i,39+i,3,1);
-                }
-            }
+            evener::nav::bookmark(panel,(mark+type)/2,evener::nav::bar/2,view.marked);
             button(Op::Type,type,menu,"Aa");
             button(Op::Menu,menu,width,"");
             evener::nav::menu(panel);

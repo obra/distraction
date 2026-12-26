@@ -84,6 +84,8 @@ void Desk::show(View target) {
     note.clear();
     if (view==View::Books && target!=View::Books) bookmark();
 #if FREEINK_DEVICE_EEGO_A4
+    if (target==View::Home && (view==View::Books || view==View::Library))
+        resumeBook=view==View::Books && bookView.sheet;
     if (target==View::Edition && edition) edition->openPaper();
     if (view==View::Edition && target!=view && edition) edition->interrupt();
     if (edition && (target==View::Evener || target==View::Files || target==View::Network ||
@@ -947,7 +949,8 @@ void Desk::draw() {
             int y=92+int(i-begin)*94;
             bool active=focus==i;
 #if FREEINK_DEVICE_EEGO_A4
-            if (menu || bookList()) nav::chevron(screen,screen.width-42,y+47,true);
+            if (row.bookmark) nav::bookmark(screen,screen.width-42,y+47,bookView.marked);
+            else if (menu || bookList()) nav::chevron(screen,screen.width-42,y+47,true);
             if (active && (!menu || focus)) screen.fill(9,y+13,5,65);
             if (i>begin) screen.fill(24,y-1,screen.width-48,1);
             active=false;
@@ -983,7 +986,7 @@ void Desk::draw() {
         if (previous || more) {
             auto current=bookList() ? bookView.offset : focus;
             auto count=bookList() ? bookView.total : items.size();
-            screen.button({w,y,w,76,std::to_string(current/6+1)+" / "+std::to_string((count+5)/6)},false);
+            screen.text(Sans(labelSize),w,y+47,std::to_string(current/6+1)+" / "+std::to_string((count+5)/6),w,true);
         }
     } else if (!url.empty()) screen.button({2*w,y,w,76,items.front().title},false);
 #endif

@@ -531,7 +531,7 @@ void bookPage(Panel& p, const books::View& view, const Snapshot& state, bool pag
     };
     auto link = [&](Op op, const std::string& title, int x, int y, int w, bool selected = false, size_t index = 0) {
         if (selected) p.fill(x,y+4,w,72);
-        p.type(Label(),x+4,y+49,title,w-8,true,!selected);
+        p.type(Sans(books::sizes[3],true),x+4,y+49,title,w-8,true,!selected);
         area(op,x,y,w,80,index);
     };
     auto number = [](size_t i, size_t count) {
@@ -589,7 +589,7 @@ void bookPage(Panel& p, const books::View& view, const Snapshot& state, bool pag
         Page::draw(p,view,view.error,first,end,label,target);
         if (!bars.footer) return;
         auto b = Page::number;
-        p.controls.push_back({b.x,b.y,b.w,b.h,Action::CleanScreen,{}});
+        if (!state.readOnly) p.controls.push_back({b.x,b.y,b.w,b.h,Action::CleanScreen,{}});
         return;
     }
     if (view.opening) {
@@ -608,7 +608,7 @@ void bookPage(Panel& p, const books::View& view, const Snapshot& state, bool pag
         area(shelf ? Op::Parent : view.mode==Mode::Fonts ? Op::Type : Op::Read,0,0,nav::parentWidth,nav::bar);
     }
     p.type(Serif(35,true),nav::parentWidth,52,"Books",nav::width-2*nav::parentWidth,true);
-    if (shelf) link(Op::Refresh,"Rescan",512,12,155);
+    if (shelf && (!state.readOnly || view.card)) link(Op::Refresh,"Rescan",512,0,155);
     else if (view.mode==Mode::Menu) link(Op::Read,"Close",512,0,155);
     p.fill(36,102,612,3);
     if (view.mode == Mode::Menu) {
@@ -622,13 +622,14 @@ void bookPage(Panel& p, const books::View& view, const Snapshot& state, bool pag
         int y = 424;
         books::menuItems(view,[&](Op op, const char* name) {
             p.type(Bold(),48,y+64,name,545);
-            nav::chevron(p,617,y+51,true);
+            if (op==Op::ToggleMark) nav::bookmark(p,622,y+51,view.marked);
+            else nav::chevron(p,617,y+51,true);
             p.fill(36,y+101,612,1);
             area(op,24,y,636,102);
             y += 102;
         });
         p.type(Label(),36,1090,view.error.empty() ? "Turn pages with the side keys or tap the edges." : view.error,612,true);
-        p.type(Label(),36,1138,"Tap the page number to clean the screen.",612,true);
+        if (!state.readOnly) p.type(Label(),36,1138,"Tap the page number to clean the screen.",612,true);
         return;
     }
     auto title = shelf ? (view.folder.empty() ? "Library" : view.folder.substr(0,view.folder.size()-1)) :
@@ -649,8 +650,9 @@ void bookPage(Panel& p, const books::View& view, const Snapshot& state, bool pag
                 p.fill(40,y+39+j*17,6,10);
         } else p.type(Label(),36,y+77,std::to_string(view.offset+i+1),66,true);
         if (row.recent) p.fill(36,y,612,4);
-        p.type(Bold(),132,y+60,row.title,511);
-        p.type(Label(),132,y+102,row.detail,511);
+        p.type(Bold(),132,y+60,row.title,464);
+        p.type(Label(),132,y+102,row.detail,464);
+        nav::chevron(p,617,y+66,true);
         area(Op::Select,24,y,636,132,i);
         y += 132;
     }
@@ -671,7 +673,7 @@ void bookPage(Panel& p, const books::View& view, const Snapshot& state, bool pag
     p.fill(36,1087,612,2);
     if (view.previous) link(Op::Previous,"Previous",36,1101,186);
     if (view.next) link(Op::Next,"Next",462,1101,186);
-    if (view.total) p.type(Label(),225,1150,number(view.offset/6,(view.total+5)/6),234,true);
+    if (view.previous || view.next) p.type(Label(),225,1150,number(view.offset/6,(view.total+5)/6),234,true);
 }
 
 struct EditionPanel {

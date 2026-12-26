@@ -36,7 +36,7 @@ void Desk::bookAction(Op action,size_t index,std::span<const bool> turns) {
         if (bookView.mode!=Mode::Type) focus=0;
         if (bookView.mode==Mode::Reading) {
             if (view==View::Library) show(View::Books);
-            menu=false;
+            if (action!=Op::ToggleMark) menu=false;
             if (action==Op::Next || action==Op::Previous) saveAt=now+2000;
             else if (action!=Op::Read) bookmark();
         }
@@ -99,6 +99,7 @@ void Desk::bookMenu() {
     if (!menu) return;
     books::menuItems(bookView,[&](Op op,const char* label) {
         add(label,[this,op]{bookControl({op});},op==Op::Contents ? bookView.chapter : "");
+        items.back().bookmark=op==Op::ToggleMark;
     });
 }
 

@@ -67,6 +67,22 @@ inline void toggle(auto& panel, int x, int center, int width, const std::string&
     panel.text(Sans(size,true),x+size+15,center+size/3+1,name,width-size-15);
 }
 
+inline void bookmark(auto& panel, int centerX, int centerY, bool marked) {
+    int x = centerX-12, y = centerY-16;
+    panel.fill(x,y,24,marked ? 23 : 3);
+    panel.fill(x,y,3,33);
+    panel.fill(x+21,y,3,33);
+    for (int i=0; i<11; ++i) {
+        if (marked) {
+            panel.fill(x,y+23+i,12-i,1);
+            panel.fill(x+12+i,y+23+i,12-i,1);
+        } else {
+            panel.fill(x+10-i,y+23+i,3,1);
+            panel.fill(x+11+i,y+23+i,3,1);
+        }
+    }
+}
+
 inline void menu(auto& panel) {
     for (int i=-1;i<=1;++i) panel.fill((menuLeft+width)/2-18,bar/2-2+i*11,36,4);
 }

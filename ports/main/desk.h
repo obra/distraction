@@ -69,6 +69,7 @@ private:
     struct Item {
         std::string title, detail;
         std::function<void()> run;
+        bool bookmark=false;
     };
     Canvas screen;
     std::string root, title, note, ssid, typed, name, passage;
@@ -140,6 +141,7 @@ private:
     bool styleInput(pocketboard::Input input);
     void home();
     evener::Home::RecentBook recentBook;
+    bool resumeBook=false;
     std::vector<Hit> homeHits;
     bool homeFocus=false;
     std::vector<std::pair<Hit,evener::Request>> sessionHits;

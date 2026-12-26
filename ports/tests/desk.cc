@@ -929,6 +929,11 @@ static void exerciseBooks() {
     press({Key::Tap,510,32});
     assert(!reader.reading());
     snapshot("552book-menu");
+    auto unmarked=pixels;
+    row(2);
+    assert(!reader.reading() && pixels!=unmarked);
+    row(2);
+    assert(!reader.reading() && pixels==unmarked);
     press({Key::Back});
     assert(pixels==first);
     press({Key::Tap,68,32});
@@ -991,8 +996,15 @@ static void exerciseBooks() {
     assert(reader.reading() && pixels==linked);
     press({Key::Confirm});
     row(2);
+    assert(!reader.reading());
+    press({Key::Back});
     auto marked=pixels;
     assert(reader.reading() && marked!=linked);
+    press({Key::Confirm});
+    press({Key::Tap,50,30});
+    assert(!reader.reading());
+    press({Key::Tap,105,158});
+    assert(reader.reading() && pixels==marked);
     press({Key::Confirm});
     row(1);
     row(1);
