@@ -509,6 +509,10 @@ static void exercisePaper(uint16_t port,const std::string& root) {
     assert(offline.reading());
     tap({Key::Down});
     auto continued=pixels;
+    tap({Key::SwipeRight});
+    assert(offline.reading() && pixels!=continued);
+    tap({Key::SwipeLeft});
+    assert(offline.reading() && pixels==continued);
     tap({Key::Back});
     assert(!offline.reading());
     tap({Key::Tap,405,32}); // Full view
@@ -690,9 +694,11 @@ static void exerciseBooks() {
     assert(pixels==first);
     press({Key::Confirm});
     assert(!reader.paging() && !reader.input(skip));
+    assert(!reader.input({Key::SwipeLeft}));
     press({Key::Back});
     touch(page.sheet->pictures.front());
     assert(!reader.paging() && !reader.input(skip));
+    assert(!reader.input({Key::SwipeLeft}));
     assert(pixels!=first && pixels==source.act({Op::Illustration}).sheet->ink);
     press({Key::Tap,width/2,height/2});
     assert(pixels==first);
@@ -704,6 +710,10 @@ static void exerciseBooks() {
         samePage();
     }
     auto linked=pixels;
+    press({Key::SwipeRight});
+    assert(pixels!=linked);
+    press({Key::SwipeLeft});
+    assert(pixels==linked);
     touch(page.sheet->links.front());
     page=source.act({Op::Follow});
     assert(page.section==2 && page.canReturn);
@@ -740,7 +750,14 @@ static void exerciseBooks() {
     enter({Key::Back});
     selectRow(enter,1);
     assert(!reopened.reading());
+    auto shelfPage=pixels;
+    enter({Key::Down});
+    auto more=pixels;
+    assert(more!=shelfPage && !reopened.input({Key::Down}));
+    enter({Key::Up});
+    assert(pixels==shelfPage);
     enter({Key::Tap,width-50,height-40});
+    assert(pixels==more);
     selectRow(enter,0);
     assert(reopened.reading() && pixels==first);
     enter({Key::Down});
@@ -878,6 +895,10 @@ int main(int argc,char** argv) {
         selectRow(read,0);
         assert(quiet.reading());
         auto content=pixels;
+        read({Key::SwipeLeft});
+        assert(pixels!=content);
+        read({Key::SwipeRight});
+        assert(pixels==content);
         render("immersive");
         auto blank=[](int from,int to) {
             return std::all_of(pixels.begin()+from*width/8,pixels.begin()+to*width/8,[](auto v){return !v;});

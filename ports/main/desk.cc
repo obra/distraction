@@ -938,6 +938,10 @@ bool Desk::paging() {
 
 bool Desk::input(Input input) {
 #if FREEINK_DEVICE_EEGO_A4
+    if (input.key==Key::SwipeLeft || input.key==Key::SwipeRight) {
+        if (!paging()) return false;
+        input.key=input.key==Key::SwipeLeft ? Key::Down : Key::Up;
+    }
     if (input.turns.count) {
         if (!paging() || input.turns.count>PageTurns::capacity) return false;
         if (input.turns.count>1) {
@@ -1124,8 +1128,9 @@ bool Desk::dispatch(Input input) {
     }
 #if FREEINK_DEVICE_EEGO_A4
     if (bookList()) {
-        if (k==Key::Left || (k==Key::Up && !focus)) return bookMore(false);
-        if (k==Key::Right || (k==Key::Down && focus+1==items.size())) return bookMore(true);
+        // The A4 selects rows by touch. Its two side keys page the list.
+        if (k==Key::Left || k==Key::Up) return bookMore(false);
+        if (k==Key::Right || k==Key::Down) return bookMore(true);
     }
 #endif
     if (items.empty()) return false;

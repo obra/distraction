@@ -110,15 +110,17 @@ public:
 // until release even if the finger strays into a link or reverses direction.
 class Contact {
     Input start;
-    bool down=false, sliding=false, cancelled=false;
+    bool down=false, sliding=false, sideways=false, cancelled=false;
+    Key swipe=Key::None;
 public:
     Input update(int fingers,Input point) {
         if (!fingers) {
-            auto event=sliding ? Input{Key::Release} : cancelled ? Input{} : start;
+            auto event=sliding ? Input{Key::Release} : cancelled ? Input{} :
+                       sideways ? Input{swipe} : start;
             *this={};
             return event;
         }
-        if (fingers!=1 || point.key==Key::None) cancelled=true;
+        if (fingers!=1 || point.key==Key::None || (down && point.key!=Key::Tap)) cancelled=true;
         if (cancelled) return {};
         if (!down) {
             start=point;
@@ -129,15 +131,23 @@ public:
             }
         }
         int dy=start.y-point.y, dx=std::abs(start.x-point.x);
-        if (!sliding) {
+        if (!sliding && !sideways) {
             if (std::abs(dy)<24 && dx<24) return {};
-            if ((start.x>=44 && start.x<508) || std::abs(dy)<=dx) {
+            bool edge=start.x<44 || start.x>=508;
+            sliding=edge && std::abs(dy)>dx;
+            sideways=!edge && start.y>=66 && start.y<686 && dx>=2*std::abs(dy);
+            if (!sliding && !sideways) {
                 cancelled=true;
                 return {};
             }
-            sliding=true;
         }
-        return {Key::Slide,start.x,dy};
+        if (sliding) return {Key::Slide,start.x,dy};
+        // Decide on lift. A short drag or a swipe pulled back over a link
+        // must neither turn the page nor activate the link.
+        swipe=Key::None;
+        if (dx>=80 && dx>=2*std::abs(dy))
+            swipe=point.x<start.x ? Key::SwipeLeft : Key::SwipeRight;
+        return {};
     }
 };
 

@@ -138,6 +138,27 @@ int main() {
     touch.update(1,{Key::Tap,5,330});
     touch.update(1,{Key::Tap,85,335});
     assert(touch.update(0,{}).key==Key::None);
+    auto drag=[&](int x,int y) {
+        assert(touch.update(1,{Key::Tap,270,300}).key==Key::None);
+        assert(touch.update(1,{Key::Tap,x,y}).key==Key::None);
+        auto lifted=touch.update(0,{});
+        assert(touch.update(0,{}).key==Key::None);
+        return lifted.key;
+    };
+    assert(drag(85,312)==Key::SwipeLeft);
+    assert(drag(405,301)==Key::SwipeRight);
+    assert(drag(130,182)==Key::None);
+    assert(drag(301,304)==Key::None);
+    for (auto last:{Input{Key::Tap,271,300},Input{Key::Back}}) {
+        touch.update(1,{Key::Tap,270,300});
+        touch.update(1,{Key::Tap,120,315});
+        touch.update(1,last);
+        assert(touch.update(0,{}).key==Key::None);
+    }
+    touch.update(1,{Key::Tap,270,300});
+    touch.update(1,{Key::Tap,120,310});
+    touch.update(2,{});
+    assert(touch.update(0,{}).key==Key::None);
     assert(touch.update(1,{Key::Back}).key==Key::Back);
     assert(touch.update(1,{Key::Back}).key==Key::None);
     assert(touch.update(0,{}).key==Key::None);
