@@ -84,6 +84,11 @@ Use `settled-bars` to start from a cleared copy of the vertical bars after
 an idle period. This costs three presentations and isolates retained gray
 from the temporary black strokes of an interrupted preview.
 
+Use \`round-trip-bars\` to go from horizontal bars to vertical bars and
+back. The vertical page gets an idle interval to finish its correction.
+This preserves the effect of the previous horizontal page, which a
+cleared vertical reference would erase.
+
 The sampler passes only that rectangle and host-clock capture timestamps
 to a two-second memory buffer. Rounded corners can obscure marker borders.
 Here the runner registers the printed page, then checks the exposed cells
@@ -102,7 +107,11 @@ If the unlit page fails the marker checks, pass an optional sequence such
 as \`levels=(0, 15, 25, 35, 45)\` to \`on_boot\` on diagnostics that support
 the \`light\` command. This measures the same clear reference at each level,
 chooses the highest minimum corner contrast among valid samples, then
-rechecks that level and paper stability. The lamp is fixed during timing.
+rechecks that level and paper stability. The lamp is fixed during timing. The camera checks
+the four corners across all five frames of each still. Movement beyond
+one pixel can blur the letters, making the crossing look artificially
+early. A stationary capture can be attempted twice more after 350 ms
+each. The time series and its dispatch time never move.
 The diagnostic accepts 0–80 percent on the stationary first reference.
 The reader's saved settings are untouched.
 
@@ -133,6 +142,15 @@ select 8–18 black frames and zero or one white within 18 frames total. This
 uses the same spare transition as trim, so set trim to zero. Use 18 and
 zero as the untrimmed control. A pending erase keeps priority over this
 experiment. Precharge probes cannot be combined with it.
+
+An optional final triple selects the numbers of pixels per 4×4 area that
+change by one frame during the white correction. For example, use
+\`(18, 'round-trip-bars', 3, 2, 0, 1, 8, 0, (1, 2, 1))\`. On a gray target
+the first count gives the longer lift to some dots over paper. The second
+does the same over settled gray. The third gives the shorter lift to some
+dots over unfinished ink that still carries the paper-origin bit. Each
+count can be zero to four. The experiment uses the existing two lift
+durations and leaves the white erase budget alone.
 
 With policy 2, trim removes zero to eight black frames from a repeated
 gray pixel. On settled turns there is no prior erase to finish, so the
