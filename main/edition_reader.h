@@ -217,9 +217,40 @@ inline Heading headingFor(const Issue& issue) {
             issue.topic ? News::TopicBack : News::Stories};
 }
 
+struct Pager {
+    NewsRequest previous, next;
+    std::string range;
+    bool needsConnection=false;
+};
+
+struct InboxRow {
+    static constexpr int padding=small/2;
+    std::vector<std::string> title;
+
+    explicit InboxRow(const Story& article) : title(wrap(article.title,Serif(heading,true),3)) {}
+    int height() const { return 2*padding+line*(1+int(title.size())); }
+
+    void draw(auto& panel,const Story& article,int y,bool all) const {
+        auto detail=article.saved ? "Saved" : article.date;
+        int span=std::min(column/3,measure(Sans(small),detail));
+        int baseline=y+padding+line/2+small/3;
+        int x=margin;
+        if (!article.read && all) {
+            panel.fill(x,baseline-small/2,small/2,small/2);
+            x+=small;
+        }
+        panel.text(Sans(small),x,baseline,article.source,width-margin-x-span-12);
+        if (span) panel.text(Sans(small),width-margin-span,baseline,detail,span);
+        for (const auto& text:title) {
+            baseline+=line;
+            panel.text(Serif(heading,true),margin,baseline,text,column);
+        }
+    }
+};
+
 // Stream navigation has one parent and one menu. Both filters stay above
 // the articles, including when the selected feed has no unread items.
-inline void inbox(auto& panel,const Issue& issue,bool loading,auto hit) {
+inline Pager inbox(auto& panel,const Issue& issue,bool loading,auto hit) {
     constexpr int bar=nav::compact ? 70 : 86;
     const bool filter=!issue.directory && !issue.grouped() && issue.scope!="sources";
     int first=top;
@@ -238,12 +269,13 @@ inline void inbox(auto& panel,const Issue& issue,bool loading,auto hit) {
         first+=bar;
     }
     const size_t count=issue.directory ? issue.feeds.size() : issue.rows().size();
-    const size_t capacity=issue.directory ? Issue::feedRows : Issue::pageSize;
-    int height=(footer-first-(issue.error.empty() ? 0 : line+8))/int(capacity);
-    for (size_t i=issue.offset;i<count && i<issue.offset+capacity;++i) {
-        int y=first+int(i-issue.offset)*height;
-        if (y!=top) panel.fill(margin,y,column,1);
-        if (issue.directory) {
+    Pager pager;
+    int space=footer-first-(issue.error.empty() ? 0 : line+8);
+    if (issue.directory) {
+        int height=space/int(Issue::feedRows);
+        for (size_t i=issue.offset;i<count && i<issue.offset+Issue::feedRows;++i) {
+            int y=first+int(i-issue.offset)*height;
+            if (y!=top) panel.fill(margin,y,column,1);
             const auto& feed=issue.feeds[i];
             auto unread=std::to_string(feed.unread)+" unread";
             int span=std::min(column/2,measure(Sans(small),unread));
@@ -252,27 +284,51 @@ inline void inbox(auto& panel,const Issue& issue,bool loading,auto hit) {
             panel.text(Sans(small),width-margin-span,baseline,unread,span);
             if (!nav::compact && !feed.category.empty())
                 panel.text(Sans(small),margin,y+2*line,feed.category,column-span-16);
-        } else {
-            const auto& article=issue.rows()[i];
-            auto detail=article.saved ? "Saved" : article.date;
-            int span=std::min(column/3,measure(Sans(small),detail));
-            auto lines=wrap(article.title,Serif(heading,true),std::clamp(height/line-1,1,3));
-            int baseline=y+(height-int(lines.size())*line)/2+small/3;
-            int x=margin;
-            if (!article.read && issue.all) {
-                panel.fill(x,baseline-small/2,small/2,small/2);
-                x+=small;
-            }
-            panel.text(Sans(small),x,baseline,article.source,width-margin-x-span-12);
-            panel.text(Sans(small),width-margin-span,baseline,detail,span);
-            for (const auto& text:lines) {
-                baseline+=line;
-                panel.text(Serif(heading,true),margin,baseline,text,column);
-            }
+            if (!loading) hit(0,y,width,height,News::Open,i);
         }
-        if (!loading) hit(0,y,width,height,News::Open,i);
-    }
-    if (loading) return;
+        if (issue.earlier()) pager.previous={News::Previous};
+        if (issue.later()) pager.next={News::Next};
+        if (issue.earlier() || issue.later())
+            pager.range=std::to_string(issue.offset/Issue::feedRows+1)+" / "+
+                        std::to_string((count+Issue::feedRows-1)/Issue::feedRows);
+    } else if (count) {
+        // Back can name any article, including one reached via Read & next.
+        // Locate its page using the same lines that supply the hit rectangles.
+        size_t start=0,previous=0;
+        std::vector<InboxRow> rows;
+        int remaining=space;
+        for (const auto& article:issue.rows()) {
+            InboxRow row(article);
+            if (row.height()>remaining && !rows.empty()) {
+                if (start+rows.size()>issue.offset) break;
+                previous=start;
+                start+=rows.size();
+                rows.clear();
+                remaining=space;
+            }
+            remaining-=row.height();
+            rows.push_back(std::move(row));
+        }
+        int y=first;
+        size_t end=start;
+        for (const auto& row:rows) {
+            if (y!=top) panel.fill(margin,y,column,1);
+            row.draw(panel,issue.rows()[end],y,issue.all);
+            if (!loading) hit(0,y,width,row.height(),News::Open,end);
+            y+=row.height();
+            ++end;
+        }
+        if (start) pager.previous={News::Previous,previous};
+        else if (!issue.grouped() && !issue.pages.empty()) pager.previous={News::Previous,NewsRequest::adjacentBatch};
+        if (end<count) pager.next={News::Next,end};
+        else if (!issue.grouped() && !issue.next.empty()) pager.next={News::Next,NewsRequest::adjacentBatch};
+        if (pager.previous.action!=News::None || pager.next.action!=News::None) {
+            size_t base=issue.grouped() ? 0 : issue.pages.size()*Issue::streamBatch;
+            pager.range=std::to_string(base+start+1)+"-"+std::to_string(base+end);
+            if (issue.grouped() || issue.next.empty()) pager.range+=" of "+std::to_string(base+count);
+        }
+    } else if (!issue.pages.empty()) pager.previous={News::Previous,NewsRequest::adjacentBatch};
+    if (loading) return {};
     if (!count && issue.error.empty()) {
         auto empty=issue.directory ? "No feeds" : !issue.all ? "All caught up" :
                    issue.scope=="saved" ? "No saved articles" :
@@ -285,16 +341,7 @@ inline void inbox(auto& panel,const Issue& issue,bool loading,auto hit) {
         }
     }
     if (!issue.error.empty()) panel.text(Sans(small),margin,footer-10,issue.error,column,true);
-}
-
-// The service owns the stream cursor. A page number is meaningful only
-// when there is another page to visit.
-inline std::string streamPage(const Issue& issue) {
-    if (!issue.earlier() && !issue.later()) return {};
-    if (!issue.directory && !issue.grouped()) return "Page "+std::to_string(issue.pages.size()+1);
-    auto capacity=issue.directory ? Issue::feedRows : Issue::pageSize;
-    auto count=issue.directory ? issue.feeds.size() : issue.rows().size();
-    return std::to_string(issue.offset/capacity+1)+" / "+std::to_string((count+capacity-1)/capacity);
+    return pager;
 }
 
 // The side keys and the visible footer advance through the same sequence.
@@ -441,12 +488,6 @@ inline void menu(auto view,const Issue& issue,bool online,bool readOnly) {
         if (count) item(News::Sources,"Sources ("+std::to_string(count)+")");
     }
 }
-
-struct Pager {
-    NewsRequest previous, next;
-    std::string range;
-    bool needsConnection=false;
-};
 
 inline Pager list(auto view,const Issue& issue,bool online,StoryPages& stories) {
     const bool sources=issue.contents==News::Sources;

@@ -322,18 +322,46 @@ static void checkLongPaper() {
     }
     Issue inbox;
     inbox.paired=true;
-    inbox.stories.resize(Issue::pageSize);
+    inbox.stories.resize(18);
+    for (auto& story:inbox.stories) story.title="Today at sea";
     for (bool all:{false,true}) {
         inbox.all=all;
         clear();
         newspaper.feeds({552,768},inbox);
-        assert(newspaper.links.size()==Issue::pageSize+2);
+        assert(newspaper.links.size()>5+2);
         auto unread=newspaper.links[0], everything=newspaper.links[1];
         assert(unread.second.action==News::Unread && everything.second.action==News::All);
         assert(unread.first.x+unread.first.w<=everything.first.x);
         assert(unread.first.y+unread.first.h<=newspaper.links[2].first.y);
         assert(newspaper.links.back().first.y+newspaper.links.back().first.h<=686);
     }
+    inbox.stories[1].title="The new ferry service between the islands is delayed again as the western harbor closes for repairs";
+    clear();
+    newspaper.feeds({552,768},inbox);
+    assert(newspaper.links[3].first.h>newspaper.links[2].first.h);
+    size_t seen=0;
+    std::vector<size_t> starts;
+    while (true) {
+        starts.push_back(seen);
+        for (const auto& [hit,request]:newspaper.links) {
+            if (request.action!=News::Open) continue;
+            assert(hit.y+hit.h<=686 && request.row==seen++);
+        }
+        if (newspaper.forward.action==News::None) break;
+        assert(newspaper.forward.action==News::Next && newspaper.forward.row==seen);
+        inbox.offset=seen;
+        clear();
+        newspaper.feeds({552,768},inbox);
+    }
+    assert(seen==inbox.stories.size());
+    while (starts.size()>1) {
+        starts.pop_back();
+        assert(newspaper.previous.action==News::Previous && newspaper.previous.row==starts.back());
+        inbox.offset=starts.back();
+        clear();
+        newspaper.feeds({552,768},inbox);
+    }
+    assert(newspaper.previous.action==News::None);
     auto draw=[&] {
         clear();
         newspaper.draw({552,768},issue,books::editionDefaults(),false);
@@ -721,7 +749,7 @@ static void exercisePaper(uint16_t port,const std::string& root) {
     auto firstBatch=pixels;
     preview("inbox");
     assert(!offline.input({Key::Up}));
-    tap({Key::Tap,470,725}); // Next goes directly to the second batch.
+    tap({Key::Tap,470,725}); // Next and the side keys follow the same measured pages.
     auto secondBatch=pixels;
     assert(secondBatch!=firstBatch);
     tap({Key::Up});

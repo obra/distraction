@@ -48,7 +48,8 @@ int main(int argc, char** argv) {
             draw();
             assert(screen.scroll(action == News::Next ? -1 : 1) == Action::News);
         } else tap(Action::News, action, row);
-        assert(screen.news().action == action && screen.news().row == row);
+        assert(screen.news().action == action);
+        if (action!=News::Previous && action!=News::Next) assert(screen.news().row==row);
         app.submit(screen.news());
         app.work(true, 0);
         auto view = app.view();
@@ -77,11 +78,27 @@ int main(int argc, char** argv) {
             assert(b.news.row==articles++ && b.y+b.height<=edition_ui::footer);
         } else assert(b.news.action==News::Unread || b.news.action==News::All || b.news.action==News::Next);
     }
-    assert(articles==first->stories.size());
-    assert(first->stories.size() == Issue::pageSize && first->stories[0].sources.size() == 2);
+    assert(articles>5 && articles<first->stories.size());
+    assert(first->stories.size()==Issue::streamBatch && first->stories[0].sources.size()==2);
     assert(first->next.size() && first->code.empty());
-    assert(act(News::Next)->stories.front().title != first->stories.front().title);
-    assert(act(News::Previous)->stories.front().title == first->stories.front().title);
+    // Cached turns must work before a network worker runs. Article Back
+    // and returning across a server cursor must both restore the same rows.
+    assert(screen.scroll(-1)==Action::News);
+    app.submit(screen.news());
+    assert(app.view()->offset==articles && app.view()->pages.empty());
+    draw();
+    auto later=pixels;
+    assert(act(News::Open,articles+1)->article);
+    act(News::Back);
+    draw();
+    assert(pixels==later);
+    auto followingBatch=act(News::Next);
+    assert(followingBatch->pages.size()==1 && !followingBatch->offset);
+    assert(followingBatch->stories.front().id!=first->stories.back().id);
+    act(News::Previous);
+    draw();
+    assert(pixels==later);
+    assert(act(News::Previous)->offset==0);
     auto cluster = act(News::Open);
     assert(cluster->rows().size() == 2 && !cluster->article);
     auto article = act(News::Open);

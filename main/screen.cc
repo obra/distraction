@@ -1039,6 +1039,15 @@ void editionPage(Panel& p, const Issue& issue, bool online, SectionIndex& index,
     // Toggling back to the same story reuses its page and byte anchor.
     if (!issue.topic && !sources) layout = {};
     if (!sources) origin = {};
+    auto listFooter = [&](const edition_ui::Pager& pager) {
+        p.fill(20,readingFooter,644,2);
+        if (pager.previous.action!=News::None)
+            link(pager.previous.action,"Previous",0,readingFooter,220,false,pager.previous.row);
+        p.type(Label(),218,readingFooter+49,pager.range,248,true);
+        if (pager.next.action!=News::None)
+            link(pager.next.action,"Next",464,readingFooter,220,false,pager.next.row);
+        else if (pager.needsConnection) p.type(Label(),464,readingFooter+49,"More online",220,true);
+    };
     if (issue.front) {
         if (!issue.paper || issue.paper->sections.empty()) {
             p.type(Title(),36,436,"Front page",612,true);
@@ -1075,24 +1084,14 @@ void editionPage(Panel& p, const Issue& issue, bool online, SectionIndex& index,
             p.controls.clear();
             return;
         }
-        p.fill(20,readingFooter,644,2);
-        if (pager.previous.action!=News::None)
-            link(pager.previous.action,"Previous",0,readingFooter,220,false,pager.previous.row);
-        p.type(Label(),218,readingFooter+49,pager.range,248,true);
-        if (pager.next.action!=News::None)
-            link(pager.next.action,"Next",464,readingFooter,220,false,pager.next.row);
-        else if (pager.needsConnection) p.type(Label(),464,readingFooter+49,"More online",220,true);
+        listFooter(pager);
         return;
     }
-    edition_ui::inbox(p,issue,issue.busy,[&](int x,int y,int w,int h,News action,size_t index) {
+    auto pager=edition_ui::inbox(p,issue,issue.busy,[&](int x,int y,int w,int h,News action,size_t index) {
         p.controls.push_back({x,y,w,h,Action::News,{}});
         p.controls.back().news={action,index};
     });
-    if (issue.busy) return;
-    p.fill(20,readingFooter,644,2);
-    if (issue.earlier()) link(News::Previous,"Previous",0,readingFooter,220);
-    if (issue.later()) link(News::Next,"Next",464,readingFooter,220);
-    p.type(Label(),220,readingFooter+49,edition_ui::streamPage(issue),244,true);
+    if (!issue.busy) listFooter(pager);
 }
 
 void hubsPage(Panel& panel, const Snapshot& state, bool online, const std::string& removing) {

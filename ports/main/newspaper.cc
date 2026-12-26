@@ -76,23 +76,21 @@ void Newspaper::sync(Canvas screen,const Issue& issue,bool readOnly) {
     if (!info.syncing) links.push_back({start,{info.budget ? News::Sync : News::Refresh}});
 }
 
-// A directory or article batch fits on a single screen. The Edition worker
-// owns both local offsets and service cursors, including grouped sources.
 void Newspaper::feeds(Canvas screen,const Issue& issue) {
     links.clear();
     auto header=edition_ui::headingFor(issue);
     back={header.action};
     if (!loading) nav::heading(screen,header.parent,header.title);
-    previous={issue.earlier() ? News::Previous : News::None};
-    forward={issue.later() ? News::Next : News::None};
-    edition_ui::inbox(screen,issue,loading,[&](int x,int y,int w,int h,News action,size_t row) {
+    auto pager=edition_ui::inbox(screen,issue,loading,[&](int x,int y,int w,int h,News action,size_t row) {
         links.push_back({{x,y,w,h,{}},{action,row}});
     });
+    previous=pager.previous;
+    forward=pager.next;
     if (loading) return;
     screen.fill(left,footer,width,1);
-    if (issue.earlier()) screen.button({0,footer,176,82,"Previous"},false);
-    screen.text(Sans(labelSize),176,footer+50,edition_ui::streamPage(issue),200,true);
-    if (issue.later()) screen.button({376,footer,176,82,"Next"},false);
+    if (previous.action!=News::None) screen.button({0,footer,176,82,"Previous"},false);
+    screen.text(Sans(labelSize),176,footer+50,pager.range,200,true);
+    if (forward.action!=News::None) screen.button({376,footer,176,82,"Next"},false);
 }
 
 void Newspaper::briefs(Canvas screen,const Issue& issue) {

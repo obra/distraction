@@ -41,7 +41,7 @@ func TestMetalioEdition(t *testing.T) {
 	now := time.Now().UTC()
 	a := app.seedArticle(t, ctx, feed, "first", now, false)
 	b := app.seedArticle(t, ctx, other, "second", now.Add(-time.Minute), false)
-	for i := 0; i < 9; i++ {
+	for i := 0; i < 22; i++ {
 		app.seedArticle(t, ctx, feed, fmt.Sprintf("day-%d", i), now.Add(-time.Duration(i+2)*time.Hour), false)
 	}
 	app.seedCluster(t, ctx, "Two views of the harbor", a, b)

@@ -312,10 +312,21 @@ void Edition::submit(NewsRequest request) {
             cardImage = request.row<items.size() && !items[request.row].imageVersion.empty();
         }
 #endif
-        if (!cardImage && current->paper && !current->storage && paperTurn(*current,request.action)) {
+        bool streamTurn=false;
+#if !FREEINK_DEVICE_X4
+        streamTurn = (request.action==News::Next || request.action==News::Previous) &&
+                     !current->front && !current->directory && !current->article &&
+                     request.row!=NewsRequest::adjacentBatch && request.row<current->rows().size();
+#endif
+        if (!current->storage && (streamTurn || (!cardImage && current->paper && paperTurn(*current,request.action)))) {
             auto next = std::make_shared<Issue>(*current);
-            if (request.action == News::Paper && latest) next->paper = latest;
-            turnPaper(*next,request);
+            if (streamTurn) {
+                next->offset=request.row;
+                next->error.clear();
+            } else {
+                if (request.action == News::Paper && latest) next->paper = latest;
+                turnPaper(*next,request);
+            }
             current = std::move(next);
 #if FREEINK_DEVICE_EEGO_A4
             if (job) job->shown = current;
@@ -806,12 +817,12 @@ bool Edition::downloaded(Issue& issue) {
     issue.group = std::string::npos;
     issue.next.clear();
     issue.offset = 0;
-    size_t skip = issue.pages.size()*Issue::pageSize;
+    size_t skip = issue.pages.size()*Issue::streamBatch;
     for (auto p : rows) {
         auto group = groups.find(p->second.cluster);
         if (group != groups.end() && group->second.front() != p) continue;
         if (skip) { --skip; continue; }
-        if (issue.stories.size() == Issue::pageSize) {
+        if (issue.stories.size() == Issue::streamBatch) {
             issue.next = std::to_string(p->first);
             break;
         }
@@ -1048,7 +1059,7 @@ void Edition::fetchPaper(Issue& issue) {
 
 bool Edition::stream(Issue& issue) {
     if (issue.local) return downloaded(issue);
-    auto path = "/api/stream?sort=chrono&limit=" + std::to_string(Issue::pageSize) +
+    auto path = "/api/stream?sort=chrono&limit=" + std::to_string(Issue::streamBatch) +
                 "&scope=" + issue.scope + "&filter=" + (issue.all ? "all" : "unread");
     if (!issue.feed.empty()) path += "&id=" + issue.feed;
     if (!issue.pages.empty()) path += "&cursor=" + issue.pages.back();
@@ -1056,7 +1067,7 @@ bool Edition::stream(Issue& issue) {
     auto data = wire.edition(server, path, {}, status, &interrupted);
     auto items = get(data.get(), "items");
     auto cursor = field(data.get(), "next_cursor");
-    if (status != 200 || !cJSON_IsArray(items) || cJSON_GetArraySize(items) > int(Issue::pageSize) ||
+    if (status != 200 || !cJSON_IsArray(items) || cJSON_GetArraySize(items) > int(Issue::streamBatch) ||
         cursor.size() > 128 || cursor.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_")
         != std::string::npos || (cursor.empty() && cJSON_IsTrue(get(data.get(), "has_more")))) {
         failure(issue, status);
@@ -1201,7 +1212,7 @@ void Edition::change(Issue& issue, bool saveArticle) {
     else ++row;
     if (row < issue.stories.size()) return open(issue, row);
     if (issue.next.empty()) return;
-    if (issue.stories.size() == Issue::pageSize) {
+    if (issue.stories.size() == Issue::streamBatch) {
         auto following = issue;
         following.pages.push_back(issue.next);
         if (!stream(following)) {
@@ -1269,19 +1280,26 @@ void Edition::navigate(Issue& issue, NewsRequest request, int64_t now) {
     }
     if (action == News::Open && !issue.directory) return open(issue, request.row);
     if (action == News::Save || action == News::ReadNext) return change(issue, action == News::Save);
-    if (action == News::Back && issue.article) {
+    if (action == News::Back && (issue.article || issue.grouped())) {
+        bool source=issue.article && issue.grouped();
+        size_t anchor=issue.article ? issue.selected : issue.group;
         issue.article.reset();
         if (issue.front) {
             issue.local = bool(cache);
             issue.stories.clear();
-        } else if (issue.local && !issue.grouped()) downloaded(issue);
-        else if (issue.scope == "saved" && !issue.rows()[issue.selected].saved) stream(issue);
-        return;
-    }
-    if (action == News::Back && issue.grouped()) {
-        issue.group = std::string::npos;
-        issue.offset = 0;
-        if (issue.local) downloaded(issue);
+            return;
+        }
+        if (!source) {
+            issue.group=std::string::npos;
+            if (issue.local) downloaded(issue);
+            else if (issue.scope=="saved" && !issue.stories[anchor].saved) stream(issue);
+        }
+#if !FREEINK_DEVICE_X4
+        // A removed item yields its place to the following headline.
+        issue.offset=issue.rows().empty() ? 0 : std::min(anchor,issue.rows().size()-1);
+#else
+        if (!source) issue.offset=0;
+#endif
         return;
     }
     Issue target = issue;
@@ -1293,9 +1311,14 @@ void Edition::navigate(Issue& issue, NewsRequest request, int64_t now) {
             issue.offset = forward ? issue.offset + step : issue.offset - step;
             return;
         }
-        if (forward && !target.all && target.stories.size() < Issue::pageSize) {
+        if (forward && !target.all && target.stories.size() < Issue::streamBatch) {
             // Newly pulled-in rows would be skipped by the old cursor.
-            stream(issue);
+            auto firstUnseen=issue.stories.size();
+            if (stream(issue) && firstUnseen<issue.stories.size()) {
+#if !FREEINK_DEVICE_X4
+                issue.offset=firstUnseen;
+#endif
+            }
             return;
         }
         if (forward) target.pages.push_back(target.next);
@@ -1321,6 +1344,9 @@ void Edition::navigate(Issue& issue, NewsRequest request, int64_t now) {
     target.paired = true;
     target.local = issue.local;
     if (stream(target) || !target.paired) {
+#if !FREEINK_DEVICE_X4
+        if (action==News::Previous && !target.stories.empty()) target.offset=target.stories.size()-1;
+#endif
         if (target.paired && action == News::NextFeed)
             feedOffset = issue.nextFeed / Issue::feedRows * Issue::feedRows;
         issue = std::move(target);

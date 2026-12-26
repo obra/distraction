@@ -13,6 +13,9 @@ enum class News { None, Pair, Cancel, Inbox, Feeds, Saved, Unread, All, Open, Ba
                   Storage, Budget, Sync, Paper, Topics, Stories, Section, Sources, Citation,
                   Topic, TopicBack, TopicNext, TopicPrevious, Single, Lead, Full };
 struct NewsRequest {
+    // A measured list turn names the first row to show. Only a turn
+    // beyond the loaded rows needs the service cursor.
+    static constexpr size_t adjacentBatch = std::string::npos;
     News action = News::None;
     size_t row = 0;
 };
@@ -67,6 +70,12 @@ struct Issue {
         return issue && section < issue->sections.size() ? &issue->sections[section] : nullptr;
     }
     static constexpr size_t pageSize = 5, feedRows = 9;
+#if FREEINK_DEVICE_X4
+    static constexpr size_t streamBatch = pageSize;
+#else
+    // Two Plus screens or three A4 screens of single-line headlines.
+    static constexpr size_t streamBatch = 18;
+#endif
     std::string url, code, error;
     DownloadStatus offline;
     bool local = false, storage = false;

@@ -437,6 +437,28 @@ static void setupOnThePanel() {
         break;
     }
     assert(screen.news().action == News::Open && screen.news().row == 2);
+    auto sampleRows=paper->stories;
+    for (int i=0;i<12;++i) headline("Dispatch "+std::to_string(i),"The Gazette");
+    paper->stories[1].title="The new ferry service between the islands is delayed again as the western harbor closes for repairs";
+    draw();
+    std::vector<Button> headlines;
+    for (const auto& b:screen.controls()) if (b.news.action==News::Open) headlines.push_back(b);
+    assert(headlines[1].height>headlines[0].height && headlines.size()>5);
+    int bottom=headlines.front().y;
+    for (size_t i=0;i<headlines.size();++i) {
+        auto& b=headlines[i];
+        assert(b.y==bottom && b.news.row==i);
+        bottom+=b.height;
+        assert(bottom<=edition_ui::footer);
+        assert(screen.touch(658,bottom-1,request)==Action::News &&
+               screen.news().action==News::Open && screen.news().row==i);
+    }
+    assert(screen.scroll(-1)==Action::News && screen.news().row==headlines.size());
+    paper->offset=headlines.size();
+    draw();
+    assert(screen.scroll(1)==Action::News && screen.news().action==News::Previous && !screen.news().row);
+    paper->offset=0;
+    paper->stories=sampleRows;
     paper->directory = true;
     paper->feeds = {{"1","The Dispatch","Design",11},{"2","Paper Trail","Design",4},
                     {"3","Latitude","Science",24},{"4","Field Notes","Travel",2}};
