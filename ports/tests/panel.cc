@@ -83,12 +83,12 @@ void Desk::panelCheck() {
 #endif
     const auto savedType=bookType;
     // Hold an ordinary partial turn before comparing it with a clear.
-    constexpr unsigned count=59;
+    constexpr unsigned count=59,stressCount=120;
     const int savedInterval=interval;
     interval=10;
     capturePages(true);
     unsigned turns=0;
-    for (bool gray:{false,true}) {
+    auto sequence=[&](bool gray,bool stress) {
         book={};
         bookView={};
         books::Format type;
@@ -98,59 +98,62 @@ void Desk::panelCheck() {
         bookView=book.act({books::Op::Sample});
         if (!bookView.sheet) {
             ESP_LOGE("Panel","sample failed");
-            break;
+            return false;
         }
         view=View::Books;
-        draw();
-        refresh(true);
-        // Establish the SDK timing with the same SPI batches and pin
-        // instrumentation. A full refresh starts each measured sequence.
-        bool ready=true;
-        for (int ref=0;ref<4;++ref) {
-            if (!wait(ref<2 ? 1200 : 40) || !input({ref%2 ? Key::Up : Key::Down})) {
-                ready=false;
-                break;
-            }
+        if (!stress) {
             draw();
-            present(false,interval);
+            refresh(true);
+            // Establish the SDK timing with the same SPI batches and pin
+            // instrumentation. A full refresh starts each measured sequence.
+            for (int ref=0;ref<4;++ref) {
+                if (!wait(ref<2 ? 1200 : 40) || !input({ref%2 ? Key::Up : Key::Down})) return false;
+                draw();
+                present(false,interval);
+            }
+            if (bookView.page!=0) return false;
+            refresh(true);
+            ESP_LOGI("Panel","sample gray=%d pages=%u",int(gray),unsigned(bookView.pages));
         }
-        if (!ready || bookView.page!=0) break;
-        refresh(true);
         bool forward=true;
-        ESP_LOGI("Panel","sample gray=%d pages=%u",int(gray),unsigned(bookView.pages));
-        unsigned completed=0;
-        for (unsigned i=1;i<=count;++i) {
-            bool rested=i<=20;
+        const unsigned limit=stress ? stressCount : count;
+        for (unsigned i=1;i<=limit;++i) {
+            bool rested=!stress && i<=20;
             if (rested) {
-                if (!wait(550)) break;
+                if (!wait(550)) return false;
                 prepareTurn();
-                if (!wait(650)) break;
-            } else if (!wait(40)) break;
+                if (!wait(650)) return false;
+            } else if (!wait(40)) return false;
             if (forward ? !bookView.next : !bookView.previous) forward=!forward;
             auto start=esp_timer_get_time();
-            if (!input({forward ? Key::Down : Key::Up}) || !bookView.sheet || view!=View::Books) break;
+            if (!input({forward ? Key::Down : Key::Up}) || !bookView.sheet || view!=View::Books) return false;
             draw();
             auto drawn=esp_timer_get_time();
-            refresh(false);
+            // Start each endurance run on a clear. At interval ten, turn
+            // 120 is nine ordinary drives past the last scheduled clear.
+            refresh(stress && i==1);
+            if (stress) {
+                ESP_LOGI("Panel","capture stress=%u gray=%d draw=%lld total=%lld section=%u page=%u",
+                         i,int(gray),drawn-start,esp_timer_get_time()-start,unsigned(bookView.section),unsigned(bookView.page));
+                continue;
+            }
             ESP_LOGI("Panel","turn=%u rest=%d draw=%lld total=%lld stack=%u gray=%d hit=%d page=%u",
                      i,int(rested),drawn-start,esp_timer_get_time()-start,unsigned(uxTaskGetStackHighWaterMark(nullptr)),
                      int(gray),int(book.cached()),unsigned(bookView.page));
-            completed=i;
             ++turns;
         }
-        if (completed!=count) break;
-    }
-    ESP_LOGI("Panel","hold=%u",turns);
-    bool complete=turns==2*count && wait(30000);
-    if (complete) {
+        return true;
+    };
+    auto compare=[&]() {
+        bool measured=sequence(false,false) && sequence(true,false);
+        ESP_LOGI("Panel","hold=%u",turns);
+        if (!measured || !wait(30000)) return false;
         refresh(true);
         ESP_LOGI("Panel","reference=%u",turns);
-        complete=wait(30000);
-    }
-    // Repeat the same trip through two chapters. Compare eight individual
-    // drives with eight page keys already waiting at the end of a refresh.
-    // Timing begins at dispatch, excluding the simulated input interval.
-    if (complete) {
+        if (!wait(30000)) return false;
+        // Repeat the same trip through two chapters. Compare eight individual
+        // drives with eight page keys already waiting at the end of a refresh.
+        // Timing begins at dispatch, excluding the simulated input interval.
         for (bool batch:{false,true}) {
             book={};
             bookView={};
@@ -159,13 +162,13 @@ void Desk::panelCheck() {
             bookType.leading=bookType.margin=2;
             book.catalog("",{},bookType);
             bookView=book.act({books::Op::Sample});
-            if (!bookView.sheet) break;
+            if (!bookView.sheet) return false;
             draw();
             refresh(true);
             PageKeys keys;
             for (unsigned t=0;t<480;t+=5) keys.sample(t%60<30 ? Key::Down : Key::None,t);
             auto burst=keys.take();
-            if (burst.turns.count!=8) break;
+            if (burst.turns.count!=8) return false;
             auto started=esp_timer_get_time();
             unsigned keysHandled=0;
             while (keysHandled<8 && input(batch ? burst : Input{Key::Down}) && bookView.sheet) {
@@ -175,9 +178,30 @@ void Desk::panelCheck() {
             }
             ESP_LOGI("Panel","burst=%d keys=%u section=%u page=%u total=%lld",int(batch),keysHandled,
                      unsigned(bookView.section),unsigned(bookView.page),esp_timer_get_time()-started);
-            if (poll().key!=Key::None) break;
+            if (keysHandled!=8 || poll().key!=Key::None) return false;
         }
-    }
+        // Decode and dither the bundled plate at full page size. Exclude
+        // publication open, page cache, input polling and display time.
+        {
+            books::Publication sample;
+            books::Layout layout;
+            if (!sample.open(":railway")) return false;
+            for (int i=0;i<5;++i) {
+                auto start=esp_timer_get_time();
+                auto image=layout.illustration(sample,"Book/railway.png");
+                auto elapsed=esp_timer_get_time()-start;
+                if (!image || poll().key!=Key::None) return false;
+                ESP_LOGI("Panel","capture illustration_us=%lld",elapsed);
+            }
+        }
+        if (!sequence(false,true) || !sequence(true,true)) return false;
+        ESP_LOGI("Panel","capture hold=%u",2*stressCount);
+        if (!wait(75000)) return false;
+        refresh(true);
+        ESP_LOGI("Panel","capture reference=%u",2*stressCount);
+        return wait(45000);
+    };
+    bool complete=compare();
     capturePages(false);
     interval=savedInterval;
     bookType=savedType;
@@ -185,6 +209,7 @@ void Desk::panelCheck() {
     view=View::Home;
     bookView={};
     book={};
-    ESP_LOGI("Panel","done=%u",turns);
+    if (complete) ESP_LOGI("Panel","done=%u",turns);
+    else ESP_LOGI("Panel","capture stopped=%u",turns);
 }
 }
