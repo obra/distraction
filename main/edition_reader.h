@@ -1,6 +1,7 @@
 #pragma once
 #include "edition.h"
 #include "markdown.h"
+#include "navigation.h"
 #include "typefaces.h"
 #include <algorithm>
 
@@ -184,13 +185,6 @@ inline void briefs(auto view,const Issue& issue,const std::vector<Brief>& parts)
     }
 }
 
-// Both filters keep the reader in the current stream. Give each a fixed
-// target so the same tap never alternates between two different commands.
-inline void filters(const Issue& issue,auto choice) {
-    choice(News::Unread,"Unread",!issue.all);
-    choice(News::All,"All",issue.all);
-}
-
 struct Heading {
     std::string parent, title;
     News action;
@@ -200,7 +194,8 @@ inline Heading headingFor(const Issue& issue) {
     if (issue.article) {
         auto parent=issue.contents==News::Topic ? "Story list" :
                     issue.contents==News::Sources || issue.grouped() || issue.scope=="sources" ? "Sources" :
-                    issue.front ? "Story" : "Back";
+                    issue.front ? "Story" : issue.scope=="feed" ? "Feed" :
+                    issue.scope=="saved" ? "Saved" : "Inbox";
         return {parent,issue.article->source,News::Back};
     }
     if (!issue.front) {
@@ -220,6 +215,86 @@ inline Heading headingFor(const Issue& issue) {
         return {"Home",issue.paper ? "Edition / "+issue.paper->date : "Edition",News::None};
     return {issue.topic ? "Story list" : "Stories",section->topic.empty() ? "More stories" : section->topic,
             issue.topic ? News::TopicBack : News::Stories};
+}
+
+// Stream navigation has one parent and one menu. Both filters stay above
+// the articles, including when the selected feed has no unread items.
+inline void inbox(auto& panel,const Issue& issue,bool loading,auto hit) {
+    constexpr int bar=nav::compact ? 70 : 86;
+    const bool filter=!issue.directory && !issue.grouped() && issue.scope!="sources";
+    int first=top;
+    if (filter) {
+        if (!loading) {
+            auto choice=[&](News action,int x,const char* text,bool selected) {
+                nav::choice(panel,x,top,column/2,bar,text,selected);
+                hit(x,top,column/2,bar,action,0);
+            };
+            choice(News::Unread,margin,"Unread",!issue.all);
+            choice(News::All,width/2,"All",issue.all);
+        }
+        first+=bar;
+    } else if (issue.grouped()) {
+        panel.text(Serif(heading,true),margin,top+line+heading/3,issue.stories[issue.group].title,column);
+        first+=bar;
+    }
+    const size_t count=issue.directory ? issue.feeds.size() : issue.rows().size();
+    const size_t capacity=issue.directory ? Issue::feedRows : Issue::pageSize;
+    int height=(footer-first-(issue.error.empty() ? 0 : line+8))/int(capacity);
+    for (size_t i=issue.offset;i<count && i<issue.offset+capacity;++i) {
+        int y=first+int(i-issue.offset)*height;
+        if (y!=top) panel.fill(margin,y,column,1);
+        if (issue.directory) {
+            const auto& feed=issue.feeds[i];
+            auto unread=std::to_string(feed.unread)+" unread";
+            int span=std::min(column/2,measure(Sans(small),unread));
+            int baseline=y+height/2+small/3;
+            panel.text(Serif(heading,true),margin,nav::compact ? baseline : y+line,feed.name,column-span-16);
+            panel.text(Sans(small),width-margin-span,baseline,unread,span);
+            if (!nav::compact && !feed.category.empty())
+                panel.text(Sans(small),margin,y+2*line,feed.category,column-span-16);
+        } else {
+            const auto& article=issue.rows()[i];
+            auto detail=article.saved ? "Saved" : article.date;
+            int span=std::min(column/3,measure(Sans(small),detail));
+            int baseline=y+(nav::compact ? line : line+5);
+            int x=margin;
+            if (!article.read && issue.all) {
+                panel.fill(x,baseline-small/2,small/2,small/2);
+                x+=small;
+            }
+            panel.text(Sans(small),x,baseline,article.source,width-margin-x-span-12);
+            panel.text(Sans(small),width-margin-span,baseline,detail,span);
+            auto lines=wrap(article.title,Serif(heading,true),nav::compact && height<102 ? 1 : 2);
+            for (const auto& text:lines) {
+                baseline+=line;
+                panel.text(Serif(heading,true),margin,baseline,text,column);
+            }
+        }
+        if (!loading) hit(0,y,width,height,News::Open,i);
+    }
+    if (loading) return;
+    if (!count && issue.error.empty()) {
+        auto empty=issue.directory ? "No feeds" : !issue.all ? "All caught up" :
+                   issue.scope=="saved" ? "No saved articles" :
+                   issue.scope=="sources" ? "Sources not synced yet" : "No articles";
+        int middle=(first+footer)/2;
+        panel.text(Serif(heading,true),margin,middle-line,empty,column,true);
+        if (issue.nextFeed!=std::string::npos) {
+            panel.text(Sans(small,true),margin,middle+bar/2+small/3,"Next unread feed",column,true);
+            hit(0,middle,width,bar,News::NextFeed,0);
+        }
+    }
+    if (!issue.error.empty()) panel.text(Sans(small),margin,footer-10,issue.error,column,true);
+}
+
+// The service owns the stream cursor. A page number is meaningful only
+// when there is another page to visit.
+inline std::string streamPage(const Issue& issue) {
+    if (!issue.earlier() && !issue.later()) return {};
+    if (!issue.directory && !issue.grouped()) return "Page "+std::to_string(issue.pages.size()+1);
+    auto capacity=issue.directory ? Issue::feedRows : Issue::pageSize;
+    auto count=issue.directory ? issue.feeds.size() : issue.rows().size();
+    return std::to_string(issue.offset/capacity+1)+" / "+std::to_string((count+capacity-1)/capacity);
 }
 
 // The side keys and the visible footer advance through the same sequence.

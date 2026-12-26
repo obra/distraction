@@ -895,12 +895,6 @@ void editionPage(Panel& p, const Issue& issue, bool online, SectionIndex& index,
         }
         target(action,x,y,width,value);
     };
-    auto row = [&](int y, int height, size_t index) {
-        p.fill(36, y, 612, 1);
-        if (issue.busy) return;
-        p.controls.push_back({24,y,636,height,Action::News,{}});
-        p.controls.back().news = {News::Open, index};
-    };
     auto notice = issue.busy ? "Loading..." : !issue.error.empty() ? issue.error : "";
     if (issue.storage) {
         const auto& info = issue.offline;
@@ -1014,7 +1008,8 @@ void editionPage(Panel& p, const Issue& issue, bool online, SectionIndex& index,
         auto header=edition_ui::headingFor(issue);
         if (header.action!=News::None) link(header.action,header.parent,0,0,nav::parentWidth);
         else if (!issue.busy && issue.code.empty()) p.parent(Action::Home,header.parent);
-        p.type(Serif(35,true),nav::parentWidth,52,"Edition",nav::width-2*nav::parentWidth,true);
+        p.type(Serif(books::sizes[0],true),nav::parentWidth,52,issue.paired && !issue.front ? header.title : "Edition",
+               nav::width-2*nav::parentWidth,true);
         if (issue.paired && !issue.busy) {
             nav::menu(p);
             p.controls.push_back({588,0,96,nav::bar,Action::EditionMenu,{}});
@@ -1039,13 +1034,6 @@ void editionPage(Panel& p, const Issue& issue, bool online, SectionIndex& index,
             }
             p.type(Label(), 36, 1041, notice, 612, true);
             return;
-        }
-        if (!issue.front && !issue.grouped()) {
-            choice(News::Paper,"Paper",26,124,122);
-            choice(News::Stories,"Stories",148,124,144);
-            choice(News::Inbox,"Inbox",292,124,120,!issue.directory && issue.scope == "all");
-            choice(News::Feeds,"Feeds",412,124,122,issue.directory || issue.scope == "feed");
-            choice(News::Saved,"Saved",534,124,124,issue.scope == "saved" && !issue.directory);
         }
     }
     // Toggling back to the same story reuses its page and byte anchor.
@@ -1096,57 +1084,15 @@ void editionPage(Panel& p, const Issue& issue, bool online, SectionIndex& index,
         else if (pager.needsConnection) p.type(Label(),464,readingFooter+49,"More online",220,true);
         return;
     }
-    if (issue.directory) {
-        p.type(Label(), 36, 258, "FEEDS BY CATEGORY");
-        p.type(Label(), 506, 258, "UNREAD", 142, true);
-        int y = 285;
-        for (size_t i = issue.offset; i < std::min(issue.feeds.size(), issue.offset+Issue::feedRows); ++i) {
-            auto& feed = issue.feeds[i];
-            row(y, 85, i);
-            p.type(Bold(), 36, y+38, feed.name, 504);
-            p.type(Label(), 36, y+72, feed.category.empty() ? "Unfiled" : feed.category, 504);
-            p.type(Book(), 550, y+55, std::to_string(feed.unread), 98, true);
-            y += 85;
-        }
-        if (issue.feeds.empty()) p.type(Book(), 36, 511, "No feeds yet.", 612, true);
-    } else {
-        if (issue.grouped()) {
-            p.type(Label(), 36, 169, "SOURCES");
-            p.type(Bold(), 36, 246, issue.stories[issue.group].title);
-        } else {
-            p.type(Bold(), 36, 264, issue.name, 350);
-            edition_ui::filters(issue,[&](News action,const char* label,bool selected) {
-                if (action==News::Unread) choice(action,label,402,212,143,selected);
-                else choice(action,label,545,212,103,selected);
-            });
-        }
-        int y = 301;
-        auto& list = issue.rows();
-        for (size_t i = issue.offset; i < std::min(list.size(), issue.offset+Issue::pageSize); ++i) {
-            auto& item = list[i];
-            row(y, 151, i);
-            if (!item.read) p.fill(36, y+25, 12, 12);
-            p.type(Label(), 61, y+41, item.source, 354);
-            p.type(Label(), 421, y+41, item.saved ? "Saved" : item.date, 227, true);
-            std::vector<Line> title;
-            wrap(p.font, item.title.substr(0, 512), title, Style::Heading, {}, true);
-            if (!title.empty()) p.transcript(36, y+88, title.front());
-            if (title.size() > 1) p.type(Bold(), 36, y+131, title[1].text + (title.size()>2 ? "..." : ""));
-            y += 151;
-        }
-        if (list.empty() && (notice.empty() || (issue.local && issue.error.empty()))) {
-            p.type(Title(), 36, 535, issue.scope == "sources" ? "Sources not synced yet" : issue.all ? "Nothing here yet" : "All caught up", 612, true);
-            if (issue.nextFeed != std::string::npos) link(News::NextFeed, "Next unread feed", 136, 612, 412, true);
-        }
-    }
-    p.fill(36, 1060, 612, 2);
-    if (issue.earlier()) link(News::Previous, "Previous", 36, 1090, 192);
-    if (issue.later()) link(News::Next, "Next", 456, 1090, 192);
-    if (notice.empty()) {
-        auto number = issue.directory ? issue.offset/Issue::feedRows :
-                      issue.grouped() ? issue.offset/Issue::pageSize : issue.pages.size();
-        p.type(Label(), 228, 1139, "Page " + std::to_string(number+1), 228, true);
-    } else p.type(Label(), 36, 1090, notice, 612, true);
+    edition_ui::inbox(p,issue,issue.busy,[&](int x,int y,int w,int h,News action,size_t index) {
+        p.controls.push_back({x,y,w,h,Action::News,{}});
+        p.controls.back().news={action,index};
+    });
+    if (issue.busy) return;
+    p.fill(20,readingFooter,644,2);
+    if (issue.earlier()) link(News::Previous,"Previous",0,readingFooter,220);
+    if (issue.later()) link(News::Next,"Next",464,readingFooter,220);
+    p.type(Label(),220,readingFooter+49,edition_ui::streamPage(issue),244,true);
 }
 
 constexpr LightControl lightScale{Screen::width,142,20};

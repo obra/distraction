@@ -69,6 +69,15 @@ int main(int argc, char** argv) {
     assert(app.view()->front && app.view()->paper);
     tap(Action::EditionMenu);
     auto first = act(News::Inbox);
+    draw();
+    size_t articles=0;
+    for (const auto& b:screen.controls()) {
+        if (b.action!=Action::News) continue;
+        if (b.news.action==News::Open) {
+            assert(b.news.row==articles++ && b.y+b.height<=edition_ui::footer);
+        } else assert(b.news.action==News::Unread || b.news.action==News::All || b.news.action==News::Next);
+    }
+    assert(articles==first->stories.size());
     assert(first->stories.size() == Issue::pageSize && first->stories[0].sources.size() == 2);
     assert(first->next.size() && first->code.empty());
     assert(act(News::Next)->stories.front().title != first->stories.front().title);
@@ -89,11 +98,13 @@ int main(int argc, char** argv) {
     assert(next->article && next->article->id != article->article->id && !next->article->read);
     act(News::Back);
     act(News::Back);
+    tap(Action::EditionMenu);
     auto bookmarks = act(News::Saved);
     assert(bookmarks->stories.size() == 1 && bookmarks->stories.front().read);
     act(News::Open);
     assert(!act(News::Save)->article->saved);
     assert(act(News::Back)->stories.empty());
+    tap(Action::EditionMenu);
     auto feeds = act(News::Feeds);
     assert(feeds->feeds.size() > Issue::feedRows);
     auto secondPage = act(News::Next);

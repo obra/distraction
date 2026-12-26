@@ -665,6 +665,7 @@ int main(int argc, char** argv) {
     tap(Action::News,News::ReadNext);
     assert(app.view()->article && app.view()->article->id != second);
     tap(Action::News,News::Back);
+    tap(Action::EditionMenu);
     tap(Action::News,News::Feeds);
     preview("edition-sources");
     assert(app.view()->directory && app.view()->feeds.front().unread == 130);
@@ -674,6 +675,7 @@ int main(int argc, char** argv) {
     app.submit(screen.news());
     app.work(false,20);
     assert(app.view()->pages.size() == 1);
+    tap(Action::EditionMenu);
     tap(Action::News,News::Saved);
     assert(app.view()->stories.size() == 1 && app.view()->stories.front().read);
     tap(Action::News,News::Unread);

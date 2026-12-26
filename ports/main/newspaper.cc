@@ -85,49 +85,13 @@ void Newspaper::feeds(Canvas screen,const Issue& issue) {
     if (!loading) nav::heading(screen,header.parent,header.title);
     previous={issue.earlier() ? News::Previous : News::None};
     forward={issue.later() ? News::Next : News::None};
-    const auto count=issue.directory ? issue.feeds.size() : issue.rows().size();
-    const auto capacity=issue.directory ? Issue::feedRows : Issue::pageSize;
-    int y=84, height=issue.directory ? 62 : 94;
-    if (!issue.directory && !issue.grouped() && issue.scope!="sources") {
-        if (!loading) edition_ui::filters(issue,[&](News action,const char* label,bool selected) {
-            Hit hit{action==News::Unread ? left : left+width/2,top,width/2,70,label};
-            screen.choice(hit,selected);
-            links.push_back({hit,{action}});
-        });
-        y=top+70;
-    }
-    for (size_t i=issue.offset;i<count && i<issue.offset+capacity;++i,y+=height) {
-        if (i>issue.offset) screen.fill(left,y,width,1);
-        if (issue.directory) {
-            const auto& feed=issue.feeds[i];
-            screen.text(Serif(textSize,true),left,y+39,feed.name,width-168);
-            screen.text(Sans(labelSize),left+width-162,y+39,std::to_string(feed.unread)+" unread",162,true);
-        } else {
-            const auto& story=issue.rows()[i];
-            screen.text(Serif(textSize,true),left,y+38,story.title,width);
-            screen.text(Sans(labelSize),left,y+73,story.source,width);
-        }
-        links.push_back({{0,y,screen.width,height,{}},{News::Open,i}});
-    }
-    if (loading) { links.clear(); return; }
-    if (!count) {
-        auto empty=issue.directory ? "No feeds" : issue.scope=="saved" ? "No saved articles" :
-                   issue.all ? "No articles" : "No unread articles";
-        screen.text(Serif(textSize),left,304,empty,width,true);
-    }
-    if (issue.nextFeed!=std::string::npos) {
-        Hit hit{left,472,width,76,"Next unread feed"};
-        screen.fill(left,hit.y,width,1);
-        screen.button(hit,false);
-        links.push_back({hit,{News::NextFeed}});
-    }
-    if (!issue.error.empty()) screen.text(Sans(labelSize),left,671,issue.error,width,true);
+    edition_ui::inbox(screen,issue,loading,[&](int x,int y,int w,int h,News action,size_t row) {
+        links.push_back({{x,y,w,h,{}},{action,row}});
+    });
+    if (loading) return;
     screen.fill(left,footer,width,1);
     if (issue.earlier()) screen.button({0,footer,176,82,"Previous"},false);
-    auto counter=issue.directory || issue.grouped() ?
-        number(issue.offset/capacity,(count+capacity-1)/capacity) :
-        "Page "+std::to_string(issue.pages.size()+1);
-    if (count || issue.earlier() || issue.later()) screen.text(Sans(labelSize),160,footer+50,counter,232,true);
+    screen.text(Sans(labelSize),176,footer+50,edition_ui::streamPage(issue),200,true);
     if (issue.later()) screen.button({376,footer,176,82,"Next"},false);
 }
 
