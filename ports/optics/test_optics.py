@@ -12,7 +12,7 @@ from unittest.mock import patch
 import cv2 as cv
 import numpy as np
 
-from glass import Unusable, follow_marks, register, residuals, score, target
+from glass import Unusable, follow_marks, register, residuals, score, stripe_line, target
 from run import BUILD, Link, Session, transport
 from motion import contrast_masks, contrasts, motion
 from simulate import Pigment, photograph
@@ -92,6 +92,14 @@ class Registration(unittest.TestCase):
         self.assertGreater(m['black_to_white'], m['gray_to_white'])
         self.assertGreater(m['gray_to_white'], .02)
         self.assertLess(abs(m['white_to_white']), .004)
+
+    def test_narrow_stripe_line_is_separate_from_bulk_tone(self):
+        old, new = self.pages[3:]
+        bulk = new + .02*old + .03
+        self.assertAlmostEqual(stripe_line(bulk, new, old, new), 0, places=5)
+        line = (old[:, :-1] == 0) & (old[:, 1:] > 0) & (old[:, 1:] < .9)
+        bulk[:, 1:] += .08*line
+        self.assertAlmostEqual(stripe_line(bulk, new, old, new), .04, places=5)
 
     def test_stripes_require_a_valid_pose_and_all_markers(self):
         text, stripes = self.pages[0], self.pages[4].copy()

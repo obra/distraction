@@ -12,7 +12,7 @@ import time
 import cv2 as cv
 import numpy as np
 
-from glass import follow_marks, register, residuals, score, target, Unusable
+from glass import follow_marks, register, residuals, score, stripe_line, target, Unusable
 from simulate import photograph, Pigment
 from motion import camera, contrast_masks, contrasts, motion
 
@@ -316,6 +316,8 @@ class Session:
         metrics = score(held, clean, old[0], expected)
         if metrics['noise'] > .075 or abs(metrics['paper_shift']) > .08:
             raise Unusable("Lighting or paper level changed during measurement")
+        if pattern and gray:
+            metrics['stripe_line'] = stripe_line(held, clean, old[0], expected)
         ages = residuals(held, clean, expected, old)
         self.log(type='measurement', profile=self.profile_id, edges=self.edges, page=page, previous=history,
                  source='cleared' if pattern and settled else 'rapid',

@@ -170,6 +170,22 @@ def score(actual, reference, prior, page):
     return result
 
 
+def stripe_line(actual, reference, prior, page):
+    """Find old paper-to-gray lines on the horizontal gray test bands."""
+    gray = (page > 0) & (page < .9)
+    interior = cv.erode(gray.astype(np.uint8), np.ones((11, 21), np.uint8))
+    y, x = np.where((prior[:, :-1] == 0) & (prior[:, 1:] > 0) &
+                    (prior[:, 1:] < .9) & (interior[:, :-1] > 0) & inside[:, :-1])
+    if len(x) < 100 or x.min() < 9 or x.max()+10 >= W:
+        raise Unusable("Insufficient paper-to-gray boundaries")
+    delta = actual-reference
+    # Compare the two boundary columns with equal lengths of each
+    # adjacent plateau so a step between uniform tones cancels out.
+    line = (delta[y, x] + delta[y, x+1])/2
+    shoulders = np.mean([delta[y, x-i] + delta[y, x+1+i] for i in range(5, 10)], axis=0)/2
+    return float(np.mean(line-shoulders))
+
+
 def residuals(actual, reference, page, history):
     """Fit old ink on blank paper jointly. Repeated masks cannot identify age."""
     blank = cv.erode((page == 0).astype(np.uint8), np.ones((5, 5), np.uint8)).astype(bool)
