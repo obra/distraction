@@ -31,7 +31,13 @@ void pocketboard::pixel(int x,int y,bool black) {
     if (black) cell |= 128>>(x%8);
     else cell &= ~(128>>(x%8));
 }
-void pocketboard::present(bool,int) {}
+void pocketboard::present(bool,int,void (*)(void*),void*) {}
+#if FREEINK_DEVICE_EEGO_A4
+void pocketboard::grayPixels(const uint8_t* mask,int first,int y,int rows) {
+    assert(first>=0 && y>=0 && rows>0);
+    assert(mask && first+rows<=768 && y+rows<=768);
+}
+#endif
 void pocketboard::clear() { std::fill(pixels.begin(),pixels.end(),0); }
 static int brightness, warmth;
 void pocketboard::light(int value,int temperature) { brightness=value; warmth=temperature; }
@@ -302,6 +308,11 @@ static void exercisePaper(uint16_t port,const std::string& root) {
     press({Key::Tap,431,30});
     assert(!desk.reading() && sampleMatches(lead));
     preview("edition-type");
+    press({Key::Tap,436,640});
+    assert(savedStyle("paperType").smooth && !savedStyle("paperType").heavier);
+    press({Key::Tap,109,640});
+    assert(savedStyle("paperType").smooth && savedStyle("paperType").heavier);
+    press({Key::Tap,276,290});
     press({Key::Tap,450,360}); // Page
     press({Key::Tap,466,440}); // Wide margins
     assert(!sampleMatches(lead) && savedStyle("paperType").margin==2);
@@ -771,7 +782,10 @@ int main(int argc,char** argv) {
         assert(sampleMatches(second));
         render("book-type");
         press({Key::Tap,494,560}); // Largest size
-        press({Key::Tap,454,640}); // Darker ink
+        press({Key::Tap,110,640}); // Darker fonts
+        assert(savedStyle("bookType").heavier && !savedStyle("bookType").smooth);
+        press({Key::Tap,454,640}); // Anti-aliasing
+        assert(savedStyle("bookType").smooth);
         press({Key::Tap,459,720}); // Open line spacing
         auto enlarged=savedStyle("bookType");
         assert(enlarged.pixels()==39 && enlarged.heavier && enlarged.leading==2);

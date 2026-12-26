@@ -1,6 +1,7 @@
 #include "board.h"
 #include "board_input.h"
 #include "esp_rom_crc.h"
+#include "esp_heap_caps.h"
 #include <FreeInkDisplay.h>
 #if FREEINK_DEVICE_X4
 #include <XteinkDetect.h>
@@ -52,6 +53,9 @@ Key buttons() {
 }
 #else
 constexpr auto profile = BoardConfig::EEGO_A4;
+constexpr size_t frameSize=profile.displayWidth*profile.displayHeight/8;
+uint8_t* grayPlanes=nullptr;
+bool grayPage=false;
 constexpr auto cardBus = SPI3_HOST;
 i2c_master_bus_handle_t bus = nullptr;
 i2c_master_dev_handle_t touch = nullptr, lamp = nullptr;
@@ -265,22 +269,50 @@ void pixel(int x, int y, bool black) {
     ink(panel.getFrameBuffer(),profile.displayHeight,profile.displayWidth,x,y,black);
 }
 
+#if FREEINK_DEVICE_EEGO_A4
+void grayPixels(const uint8_t* mask,int first,int y,int rows) {
+    // The A4 combines the base frame with a single middle tone. Its low
+    // plane stays empty, avoiding the second pulse used for four levels.
+    if (!grayPlanes)
+        grayPlanes=static_cast<uint8_t*>(heap_caps_calloc(2,frameSize,MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT));
+    if (!grayPlanes) return;
+    grayPage=true;
+    rotateMask(grayPlanes+frameSize,mask,first,y,rows);
+}
+#endif
+
 void clear() {
+#if FREEINK_DEVICE_EEGO_A4
+    if (grayPage) memset(grayPlanes+frameSize,0,frameSize);
+    grayPage=false;
+#endif
     panel.clearScreen(0xff);
 }
 
-void present(bool full,int interval) {
+void present(bool full,int interval,void (*prepare)(void*),void* context) {
     // Background sync can publish many status snapshots while the visible
     // page stays identical. Count actual panel drives toward the next clear.
     static uint32_t prior = 0;
     static int turns = 0;
     auto current = esp_rom_crc32_le(0,panel.getFrameBuffer(),profile.displayWidth*profile.displayHeight/8);
+#if FREEINK_DEVICE_EEGO_A4
+    if (grayPage) current=esp_rom_crc32_le(current,grayPlanes+frameSize,frameSize);
+#endif
     if (!full && current==prior) return;
     full = full || turns>=interval-1;
 #ifdef EEGO_A4_PANEL_CHECK
     auto start=esp_timer_get_time();
 #endif
-    panel.displayBuffer(full ? Display::FULL_REFRESH : Display::FAST_REFRESH,true);
+    auto mode=full ? Display::FULL_REFRESH : Display::FAST_REFRESH;
+#if FREEINK_DEVICE_EEGO_A4
+    if (grayPage && panel.displayGrayscaleBase(freeink::GrayscaleMode::Overlay,mode,false)) {
+        panel.copyGrayscaleBuffers(grayPlanes,grayPlanes+frameSize);
+        if (prepare) panel.setRefreshIdleHook(prepare,context);
+        panel.displayGrayBuffer(true);
+        panel.cleanupGrayscaleBuffers(panel.getFrameBuffer());
+    } else
+#endif
+    panel.displayBuffer(mode,true);
 #ifdef EEGO_A4_PANEL_CHECK
     ESP_LOGI("Panel","wave=%s us=%lld frame=%08x",full ? "full" : "fast",
              esp_timer_get_time()-start,unsigned(current));

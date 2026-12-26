@@ -36,6 +36,7 @@ public:
     bool reading();
 #if FREEINK_DEVICE_EEGO_A4
     void prepareTurn();
+    void refresh(bool full);
     void reportState();
     int refreshEvery() const { return interval; }
     bool takeClear() { bool requested=clean; clean=false; return requested; }

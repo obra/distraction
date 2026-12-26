@@ -127,6 +127,14 @@ static bool selectFallback() {
 #endif
 
 #if FREEINK_DEVICE_EEGO_A4
+void folio::Desk::refresh(bool full) {
+    // The SDK calls this synchronously during the Gray3 drive, after BUSY
+    // asserts. Lookahead changes only the library cache, never the display.
+    pocketboard::present(full,refreshEvery(),[](void* ctx) {
+        static_cast<Desk*>(ctx)->prepareTurn();
+    },this);
+}
+
 void folio::Desk::reportState() {
 #ifdef EEGO_A4_USB_TOUCH
     ESP_LOGI("Distraction","state=memory internal=%u largest=%u",
@@ -232,7 +240,7 @@ extern "C" void app_main() {
             desk.draw();
 #if FREEINK_DEVICE_EEGO_A4
             auto drawn=esp_timer_get_time();
-            present(desk.takeClear() || first,desk.refreshEvery());
+            desk.refresh(desk.takeClear() || first);
             auto finished=esp_timer_get_time();
             // Wait for the controller's idle power-off before doing speculative
             // image decoding. Rapid turns and fresh input get the first chance.

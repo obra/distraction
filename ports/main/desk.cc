@@ -278,7 +278,18 @@ void Desk::type() {
         constexpr int sizes[]={3,0,1,2,4};
         for (int i=0;i<5;++i)
             choice(Op::Size,sizes[i],{134+80*i,530,80,62,std::to_string(books::Format{sizes[i]}.pixels())},f.size==sizes[i]);
-        row(Op::Weight,"Ink",608,f.heavier,{"Regular","Darker"});
+        auto toggle=[&](Op op,int x,const char* label,bool on) {
+            int y=629;
+            screen.fill(x,y,21,2);
+            screen.fill(x,y+19,21,2);
+            screen.fill(x,y,2,21);
+            screen.fill(x+19,y,2,21);
+            if (on) screen.fill(x+5,y+5,11,11);
+            screen.text(Sans(labelSize,true),x+36,y+19,label,208);
+            styleChoices.push_back({{x-8,608,254,62,{}},{op,!on}});
+        };
+        toggle(Op::Weight,27,"Darker fonts",f.heavier);
+        toggle(Op::Smooth,285,"Anti-aliasing",f.smooth);
         row(Op::Leading,"Spacing",686,f.leading,{"Tight","Normal","Open"});
     }
 }

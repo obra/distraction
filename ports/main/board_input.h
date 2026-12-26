@@ -14,6 +14,23 @@ inline void ink(uint8_t* frame, int width, int height, int x, int y, bool black)
     else cell |= mask;
 }
 
+// The A4 controller takes a positive overlay mask in landscape order.
+// Clip source and destination separately for previews and immersive pages.
+inline void rotateMask(uint8_t* plane,const uint8_t* mask,int first,int y,int rows) {
+    constexpr int width=552,height=768;
+    for (int i=0;i<rows && first+i<height && y+i<height;++i) {
+        auto row=mask+(first+i)*(width/8);
+        for (int x=0;x<width;x+=8) {
+            unsigned bits=row[x/8];
+            while (bits) {
+                int column=x+7-__builtin_ctz(bits);
+                ink(plane,width,height,column,y+i,false);
+                bits&=bits-1;
+            }
+        }
+    }
+}
+
 // The X4 front keys and side keys use separate 12-bit resistor ladders.
 // A simultaneous press or ADC error must never become a confirmation.
 inline Key ladder(int front, int side) {

@@ -79,6 +79,7 @@ void Canvas::choice(const Hit& hit, bool selected) {
 }
 
 void Canvas::sheet(const books::Sheet& page, int first, int y, int rows) {
+    if (!page.gray.empty()) grayPixels(page.gray.data(),first,y,rows);
     // Skip whole runs of white paper, including the margins of an image.
     for (int i=0;i<rows && first+i<page.height && y+i<height;++i) {
         auto row=page.ink.data()+(first+i)*page.stride;

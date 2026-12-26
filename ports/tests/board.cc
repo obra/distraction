@@ -7,6 +7,13 @@
 using namespace pocketboard;
 
 int main() {
+    std::vector<uint8_t> marks(552*768/8), plane(marks.size());
+    marks[66*69]=0x80;
+    marks[67*69+68]=1;
+    marks[68*69]=0xff;
+    rotateMask(plane.data(),marks.data(),66,55,2);
+    assert(plane[551*96+6]==1 && plane[7]==0x80);
+    assert(std::count_if(plane.begin(),plane.end(),[](auto b){return b!=0;})==2);
     UsbTouch usb;
     auto feed=[&](std::string_view bytes) {
         Input result;
