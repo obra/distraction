@@ -9,6 +9,7 @@
 #if FREEINK_DEVICE_EEGO_A4
 #include "newspaper.h"
 #include "home.h"
+#include "transcript.h"
 #endif
 #include "draft.h"
 #include <functional>
@@ -133,6 +134,12 @@ private:
     std::vector<Hit> homeHits;
     std::vector<std::pair<Hit,evener::Request>> sessionHits;
     void sessionList(const evener::Reading& state);
+    books::Layout transcriptLayout;
+    books::Chapter messages;
+    evener::TranscriptPages transcript;
+    void openTranscript(const evener::Reading& state, evener::Operation op);
+    void conversationPage();
+    bool conversationInput(pocketboard::Input input);
     bool sessionInput(pocketboard::Input input);
     void networkList();
     void networks();
