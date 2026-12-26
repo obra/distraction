@@ -29,26 +29,6 @@ int main() {
             }
         }
     }
-    // On a retiring letter, reproduce the halved black-pause-white
-    // sequence. Hold the surrounding white, including frame padding.
-    for (bool whole:{false,true}) {
-        for (unsigned reg=0;reg<5;++reg) {
-            auto row=a4::grayTurn(reg,whole);
-            std::vector<unsigned> phases;
-            for (unsigned n=1;n<=4;++n)
-                phases.insert(phases.end(),row[n]&63,row[n]>>6);
-            assert(phases.size()==(whole ? 31 : 26));
-            for (unsigned n=0;n<phases.size();++n) {
-                unsigned expected=0;
-                if (reg==4) expected=n<12 ? 1 : n>=14 && n<26 ? 2 : 0;
-                else if (reg==2 || reg==3) {
-                    if (whole) expected=n<12 ? 2 : n<14 ? 0 : n<26 ? 1 : reg==3 ? 2 : 0;
-                    else expected=n<18 ? 1 : n<23 && reg==3 ? 2 : 0;
-                }
-                assert(phases[n]==expected);
-            }
-        }
-    }
     // Scheduled gray clears use the SDK sequence even between reading
     // pages. Mono can clear with the shorter two-polarity bank.
     assert(!a4::readingDrive(true,true));
@@ -62,19 +42,13 @@ int main() {
             for (int bit=0;bit<32;++bit) {
                 uint32_t mask=1u<<bit;
                 auto code=a4::grayTransition(next==2 ? ~mask : ~0u,next==1 ? mask : 0u,
-                                            previous==0 ? ~0u : ~mask,previous==1 ? mask : 0u,false);
+                                            previous==0 ? ~0u : ~mask,previous==1 ? mask : 0u);
                 unsigned expected=next==2 ? 2 : next==previous ? 0 : next==1 ? 1 : 3;
                 assert(code.high==(expected&2 ? mask : 0u));
                 assert(code.low==(expected&1 ? mask : 0u));
                 assert(code.white==(next==0 ? ~0u : ~mask));
             }
         }
-    }
-    for (auto previous:{0u,0x55555555u,~0u}) {
-        auto code=a4::grayTransition(0xccccccccu,0x33333333u,previous,~previous,true);
-        assert(code.high==0xccccccccu && code.low==~0u);
-        code=a4::grayTransition(0x44444444u,0x33333333u,previous,~previous,true);
-        assert(code.high==0xccccccccu && code.low==0x77777777u);
     }
     struct Wire {
         std::vector<uint8_t> sent;

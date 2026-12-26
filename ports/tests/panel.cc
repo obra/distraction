@@ -19,7 +19,7 @@ void Desk::panelCheck() {
     ESP_LOGI("Panel","fonts=%d us=%lld",int(installed),esp_timer_get_time()-start);
     if (!installed) return;
 #endif
-#if defined(EEGO_A4_CHAPTER_CHECK) || defined(EEGO_A4_INK_CHECK)
+#ifdef EEGO_A4_CHAPTER_CHECK
     // Every pass reads a chapter and draws a new sheet without the page
     // cache. Alternate which layout goes first to balance warm flash reads.
     {
@@ -51,12 +51,9 @@ void Desk::panelCheck() {
             }
         }
         ESP_LOGI("Panel","done=22");
-#ifdef EEGO_A4_CHAPTER_CHECK
         return;
-#endif
     }
 #endif
-#ifndef EEGO_A4_INK_CHECK
     // Time an Edition return without including the glass or the wire.
     // Rendering the same page directly is the uncached reference.
     {
@@ -78,7 +75,6 @@ void Desk::panelCheck() {
             ESP_LOGI("Panel","reuse render_us=%lld cached_us=%lld",middle-before,after-middle);
         }
     }
-#endif
     auto wait=[](int ms) {
         int64_t end=esp_timer_get_time()+ms*1000;
         while (esp_timer_get_time()<end) {
@@ -223,21 +219,6 @@ void Desk::panelCheck() {
         return true;
     };
     auto compare=[&]() {
-#ifdef EEGO_A4_INK_CHECK
-        for (bool whole:{false,true}) {
-            a4::wholePage=whole;
-            if (!sequence(true,true)) return false;
-            ESP_LOGI("Panel","capture ink_hold=%u whole=%u",stressCount,unsigned(whole));
-            if (!wait(75000)) return false;
-            clear();
-            present(true);
-            draw();
-            refresh(true);
-            ESP_LOGI("Panel","capture reference=%u whole=%u",stressCount,unsigned(whole));
-            if (!wait(30000)) return false;
-        }
-        return true;
-#else
         bool measured=sequence(false,false) && sequence(true,false);
         ESP_LOGI("Panel","hold=%u",turns);
         if (!measured || !wait(30000)) return false;
@@ -297,16 +278,7 @@ void Desk::panelCheck() {
         ESP_LOGI("Panel","capture mono_reference=%u",stressCount);
         if (!wait(20000) || !sequence(true,true)) return false;
         ESP_LOGI("Panel","capture hold=%u",2*stressCount);
-        if (!wait(60000)) return false;
-        // Keep the frame fixed across the cleanup, then replay precisely
-        // the same chapter crossings and final nine ordinary transitions.
-        a4::compareGrayBase=true;
-        refresh(true);
-        ESP_LOGI("Panel","capture base_hold=%u",stressCount);
-        if (!wait(40000) || !sequence(true,true)) return false;
-        ESP_LOGI("Panel","capture replay_hold=%u",stressCount);
-        if (!wait(60000)) return false;
-        a4::compareGrayBase=false;
+        if (!wait(75000)) return false;
         // A same-mode cleanup holds unchanged edge pixels. Seed the
         // reference from white so that all edges use the SDK gray drive.
         clear();
@@ -315,13 +287,8 @@ void Desk::panelCheck() {
         refresh(true);
         ESP_LOGI("Panel","capture reference=%u",2*stressCount);
         return wait(45000);
-#endif
     };
     bool complete=compare();
-#ifdef EEGO_A4_INK_CHECK
-    a4::wholePage=false;
-#endif
-    a4::compareGrayBase=false;
     capturePages(false);
     interval=savedInterval;
     bookType=savedType;
