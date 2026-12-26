@@ -28,7 +28,7 @@ The unread count comes from Edition at the last paper download. Within a section
 
 ## Make the paper yours
 
-For a full page of text, enable **Settings → Reading controls → Immersive reading** on either reader. On the lead, an article or a story, tap once to show the controls, then choose **Aa → Page**. Choose **Slim**, **Normal** or **Wide** separately for **Left/right** and **Top/bottom**. Turn the page or tap the middle of the text to hide the controls. Section lists retain their navigation.
+For a full page of text, enable **Settings → Reading controls → Immersive reading** on either reader. On the lead, an article or a story, tap the left or right third to turn pages. Tap the middle third to show the controls, then choose **Aa → Page**. Choose **Slim**, **Normal** or **Wide** separately for **Left/right** and **Top/bottom**. Turn the page or tap the middle of the text to hide the controls. Section lists retain their navigation.
 
 Tap **Aa** while reading the paper, a story or a source. Try **Compact**, **Classic** or **Open** on the passage you have open. Each preset keeps your chosen face. **Type** puts the same four faces in the same places as [Books](books.md#tune-the-page). Choose from Source Serif, Grotesk, Literata and Atkinson Hyperlegible Next, five sizes, two ink weights and three line spacings. **Page** sets margins, left or justified alignment, paragraph spacing and first-line indent.
 
