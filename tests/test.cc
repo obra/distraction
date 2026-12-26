@@ -549,6 +549,10 @@ static void setupOnThePanel() {
                          {"local:c","Restore the session list","Evener","running","Checking the recovered sessions."}};
     preview("sessions");
     auto loaded = pixels;
+    state.readOnly = true;
+    preview("sessions-read-only");
+    for (const auto& button : screen.controls()) assert(button.op != Operation::NewSession);
+    state.readOnly = false;
     auto connected = state.tailnet;
     state.tailnet = {Stage::Connecting, {}};
     draw();
@@ -624,9 +628,18 @@ static void setupOnThePanel() {
     auto liveList = *reading;
     reading->section = Operation::Projects;
     reading->sessions.clear();
-    reading->projects = {{"one", "Evener", {{"local","/one"}}, 6}};
+    reading->projects = {{"one", "Evener", {{"local","/Books/Evener"}}, 6},
+                         {"two", "Evener", {{"local","/Archive/Evener"}}, 6}};
     reading->more = false;
     preview("projects");
+    auto beforeMove = pixels;
+    reading->projects[1].targets[0].cwd = "/Library/Evener";
+    draw();
+    assert(pixels != beforeMove);
+    beforeMove = pixels;
+    reading->projects[1].targets[0].source = "studio";
+    draw();
+    assert(pixels != beforeMove);
     choose(Operation::Project);
     assert(screen.command().ref == "one");
     reading->section = Operation::Current;
@@ -718,6 +731,15 @@ Then compare the stored profile on a cold boot.)"}};
     reading->conversation = conversation;
     preview("conversation");
     auto latest = pixels;
+    state.readOnly = true;
+    state.desktop = &desktop;
+    choose(Operation::Refresh);
+    for (const auto& button : screen.controls()) {
+        assert(button.action != Action::Compose && button.action != Action::Talk);
+        assert(button.action != Action::Send && button.action != Action::ResumeDraft);
+    }
+    state.desktop = nullptr;
+    state.readOnly = false;
     assert(screen.conversationVisible());
     tap(Action::Settings);
     tap(Action::Hubs);

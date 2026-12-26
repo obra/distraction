@@ -1,4 +1,5 @@
 #include "screen.h"
+#include "sessions.h"
 #include "typefaces.h"
 #include "qrcodegen.h"
 #include <algorithm>
@@ -1592,6 +1593,7 @@ const char* wifiProblem(pocket::WifiFailure problem) {
 }
 
 bool Snapshot::needsRefresh(const Snapshot& displayed) const {
+    if (readOnly != displayed.readOnly) return true;
     if (books != displayed.books) return true;
     if (issue != displayed.issue) return true;
     if (sound != displayed.sound) return true;
@@ -1707,20 +1709,18 @@ void Screen::compose(const plus_font::Font& font, uint8_t* pixels, const Snapsho
             bookmarks.clear();
             bookmarkHub = view->address;
         }
-        if (view->conversation && !state.review && !(ui && ui->composing)) {
+        if (view->conversation && (state.readOnly || (!state.review && !(ui && ui->composing)))) {
             for (int i = 0; i < 12; ++i) {
                 panel.fill(37+i, 45-i, 4, 4);
                 panel.fill(37+i, 45+i, 4, 4);
             }
             panel.type(Label(), 68, 55, "Sessions", 250);
             buttons.push_back({16,5,240,80,Action::Reader,{},false,Operation::Back});
-        } else if (!view->conversation && !view->project.key.empty()) {
-            panel.link(Operation::Projects, "< Projects", 16, 5, 188);
-        } else panel.type(Label(), 36, 55, !view->conversation ? "Evener" :
-                          view->conversation->starting() ? "First prompt" : "Reply to", 288);
-        if ((state.issue || state.books) && !view->busy && !state.review && !(ui && ui->composing))
+        } else if (!state.readOnly) panel.type(Label(), 36, 55, !view->conversation ? "Evener" :
+                                               view->conversation->starting() ? "First prompt" : "Reply to", 288);
+        if ((state.issue || state.books) && view->conversation && !view->busy && !state.review && !(ui && ui->composing))
             setting(panel, Action::Home, "Home", 258, 5, 145);
-        if (state.battery >= 0) {
+        if (state.battery >= 0 && (!state.readOnly || view->conversation)) {
             panel.type(Label(), 431, 55, std::to_string(state.battery)+"%", 86, true);
             panel.fill(526, 34, 39, 2);
             panel.fill(526, 56, 39, 2);
@@ -1729,7 +1729,7 @@ void Screen::compose(const plus_font::Font& font, uint8_t* pixels, const Snapsho
             panel.fill(565, 41, 4, 10);
             panel.fill(531, 39, std::clamp(state.battery, 0, 100)*29/100, 14);
         }
-        if (!view->conversation || (!state.review && !(ui && ui->composing))) {
+        if (!state.readOnly && (!view->conversation || (!state.review && !(ui && ui->composing)))) {
             for (int i = 0; i < 3; ++i) panel.fill(608, 34+10*i, i == 1 ? 27 : 38, 4);
             buttons.push_back({586,4,88,78,ui ? Action::Network : Action::Settings,{}});
         }
@@ -1778,7 +1778,7 @@ void Screen::compose(const plus_font::Font& font, uint8_t* pixels, const Snapsho
         return;
     }
     if (paired) {
-        if (state.review && view->conversation && !speaking) {
+        if (!state.readOnly && state.review && view->conversation && !speaking) {
             if (edited.lock() != state.review) {
                 edited = state.review;
                 selectedWord = std::string::npos;
@@ -1787,7 +1787,7 @@ void Screen::compose(const plus_font::Font& font, uint8_t* pixels, const Snapsho
             composer(panel, *state.review, *view, &draftPage, selectedWord);
             return;
         }
-        if (ui && ui->composing && view->conversation) {
+        if (!state.readOnly && ui && ui->composing && view->conversation) {
             composer(panel, *ui, *view);
             return;
         }
@@ -1885,7 +1885,8 @@ void Screen::compose(const plus_font::Font& font, uint8_t* pixels, const Snapsho
             }
             paging = !view->busy && !chat->starting();
             history = view->history;
-            if (ui && notice.empty()) {
+            if (state.readOnly) panel.type(Label(), 36, 1084, notice.empty() ? "Read-only" : notice);
+            else if (ui && notice.empty()) {
                 panel.button(Action::Compose, "Write", 36, 1046, 195, 72);
                 panel.button(Action::Talk, "Hold to talk", 242, 1046, 243, 72);
                 panel.type(Label(), 492, 1092, view->active ? "Active" : "Ready", 156, true);
@@ -1912,70 +1913,14 @@ void Screen::compose(const plus_font::Font& font, uint8_t* pixels, const Snapsho
         displayed.reset();
         lines.clear();
         browsing = !view->busy;
-        auto section = view->section;
-        bool catalog = section == Operation::Projects;
-        bool inProject = !view->project.key.empty();
-        int y = catalog ? 165 : 245;
-        if (inProject) {
-            panel.type(Title(), 34, 139, view->project.name, 390);
-            if (!view->project.targets.empty()) panel.link(Operation::NewSession, "New session", 438, 85, 210, true);
-            panel.link(Operation::Current, "Current", 36, 165, 204, section == Operation::Current);
-            panel.link(Operation::Recent, "Recent", 240, 165, 204, section == Operation::Recent);
-            panel.link(Operation::Archived, "Archived", 444, 165, 204, section == Operation::Archived);
-        } else {
-            panel.type(catalog ? Label() : Title(), 34, 139, "Live", 220);
-            buttons.push_back({24,85,145,80,Action::Reader,{},false,Operation::Live});
-            panel.link(Operation::NewSession, "+ New", 183, 85, 166, true);
-            panel.type(catalog ? Title() : Label(), 412, 139, "Projects", 236, true);
-            buttons.push_back({370,85,278,80,Action::Reader,{},false,catalog ? Operation::Live : Operation::Projects});
-            for (int i = 0; i < 10; ++i) {
-                panel.fill(392+i, 116+i, 4, 4);
-                panel.fill(catalog ? 412-i : 392+i, catalog ? 116+i : 136-i, 4, 4);
-            }
-            if (!catalog) {
-                panel.link(Operation::Attention, "Needs you", 36, 165, 182, section == Operation::Attention);
-                panel.link(Operation::Working, "Working", 218, 165, 164, section == Operation::Working);
-                panel.link(Operation::Waiting, "Waiting", 382, 165, 151, section == Operation::Waiting);
-                panel.link(Operation::Idle, "Idle", 533, 165, 115, section == Operation::Idle);
-            }
-        }
-        panel.fill(36, y-1, 612, 1);
-        for (const auto& project : view->projects) {
-            panel.type(Bold(), 36, y+56, project.name, 548);
-            panel.type(Label(), 36, y+100, std::to_string(project.count)+(project.count == 1 ? " session" : " sessions"));
-            panel.type(Bold(), 602, y+81, ">", 46, true);
-            panel.fill(36, y+144, 612, 1);
-            buttons.push_back({24,y,636,144,Action::Reader,project.key,false,Operation::Project});
-            y += 145;
-        }
-        for (const auto& session : view->sessions) {
-            const bool draft = state.kept && state.kept->contains(session.ref);
-            auto tag = draft ? "Draft" : session.reason.empty() ? session.state : session.reason;
-            if (!inProject && !draft && session.reason.empty()) {
-                if (session.group == Operation::Working) tag = "Working";
-                if (session.group == Operation::Waiting) tag = "Waiting";
-                if (session.group == Operation::Idle && tag == "awaiting") tag = "Idle";
-            }
-            if (!tag.empty() && tag[0] >= 'a' && tag[0] <= 'z') tag[0] -= 'a'-'A';
-            panel.type(Label(), 36, y+38, session.project, 414);
-            if (draft || !session.reason.empty()) panel.fill(476, y+9, 172, 40);
-            panel.type(Label(), 480, y+38, tag, 164, true, !draft && session.reason.empty());
-            panel.type(Bold(), 35, y+81, session.title);
-            if (view->busy && selected.op == Operation::Open && selected.ref == session.ref) {
-                panel.fill(36, y+88, 612, 40);
-                panel.type(Label(), 36, y+118, "Opening...", 612, true, false);
-            } else panel.type(Label(), 36, y+119, session.preview);
-            panel.fill(36, y+131, 612, 1);
-            buttons.push_back({24,y,636,131,Action::Reader,session.ref,false,Operation::Open});
-            y += 132;
-        }
-        if (view->sessions.empty() && view->projects.empty() && notice.empty())
-            panel.type(Book(), 36, 570, catalog ? "No projects." : section == Operation::Attention ?
-                       "Nothing needs you." : "No sessions here.", 612, true);
-        if (!notice.empty()) panel.type(Label(), 36, 1081, notice, 612, true);
-        if (view->offset) panel.link(Operation::Previous, "Previous", 36, 1101, 196);
-        panel.link(Operation::Refresh, "Refresh", 244, 1101, 196);
-        if (view->more) panel.link(Operation::Next, "More", 452, 1101, 196);
+        SessionList list{*view, state.readOnly, hasHome, state.readOnly ? 0 : 83, notice,
+                         selected.op == Operation::Open ? selected.ref : "", state.kept.get()};
+        list.draw(panel, [&](const auto& face, int x, int y, const auto& value, int width) {
+            panel.type(face, x, y, value, width);
+        }, [&](int x, int y, int w, int h, Request request) {
+            auto action = request.op == Operation::None ? Action::Home : Action::Reader;
+            buttons.push_back({x,y,w,h,action,std::move(request.ref),false,request.op});
+        });
         return;
     }
     if (page == Page::Networks) {

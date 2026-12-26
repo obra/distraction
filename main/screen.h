@@ -53,6 +53,7 @@ struct Snapshot {
     pocket::WifiConnectionView wifi;
     Status tailnet;
     int battery = -1;
+    bool readOnly = false;
     bool storageError = false;
     bool taildrop = true;
     std::shared_ptr<const books::Transfer> incoming;

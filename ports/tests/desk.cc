@@ -165,7 +165,17 @@ static void exerciseHub(uint16_t port) {
     std::cout<<pairing.view()->comparison<<std::endl;
     std::this_thread::sleep_for(std::chrono::milliseconds(1400));
     pairing.work(true,1600);
-    assert(pairing.view()->paired && pairing.view()->sessions.size()==1);
+    assert(pairing.view()->paired);
+    auto first=pairing.view()->sessions;
+    assert(first.size()==(FREEINK_DEVICE_X4 ? 6 : 4) && pairing.view()->more);
+    pairing.submit({Operation::Next});
+    pairing.work(true,1700);
+    auto second=pairing.view();
+    assert(!second->more && second->sessions.size()+first.size()==8);
+    for (auto& row:first) for (auto& other:second->sessions) assert(row.ref!=other.ref);
+    pairing.submit({Operation::Previous});
+    pairing.work(true,1750);
+    assert(pairing.view()->sessions==first);
     auto ref=pairing.view()->sessions[0].ref;
     checkHistory(pairing,ref);
     width=FREEINK_DEVICE_X4 ? 480 : 552;

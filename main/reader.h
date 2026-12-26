@@ -56,6 +56,11 @@ struct Conversation {
 };
 
 struct Reading {
+#if FREEINK_DEVICE_EEGO_A4
+    static constexpr int rows = 4;
+#else
+    static constexpr int rows = 6;
+#endif
     std::string address, comparison, problem;
     bool paired = false, more = false, busy = false, pending = false, loadingModels = false;
     Operation section = Operation::Live;

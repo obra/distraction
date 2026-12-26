@@ -8,7 +8,6 @@
 
 namespace evener {
 namespace {
-constexpr int pageSize = LaunchMenu::rows;
 #if FREEINK_DEVICE_X4
 constexpr int transcriptRows = 2;
 constexpr int messageBytes = 2048;
@@ -58,7 +57,7 @@ Operation liveGroup(const cJSON* value, const Session& row) {
     return wake ? Operation::Waiting : Operation::Idle;
 }
 
-bool navigationRows(const cJSON* result, Operation section, int& offset, bool& more,
+bool navigationRows(const cJSON* result, Operation section, size_t pageSize, int& offset, bool& more,
                     std::vector<Session>& rows, std::vector<Project>& projects) {
     auto data = get(result, "data");
     auto entities = get(data, "entities");
@@ -414,6 +413,7 @@ void Reader::load(Reading& next, const Request& command, std::string before) {
 }
 
 void Reader::launchOptions(Reading& next, const Request& command) {
+    constexpr int pageSize = LaunchMenu::rows;
     auto op = command.op;
     auto chat = next.conversation;
     auto old = next.picker;
@@ -525,7 +525,7 @@ void Reader::launchOptions(Reading& next, const Request& command) {
         std::vector<Session> rows;
         std::vector<Project> projects;
         int offset = menu->offset;
-        if (!navigationRows(result.get(), Operation::Projects, offset, menu->more, rows, projects)) {
+        if (!navigationRows(result.get(), Operation::Projects, pageSize, offset, menu->more, rows, projects)) {
             next.problem = "Could not load projects.";
             return;
         }
@@ -566,6 +566,7 @@ void Reader::launchOptions(Reading& next, const Request& command) {
 }
 
 bool Reader::browse(Reading& next, const Request& command) {
+    constexpr int pageSize = Reading::rows;
     auto op = command.op;
     auto section = next.section;
     auto project = next.project;
@@ -610,7 +611,7 @@ bool Reader::browse(Reading& next, const Request& command) {
                       R"(,"limit":)" + std::to_string(filter ? 2*pageSize : pageSize) + "}";
         auto result = wire.call(hub, "evener/navigation/read", params, follow == Follow::All ? &watch : nullptr,
                                 nullptr, &next.canTranscribe);
-        if (!navigationRows(result.get(), section, offset, more, rows, projects)) return false;
+        if (!navigationRows(result.get(), section, pageSize, offset, more, rows, projects)) return false;
     } while (filter && more && rows.size() <= pageSize);
     if (rows.size() > pageSize) rows.pop_back();
     if (section == Operation::Live)
