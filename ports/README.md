@@ -20,6 +20,16 @@ A matching local CrossPoint build adds **Settings → System → Open Distractio
 
 The launcher expects the specific two-slot map above, the first selector on sequence 1, the second retired on sequence 2 and an intact Distraction image identified by `a4-once-<12 hex digits>`. These checks do not authenticate the publisher. For this configuration use `-DEEGO_A4_TRIAL=ON -DEEGO_A4_PANEL_CHECK=OFF` and build only the app. The diagnostic image has a different identifier and runs page turns at startup. Never write the combined development image on a prepared reader.
 
+### Optional A4 card fonts
+
+The default build embeds all fonts. To free space in the A4 app slot, configure with `-DEEGO_A4_CARD_FONTS=ON`. After `make assets`, copy the two matching files from `main/generated/a4-fonts/` into `/.distraction/` on the microSD. Keep the filenames intact. If you need to regenerate a missing pair, run `python3 -B tools/typefaces.py --a4 --packed`. Include [OFL.txt](../fonts/OFL.txt) and `main/generated/body/FONT-NOTICE.txt` when distributing the files.
+
+The interface and ordinary Latin reading faces stay in flash. The reader streams the body and Japanese fallback fonts from the card and verifies the decoded bytes against SHA-256 digests built into the app. A missing or damaged pack can leave question marks in passages that need those fonts. Copy the matching pack to a replacement card before reading.
+
+For a supervised panel check on a prepared A4, `-DEEGO_A4_INSTALL_FONTS=ON` together with card fonts, trial and panel check embeds both files for provisioning. It creates missing files, leaves existing files untouched and loads both from the card before benchmarking. Check for `Panel: fonts=1` before installing a compact build. Turn off the installer, panel check and USB touch for normal use.
+
+With the same Edition configuration, the normal app went from 4,056,784 bytes at `9ab197f` to 2,261,008 bytes at `3322aab`. The card files add 1,723,761 bytes. This saves 1,795,776 bytes in the app slot and 72,015 bytes overall, excluding filesystem overhead. The A4 build uses Wi-Fi station mode and client TLS. It omits access point, enterprise Wi-Fi and TLS server code. The touch controller receives the same 139 page selections and 278 data transfers.
+
 ### Driving an A4 test over USB
 
 For a supervised one-boot test, add `-DEEGO_A4_USB_TOUCH=ON` with the panel check off. This produces an `a4-usb-` diagnostic image that the normal CrossPoint launcher refuses. Anyone on the USB console can operate the touchscreen during this test. Use a trusted computer. A physical input stops remote taps until reboot. Leave the option off for ordinary use.
@@ -53,9 +63,18 @@ On rapid ordinary turns the display call alone took 630 ms in monochrome and 662
 
 The SDK controls the waveforms, voltages and idle power-off. Full clears in Gray3 are expensive. With every tenth change set to clear, the mean across all 59 turns was 721 ms for monochrome and 838 ms for Gray3. These measurements cover one reader and the bundled EPUB. The final Gray3 page had the same framebuffer checksum before and after a forced full clear. A checksum cannot detect ghosting on the glass.
 
+### A4 paging measurements
+
+A repeat at `3322aab` matched the earlier 118 page checksums, delays and refresh modes. Ordinary turns after 1.2 s measured 695 ms in monochrome and 738 ms in Gray3. At the shorter interval they measured 665 ms and 691 ms. On those rapid monochrome turns, median drawing time fell from 33.5 to 22.3 ms. The display call still took 630 ms. The panel settings were unchanged.
+
+The same diagnostic sent eight synthetic forward presses through the sample book across a chapter boundary. Eight individual refreshes took 5.284 s. Eight presses already queued at dispatch took 0.665 s with one refresh. Both ended at the same chapter, page and frame checksum. This single pair of runs measures the time from dispatch through display completion, excluding the preceding refresh and time between physical presses.
+
+Edition retains two rendered pages. On a synthetic text page, the median of five renderings was 12,659 µs. Reusing the same ink took 6 µs at the median. This measures page preparation only. A changed frame still needs the panel.
+
 ## Controls and reading
 
 - On the **A4**, open **Settings** at the foot of Home. Tap either light track or use the minus and plus buttons. On lit models, swipe vertically within 44 pixels of the right edge to change brightness or the left edge to change warmth. Up increases the value. **Reading controls** lets you reassign each edge or turn it off, request a full clear and set the interval in changed frames. Identical frames do not advance the counter.
+- **Fast paging on A4** works while reading a book or an Edition story. Press the side keys again during a refresh. The reader follows up to 32 queued presses in order, including reversals, and draws the destination once. Books can cross chapters. Edition stops at the story boundary. A held key counts once. Release both keys after pressing them together. Taps and menu actions stay out of the queue.
 - **Immersive reading** gives Books and Edition the full page with 12-pixel top and bottom margins. Controls temporarily cover the page. If you tap a link or image near an edge, that edge stays clear so you can tap it again. The page keys still work. The first tap anywhere reveals controls without activating a link. Tap the center away from a link or picture to hide them again. Page turns hide them too. Text stays in place.
 - **Aa** previews the current passage. Books and Edition remember separate type and page choices. The 238 PPI A4 uses native 21, 24, 28, 34 and 39 px faces. Books defaults to 28 px and Edition to 24 px. On A4, **Aa → Type** offers independent **Darker fonts** and **Anti-aliasing** switches. Anti-aliasing is off by default. It uses the panel's native middle tone for glyph edges. Normal builds use the committed packs under `fonts/a4`. To rebuild them with the [font prerequisites](../books.md), run `python3 tools/typefaces.py --a4 /path/to/node_modules/@fontsource-variable`.
 - **Books on A4** uses the Plus EPUB engine with illustrations, links, contents, bookmarks and publisher or card fonts. Put DRM-free EPUBs on the card. The sample also works without a card.
