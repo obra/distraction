@@ -69,6 +69,19 @@ void Desk::panelCheck() {
         view=View::Books;
         draw();
         refresh(true);
+        // Establish the SDK timing with the same SPI batches and pin
+        // instrumentation. A full refresh starts each measured sequence.
+        bool ready=true;
+        for (int ref=0;ref<4;++ref) {
+            if (!wait(ref<2 ? 1200 : 40) || !input({ref%2 ? Key::Up : Key::Down})) {
+                ready=false;
+                break;
+            }
+            draw();
+            present(false,interval);
+        }
+        if (!ready || bookView.page!=0) break;
+        refresh(true);
         bool forward=true;
         ESP_LOGI("Panel","sample gray=%d pages=%u",int(gray),unsigned(bookView.pages));
         unsigned completed=0;

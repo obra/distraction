@@ -8,6 +8,9 @@
 #include "esp_adc/adc_oneshot.h"
 #else
 #include <array>
+#ifdef EEGO_A4_PANEL_CHECK
+#include <atomic>
+#endif
 #include <mutex>
 #include <EegoDeviceId.h>
 #include <EegoUnlitUnits.h>
@@ -58,6 +61,21 @@ constexpr auto profile = BoardConfig::EEGO_A4;
 constexpr size_t frameSize=profile.displayWidth*profile.displayHeight/8;
 uint8_t* grayPlanes=nullptr;
 bool grayPage=false;
+#ifdef EEGO_A4_PANEL_CHECK
+// Count actual active-low BUSY pulses. The last pulse of an ordinary
+// turn is the update, preceded by power-on if the panel was idle.
+std::atomic<uint32_t> falling, rising, pulse, pulses;
+void busyEdge() {
+    uint32_t now=micros();
+    if (digitalRead(profile.display.busy)==LOW) {
+        falling=now;
+    } else {
+        pulse=now-falling.load();
+        rising=now;
+        ++pulses;
+    }
+}
+#endif
 constexpr auto cardBus = SPI3_HOST;
 i2c_master_bus_handle_t bus = nullptr;
 i2c_master_dev_handle_t touch = nullptr, lamp = nullptr;
@@ -261,6 +279,9 @@ bool begin() {
         return false;
     }
 #if FREEINK_DEVICE_EEGO_A4
+#ifdef EEGO_A4_PANEL_CHECK
+    attachInterrupt(profile.display.busy,busyEdge,CHANGE);
+#endif
     esp_timer_create_args_t timer{};
     timer.name="page-keys";
     timer.skip_unhandled_events=true;
@@ -363,6 +384,7 @@ void present(bool full,int interval,void (*prepare)(void*),void* context,[[maybe
     if (!full && current==prior) return;
     full = full || turns>=interval-1;
 #ifdef EEGO_A4_PANEL_CHECK
+    pulses=0;
     auto start=esp_timer_get_time();
 #endif
     auto mode=full ? Display::FULL_REFRESH : Display::FAST_REFRESH;
@@ -388,8 +410,10 @@ void present(bool full,int interval,void (*prepare)(void*),void* context,[[maybe
     panel.displayBuffer(mode,true);
 #endif
 #ifdef EEGO_A4_PANEL_CHECK
-    ESP_LOGI("Panel","wave=%s us=%lld frame=%08x",full ? "full" : "fast",
-             esp_timer_get_time()-start,unsigned(current));
+    auto end=esp_timer_get_time();
+    ESP_LOGI("Panel","wave=%s us=%lld short=%d pulses=%u busy=%u tail=%u frame=%08x",
+             full ? "full" : "fast",end-start,int(turn),unsigned(pulses.load()),
+             pulses ? unsigned(pulse.load()) : 0,pulses ? unsigned(uint32_t(end)-rising.load()) : 0,unsigned(current));
 #endif
     prior = current;
     turns = full ? 0 : turns+1;
