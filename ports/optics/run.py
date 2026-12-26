@@ -191,6 +191,7 @@ class Session:
         masks = contrast_masks(old, page)
         original = self.reference(1)
         transform = self.quality['transform']
+        anchor = self.frame
         corners = np.asarray(self.quality['corners'])
         previous = contrasts(self.frame, transform, masks)
         if rapid:
@@ -226,17 +227,21 @@ class Session:
         frames = self.frames()
         held = self.capture('held', page)
         shift = np.linalg.norm(corners-self.quality['corners'], axis=1).max()
-        if shift > 1.5:
-            raise Unusable(f"Display moved {shift:.2f} camera pixels during turn")
+        tracked = follow_marks(anchor, self.frame, transform)
+        panel = np.float32([[[0, 0], [551, 0], [551, 767], [0, 767]]])
+        predicted = cv.perspectiveTransform(panel, tracked)[0]
+        error = np.linalg.norm(predicted-self.quality['corners'], axis=1).max()
+        if error > 1.5:
+            raise Unusable(f"Tracked and printed corners disagree by {error:.2f} pixels")
         clean = self.reference(0)
         metrics = score(held, clean, old, page)
         if metrics['noise'] > .075 or abs(metrics['paper_shift']) > .08:
             raise Unusable("Lighting or paper level changed during measurement")
         history = residuals(held, clean, page, [old, older])
         timing = motion(frames, start, transform, masks, previous,
-                        contrasts(self.frame, self.quality['transform'], masks))
+                        contrasts(self.frame, self.quality['transform'], masks), anchor)
         self.log(type='optical', profile=self.profile_id, condition=condition, stage_ms=preparation,
-                 shift=float(shift), rapid=rapid,
+                 shift=float(shift), tracking_error=float(error), rapid=rapid,
                  history_fit=history, turn_ms=int(last['ms']), **metrics, **timing)
         print('profile', self.profile_id, condition, 'optical', timing['read_ms'],
               'ms, history', history, flush=True)

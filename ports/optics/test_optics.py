@@ -160,8 +160,9 @@ class Protocol(unittest.TestCase):
                 yield [(0, old)]*5
                 yield [(0, old)]*5
                 start = sent['turn 0']
-                yield [(start+t, old if t<180 else new) for t in range(-90, 1050, 30)]
-                yield [(0, new)]*5
+                yield [(start+t, np.roll(old if t<180 else new, min(6, t//30), axis=1))
+                       for t in range(-90, 1050, 30)]
+                yield [(0, np.roll(new, 6, axis=1))]*5
                 yield [(0, new)]*5
             session.frames = snapshots().__next__
             session.timed('staged')
@@ -169,6 +170,8 @@ class Protocol(unittest.TestCase):
             records = [json.loads(s) for s in (Path(out)/'events.jsonl').read_text().splitlines()]
             result = next(e for e in records if e['type']=='optical')
             self.assertEqual(result['read_ms'], 180)
+            self.assertGreater(result['shift'], 5)
+            self.assertLess(result['tracking_error'], .5)
             self.assertLess(abs(result['black_to_white']), .005)
 
     def test_prefetch_never_turns_the_page(self):

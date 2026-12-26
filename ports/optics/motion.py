@@ -8,7 +8,7 @@ import time
 import cv2 as cv
 import numpy as np
 
-from glass import H, W, Unusable
+from glass import H, W, follow_marks, Unusable
 
 
 @contextmanager
@@ -62,9 +62,11 @@ def contrasts(image, transform, masks):
     return -(masks*page).sum(axis=(1, 2))
 
 
-def motion(frames, start, transform, masks, previous, clean):
+def motion(frames, start, transform, masks, previous, clean, anchor=None):
     """Normalize both contrasts using independent cleared references."""
-    samples = [(t-start, contrasts(image, transform, masks))
+    def pose(image):
+        return transform if anchor is None else follow_marks(anchor, image, transform)
+    samples = [(t-start, contrasts(image, pose(image), masks))
                for t, image in frames if -130 < t-start < 1050]
     if len(samples) < 24 or samples[0][0] > -35 or samples[-1][0] < 850:
         raise Unusable("Incomplete turn recording")

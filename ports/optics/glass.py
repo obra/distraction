@@ -79,7 +79,14 @@ def follow_marks(before, image, pose):
         _, peak, _, (i, j) = cv.minMaxLoc(response)
         if peak < .85 or max(abs(i-13), abs(j-13)) > 11:
             raise Unusable("Lost stripe chart marker")
-        moved.append([px+i-13, py+j-13])
+        # Fit the correlation peak between samples. Rounding to whole
+        # camera pixels biases the contrast of thin strokes in motion.
+        def offset(left, right):
+            curvature = 2*peak-left-right
+            return .5*(right-left)/curvature if curvature > .001 else 0
+        dx = offset(response[j,i-1], response[j,i+1])
+        dy = offset(response[j-1,i], response[j+1,i])
+        moved.append([px+i-13+dx, py+j-13+dy])
     return cv.getPerspectiveTransform(centers, np.float32(moved))
 
 
