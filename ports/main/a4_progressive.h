@@ -22,31 +22,39 @@ struct Reading {
     bool confirmed=true;
     uint32_t since=0;
 
+    unsigned delayMs=80;
+    unsigned previewFrames=0;
+    bool enabled=true;
+
     bool due(uint32_t now) const {
         // Give a fresh gesture a chance to preempt refinement, including
         // its debounce. Keep the two passes inside the 500 ms idle window.
-        return pending && now-since>=80;
+        return pending && now-since>=delayMs;
     }
 
     // Interval 0 selects 0x22 for DTM1 alone (black) and 0x23 for
     // DTM2 alone (gray). In a preview the gray slot can finish an erase.
     std::array<uint8_t,49> waveform(bool gray,unsigned reg) const {
-        uint8_t preview=gray ? 12 : 8;
-        uint8_t rest=gray ? 12 : 4;
-        uint8_t span=refining ? rest : preview;
+        uint8_t preview=previewFrames ? previewFrames : gray ? 12 : 8;
+        uint8_t rest=(gray ? 24 : monoFrames)-preview;
+        // A replacement may owe more white frames than its new ink needs.
+        // Pad the other records with hold so the erase still finishes.
+        uint8_t span=refining ? rest : pending && rest>preview ? rest : preview;
         uint8_t first=span,second=0,last=0;
-        if (reg==4) first=0x80|span;
-        if (reg==2 || (reg==3 && refining)) {
-            uint8_t ink=refining && gray ? 6 : span;
+        if (reg==4 || (reg==3 && !refining)) {
+            uint8_t erase=reg==3 || refining ? rest : preview;
+            if (reg!=3 || pending) {
+                first=0x80|erase;
+                second=span-erase;
+            }
+        } else if (reg==2 || reg==3) {
+            uint8_t ink=refining ? (gray ? 18-preview : rest) : preview;
             first=0x40|ink;
             second=span-ink;
             if (reg==3 && gray) {
                 second=0x80|5;
                 last=1;
             }
-        } else if (reg==3) {
-            first=0x80|rest;
-            second=span-rest;
         }
         return {1,first,second,last,0,1,1};
     }

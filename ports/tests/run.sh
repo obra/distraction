@@ -44,6 +44,11 @@ case "${BOARD:-a4}" in
             ports/tests/progressive.cc $layout main/generated/railway.cc "$font/plus_font.cc" build-host/codec.o \
             "$sodium/lib/libsodium.a" -o build-host/a4-simulator
         build-host/a4-simulator
+        c++ $flags $target -DEEGO_A4_OPTICS=1 -I ports/main -I "$sodium/include" -I main -I main/books -I "$font/include" \
+            ports/tests/optics.cc $layout main/generated/railway.cc "$font/plus_font.cc" build-host/codec.o \
+            "$sodium/lib/libsodium.a" -o build-host/a4-optics
+        mkdir -p build-host/targets
+        build-host/a4-optics build-host/targets
         books="$layout ports/main/home.cc ports/main/settings.cc ports/main/newspaper.cc ports/main/books.cc main/books/library.cc" ;;
     x4) target="-DFREEINK_DEVICE_X4=1"; books="ports/main/volume.cc main/generated/reading.cc" ;;
     *) echo "Set BOARD to a4 or x4" >&2; exit 1 ;;

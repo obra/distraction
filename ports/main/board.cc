@@ -234,7 +234,7 @@ bool powerDown() {
     return digitalRead(profile.input.power)==profile.input.powerActiveHigh;
 }
 
-bool startCardBus() {
+[[maybe_unused]] bool startCardBus() {
     spi_bus_config_t config{};
     config.sclk_io_num = profile.sd.separateSpi ? profile.sd.sclk : profile.display.sclk;
     config.mosi_io_num = profile.sd.separateSpi ? profile.sd.mosi : profile.display.mosi;
@@ -244,7 +244,7 @@ bool startCardBus() {
     return spi_bus_initialize(cardBus,&config,SPI_DMA_CH_AUTO)==ESP_OK;
 }
 
-void mountCard() {
+[[maybe_unused]] void mountCard() {
     sdmmc_host_t host = SDSPI_HOST_DEFAULT();
     host.slot = cardBus;
     sdspi_device_config_t device = SDSPI_DEVICE_CONFIG_DEFAULT();
@@ -297,7 +297,9 @@ bool begin() {
     };
     if (esp_timer_create(&timer,&keyTimer)!=ESP_OK)
         ESP_LOGW("board","Page keys limited to foreground polling");
+#ifndef EEGO_A4_OPTICS
     if (startCardBus()) mountCard();
+#endif
 #endif
     powerReleased = !powerDown();
     return true;

@@ -57,6 +57,7 @@ struct Simulation {
 
     void send(const Page& target,bool finish,bool success=true) {
         if (finish) assert(reader.pending);
+        bool pending=reader.pending;
         reader.refining=finish;
         auto before=white,edges=middle,debt=owed;
         reader.drive(bus,{target.base.data(),gray ? target.edge.data() : nullptr},
@@ -71,8 +72,8 @@ struct Simulation {
             return;
         }
         finish ? ++finished : ++previews;
-        unsigned first=gray ? 12 : 8;
-        unsigned rest=gray ? 12 : 4;
+        unsigned first=reader.previewFrames ? reader.previewFrames : gray ? 12 : 8;
+        unsigned rest=(gray ? 24 : 12)-first;
         Pulse action[4]{};
         for (int i=0;i<5;++i) {
             auto& lut=bus.lut[i];
@@ -89,7 +90,7 @@ struct Simulation {
                 }
                 if (tone==2) action[i-1].white+=count;
             }
-            assert(frames==(finish ? rest : first));
+            assert(frames==(finish ? rest : pending ? std::max(rest,first) : first));
         }
         bool unfinished=false;
         for (unsigned i=0;i<glass.size();++i) {
@@ -115,7 +116,7 @@ struct Simulation {
                 ++held;
             } else if (finish) {
                 assert(pixel==Ink);
-                expected.black=gray ? 6 : rest;
+                expected.black=gray ? 18-first : rest;
                 if (edge) {
                     expected.white=5;
                     pixel=Gray;
@@ -180,6 +181,16 @@ int main() {
     checkGrayPulses();
     for (bool gray:{false,true}) {
         auto samples=pages(gray);
+        for (auto frames:gray ? std::vector{8,10,12,14} : std::vector{6,8,10}) {
+            Simulation split(gray);
+            split.reader.previewFrames=frames;
+            for (unsigned i=0;i<15;++i) {
+                const auto& page=samples[i%samples.size()];
+                split.send(page,false);
+                if (i%3==2) split.send(page,true);
+            }
+            assert(split.carried && split.replaced);
+        }
         Simulation sim(gray);
         for (unsigned i=0;i<360;++i) {
             auto at=i%(2*samples.size());

@@ -13,6 +13,11 @@ constexpr uint8_t monoFrames=12;
 inline uint8_t bandFrames=0;
 #endif
 
+#ifdef EEGO_A4_OPTICS
+// The short Gray3 bank is a comparison sample from the strip test.
+inline bool shortGray=false;
+#endif
+
 // UC8279C register 0x20 is VCOM. The next four select the transition
 // identified by the two data planes. The high bits select drive polarity.
 // Keep the SDK's 18 black frames and five white frames for new gray
@@ -21,6 +26,17 @@ constexpr std::array<uint8_t,49> transition(bool gray,unsigned index,uint8_t fra
     constexpr uint8_t black=0x40, white=0x80;
     uint8_t first=24,second=0,last=0;
     if (gray) {
+#ifdef EEGO_A4_OPTICS
+        if (shortGray) {
+            first=17;
+            if (index==2 || index==3) {
+                first=black|12;
+                second=index==2 ? 5 : white|5;
+            }
+            if (index==4) first=white|17;
+            return {1,first,second,0,0,1,1};
+        }
+#endif
         if (index==4) first=white|24;
         if (index==2 || index==3) {
             first=black|18;
