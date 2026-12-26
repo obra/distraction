@@ -56,6 +56,25 @@ int main() {
     assert(missing->ink == layout.render(book,chapter,0)->ink);
 #endif
 
+    // Successive stories and chapters share a layout. They must draw
+    // exactly as a separate reader would, including on a change of face.
+    for (auto name : {"Grotesk","Atkinson","Literata","Grotesk"}) {
+        style.font = name;
+        for (bool smooth : {false,true,false}) {
+            style.smooth = smooth;
+            for (auto text : {"At the ferry landing", "Next stop, the islands"}) {
+                block.text = text;
+                layout.compose(chapter,style);
+                Layout cold;
+                cold.compose(chapter,style);
+                assert(layout.fontReady() && cold.fontReady());
+                auto reused = layout.render(book,chapter,0);
+                auto fresh = cold.render(book,chapter,0);
+                assert(reused->ink==fresh->ink && reused->gray==fresh->gray);
+            }
+        }
+    }
+
     // A mask can end at the last byte of either plane. Check every row
     // alignment against single-pixel placement, including overlapping ink.
     constexpr int rows = 9;

@@ -158,9 +158,15 @@ bool Layout::fontReady() const { return fonts && fonts->ready; }
 
 void Layout::compose(const Chapter& chapter, Format format, size_t section,
                      Publication* book, const std::string& root, int firstInset) {
-    fonts.reset();
-    fonts = std::make_shared<Fonts>(chapter,format.font,book,root);
-    fonts->smooth = format.smooth;
+    // Built-in faces and their glyphs belong to the chosen type settings.
+    // Publisher and card fonts can change between chapters.
+    const bool reuse = fonts && fonts->reusable() && style.font==format.font &&
+                       style.smooth==format.smooth && (format.font.empty() || faceIndex(format.font));
+    if (!reuse) {
+        fonts.reset();
+        fonts = std::make_shared<Fonts>(chapter,format.font,book,root);
+        fonts->smooth = format.smooth;
+    }
     pages.clear();
     style = format;
     Widths widths;

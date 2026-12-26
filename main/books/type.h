@@ -25,6 +25,14 @@ public:
     ~Fonts();
     Fonts(const Fonts&) = delete;
     bool ready = false, smooth = false;
+    bool reusable() const {
+#ifdef EVENER_PACKED_ASSETS
+        // Release the large Japanese supplement at chapter boundaries
+        // and retry failed card reads when the next chapter opens.
+        if (triedJapanese) return false;
+#endif
+        return ready;
+    }
     const Glyph* lookup(const Block& block, size_t offset, size_t length, int pixels);
 private:
     FT_Library engine = nullptr;
