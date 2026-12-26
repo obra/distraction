@@ -94,6 +94,12 @@ def follow_marks(before, image, pose):
     return cv.getPerspectiveTransform(centers, np.float32(moved))
 
 
+def marker_rows(row, top):
+    # The bezel shades the outward row of the quiet zone. Retain the
+    # entire 6x6 marker and all three unobstructed margins.
+    return row > 0 if top == 0 else row < 7
+
+
 def register(image, expected, pose=None):
     """Return calibrated darkness (paper zero, solid ink one) and quality checks."""
     if pose is None:
@@ -116,8 +122,7 @@ def register(image, expected, pose=None):
         ix = np.ix_(y + centers, x + centers)
         pixels = panel[ix].astype(np.float32)
         ink = expected[ix] > .9
-        yy, xx = np.mgrid[:8, :8]
-        inner = (xx if x < W//2 else 7-xx)+(yy if not y else 7-yy) >= 6
+        inner = marker_rows(np.indices((8, 8))[0], y)
         black = np.median(pixels[ink & inner])
         white = np.median(pixels[~ink & inner])
         agreement = ((pixels < (black+white)/2) == ink)[inner].mean()

@@ -64,6 +64,18 @@ class Registration(unittest.TestCase):
         _, quality = register(photograph(bright), page)
         self.assertGreater(quality['match'], .9)
 
+    def test_bezel_shadow_only_covers_outward_quiet_zone(self):
+        page = self.pages[0]
+        image = np.uint8(204-49*page)
+        image[:7] = image[-7:] = 155
+        _, quality = register(image, page, np.eye(3))
+        self.assertAlmostEqual(quality['contrast'], 49, places=3)
+        # A wrong cell inside the pattern still invalidates a dim marker.
+        x, y = CORNERS[0]
+        image[y+8:y+16, x+8:x+16] = 204
+        with self.assertRaises(Unusable):
+            register(image, page, np.eye(3))
+
     def test_low_contrast_requires_confident_marker_cells(self):
         page = self.pages[0]
         image = photograph(page)

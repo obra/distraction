@@ -90,9 +90,10 @@ This preserves the effect of the previous horizontal page, which a
 cleared vertical reference would erase.
 
 The sampler passes only that rectangle and host-clock capture timestamps
-to a two-second memory buffer. Rounded corners can obscure marker borders.
-Here the runner registers the printed page, then checks the exposed cells
-of every marker. It rejects individual optical failures and stops on three
+to a two-second memory buffer. Use matching firmware and host targets.
+The marks sit 64 pixels inward from the left and right edges. The runner
+checks each complete 6×6 pattern and three white margins. The remaining
+margin lies in the shadow of the top or bottom bezel. It rejects individual optical failures and stops on three
 consecutive failures. A transport or panel error stops immediately.
 
 Each optical trace lists milliseconds from USB dispatch, old text contrast
