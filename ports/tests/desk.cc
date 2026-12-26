@@ -202,6 +202,13 @@ static void exerciseHub(uint16_t port) {
     assert(desk.reading() && !desk.input({Key::Down}));
     auto latestPage=pixels;
     snapshot("a4-conversation");
+    press({Key::Tap,510,32});
+    assert(!desk.reading());
+    press({Key::Tap,453,36});
+    assert(desk.reading() && pixels==latestPage);
+    press({Key::Tap,272,374});
+    press({Key::Back});
+    assert(desk.reading() && pixels==latestPage);
     press({Key::Up});
     assert(pixels!=latestPage);
     auto previous=pixels;

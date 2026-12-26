@@ -145,6 +145,7 @@ Action backAction(Screen& screen, const Snapshot& state, Profile& unused) {
             }
         }
         if (b.action==Action::Sessions || b.action==Action::Back) return true;
+        if (screen.sessionMenuVisible()) return b.action==Action::SessionMenu;
         if (screen.conversationVisible()) return b.op==Operation::Back;
         return state.reading->project.key.empty() ? b.action==Action::Home : b.op==Operation::Projects;
     };
@@ -239,7 +240,8 @@ int browse(SDL_Window* window, SDL_Renderer* renderer, SDL_Texture* texture, boo
         if (!choose(Action::Reader,Operation::Open) || !state.reading->conversation ||
             state.reading->conversation->messages.empty()) return 1;
         auto messages=state.reading->conversation->messages.size();
-        if (screen.laterPage()) return 1;
+        if (screen.laterPage() || !choose(Action::SessionMenu) || !back(Action::SessionMenu) ||
+            !screen.conversationVisible()) return 1;
         if (screen.earlierPage() && (!choose(Action::PageBack) || !screen.laterPage() ||
             !choose(Action::Reader,Operation::Refresh) || screen.laterPage() || !state.reading->problem.empty()))
             return 1;
@@ -248,7 +250,7 @@ int browse(SDL_Window* window, SDL_Renderer* renderer, SDL_Texture* texture, boo
         auto projects=state.reading->projects.size();
         if (projects && (!choose(Action::Reader,Operation::Project) || state.reading->project.key.empty() ||
             !back(Action::Reader) || state.reading->section!=Operation::Projects)) return 1;
-        std::cout<<"Plus: "<<messages<<" messages, "<<projects<<" projects on screen. Latest and return paths passed.\n";
+        std::cout<<"Plus: "<<messages<<(messages==1 ? " message, " : " messages, ")<<projects<<" projects on screen. Latest and return paths passed.\n";
         if (!back(Action::Home) ||
             !choose(Action::Edition) || !state.issue->paper ||
             !choose(Action::EditionMenu) || !back(Action::EditionMenu) || screen.editionMenuVisible() ||

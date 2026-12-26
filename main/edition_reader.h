@@ -98,6 +98,28 @@ inline std::string briefLink(const Section& story) {
     return label;
 }
 
+struct Heading {
+    std::string parent, title;
+    News action;
+};
+
+inline Heading headingFor(const Issue& issue) {
+    if (issue.article)
+        return {issue.contents==News::Topic ? "Story list" : "Back",issue.article->source,News::Back};
+    if (issue.contents==News::Sources) return {"Story","Sources",News::Back};
+    if (issue.contents!=News::None) {
+        if (!issue.topic) return {"Paper",issue.contents==News::Topics ? "Sections" : "Stories",News::Paper};
+        auto title=issue.paper && issue.topicIndex<issue.paper->sections.size() ?
+                   issue.paper->sections[issue.topicIndex].title : "Stories";
+        return {"Sections",title,News::Topics};
+    }
+    auto section=issue.brief();
+    if (!section || section->kind=="lead")
+        return {"Home",issue.paper ? "Edition / "+issue.paper->date : "Edition",News::None};
+    return {issue.topic ? "Story list" : "Stories",section->topic.empty() ? "More stories" : section->topic,
+            issue.topic ? News::TopicBack : News::Stories};
+}
+
 // The side keys and the visible footer advance through the same sequence.
 // Preserve the distinction between a single article and a cluster.
 inline NewsRequest afterStory(const Issue& issue,bool online) {

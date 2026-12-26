@@ -104,6 +104,10 @@ bool Desk::checkLive() {
         return false;
     }
     if (transcript.next()) return false;
+    press({Key::Tap,512,32});
+    if (!menu) return false;
+    press({Key::Tap,470,32});
+    if (menu || !reading()) return false;
     if (transcript.page) {
         press({Key::Up});
         if (!transcript.next()) return false;
@@ -120,7 +124,8 @@ bool Desk::checkLive() {
         press({Key::Back});
         if (reader.view()->section!=evener::Operation::Projects) return false;
     }
-    std::cout<<"Evener: "<<count<<" sessions, "<<chat->messages.size()<<" messages, "
+    std::cout<<"Evener: "<<count<<" sessions, "<<chat->messages.size()
+             <<(chat->messages.size()==1 ? " message, " : " messages, ")
              <<projects<<" projects on screen. Latest and return paths passed.\n";
     press({Key::Back});
     press({Key::Tap,140,340});

@@ -1,6 +1,7 @@
 #include "desk.h"
 #include "books/typography.h"
 #include "markdown.h"
+#include "transcript.h"
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
@@ -602,12 +603,8 @@ void Desk::sessions() {
         if (chat.starting()) {
             link("Directory",Operation::Locations,{},chat.target.cwd);
             link("Model",Operation::Models,{},chat.target.model.empty() ? "Hub default" : chat.target.model);
-        } else {
-            link("Latest",Operation::Refresh);
-            if (!chat.older.empty()) link("Earlier messages",Operation::Older);
-            if (state->history) link("Newer messages",Operation::Newer);
-        }
-        link("Sessions",Operation::Back);
+            link("Sessions",Operation::Back);
+        } else conversationActions(*state,link);
         return;
     }
 #if FREEINK_DEVICE_EEGO_A4
@@ -807,8 +804,6 @@ void Desk::list() {
         items.insert(items.begin(),std::move(style));
     }
     if (menu && view!=View::Review) add("Continue reading",[this]{back();});
-#else
-    if (menu && view==View::Evener) add("Continue reading",[this]{back();});
 #endif
 }
 

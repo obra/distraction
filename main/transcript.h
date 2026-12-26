@@ -4,6 +4,13 @@
 
 namespace evener {
 
+inline void conversationActions(const Reading& state, auto link) {
+    link("Latest",Operation::Refresh);
+    if (!state.conversation->older.empty()) link("Earlier messages",Operation::Older);
+    if (state.history) link("Newer messages",Operation::Newer);
+    link("Sessions",Operation::Back);
+}
+
 // A Hub window spans several display pages. Step within the window before
 // requesting another one, entering an adjacent window at its near edge.
 struct TranscriptPages {

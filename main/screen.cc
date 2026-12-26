@@ -674,10 +674,6 @@ void bookPage(Panel& p, const books::View& view, const Snapshot& state, bool pag
     if (view.total) p.type(Label(),225,1150,number(view.offset/6,(view.total+5)/6),234,true);
 }
 
-std::string topicName(const Section& story) {
-    return story.topic.empty() ? "More stories" : story.topic;
-}
-
 struct EditionPanel {
     Panel& panel;
     void chevron(int y) { nav::chevron(panel,nav::width-nav::inset-18,y,true); }
@@ -1001,39 +997,16 @@ void editionPage(Panel& p, const Issue& issue, bool online, SectionIndex& index,
         bool lead = section && section->kind=="lead";
         bool single = issue.topic && issue.article && issue.contents==News::Topic;
         bool list = !readable && !sources && issue.topic && !issue.topic->sections.empty();
-        std::string context;
-        auto parent = [&](News action,const std::string& name) {
-            nav::parent(p,name);
-            p.controls.push_back({0,0,nav::parentWidth,nav::bar,Action::News,{}});
-            p.controls.back().news = {action};
-        };
-        if (readable && !bars.header) {
-            // An exposed citation occupies the header.
-        } else if (issue.article) {
-            parent(News::Back,single ? "Story list" : "Back");
-            context = issue.article->source;
-        } else if (lead) {
-            p.parent(Action::Home,"Home");
-            context = "Edition   /   "+issue.paper->date;
-        } else if (sources) {
-            parent(News::Back,"Story");
-            context = "Sources";
-        } else if (sectionList && !issue.topic) {
-            parent(News::Paper,"Paper");
-            context = issue.contents==News::Topics ? "Sections" : "Stories";
-        } else if (sectionList) {
-            parent(News::Topics,"Sections");
-            context = issue.paper->sections[issue.topicIndex].title;
-        } else {
-            parent(issue.topic ? News::TopicBack : News::Stories,issue.topic ? "Story list" : "Stories");
-            context = topicName(*section);
-        }
-        if (!notice.empty()) context = notice;
-        if (list) {
-            link(News::Full,"Full view",438,0,150,false,edition_ui::resume(issue));
-        }
         if (!readable || bars.header) {
-            p.type(Label(),180,48,context,list ? 254 : readable ? 316 : 404,true);
+            auto header=edition_ui::headingFor(issue);
+            if (header.action==News::None) p.parent(Action::Home,header.parent);
+            else {
+                nav::parent(p,header.parent);
+                p.controls.push_back({0,0,nav::parentWidth,nav::bar,Action::News,{}});
+                p.controls.back().news = {header.action};
+            }
+            if (list) link(News::Full,"Full view",438,0,150,false,edition_ui::resume(issue));
+            p.type(Label(),180,48,notice.empty() ? header.title : notice,list ? 254 : readable ? 316 : 404,true);
             nav::menu(p);
             p.controls.push_back({588,0,96,80,Action::EditionMenu,{}});
             p.fill(20,78,644,2);
@@ -1557,12 +1530,34 @@ void Screen::compose(const plus_font::Font& font, uint8_t* pixels, const Snapsho
             bookmarks.clear();
             bookmarkHub = view->address;
         }
-        if (view->conversation && (state.readOnly || (!state.review && !(ui && ui->composing)))) {
+        bool composing=state.review || (ui && ui->composing);
+        bool transcriptOpen=view->conversation && !view->conversation->starting() && !composing;
+        if (!transcriptOpen || speaking) sessionMenu=false;
+        if (sessionMenu) {
+            showingConversation=false;
+            if (hasHome) panel.parent(Action::Home,"Home");
+            panel.type(Serif(35,true),nav::parentWidth,52,"Evener",nav::width-2*nav::parentWidth,true);
+            setting(panel,Action::SessionMenu,"Close",526,0,146);
+            panel.fill(24,80,636,2);
+            panel.heading(view->conversation->session);
+            int y=220;
+            auto row = [&](const char* title, Action action, Operation op=Operation::None) {
+                panel.fill(24,y,636,1);
+                panel.type(Bold(),36,y+72,title,544);
+                nav::chevron(panel,621,y+60,true);
+                buttons.push_back({0,y,width,120,action,{},false,op});
+                y+=120;
+            };
+            conversationActions(*view,[&](const char* title,Operation op){ row(title,Action::Reader,op); });
+            if (!state.readOnly) row(ui ? "Network" : "Settings",ui ? Action::Network : Action::Settings);
+            return;
+        }
+        if (view->conversation && (state.readOnly || !composing)) {
             nav::parent(panel,"Sessions",240);
-            buttons.push_back({16,5,240,80,Action::Reader,{},false,Operation::Back});
+            buttons.push_back({0,0,240,80,Action::Reader,{},false,Operation::Back});
         } else if (!state.readOnly) panel.type(Label(), 36, 55, !view->conversation ? "Evener" :
                                                view->conversation->starting() ? "First prompt" : "Reply to", 288);
-        if ((state.issue || state.books) && view->conversation && !view->busy && !state.review && !(ui && ui->composing))
+        if ((state.issue || state.books) && view->conversation && !transcriptOpen && !view->busy && !composing)
             setting(panel, Action::Home, "Home", 258, 5, 145);
         if (state.battery >= 0 && (!state.readOnly || view->conversation)) {
             panel.type(Label(), 401, 55, std::to_string(state.battery)+"%", 80, true);
@@ -1573,7 +1568,11 @@ void Screen::compose(const plus_font::Font& font, uint8_t* pixels, const Snapsho
             panel.fill(523, 41, 4, 10);
             panel.fill(489, 39, std::clamp(state.battery, 0, 100)*29/100, 14);
         }
-        if (!state.readOnly && (!view->conversation || (!state.review && !(ui && ui->composing)))) {
+        if (transcriptOpen) {
+            nav::menu(panel);
+            buttons.push_back({nav::menuLeft,0,width-nav::menuLeft,nav::bar,Action::SessionMenu,{}});
+            panel.fill(24,nav::bar-2,width-48,2);
+        } else if (!state.readOnly && !composing) {
             setting(panel,ui ? Action::Network : Action::Settings,ui ? "Network" : "Settings",542,4,140);
         }
     } else {
@@ -1978,6 +1977,7 @@ Action Screen::touch(int x, int y, Profile& request) {
     for (const auto& b : buttons) {
         if (x < b.x || y < b.y || x >= b.x + b.width || y >= b.y + b.height) continue;
         if (fullPage && b.action!=Action::CleanScreen) revealed={};
+        if (b.action!=Action::SessionMenu) sessionMenu=false;
         switch (b.action) {
             case Action::Reader:
                 if (b.op == Operation::Back && displayed && !displayed->starting()) {
@@ -1988,6 +1988,7 @@ Action Screen::touch(int x, int y, Profile& request) {
                 break;
             case Action::Home: openHome(); break;
             case Action::EditionMenu: editionMenu = !editionMenu; break;
+            case Action::SessionMenu: sessionMenu = !sessionMenu; break;
             case Action::Evener: page = Page::Status; break;
             case Action::Books: page = Page::Books; break;
             case Action::Book:
@@ -2087,6 +2088,11 @@ Action Screen::touch(int x, int y, Profile& request) {
         return b.action;
     }
     // Links and explicit controls take precedence over the reading zones.
+    if (paging && y>=nav::bar && y<1034) {
+        if (x<width/3 || x>=2*width/3) return scroll(x<width/3 ? 1 : -1);
+        sessionMenu=true;
+        return Action::SessionMenu;
+    }
     if (editionVisible() && articlePages && !buttons.empty() && !editingEdition && !editionMenu && y>=readingTop) {
         if (y>=readingFooter) {
             if (x>=220 && x<444) return Action::CleanScreen;

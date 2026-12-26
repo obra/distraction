@@ -788,6 +788,9 @@ static void setupOnThePanel() {
                          {"local:a","Reader battery life","Metalio","running","Measuring power during a page turn."},
                          {"local:b","Review the migration plan","Evener","idle","Write outside the workspace", "Approval"},
                          {"local:c","Restore the session list","Evener","running","Checking the recovered sessions."}};
+    reading->sessions[1].group = Operation::Attention;
+    reading->sessions[3].group = reading->sessions[5].group = Operation::Working;
+    reading->sessions[4].group = Operation::Attention;
     preview("sessions");
     auto loaded = pixels;
     state.readOnly = true;
@@ -997,6 +1000,20 @@ Then compare the stored profile on a cold boot.)"}};
     reading->conversation = conversation;
     preview("conversation");
     auto latest = pixels;
+    assert(screen.touch(632,30,request)==Action::SessionMenu);
+    draw();
+    assert(!screen.conversationVisible() && screen.scroll(1)==Action::None);
+    assert(screen.touch(619,38,request)==Action::SessionMenu);
+    draw();
+    assert(pixels==latest && screen.conversationVisible());
+    assert(screen.touch(300,560,request)==Action::SessionMenu);
+    assert(tap(Action::SessionMenu)==Action::SessionMenu);
+    draw();
+    assert(screen.touch(76,526,request)==Action::PageBack);
+    draw();
+    assert(screen.touch(572,530,request)==Action::PageNext);
+    draw();
+    assert(pixels==latest);
     assert(screen.touch(90,1160,request)==Action::PageBack);
     draw();
     assert(screen.touch(590,1160,request)==Action::PageNext);
@@ -1013,6 +1030,7 @@ Then compare the stored profile on a cold boot.)"}};
     state.desktop = nullptr;
     state.readOnly = false;
     assert(screen.conversationVisible());
+    tap(Action::SessionMenu);
     tap(Action::Settings);
     tap(Action::Hubs);
     draw();

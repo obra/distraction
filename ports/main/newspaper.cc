@@ -388,27 +388,9 @@ void Newspaper::read(Canvas screen,const Issue& issue,const books::Format& type,
 void Newspaper::draw(Canvas screen,const Issue& issue,const books::Format& type,bool online,bool immersive,Bars revealed) {
     links.clear();
     previous=forward=back={};
-    std::string label="Home", context;
     bool listing=!issue.article && issue.contents!=News::None;
-    if (issue.article) {
-        label=issue.contents==News::Topic ? "Story list" : "Back";
-        back={News::Back};
-        context=issue.article->source;
-    } else if (issue.contents==News::Sources) {
-        label="Story";
-        context="Sources";
-        back={News::Back};
-    } else if (listing) {
-        label=issue.topic ? "Sections" : "Paper";
-        back={issue.topic ? News::Topics : News::Paper};
-        context=issue.topic ? issue.paper->sections[issue.topicIndex].title :
-                issue.contents==News::Topics ? "Sections" : "Stories";
-    } else if (issue.brief()->kind=="lead") context="Edition / "+issue.paper->date;
-    else {
-        label=issue.topic ? "Story list" : "Stories";
-        back={issue.topic ? News::TopicBack : News::Stories};
-        context=issue.brief()->topic;
-    }
+    auto header=edition_ui::headingFor(issue);
+    back={header.action};
     Bars bars=immersive && !listing ? revealed : Bars{true,true};
     if (loading) bars.header=true;
     if (!listing) {
@@ -420,7 +402,7 @@ void Newspaper::draw(Canvas screen,const Issue& issue,const books::Format& type,
         screen.text(Sans(labelSize,true),left,42,"Loading...",cancel.x-left);
         screen.button(cancel,false);
     } else if (bars.header) {
-        nav::parent(screen,label);
+        nav::parent(screen,header.parent);
         int right=listing ? 476 : 398;
         if (!listing) screen.button({398,0,78,top,"Aa"},false);
         else if (issue.contents==News::Topic && issue.topic && !issue.topic->sections.empty()) {
@@ -429,7 +411,7 @@ void Newspaper::draw(Canvas screen,const Issue& issue,const books::Format& type,
             screen.button(hit,false);
             links.push_back({hit,{News::Full,edition_ui::resume(issue)}});
         }
-        screen.text(Sans(labelSize),152,42,issue.error.empty() ? context : issue.error,right-152,true);
+        screen.text(Sans(labelSize),152,42,issue.error.empty() ? header.title : issue.error,right-152,true);
         nav::menu(screen);
     }
     if (bars.header) screen.fill(left,top-4,width,2);
@@ -472,7 +454,8 @@ bool Desk::paperInput(pocketboard::Input input) {
                 origin=view;
                 show(View::Type);
                 return true;
-            } else key=Key::Confirm;
+            } else if (input.x>=nav::menuLeft) key=Key::Confirm;
+            else return false;
         } else if (input.y>=footer || reading()) {
             key=input.x<176 ? Key::Left : input.x>=376 ? Key::Right : Key::Confirm;
         }
