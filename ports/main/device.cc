@@ -22,20 +22,21 @@
 namespace folio {
 namespace {
 std::mutex lock;
-std::string files;
+TransferStatus files;
 bool listening=false;
 std::atomic<bool> requested{false}, receiving{false};
 
 void update(const books::Transfer& t) {
     std::lock_guard guard(lock);
     listening=true;
-    if (!t.error.empty()) files=t.error;
-    else if (t.active) files=std::to_string(t.percent)+"%  "+t.file;
+    files.ready=t.error.empty() && !t.active && !t.saved;
+    if (!t.error.empty()) files.text=t.error;
+    else if (t.active) files.text=std::to_string(t.percent)+"%  "+t.file;
 #if FREEINK_DEVICE_EEGO_A4
-    else if (t.saved && t.file==evener::invitationName) files="Invitation saved. Open Evener.";
+    else if (t.saved && t.file==evener::invitationName) files.text="Invitation saved. Open Evener.";
 #endif
-    else if (t.saved) files=std::to_string(t.saved)+" saved";
-    else files=t.device.empty() ? t.address : t.device;
+    else if (t.saved) files.text=std::to_string(t.saved)+" saved";
+    else files.text=t.device.empty() ? t.address : t.device;
 }
 
 void server(void*) {
@@ -43,14 +44,14 @@ void server(void*) {
     {
         std::lock_guard guard(lock);
         listening=false;
-        if (requested) files="Taildrop stopped. Reopen to retry.";
+        if (requested) files={"Taildrop stopped. Reopen to retry."};
         receiving=false;
     }
     vTaskDelete(nullptr);
 }
 }
 
-std::string transfer() {
+TransferStatus transfer() {
     std::lock_guard guard(lock);
     return files;
 }
@@ -61,14 +62,14 @@ bool receive(bool enable) {
         return true;
     }
     std::lock_guard guard(lock);
-    if (!pocketboard::card()) files="Insert a microSD card";
+    if (!pocketboard::card()) files={"Insert a microSD card"};
     // The old socket may still be draining after a quick reconnect.
     else if (receiving) return false;
     else {
-        files="Opening Taildrop";
+        files={"Opening Taildrop"};
         requested=receiving=true;
         if (xTaskCreate(server,"receive",24576,nullptr,2,nullptr)!=pdPASS) {
-            files="Not enough free memory";
+            files={"Not enough free memory"};
             requested=receiving=false;
         }
     }

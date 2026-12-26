@@ -16,7 +16,12 @@ namespace folio {
 std::string load(const char* name);
 bool save(const char* name, const std::string& bytes);
 bool receive(bool enable);
-std::string transfer();
+struct TransferStatus {
+    std::string text;
+    bool ready=false;
+    bool operator==(const TransferStatus&) const = default;
+};
+TransferStatus transfer();
 std::string connection(evener::Stage stage);
 #ifdef EEGO_A4_TRIAL
 bool restartReader();
@@ -73,6 +78,7 @@ private:
     evener::Status network{};
     int64_t now = 0, lastWork = -1000;
     bool receiverRequested=false;
+    TransferStatus receiver;
     void updateReceiver();
     void show(View target);
     bool dispatch(pocketboard::Input input);
@@ -110,6 +116,9 @@ private:
     std::vector<std::pair<Hit,books::Request>> styleChoices;
     bool styleInput(pocketboard::Input input);
     void home();
+    std::vector<std::pair<Hit,evener::Request>> sessionHits;
+    void sessionList(const evener::Reading& state);
+    bool sessionInput(pocketboard::Input input);
     void networkList();
     void networks();
     bool networkInput(pocketboard::Input input);

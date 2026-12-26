@@ -529,6 +529,9 @@ void Desk::sessions() {
         link("Sessions",Operation::Back);
         return;
     }
+#if FREEINK_DEVICE_EEGO_A4
+    sessionList(*state);
+#else
     if (state->project.key.empty()) link("New session",Operation::NewSession);
     for (const auto& row:state->sessions) link(row.title,Operation::Open,row.ref,row.project);
     for (const auto& project:state->projects) link(project.name,Operation::Project,project.key);
@@ -546,6 +549,7 @@ void Desk::sessions() {
     link("Waiting",Operation::Waiting);
     link("Idle",Operation::Idle);
     link("Projects",Operation::Projects);
+#endif
 }
 
 void Desk::edit(Entry target) {
@@ -628,6 +632,7 @@ void Desk::list() {
     code.clear();
     url.clear();
 #if FREEINK_DEVICE_EEGO_A4
+    sessionHits.clear();
     if (bookList()) { library(); return; }
 #endif
     switch (view) {
@@ -693,12 +698,28 @@ void Desk::list() {
         case View::Files: {
             title="Taildrop";
             std::string detail="Waiting for Tailscale";
-            if (receiverRequested) detail=transfer();
+            if (receiverRequested) {
+                receiver=transfer();
+                detail=receiver.text;
+            }
             else if (!card()) detail="Insert a microSD card";
             else if (network.stage==Stage::Login || network.stage==Stage::Denied ||
                      network.stage==Stage::Offline || network.stage==Stage::Failed)
                 detail="Connect in Settings > Network";
+#if FREEINK_DEVICE_EEGO_A4
+            screen.text(Serif(28,true),22,49,"Receive files",506);
+            screen.fill(20,77,512,1);
+            screen.text(Sans(21,true),20,236,"TAILDROP",512,true);
+            if (receiverRequested && receiver.ready) {
+                screen.text(Serif(34,true),20,303,"Ready to receive",512,true);
+                screen.text(Sans(24),20,365,detail,512,true);
+            } else screen.text(Serif(26,true),20,303,detail,512,true);
+            screen.fill(20,683,512,1);
+            screen.button({194,685,164,79,"Done"},false);
+            return;
+#else
             add("Done",[this]{back();},detail);
+#endif
             break;
         }
     }
@@ -778,6 +799,7 @@ void Desk::draw() {
     list();
 #if FREEINK_DEVICE_EEGO_A4
     clean |= !previousCode.empty() && previousCode!=url;
+    if (!sessionHits.empty() || view==View::Files) return;
     if (view==View::Edition && edition && edition->view()->storage) return;
     if (view==View::Type && !bookList()) return;
     if (view==View::Home) { home(); return; }
@@ -958,6 +980,12 @@ bool Desk::dispatch(Input input) {
         return true;
     }
 #if FREEINK_DEVICE_EEGO_A4
+    if (view==View::Files) {
+        if (k!=Key::Back && k!=Key::Confirm && !(k==Key::Tap && input.y>=685)) return false;
+        back();
+        return true;
+    }
+    if (view==View::Evener && !sessionHits.empty()) return sessionInput(input);
     if (view==View::Type && !bookList()) return styleInput(input);
     if (view==View::Edition && edition && edition->view()->storage) {
         if (k==Key::Back) { news(News::Back); return true; }
@@ -1083,7 +1111,7 @@ bool Desk::tick(int64_t time) {
     } else if (view==View::Files) {
         bool active=receiverRequested;
         updateReceiver();
-        dirty |= active!=receiverRequested || (receiverRequested && (items.empty() || items.front().detail!=transfer()));
+        dirty |= active!=receiverRequested || (receiverRequested && receiver!=transfer());
     }
     return dirty;
 }

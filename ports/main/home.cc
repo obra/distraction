@@ -61,6 +61,76 @@ void Desk::home() {
     for (int i=0;i<2;++i) screen.button({12+264*i,653,264,92,items[i+3].title},focus==size_t(i+3));
 }
 
+void Desk::sessionList(const Reading& state) {
+    using Op=Operation;
+    bool project=!state.project.key.empty();
+    bool catalog=state.section==Op::Projects;
+    auto button=[&](Hit hit,Op op,bool selected=false) {
+        screen.choice(hit,selected);
+        sessionHits.emplace_back(hit,Request{op});
+    };
+    button({15,4,174,71,"Live"},Op::Live,!catalog && !project);
+    button({189,4,174,71,"Projects"},Op::Projects,catalog || project);
+    button({363,4,174,71,"+ New"},Op::NewSession);
+    screen.fill(20,74,512,1);
+    if (project) {
+        button({12,76,176,64,"Current"},Op::Current,state.section==Op::Current);
+        button({188,76,176,64,"Recent"},Op::Recent,state.section==Op::Recent);
+        button({364,76,176,64,"Archived"},Op::Archived,state.section==Op::Archived);
+    } else if (!catalog) {
+        button({12,76,132,64,"Needs you"},Op::Attention,state.section==Op::Attention);
+        button({144,76,132,64,"Working"},Op::Working,state.section==Op::Working);
+        button({276,76,132,64,"Waiting"},Op::Waiting,state.section==Op::Waiting);
+        button({408,76,132,64,"Idle"},Op::Idle,state.section==Op::Idle);
+    } else screen.text(Sans(21,true),23,117,"Choose a project",506);
+    int y=140;
+    auto row=[&](const std::string& name,const std::string& detail,const std::string& status,Request request,bool attention) {
+        screen.fill(20,y,512,1);
+        screen.text(Serif(24,true),23,y+36,name,505);
+        screen.text(Sans(21),23,y+69,detail,status.empty() ? 505 : 338);
+        screen.text(Sans(21,attention),371,y+69,status,161,true);
+        sessionHits.emplace_back(Hit{0,y,552,90,{}},request);
+        y+=90;
+    };
+    for (const auto& p:state.projects)
+        row(p.name,std::to_string(p.count)+(p.count==1 ? " session" : " sessions"),">",{Op::Project,p.key},false);
+    for (const auto& s:state.sessions) {
+        bool urgent=s.group==Op::Attention;
+        auto status=urgent ? "Needs you" : s.group==Op::Working ? "Working" : s.group==Op::Waiting ? "Waiting" : "Idle";
+        row(s.title,project ? state.project.name : s.project,status,{Op::Open,s.ref},urgent);
+    }
+    if (y==140 && state.problem.empty())
+        screen.text(Sans(22),20,300,catalog ? "No projects" : "No sessions",512,true);
+    screen.fill(20,683,512,1);
+    button({0,685,155,80,"Back"},project ? Op::Projects : Op::None);
+    if (!state.problem.empty()) {
+        screen.text(Sans(21),155,732,state.problem,397,true);
+    } else {
+        if (state.offset) button({175,685,190,80,"Previous"},Op::Previous);
+        if (state.more) button({367,685,185,80,"Next   >"},Op::Next);
+    }
+}
+
+bool Desk::sessionInput(pocketboard::Input input) {
+    using pocketboard::Key;
+    if (input.key==Key::Back) {
+        if (reader.view()->project.key.empty()) back();
+        else session(Operation::Projects);
+        return true;
+    }
+    bool previous=input.key==Key::Left || input.key==Key::Up;
+    bool next=input.key==Key::Right || input.key==Key::Down;
+    for (const auto& [hit,request]:sessionHits) {
+        if ((input.key==Key::Tap && hit.contains(input)) ||
+            (previous && request.op==Operation::Previous) || (next && request.op==Operation::Next)) {
+            if (request.op==Operation::None) back();
+            else session(request.op,request.ref);
+            return true;
+        }
+    }
+    return false;
+}
+
 void Desk::networkList() {
     auto wifi=pocket::WifiConnectionSnapshot();
     scanVersion=wifi.revision;

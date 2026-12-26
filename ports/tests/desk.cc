@@ -13,6 +13,14 @@ using namespace folio;
 using namespace pocketboard;
 static std::vector<uint8_t> pixels;
 static int width;
+static std::filesystem::path renderFolder;
+
+static void snapshot(const std::string& name) {
+    std::ofstream out(renderFolder/(name+".pbm"),std::ios::binary);
+    out << "P4\n" << width << ' ' << pixels.size()*8/width << "\n";
+    out.write(reinterpret_cast<const char*>(pixels.data()),pixels.size());
+    assert(out);
+}
 static int restarts=0;
 static bool canRestart=true;
 namespace folio { bool restartReader() { if (canRestart) ++restarts; return canRestart; } }
@@ -56,7 +64,7 @@ bool folio::receive(bool enable) {
     listening=enable && connected;
     return true;
 }
-std::string folio::transfer() { return listening ? "Ready" : "Waiting"; }
+TransferStatus folio::transfer() { return {listening ? "distraction-a4" : "Waiting",listening}; }
 static void selectRow(const std::function<void(Input)>& press,int row) {
     if (FREEINK_DEVICE_X4) {
         for (int i=0;i<row;++i) press({Key::Down});
@@ -131,7 +139,17 @@ static void exerciseHub(uint16_t port) {
     openApp(press,2);
     assert(desk.tick(2000));
     desk.draw();
+#if FREEINK_DEVICE_EEGO_A4
+    snapshot("a4-sessions");
+    auto sessions=pixels;
+    press({Key::Tap,262,39}); // Projects is always visible above the results.
+    assert(!desk.reading() && pixels!=sessions);
+    press({Key::Tap,75,38}); // Live
+    assert(!desk.reading() && pixels==sessions);
+    press({Key::Tap,76,170}); // First actual session, never New.
+#else
     selectRow(press,1);
+#endif
     assert(desk.reading());
     if (FREEINK_DEVICE_X4) {
         press({Key::Confirm});
@@ -160,7 +178,12 @@ static void exerciseHub(uint16_t port) {
     while (desk.reading()) press(FREEINK_DEVICE_X4 ? Input{Key::Confirm} : Input{Key::Tap,width-55,height-40});
     assert(latest()!=prompt);
     selectRow(press,2);
-    assert(latest()==prompt);
+    // The Hub acknowledges a queued turn before it is visible in the transcript.
+    auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds(5);
+    while (latest()!=prompt) {
+        assert(std::chrono::steady_clock::now()<deadline);
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    }
     std::cout<<(FREEINK_DEVICE_X4 ? "Button" : "Touch")<<" draft, full review and explicit send passed"<<std::endl;
 }
 
@@ -275,11 +298,7 @@ static void exercisePaper(uint16_t port,const std::string& root) {
     assert(pixels==lead);
 #if FREEINK_DEVICE_EEGO_A4
     auto preview=[&](std::string name) {
-        auto path=std::filesystem::path(std::getenv("METALIO_TEST")).parent_path();
-        std::ofstream out(path/("a4-"+name+".pbm"),std::ios::binary);
-        out << "P4\n" << width << ' ' << height << "\n";
-        out.write(reinterpret_cast<const char*>(pixels.data()),pixels.size());
-        assert(out);
+        snapshot("a4-"+name);
     };
     preview("lead");
     press({Key::Tap,431,30});
@@ -537,6 +556,7 @@ static void exerciseBooks() {
 #endif
 
 int main(int argc,char** argv) {
+    renderFolder=std::filesystem::absolute(argv[0]).parent_path();
     assert(sodium_init()>=0);
     if (argc==3) { exercisePaper(std::stoi(argv[1]),argv[2]); return 0; }
     if (argc==2) { exerciseHub(std::stoi(argv[1])); return 0; }
@@ -563,10 +583,7 @@ int main(int argc,char** argv) {
         Desk desk({w,height},root);
         desk.draw();
         auto render = [&](const char* name) {
-            std::ofstream out("build-host/"+std::to_string(width)+name+".pbm",std::ios::binary);
-            out << "P4\n" << width << ' ' << height << "\n";
-            out.write(reinterpret_cast<char*>(pixels.data()),pixels.size());
-            assert(out);
+            snapshot(std::to_string(width)+name);
         };
         auto tap = [&](Input input) {
             assert(desk.input(input));
@@ -589,7 +606,9 @@ int main(int argc,char** argv) {
         connected=true;
         assert(desk.tick(1200) && listening);
         desk.draw();
-        tap({Key::Back});
+        render("receive");
+        assert(!desk.input({Key::Tap,269,313}) && listening);
+        tap({Key::Tap,269,724});
         assert(!listening && !desk.tick(1500));
         connected=false;
         auto home=pixels;
