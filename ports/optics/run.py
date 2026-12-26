@@ -158,8 +158,12 @@ class Session:
         print(name, 'match %.3f' % quality['match'], flush=True)
         return normalized
 
-    def profile(self, gray, first, delay):
+    def profile(self, gray, first, delay, *edges):
         self.link.send(f'waveform {gray} {first} {delay}', -1)
+        self.edges = edges
+        if edges:
+            lift, redraw = edges
+            self.link.send(f'edges {lift} {redraw}', -1)
         self.pose = None
         self.pages = [target(BUILD/'targets', gray, i) for i in range(5)]
         self.profile_id = (gray, first, delay)
@@ -240,7 +244,8 @@ class Session:
         history = residuals(held, clean, page, [old, older])
         timing = motion(frames, start, transform, masks, previous,
                         contrasts(self.frame, self.quality['transform'], masks), anchor)
-        self.log(type='optical', profile=self.profile_id, condition=condition, stage_ms=preparation,
+        self.log(type='optical', profile=self.profile_id, edges=self.edges,
+                 condition=condition, stage_ms=preparation,
                  shift=float(shift), tracking_error=float(error), rapid=rapid,
                  history_fit=history, turn_ms=int(last['ms']), **metrics, **timing)
         print('profile', self.profile_id, condition, 'optical', timing['read_ms'],
@@ -274,7 +279,7 @@ class Session:
         if metrics['noise'] > .075 or abs(metrics['paper_shift']) > .08:
             raise Unusable("Lighting or paper level changed during measurement")
         ages = residuals(held, clean, expected, old)
-        self.log(type='measurement', profile=self.profile_id, page=page, previous=history,
+        self.log(type='measurement', profile=self.profile_id, edges=self.edges, page=page, previous=history,
                  history_fit=ages, turn_ms=int(last['ms']), **metrics)
         print("profile", self.profile_id, "page", page, "erased black %.4f" %
               metrics['black_to_white'], flush=True)
@@ -302,8 +307,8 @@ def on_boot(port, version, directory, name, crop, profiles):
             session.frames = frames
             session.align()
             rejected = 0
-            for first, condition in profiles:
-                session.profile(1, first, 80)
+            for first, condition, *edges in profiles:
+                session.profile(1, first, 80, *edges)
                 try:
                     if condition=='bars':
                         session.measure(pattern=True)
@@ -311,7 +316,7 @@ def on_boot(port, version, directory, name, crop, profiles):
                         session.timed(condition)
                     rejected = 0
                 except Unusable as exc:
-                    session.log(type='rejected', profile=session.profile_id, condition=condition,
+                    session.log(type='rejected', profile=session.profile_id, edges=edges, condition=condition,
                                 reason=str(exc))
                     rejected += 1
                     if rejected >= 3:

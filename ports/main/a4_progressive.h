@@ -25,6 +25,10 @@ struct Reading {
     unsigned delayMs=80;
     unsigned previewFrames=0;
     bool enabled=true;
+    uint8_t paperLift=4;
+    // For middle-to-middle transitions, hold (0), redraw like previous
+    // black (1) or redraw like previous white (2).
+    uint8_t redrawGray=0;
 #ifdef EEGO_A4_OPTICS
     enum class Transfer { Normal, Loading, Ready };
     Transfer transfer=Transfer::Normal;
@@ -57,7 +61,7 @@ struct Reading {
         // A complete black preview frees both ink selectors for the lift.
         // Ink over paper needs less white than a stroke over earlier ink.
         if (gray && preview==18 && refining && (reg==2 || reg==3)) {
-            uint8_t lift=reg==2 ? 4 : 5;
+            uint8_t lift=paperLift+(reg==3);
             return {1,uint8_t(0x80|lift),uint8_t(rest-lift),0,0,1,1};
         }
         if (reg==4 || (reg==3 && !refining)) {
@@ -93,7 +97,8 @@ struct Reading {
         }
 #endif
         uint32_t white=base & ~edge;
-        uint32_t held=page.edge ? edge & word(history.middle+at) : 0;
+        uint32_t middle=page.edge ? edge & word(history.middle+at) : 0;
+        uint32_t held=redrawGray ? 0 : middle;
         uint32_t wasWhite=word(history.white+at);
         uint32_t scratch=pending ? word(history.erasing+at) : 0;
         uint32_t owed=white & wasWhite & scratch;
@@ -108,6 +113,7 @@ struct Reading {
         // a new gray edge. A replacement uses the confirmed white mask
         // to prevent an origin bit from shortening a fresh erase.
         uint32_t fromPaper=previewFrames==18 ? edge & wasWhite : 0;
+        if (redrawGray==2) fromPaper|=middle;
         return {~(white | held) | erased,erased | owed,white,held,erased | fromPaper};
     }
 

@@ -179,6 +179,8 @@ class Protocol(unittest.TestCase):
             link = Link(streams, 'simulator', lambda **kw: None)
             for first in (0, 8, 17, 18, 20, 24):
                 link.send(f'waveform 1 {first} 80', -1)
+                if first==18:
+                    link.send('edges 3 1', -1)
                 baseline = link.send('reference 1', 1)
                 staged = link.send('stage 0', 1)
                 self.assertEqual(baseline['drives'], staged['drives'])
@@ -206,7 +208,10 @@ class Protocol(unittest.TestCase):
             return subprocess.run([BUILD/'a4-optics'], input=lines, text=True,
                                   capture_output=True, check=True, timeout=5).stdout
         setup = 'lab 1 waveform 1 8 80\nlab 2 reference 0\n'
+        gray = 'lab 1 waveform 1 18 80\n'
         for invalid in ('lab 1 stage 1', setup+'lab 3 stage 0',
+                        gray+'lab 2 edges 4 3', gray+'lab 2 edges 5 0',
+                        setup+'lab 3 edges 4 1', gray+'lab 2 reference 0\nlab 3 edges 3 2',
                         setup+'lab 3 turn 1\nlab 4 stage 2',
                         'lab 1 waveform 1 19 80', 'lab 1 waveform 0 14 80',
                         'lab 1 waveform 1 12 1000', 'lab 1 turn 0', 'lab 1 idle junk',

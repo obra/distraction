@@ -209,7 +209,15 @@ struct Trial {
             a4::reading.enabled=(b!=0 && b<17) || b==18;
             a4::reading.previewFrames=b;
             a4::reading.delayMs=gap;
+            a4::reading.paperLift=4;
+            a4::reading.redrawGray=0;
             a4::grayFramesOverride=a4::reading.enabled ? 0 : b;
+        } else if (line.starts_with("edges ")) {
+            line.remove_prefix(6);
+            if (!gray || current!=-1 || a4::reading.previewFrames!=18 ||
+                !number(a) || !number(b) || !line.empty() || (a!=3 && a!=4) || b>2) return false;
+            a4::reading.paperLift=a;
+            a4::reading.redrawGray=b;
         } else if (line.starts_with("stage ")) {
             line.remove_prefix(6);
             if (!number(a) || !line.empty() || !stage(a)) return false;

@@ -107,6 +107,12 @@ Choice 18 is a full black preview followed by a separate six-frame pass.
 New gray pixels that started on paper receive four white frames. Those
 that started black receive five. Retained gray pixels hold. An interrupted
 erase has its own selector for the remaining six white frames.
+To measure alternatives with choice 18, append two values to its profile
+pair. The first selects three or four frames over paper, with one more
+over old black. The second selects hold (0), redraw like old black (1)
+or redraw like old white (2) for previous gray. These options are accepted
+only before the reference. Check the three signed errors on gray stripes
+and the spread between them. An even band can still have the wrong tone.
 The sweep varies preview duration and the delay before refinement. A
 replacement preview can last longer when it must finish a previous erase.
 All split timings retain the normal uninterrupted total drive per pixel.

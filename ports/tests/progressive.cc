@@ -113,19 +113,19 @@ struct Simulation {
                     expected.white=first;
                     pixel=Erasing;
                 }
-            } else if (edge && pixel==Gray) {
+            } else if (edge && pixel==Gray && !reader.redrawGray) {
                 ++held;
             } else if (finish) {
                 assert(pixel==Ink || pixel==InkFromPaper);
                 expected.black=gray ? 18-first : rest;
                 if (edge) {
-                    expected.white=pixel==InkFromPaper ? 4 : 5;
+                    expected.white=first==18 ? reader.paperLift+unsigned(pixel!=InkFromPaper) : 5;
                     pixel=Gray;
                 }
             } else {
                 if (pixel==Erasing) ++replaced;
                 expected.black=first;
-                bool paperOrigin=pixel==White || pixel==Erasing;
+                bool paperOrigin=pixel==White || pixel==Erasing || (pixel==Gray && reader.redrawGray==2);
                 pixel=first==18 && edge && paperOrigin ? InkFromPaper : Ink;
             }
             assert(action[selector]==expected);
@@ -232,6 +232,20 @@ int main() {
     checkGrayPulses();
     for (bool gray:{false,true}) {
         auto samples=pages(gray);
+        if (gray) for (unsigned lift:{3,4}) for (unsigned redraw:{0,1,2}) {
+            Simulation sim(true);
+            sim.reader.previewFrames=18;
+            sim.reader.paperLift=lift;
+            sim.reader.redrawGray=redraw;
+            sim.send(samples[0],false);
+            sim.send(samples[0],true);
+            sim.send(samples[0],false);
+            sim.send(samples[0],true);
+            assert(bool(sim.held)==(redraw==0));
+            sim.send(samples[1],false);
+            sim.send(samples[2],false);
+            sim.send(samples[2],true);
+        }
         for (auto frames:gray ? std::vector{8,10,12,14,18} : std::vector{6,8,10}) {
             Simulation split(gray);
             split.reader.previewFrames=frames;
