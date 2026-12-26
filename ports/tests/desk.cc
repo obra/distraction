@@ -230,12 +230,10 @@ static void checkLongPaper() {
         draw();
         for (auto& part:newspaper.sections.at(issue.offset))
             for (auto& line:part.lines) restored+=line+" ";
-        bool first=false, list=false;
-        for (auto& [hit,request]:newspaper.links) {
-            first|=request.action==News::Full && request.row==1;
-            list|=request.action==News::Topic && request.row==1;
-        }
-        assert(first && list);
+        assert(newspaper.links.size()==1);
+        auto& [hit,request]=newspaper.links.front();
+        assert(request.action==News::Topic && request.row==1);
+        assert(hit.contains({Key::Tap,450,hit.y+hit.h-16}));
         if (newspaper.forward.action==News::None) break;
         assert(newspaper.forward.row==issue.offset+1);
         issue.offset=newspaper.forward.row;
@@ -395,7 +393,9 @@ static void exercisePaper(uint16_t port,const std::string& root) {
     assert(pixels==second);
     tap({Key::Up});
     assert(pixels==first);
-    tap({Key::Tap,450,590}); // Transport, First story
+    tap({Key::Tap,450,590}); // The entire brief opens the same story list.
+    assert(!offline.reading());
+    tap({Key::Tap,405,32}); // Full view starts with the first story.
     auto full=pixels;
     assert(offline.reading());
     preview("full");

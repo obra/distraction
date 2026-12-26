@@ -139,10 +139,9 @@ void Newspaper::briefs(Canvas screen,const Issue& issue) {
         }
         y+=actionHeight;
         if (story.topicID) {
-            std::string label=story.dimmed ? "Muted" : "Story list";
-            screen.text(Sans(labelSize),left,y-14,label+" / "+std::to_string(story.unread)+" unread",320);
-            screen.text(Sans(labelSize,true),350,y-14,"First story >",184,true);
-            links.push_back({{340,y-actionHeight,212,actionHeight,{}},{News::Full,part.row}});
+            auto label=std::to_string(story.unread)+(story.unread==1 ? " Story" : " Stories");
+            if (story.dimmed) label+="  ·  Muted";
+            screen.text(Sans(labelSize,true),left,y-14,label,width);
             links.push_back({{0,start,552,y-start,{}},{News::Topic,part.row}});
         } else {
             bool sources=issue.local && !story.sources.empty();
