@@ -53,17 +53,18 @@ size_t after(const std::string& s, size_t pos) {
     return pos;
 }
 
-const Font& fallback() {
+const Font& fallback(const Font& primary) {
 #ifdef EVENER_PACKED_ASSETS
-    return BodyFont();
+    // A missing card must retain the primary face’s replacement glyph.
+    const auto& other = BodyFont();
 #else
     static const auto other = [] {
         Font font;
         font.Open(plus_font_data, plus_font_data_size);
         return font;
     }();
-    return other;
 #endif
+    return other.valid() ? other : primary;
 }
 
 // The chapter pass measures each ASCII glyph once per face. Layout keeps
@@ -80,7 +81,7 @@ public:
         auto c = static_cast<unsigned char>(*text);
         if (n != 1 || c >= 128) {
             auto m = MeasureText(font, text, n);
-            return m.missing_glyphs ? MeasureText(fallback(), text, n).width : m.width;
+            return m.missing_glyphs ? MeasureText(fallback(font), text, n).width : m.width;
         }
         if (!current || current->font != &font) {
             for (auto& t : tables) if (!t.font || t.font == &font) {
@@ -356,7 +357,7 @@ std::shared_ptr<Sheet> Layout::render(Publication& book, const Chapter& chapter,
                 // Avoid unpacking the large bitmap fallback for glyphs the
                 // selected FreeType face or Japanese supplement already drew.
                 auto* run = &font;
-                if (end > start+1 && MeasureText(font, text, end-start).missing_glyphs) run = &fallback();
+                if (end > start+1 && MeasureText(font, text, end-start).missing_glyphs) run = &fallback(font);
 #if FREEINK_DEVICE_EEGO_A4
                 if (style.smooth && run==&font) drawGlyph(face(b,start,em,true),edges,text,end-start,x,baseline);
 #endif

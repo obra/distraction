@@ -38,6 +38,16 @@ int main() {
     assert(page->ink == expected.ink);
     assert(page->gray == expected.gray);
 
+#ifdef EEGO_A4_CARD_FONTS
+    // A missing card must not turn an unsupported passage into a blank line.
+    block.text = "東京";
+    layout.compose(chapter,style);
+    auto missing = layout.render(book,chapter,0);
+    block.text = "??";
+    layout.compose(chapter,style);
+    assert(missing->ink == layout.render(book,chapter,0)->ink);
+#endif
+
     // FreeType masks have no row padding, and gray can cover different pixels.
     Glyph glyph;
     glyph.left = -2;

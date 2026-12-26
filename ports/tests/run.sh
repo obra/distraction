@@ -29,8 +29,9 @@ case "${BOARD:-a4}" in
         layout="-I vendor/freetype/include -I vendor/pugixml/src main/books/type.cc main/books/epub.cc
             main/books/layout.cc main/generated/a4.cc main/packed.cc
             build-host/images.o build-host/xml.o build-host/type/libbook_type.a"
-        c++ $flags $target -I main -I main/books -I "$font/include" ports/tests/glyphs.cc $layout \
-            main/generated/railway.cc "$font/plus_font.cc" build-host/codec.o -o build-host/glyphs-test
+        c++ $flags $target -DEEGO_A4_CARD_FONTS=1 -I "$sodium/include" -I main -I main/books -I "$font/include" \
+            ports/tests/glyphs.cc $layout main/generated/railway.cc "$font/plus_font.cc" build-host/codec.o \
+            "$sodium/lib/libsodium.a" -o build-host/glyphs-test
         build-host/glyphs-test
         books="$layout ports/main/home.cc ports/main/settings.cc ports/main/newspaper.cc ports/main/books.cc main/books/library.cc" ;;
     x4) target="-DFREEINK_DEVICE_X4=1"; books="ports/main/volume.cc main/generated/reading.cc" ;;
