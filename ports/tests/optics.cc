@@ -219,6 +219,7 @@ struct Trial {
             a4::reading.delayMs=gap;
             a4::reading.solidFrames=0;
             a4::reading.releaseFrames=0;
+            a4::reading.balance={};
             a4::reading.paperLift=4;
             a4::reading.redrawGray=0;
             a4::reading.trim=0;
@@ -245,6 +246,12 @@ struct Trial {
             if (current!=-1 || a4::reading.redrawGray!=2 ||
                 !number(a) || !line.empty() || a>2) return false;
             a4::reading.border=a;
+        } else if (line.starts_with("balance ")) {
+            line.remove_prefix(8);
+            if (current!=-1 || a4::reading.redrawGray!=2 ||
+                !number(a) || !number(b) || !number(n) || !line.empty() ||
+                a>4 || b>4 || n>4) return false;
+            a4::reading.balance={a,b,n};
         } else if (line.starts_with("solid ")) {
             line.remove_prefix(6);
             if (current!=-1 || a4::reading.redrawGray!=2 || a4::reading.trim ||

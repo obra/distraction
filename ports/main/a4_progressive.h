@@ -36,6 +36,20 @@ struct Reading {
 #ifdef EEGO_A4_OPTICS
     uint8_t solidFrames=0;
     uint8_t releaseFrames=0;
+    struct Balance {
+        unsigned paper=0,middle=0,unfinished=0;
+    } balance;
+
+    // Select up to four evenly separated dots in each 4x4 area. Each
+    // selected dot changes by a single white frame, using the two existing
+    // gray lifts. The masks repeat in every byte along the scan line.
+    static uint32_t dots(unsigned count,unsigned at) {
+        constexpr uint8_t rows[][4]={
+            {0,0,0,0}, {0x88,0,0,0}, {0x88,0,0x22,0},
+            {0xaa,0,0x22,0}, {0xaa,0,0xaa,0}
+        };
+        return 0x01010101u*rows[count][at/96%4];
+    }
 #endif
 #ifdef EEGO_A4_STAGE
     uint8_t trim=0;
@@ -183,6 +197,12 @@ struct Reading {
         if (trim && !pending) shorter=middle;
 #ifdef EEGO_A4_OPTICS
         if (solidFrames && !pending) shorter=black;
+        if (balance.paper) fromPaper&=~(wasWhite & dots(balance.paper,at));
+        if (!pending && balance.middle) fromPaper&=~(middle & dots(balance.middle,at));
+        // Ink interrupted before the lift can still carry an origin bit.
+        // A debt on white uses the very same bit and must not be shortened.
+        if (pending && balance.unfinished)
+            fromPaper|=edge & scratch & ~wasWhite & dots(balance.unfinished,at);
 #endif
 #endif
         return {~(white | held | shorter) | erased,erased | owed | shorter,white,held,erased | fromPaper};

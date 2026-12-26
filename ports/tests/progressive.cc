@@ -313,7 +313,50 @@ static void checkBorder() {
     }
 }
 
+static void checkGrayBalance() {
+    for (bool interrupted:{false,true}) {
+        Simulation sim(true);
+        auto& reader=sim.reader;
+        reader.previewFrames=18;
+        reader.redrawGray=2;
+        reader.paperLift=3;
+        reader.balance={1,3,2};
+        reader.pending=interrupted;
+        Page page;
+        page.edge.fill(255);
+        // Each test strip covers four rows by one byte. An interrupted
+        // gray preview is black but still has its paper-origin tag.
+        for (unsigned y=0;y<4;++y) {
+            auto i=96*y;
+            sim.white[i+1]=sim.white[i+2]=0;
+            (interrupted ? sim.owed : sim.middle)[i+1]=255;
+            page.edge[i+3]=0;
+            sim.owed[i+3]=255;
+        }
+        auto drive=[&] {
+            reader.drive(sim.bus,{page.base.data(),page.edge.data()},
+                         {sim.white.data(),sim.middle.data(),sim.owed.data()},[]{});
+        };
+        drive();
+        assert(reader.pending);
+        for (unsigned y=0;y<4;++y)
+            assert(sim.bus.low[96*y+3]==(interrupted ? 255 : 0));
+        reader.refining=true;
+        drive();
+        unsigned lifts[4]{};
+        for (unsigned y=0;y<4;++y)
+            for (unsigned x=0;x<4;++x) {
+                auto i=96*y+x;
+                if (x<3) assert((sim.bus.high[i]^sim.bus.low[i])==255);
+                lifts[x]+=__builtin_popcount(sim.bus.low[i]);
+            }
+        assert(lifts[0]==2 && lifts[1]==(interrupted ? 28u : 6u));
+        assert(lifts[2]==32 && lifts[3]==0);
+    }
+}
+
 int main() {
+    checkGrayBalance();
     checkBorder();
     checkPreparation();
     checkStaging();

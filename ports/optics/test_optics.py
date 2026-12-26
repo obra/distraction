@@ -247,7 +247,7 @@ class Protocol(unittest.TestCase):
         with tempfile.TemporaryDirectory() as out, transport(None) as streams:
             options = argparse.Namespace(port=None, camera=None, version='simulator')
             session = Session(streams, options, Path(out))
-            session.profile(1, 18, 80, 3, 2, 0, 1, 12, 1)
+            session.profile(1, 18, 80, 3, 2, 0, 1, 12, 1, (1, 2, 1))
             new, old = [photograph(p, 8) for p in session.pages[:2]]
             def snapshots():
                 yield [(0, old)]*5
@@ -397,7 +397,10 @@ class Protocol(unittest.TestCase):
         gray = 'lab 1 waveform 1 18 80\n'
         ready = gray+'lab 2 edges 3 2\nlab 3 reference 1\n'
         ink = gray+'lab 2 edges 3 2\nlab 3 solid '
-        for invalid in ('lab 1 light 81', setup+'lab 3 turn 1\nlab 4 light 40',
+        balance = gray+'lab 2 edges 3 2\nlab 3 balance '
+        for invalid in (balance+'5 2 0', balance+'0 5 0', balance+'1 1 5',
+                        gray+'lab 2 balance 1 1 1', ready+'lab 4 balance 1 1 1',
+                        'lab 1 light 81', setup+'lab 3 turn 1\nlab 4 light 40',
                         ink+'7 0', ink+'18 1', ink+'12 2', ink+'256 0',
                         ink+'12 0\nlab 4 trim 1', ink+'12 0\nlab 4 reference 1\nlab 5 probe 0 1',
                         gray+'lab 2 edges 3 2\nlab 3 trim 2\nlab 4 solid 12 0',

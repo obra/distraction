@@ -174,7 +174,8 @@ class Session:
         self.link.send(f'waveform {gray} {first} {delay}', -1)
         self.edges = edges
         if edges:
-            lift, redraw, *trim = edges
+            balance = edges[-1] if isinstance(edges[-1], (tuple, list)) else None
+            lift, redraw, *trim = edges[:-1] if balance is not None else edges
             self.link.send(f'edges {lift} {redraw}', -1)
             if trim:
                 amount, *border = trim
@@ -185,6 +186,9 @@ class Session:
                     if solid:
                         ink, release = solid
                         self.link.send(f'solid {ink} {release}', -1)
+            if balance is not None:
+                paper, middle, unfinished = balance
+                self.link.send(f'balance {paper} {middle} {unfinished}', -1)
         self.pose = None
         self.pages = [target(BUILD/'targets', gray, i) for i in range(5)]
         self.profile_id = (gray, first, delay)
