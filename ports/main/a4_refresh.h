@@ -8,6 +8,9 @@ namespace a4 {
 // require a longer two-polarity pulse, so their timing stays independent.
 constexpr uint8_t monoFrames=12;
 constexpr uint8_t grayBlack=12, grayLift=5, grayFrames=grayBlack+grayLift;
+// Leave erasing pixels driven toward white after the edges settle.
+// Pixels already white must keep holding through this tail.
+constexpr uint8_t eraseTail=5;
 #ifdef EEGO_A4_COMPARE_DURATIONS
 // Each band is exposed separately. Hold the other four rows steady
 // during this comparison, including their unchanged black dots.
@@ -21,12 +24,13 @@ inline uint8_t bandFrames=0;
 // both phases. Keep the grayscale timing independent of mono experiments.
 constexpr std::array<uint8_t,49> transition(bool gray,unsigned index,uint8_t frames=monoFrames) {
     constexpr uint8_t black=0x40, white=0x80;
-    uint8_t first=grayFrames,second=0;
+    uint8_t first=grayFrames+eraseTail,second=0,last=0;
     if (gray) {
-        if (index==4) first=white|grayFrames;
+        if (index==4) first=white|(grayFrames+eraseTail);
         if (index==2 || index==3) {
             first=black|grayBlack;
             second=index==2 ? grayLift : white|grayLift;
+            last=eraseTail;
         }
     } else {
         // Re-drive held black so retained and fresh dots match in pictures.
@@ -34,7 +38,7 @@ constexpr std::array<uint8_t,49> transition(bool gray,unsigned index,uint8_t fra
         if (index==2) first=white|frames;
         if (index==3 || index==4) first=black|frames;
     }
-    return {1,first,second,0,0,1,1};
+    return {1,first,second,last,0,1,1};
 }
 
 // Recondition the entire page in one drive. Charge each pixel in the
