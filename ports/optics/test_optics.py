@@ -37,6 +37,18 @@ class Registration(unittest.TestCase):
             with self.assertRaises(Unusable):
                 register(frame, self.pages[0])
 
+    def test_rounded_bezel_still_requires_all_marks(self):
+        page = self.pages[0]
+        clipped = page.copy()
+        y, x = np.indices(page.shape)
+        clipped[np.minimum(y, 767-y)+np.minimum(x, 551-x)<41] = 1
+        image = photograph(clipped)
+        result, quality = register(image, page)
+        self.assertGreater(quality['match'], .9)
+        clipped[:64, :64] = 0
+        with self.assertRaises(Unusable):
+            register(photograph(clipped), page)
+
     def test_known_ghosting_and_age(self):
         page, old, older = self.pages[:3]
         def frame(dark, seed):

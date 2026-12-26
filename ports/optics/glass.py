@@ -25,11 +25,34 @@ def target(directory, gray, page):
     return 1 - image.astype(np.float32) / 255
 
 
-def register(image, expected):
-    """Return calibrated darkness (paper zero, solid ink one) and quality checks."""
+def printed_geometry(image, expected):
+    """Rounded bezels clip marker borders. Fit the printed page as a plane."""
+    sift = cv.SIFT_create(contrastThreshold=.018)
+    a, descriptors = sift.detectAndCompute(np.uint8(255*(1-expected)), None)
+    b, observed = sift.detectAndCompute(image, None)
+    if min(len(a), len(b)) < 60:
+        raise Unusable("Too little detail to locate page")
+    pairs = cv.BFMatcher().knnMatch(descriptors, observed, k=2)
+    good = [m for m, n in pairs if m.distance < .72*n.distance]
+    if len(good) < 60:
+        raise Unusable("Too few matching features")
+    src = np.float32([a[m.queryIdx].pt for m in good])
+    dst = np.float32([b[m.trainIdx].pt for m in good])
+    transform, mask = cv.findHomography(src, dst, cv.RANSAC, 2)
+    if transform is None or mask.sum() < 60:
+        raise Unusable("No reliable page geometry")
+    keep = mask.ravel() == 1
+    diff = cv.perspectiveTransform(src[keep][None], transform)[0] - dst[keep]
+    error = np.percentile(np.linalg.norm(diff, axis=1), 95)
+    if np.ptp(src[keep], axis=0).min() < 300 or error > 1.5:
+        raise Unusable("Page features too localized or inconsistent")
+    return transform, error
+
+
+def geometry(image, expected):
     corners, ids, _ = detector.detectMarkers(image)
     if ids is None or sorted(ids.ravel()) != [0, 1, 2, 3]:
-        raise Unusable("Need all four distinct corner marks in focus")
+        return printed_geometry(image, expected)
     observed = np.vstack([corners[i][0] for i in ids.ravel().argsort()])
     square = np.float32([[8, 8], [56, 8], [56, 56], [8, 56]]) - .5
     ideal = np.vstack([square + pos for pos in CORNERS]).astype(np.float32)
@@ -38,10 +61,16 @@ def register(image, expected):
         raise Unusable("Degenerate panel geometry")
     projected = cv.perspectiveTransform(ideal[None], transform)[0]
     error = np.linalg.norm(projected - observed, axis=1).max()
+    return transform, error
+
+
+def register(image, expected):
+    """Return calibrated darkness (paper zero, solid ink one) and quality checks."""
+    transform, error = geometry(image, expected)
     bounds = np.float32([[0, 0], [W-1, 0], [W-1, H-1], [0, H-1]])
     box = cv.perspectiveTransform(bounds[None], transform)[0]
     if (error > 2.5 or not cv.isContourConvex(box) or np.any(box < 0)
-            or np.any(box >= image.shape[::-1]) or cv.contourArea(box) < W*H*.65):
+            or np.any(box >= image.shape[::-1]) or cv.contourArea(box) < W*H*.55):
         raise Unusable("Move closer and include the whole flat display")
     panel = cv.warpPerspective(image, transform, (W, H), flags=cv.INTER_LINEAR | cv.WARP_INVERSE_MAP)
     # Sample marker interiors away from blurred edges. Interpolate illumination
@@ -50,10 +79,14 @@ def register(image, expected):
     for x, y in CORNERS:
         centers = np.arange(4, 64, 8)
         ix = np.ix_(y + centers, x + centers)
-        pixels = panel[ix]
+        pixels = panel[ix].astype(np.float32)
         ink = expected[ix] > .9
-        black, white = np.median(pixels[ink]), np.median(pixels[~ink])
-        if white-black < 55 or white >= 253:
+        yy, xx = np.mgrid[:8, :8]
+        inner = (xx if not x else 7-xx)+(yy if not y else 7-yy) >= 6
+        black = np.median(pixels[ink & inner])
+        white = np.median(pixels[~ink & inner])
+        agreement = ((pixels < (black+white)/2) == ink)[inner].mean()
+        if white-black < 55 or white >= 253 or agreement < .88:
             raise Unusable("Check exposure, glare and contrast")
         samples.append((black, white))
     # The four marker centers delimit the surfaces interpolated below.
@@ -63,11 +96,18 @@ def register(image, expected):
     black, white = [(1-v)*((1-u)*a + u*b) + v*((1-u)*d + u*c)
                     for a, b, c, d in levels.T]
     darkness = (white-panel)/(white-black)
+    # Correct curved illumination only from paper away from letter edges.
+    paper = cv.erode((expected == 0).astype(np.float32), np.ones((5, 5), np.uint8))
+    paper[~inside] = 0
+    def smooth(data):
+        return cv.GaussianBlur(data, (0, 0), 32)
+    darkness -= smooth(paper*darkness)/np.maximum(smooth(paper), .001)
     match = np.corrcoef(darkness[inside], expected[inside])[0, 1]
     if not np.isfinite(match) or match < .70:
         raise Unusable("Wrong page, poor focus or glare on the text")
     return darkness, dict(match=float(match), corner_error=float(error),
-                          contrast=float((white-black).min()), corners=box.tolist())
+                          contrast=float((white-black).min()), corners=box.tolist(),
+                          transform=transform.tolist())
 
 
 def score(actual, reference, prior, page):
