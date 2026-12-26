@@ -202,6 +202,9 @@ Three boats are bringing books to the little libraries along the coast. The last
 		site = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if portable {
 				hold := strings.HasPrefix(r.URL.Path, "/api/articles/") && sources.Add(1) == 1
+				if r.URL.Path == "/api/stream" {
+					hold = true
+				}
 				if strings.HasPrefix(r.URL.Path, "/api/offline/topics/") {
 					switch sections.Add(1) {
 					case 1, 4:
@@ -221,7 +224,7 @@ Three boats are bringing books to the little libraries along the coast. The last
 					select {
 					case <-r.Context().Done():
 					case <-time.After(3 * time.Second):
-						t.Error("section request was not cancelled")
+						t.Error("Edition request was not cancelled")
 					}
 					return
 				}
@@ -283,12 +286,12 @@ Three boats are bringing books to the little libraries along the coast. The last
 	if portable {
 		fmt.Fprintln(input, raw)
 		if os.Getenv("BOARD") != "x4" {
-			for range 4 {
+			for range 5 {
 				select {
 				case <-stalled:
 					fmt.Fprintln(input, "stalled")
 				case <-time.After(10 * time.Second):
-					t.Fatal("expected an uncached section request")
+					t.Fatal("expected a stalled Edition request")
 				}
 			}
 		}

@@ -382,6 +382,16 @@ static void exercisePaper(uint16_t port,const std::string& root) {
     press({Key::Tap,275,723});
     assert(desk.takeClear() && !desk.takeClear() && pixels==lead && desk.reading());
     press({Key::Confirm});
+    assert(!desk.input({Key::Tap,52,592})); // Inbox with no card sync.
+    std::string inbox;
+    std::cin>>inbox;
+    assert(inbox=="stalled");
+    assert(!desk.tick(2000) && desk.tick(2250));
+    desk.draw();
+    assert(pixels!=lead);
+    press({Key::Back});
+    assert(pixels==lead);
+    press({Key::Confirm});
     selectRow(press,2); // Sections
     auto sections=pixels;
     Input transportRow{Key::Tap,450,590};
