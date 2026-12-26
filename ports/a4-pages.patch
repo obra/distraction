@@ -62,28 +62,31 @@
 +      }
 +    } else for (uint16_t xb = 0; xb < w; ++xb) {
        const uint8_t g = gray[xb];
-@@ -498,3 +519,3 @@
+@@ -498,3 +519,6 @@
      }
 -    txn.writeBytes(hi, w);
++#ifdef EEGO_A4_GRAY_CHECK
++    if (w == MAX_ROW) a4::holdOtherBands(hi, lo);
++#endif
 +    rows.write(txn, hi, w);
      memcpy(_gray3Code + out, lo, w);
-@@ -506,3 +527,3 @@
+@@ -506,3 +530,3 @@
    memset(hi, 0x00, sizeof(hi));  // padding rows hold
 -  for (uint16_t y = 0; y < PADDING_ROWS; ++y) txn.writeBytes(hi, w);
 +  for (uint16_t y = 0; y < PADDING_ROWS; ++y) rows.write(txn, hi, w);
    use.black = anyBlack != 0;
-@@ -510,2 +531,3 @@
+@@ -510,2 +534,3 @@
    use.lighten = anyLighten != 0;
 +  rows.finish(txn);
  }
-@@ -529,2 +551,6 @@
+@@ -529,2 +554,6 @@
  void Uc8279cA4Driver::loadGray3Lut(EpdBus& bus, const bool anyBlack, const bool anyWhiteClear) {
 +  if (_readerRefresh && !_darkBackground && _gray3HistoryValid && !_fullTone) {
 +    a4::loadTransitions(bus, true, _cleanupPage);
 +    return;
 +  }
    for (uint8_t r = 0; r < 5; ++r) {
-@@ -688,3 +714,10 @@
+@@ -688,3 +717,10 @@
      // kept), then the page itself, both as Gray3 transitions.
 -    const bool cleanup = _cleanupPage;
 +    const bool readingClear = _cleanupPage && _readerRefresh && !_darkBackground && !_fullTone;

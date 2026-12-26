@@ -52,6 +52,31 @@ constexpr std::array<uint8_t,49> cleanGray(unsigned index) {
     return {1,28+grayFrames,0,0,0,1,1};
 }
 
+#ifdef EEGO_A4_GRAY_CHECK
+// Row 1 is never overwritten. Rows 2/3 use standard cleanup and rows
+// 4/5 use the single-pass cleanup. Even rows 2 and 4 are the 24-frame
+// reference, odd rows 3 and 5 use 17 frames, and row 6 uses 22.
+inline int grayBand=0;
+inline void holdOtherBands(uint8_t* high,uint8_t* low) {
+    if (!grayBand) return;
+    for (int i=0;i<96;++i)
+        if (i/16+1!=grayBand) high[i]=low[i]=0;
+}
+inline std::array<uint8_t,49> graySample(unsigned index) {
+    if (grayBand==6) return transition(true,index);
+    if (grayBand==2 || grayBand==4) {
+        if (index==4) return {1,0x80|24,0,0,0,1,1};
+        if (index==3) return {1,0x40|18,0x80|5,1,0,1,1};
+        if (index==2) return {1,0x40|18,6,0,0,1,1};
+        return {1,24,0,0,0,1,1};
+    }
+    auto record=transition(true,index);
+    if (index==2 || index==3) record[3]=0;
+    else record[1]=uint8_t((record[1]&0xc0)|17);
+    return record;
+}
+#endif
+
 // Combine 32 Gray3 pixels at a time. History uses independent white
 // and edge masks. A black target gets fresh ink even over old black.
 struct GrayCode { uint32_t high,low,white; };
@@ -87,6 +112,9 @@ public:
 inline void loadTransitions(auto& bus,bool gray,bool clean=false) {
     for (unsigned i=0;i<5;++i) {
         auto record=clean ? cleanGray(i) : transition(gray,i);
+#ifdef EEGO_A4_GRAY_CHECK
+        if (gray && grayBand && !clean) record=graySample(i);
+#endif
 #ifdef EEGO_A4_COMPARE_DURATIONS
         if (!gray && bandFrames) record=transition(false,i==4 ? 1 : i,bandFrames);
 #endif

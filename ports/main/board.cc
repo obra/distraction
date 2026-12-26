@@ -1,5 +1,8 @@
 #include "board.h"
 #include "board_input.h"
+#ifdef EEGO_A4_GRAY_CHECK
+#include "a4_refresh.h"
+#endif
 #include "esp_rom_crc.h"
 #include "esp_heap_caps.h"
 #include <FreeInkDisplay.h>
@@ -396,6 +399,9 @@ void present(bool full,int interval,void (*prepare)(void*),void* context,[[maybe
     // use reading timings. Forced clears and menus keep the SDK drive.
     static bool lastReading=false;
     bool turn=reading && lastReading && !forced && grayPage==panel.canUpdateGrayscaleWindow();
+#ifdef EEGO_A4_GRAY_CHECK
+    if (full && a4::grayBand<4) turn=false;
+#endif
     panel.setReaderRefresh(turn);
     if (grayPage && panel.displayGrayscaleBase(freeink::GrayscaleMode::Overlay,mode,false)) {
         panel.copyGrayscaleBuffers(grayPlanes,grayPlanes+frameSize);

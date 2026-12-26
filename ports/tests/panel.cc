@@ -81,6 +81,45 @@ void Desk::panelCheck() {
     a4::bandFrames=0;
     if (!comparing || !wait(60000)) return;
 #endif
+#ifdef EEGO_A4_GRAY_CHECK
+    {
+        books::Library sample;
+        books::Format type;
+        type.smooth=true;
+        sample.catalog("",{},type);
+        sample.act({books::Op::Sample});
+        auto page=sample.act({books::Op::Next});
+        if (!page.sheet || page.sheet->gray.empty()) return;
+        auto bands=[&](int step) {
+            clear();
+            for (int i=1;i<=6;++i) {
+                int y=128*(i-1);
+                screen.text(evener::Sans(21,true),12,y+22,std::to_string(i),50);
+                bool writing=i==a4::grayBand && step!=19;
+                screen.sheet(*page.sheet,writing ? 150+step%4*82 : 66,y+24,writing ? 102 : 44);
+            }
+            present(a4::grayBand==0,step%10==0 ? 1 : 64,nullptr,nullptr,true);
+        };
+        bands(19);
+        bool complete=true;
+        for (int i=2;i<=6 && complete;++i) {
+            a4::grayBand=i;
+            for (int step=0;step<20;++step) {
+                if (!wait(40)) { complete=false; break; }
+                bands(step);
+            }
+            ESP_LOGI("Panel","capture strip=%d",i);
+        }
+        a4::grayBand=0;
+        if (complete) {
+            ESP_LOGI("Panel","capture chart=6");
+            wait(180000);
+        }
+        clear();
+        present(true);
+        return;
+    }
+#endif
     const auto savedType=bookType;
     // Hold an ordinary partial turn before comparing it with a clear.
     constexpr unsigned count=59,stressCount=120;

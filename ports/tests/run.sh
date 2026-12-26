@@ -26,6 +26,8 @@ case "${BOARD:-a4}" in
         target="-DEEGO_A4_TRIAL=1 -DFREEINK_DEVICE_EEGO_A4=1 -DFREEINK_DEVICE_X4=0 -DEVENER_PACKED_ASSETS -DPUGIXML_NO_XPATH"
         c++ $flags -I ports/main ports/tests/refresh.cc -o build-host/a4-refresh
         build-host/a4-refresh
+        c++ $flags -DEEGO_A4_GRAY_CHECK -I ports/main ports/tests/gray.cc -o build-host/a4-masks
+        build-host/a4-masks
         python3 -B ports/tests/bitmap_fonts.py
         sh ports/tests/card_fonts.sh
         make build-host/images.o build-host/xml.o
