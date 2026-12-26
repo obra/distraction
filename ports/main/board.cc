@@ -339,7 +339,16 @@ Input poll() {
             if (key!=Key::None) return {key};
         }
     }
+#ifdef EEGO_A4_PREDICT
+    if (!power) {
+        bool down=contact.touching();
+        auto event=finger();
+        if (!down && contact.touching() && a4::reading.ready()) wakeGrayPage();
+        return event;
+    }
+#else
     if (!power) return finger();
+#endif
 #else
     auto key = press.update(power && powerReleased ? Key::Power : buttons(),millis());
     if (key!=Key::None) return {key};
@@ -383,7 +392,7 @@ void clear() {
 #if FREEINK_DEVICE_EEGO_A4
 static void displayPage(Display::RefreshMode mode,bool turn,void (*prepare)(void*),void* context) {
     panel.setReaderRefresh(turn);
-#ifdef EEGO_A4_OPTICS
+#ifdef EEGO_A4_STAGE
     if (a4::reading.ready()) {
         if (grayPage && turn && mode==Display::FAST_REFRESH && panel.canUpdateGrayscaleWindow())
             panel.displayGrayBuffer(true);
@@ -405,7 +414,20 @@ static void displayPage(Display::RefreshMode mode,bool turn,void (*prepare)(void
 }
 #endif
 
-#ifdef EEGO_A4_OPTICS
+#ifdef EEGO_A4_PREDICT
+static bool predictNext=false;
+
+bool canStage() {
+    auto& state=a4::reading;
+    if (!predictNext || !grayPage || !panel.canUpdateGrayscaleWindow() ||
+        state.pending || state.ready() || !state.confirmed ||
+        contact.touching() || powerDown() || buttons()!=Key::None) return false;
+    std::lock_guard guard(keyLock);
+    return !pageKeys.queued();
+}
+#endif
+
+#ifdef EEGO_A4_STAGE
 bool wakeGrayPage() {
     auto& state=a4::reading;
     if (!state.ready() || !state.confirmed) return false;
@@ -435,14 +457,18 @@ void refinePage() {
     }
     // The foreground still owns the last submitted base and edge mask.
     // Do not charge a refinement against the reader's page-clear interval.
+#ifdef EEGO_A4_PANEL_CHECK
     auto start=esp_timer_get_time();
     pulses=0;
+#endif
     state.refining=true;
     displayPage(Display::FAST_REFRESH,true,nullptr,nullptr);
     state.refining=false;
     state.pending=false;
+#ifdef EEGO_A4_PANEL_CHECK
     ESP_LOGI("Panel","refine gray=%d us=%lld busy=%u confirmed=%d",int(grayPage),
              esp_timer_get_time()-start,pulses ? unsigned(pulse.load()) : 0,int(state.confirmed));
+#endif
 }
 #endif
 
@@ -481,6 +507,13 @@ void present(bool full,int interval,void (*prepare)(void*),void* context,[[maybe
 #ifdef EEGO_A4_PROGRESSIVE
     if (!turn || full) a4::reading.pending=false;
 #endif
+#ifdef EEGO_A4_PREDICT
+    // Monochrome turns keep the ordinary single-pass waveform.
+    a4::reading.enabled=grayPage;
+    bool hit=a4::reading.select({panel.getFrameBuffer(),grayPage ? grayPlanes+frameSize : nullptr},
+                                turn && grayPage && !full);
+    if (reading) ESP_LOGI("Panel","prediction hit=%d gray=%d full=%d",int(hit),int(grayPage),int(full));
+#endif
     displayPage(mode,turn,prepare,context);
 #ifdef EEGO_A4_PROGRESSIVE
     if (a4::reading.pending) a4::reading.since=millis();
@@ -498,6 +531,9 @@ void present(bool full,int interval,void (*prepare)(void*),void* context,[[maybe
 #endif
     prior = current;
     turns = full ? 0 : turns+1;
+#ifdef EEGO_A4_PREDICT
+    predictNext=reading && turns<interval-1;
+#endif
 }
 
 void light(int percent,int warmth) {
@@ -524,6 +560,10 @@ void light(int percent,int warmth) {
 void powerOffDisplay() {
 #ifdef EEGO_A4_PROGRESSIVE
     a4::reading.pending=false;
+#endif
+#ifdef EEGO_A4_PREDICT
+    a4::reading.select({},false);
+    predictNext=false;
 #endif
     light(0);
     panel.deepSleep();

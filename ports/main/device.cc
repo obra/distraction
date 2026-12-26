@@ -303,6 +303,12 @@ extern "C" void app_main() {
         if (prepareAt && start>=prepareAt && input.key==Key::None) {
             prepareAt=0;
             desk.prepareTurn();
+#ifdef EEGO_A4_PREDICT
+            if (canStage() && desk.drawPrediction()) {
+                bool staged=stageGrayPage();
+                ESP_LOGI("Panel","prediction staged=%d",int(staged));
+            }
+#endif
         }
 #endif
         vTaskDelay(pdMS_TO_TICKS(8));

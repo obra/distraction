@@ -197,6 +197,17 @@ static void checkStaging() {
             reader.transfer=a4::Reading::Transfer::Loading;
             reader.drive(sim.bus,target,history,[]{ assert(false); });
             assert(reader.transfer==a4::Reading::Transfer::Ready && !reader.pending);
+            Page request=page;
+            a4::Target actual{request.base.data(),request.edge.data()};
+            for (unsigned miss=0;miss<3;++miss) {
+                auto candidate=reader;
+                if (miss==0) request.base.back()^=1;
+                if (miss==1) request.edge.back()^=1;
+                assert(!candidate.select(actual,miss!=2));
+                assert(!candidate.ready() && !candidate.select(target,true));
+                request=page;
+            }
+            assert(reader.select(actual,true));
             assert(sim.white[0]==0xdf && !sim.middle[0] && !sim.owed[0]);
             assert(sim.bus.high[0]==(first==8 ? 0xe0 : 0xa0));
             assert(sim.bus.low[0]==(first==8 ? 0x20 : 0x60));

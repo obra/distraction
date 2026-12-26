@@ -32,8 +32,11 @@ void keepGraySession();
 #ifdef EEGO_A4_PROGRESSIVE
 void refinePage();
 #endif
-#ifdef EEGO_A4_OPTICS
+#if defined(EEGO_A4_OPTICS) || defined(EEGO_A4_PREDICT)
 bool stageGrayPage();
+#ifdef EEGO_A4_PREDICT
+bool canStage();
+#endif
 bool wakeGrayPage();
 #endif
 void pagePixels(const uint8_t* base,const uint8_t* mask,int first,int y,int rows);

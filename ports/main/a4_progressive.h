@@ -2,6 +2,10 @@
 
 #include "a4_refresh.h"
 
+#if defined(EEGO_A4_OPTICS) || defined(EEGO_A4_PREDICT)
+#define EEGO_A4_STAGE 1
+#endif
+
 namespace a4 {
 constexpr unsigned bytes=552*96;
 
@@ -29,7 +33,7 @@ struct Reading {
     // For middle-to-middle transitions, hold (0), redraw like previous
     // black (1) or redraw like previous white (2).
     uint8_t redrawGray=0;
-#ifdef EEGO_A4_OPTICS
+#ifdef EEGO_A4_STAGE
     uint8_t trim=0;
     uint8_t border=0;
     // Bits are MSB-first in controller rows. Do not wrap a neighbor
@@ -61,6 +65,17 @@ struct Reading {
     bool loading() const { return transfer==Transfer::Loading; }
     bool ready() const { return transfer==Transfer::Ready; }
     bool handlesGray() const { return enabled || transfer!=Transfer::Normal; }
+
+    // The driver retains its own copies of the base and edge planes. A
+    // direction hint alone cannot validate a staged turn after a redraw.
+    Target staged{};
+    bool select(Target page,bool eligible) {
+        if (ready() && eligible && staged.base && staged.edge && page.base && page.edge &&
+            !std::memcmp(staged.base,page.base,bytes) && !std::memcmp(staged.edge,page.edge,bytes))
+            return true;
+        transfer=Transfer::Normal;
+        return false;
+    }
 #else
     bool loading() const { return false; }
     bool handlesGray() const { return enabled; }
@@ -80,7 +95,7 @@ struct Reading {
 #endif
         uint8_t preview=previewFrames ? previewFrames : gray ? 12 : 8;
         uint8_t rest=(gray ? 24 : monoFrames)-preview;
-#ifdef EEGO_A4_OPTICS
+#ifdef EEGO_A4_STAGE
         // A probe splits the preview once. Its pulses come out of the
         // subsequent turn, including the erase and repeated gray pixels.
         if (early) preview=loading() ? early : preview-early;
@@ -150,7 +165,7 @@ struct Reading {
         uint32_t fromPaper=previewFrames==18 ? edge & wasWhite : 0;
         if (redrawGray==2) fromPaper|=middle;
         uint32_t shorter=0;
-#ifdef EEGO_A4_OPTICS
+#ifdef EEGO_A4_STAGE
         if (trim && !pending) shorter=middle;
 #endif
         return {~(white | held | shorter) | erased,erased | owed | shorter,white,held,erased | fromPaper};
@@ -184,7 +199,7 @@ struct Reading {
     // The controller retains RAM across idle power-off. Only a confirmed
     // refresh may publish the new history, even when both planes are ready.
     void drive(auto& bus,Target page,History history,auto refresh) {
-#ifdef EEGO_A4_OPTICS
+#ifdef EEGO_A4_STAGE
         if (!ready()) upload(bus,page,history);
         if (loading()) {
             if (early) {
@@ -195,6 +210,7 @@ struct Reading {
                     return;
                 }
             }
+            staged=page;
             transfer=Transfer::Ready;
             // A refresh may change controller RAM. Replay both planes
             // from the original history with the remaining pulse budget.
@@ -211,7 +227,7 @@ struct Reading {
             pending=false;
             return;
         }
-#ifdef EEGO_A4_OPTICS
+#ifdef EEGO_A4_STAGE
         // Only a settled preview has a free scratch plane. Read both
         // neighboring masks before publishing any changes to history.
         bool correct=border && page.edge && !refining && !pending;
@@ -220,7 +236,7 @@ struct Reading {
         uint32_t remaining=0;
         for (unsigned at=0;at<bytes;at+=4) {
             auto bits=plan(page,history,at);
-#ifdef EEGO_A4_OPTICS
+#ifdef EEGO_A4_STAGE
             if (correct) bits.erasing&=~word(history.erasing+at);
 #endif
             remaining|=bits.erasing | (~bits.white & ~bits.middle);
@@ -234,5 +250,9 @@ struct Reading {
 
 // The board owns one panel. Only the foreground display call and its
 // synchronous driver use this state. Key sampling never touches it.
+#ifdef EEGO_A4_PREDICT
+inline Reading reading{.previewFrames=18,.paperLift=3,.redrawGray=2,.trim=2,.border=1};
+#else
 inline Reading reading;
+#endif
 }

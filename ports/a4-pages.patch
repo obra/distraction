@@ -125,7 +125,7 @@
 @@ -655,3 +712,15 @@
    // never substitute the last rendered bit-plane as a black/white frame.
 -  const bool overlay = _overlayPass;
-+#ifdef EEGO_A4_OPTICS
++#ifdef EEGO_A4_STAGE
 +  // A hit still owns both masks and both controller planes. Reuse
 +  // them only while the original Gray3 session is valid.
 +  const bool staged = a4::reading.ready();
@@ -147,7 +147,7 @@
 +#ifdef EEGO_A4_PROGRESSIVE
 +    if (a4::reading.handlesGray() && _readerRefresh && _gray3HistoryValid && _gray3Session && !_cleanupPage && !_darkBackground &&
 +        !_fullTone && !_gray3Light) {
-+#ifdef EEGO_A4_OPTICS
++#ifdef EEGO_A4_STAGE
 +      if (staged && a4::reading.waking) {
 +        // A contact can wake the analog supply without issuing a refresh.
 +        // Only a cold start opens a new 500 ms shutdown window.
