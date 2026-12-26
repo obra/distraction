@@ -20,9 +20,9 @@ constexpr std::array<uint8_t,49> transition(bool gray,unsigned index) {
             last=index==2 ? 0 : 1;
         }
     } else {
-        // Differential monochrome. Preserve the hold for unchanged pixels.
+        // Re-drive held black so retained and fresh dots match in pictures.
         if (index==2) first=white|24;
-        if (index==3) first=black|24;
+        if (index==3 || index==4) first=black|24;
     }
     return {1,first,second,last,0,1,1};
 }

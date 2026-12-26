@@ -17,7 +17,7 @@ int main() {
                 unsigned drive=0;
                 if (!gray) {
                     if (reg==2) drive=2;
-                    if (reg==3) drive=1;
+                    if (reg==3 || reg==4) drive=1;
                 } else {
                     if (reg==4) drive=2;
                     if (reg==2 || reg==3) {
