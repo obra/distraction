@@ -56,6 +56,26 @@ int main() {
     assert(missing->ink == layout.render(book,chapter,0)->ink);
 #endif
 
+    // A mask can end at the last byte of either plane. Check every row
+    // alignment against single-pixel placement, including overlapping ink.
+    constexpr int rows = 9;
+    for (int width=1; width<=40; ++width) {
+        std::vector<uint8_t> mask((width*rows+7)/8);
+        for (size_t i=0; i<mask.size(); ++i) mask[i] = 93*i+57;
+        for (int pad=0; pad<8; ++pad) {
+            int left = Sheet::width-width-pad, top = Sheet::height-rows;
+            std::vector<uint8_t> pixels(Sheet::stride*Sheet::height,0x24);
+            auto reference = pixels;
+            for (int bit=0; bit<width*rows; ++bit) {
+                if (!(mask[bit/8] & (128>>(bit%8)))) continue;
+                int x = left+bit%width, y = top+bit/width;
+                reference[y*Sheet::stride+x/8] |= 128>>(x%8);
+            }
+            paintMask(pixels.data(),mask.data(),left,top,width,rows);
+            assert(pixels == reference);
+        }
+    }
+
     // FreeType masks have no row padding, and gray can cover different pixels.
     Glyph glyph;
     glyph.left = -2;
