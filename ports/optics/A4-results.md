@@ -1,0 +1,143 @@
+# Optical measurements on one A4
+
+These are isolated Distraction diagnostic boots on the same reader. Each
+sample goes from sheet 1 to sheet 0 of the bundled book. The samples use
+prepared sheets, a USB command and the built-in laptop camera at 30 fps.
+They exclude button debounce, touch recognition, layout and card access.
+The ordinary comparison uses Distraction's reading path and its 24-frame
+Gray3 drive. A full clear supplies the optical reference only.
+
+The [runner](README.md) measures isolated body strokes. At the first of two
+consecutive frames, new lettering must have at least 85% of the cleared
+page's local contrast and previous lettering must have at most 10% left.
+The exposure and the camera's own temporal processing affect those values.
+Allow about 33 ms for sampling. A shorter command alone proves very little
+about when text can be read.
+
+## Shortening the drive
+
+On `d8fe606fea6c`, 31 of 36 trials passed the camera checks. Five failed
+exposure validation. With a rested panel the ordinary median was 356 ms
+to readable text and 579 ms to the command reply. The eight-frame preview
+replied in 401 ms but took 394 ms to readable text. The 14-frame preview
+took 338 ms. Those three conditions each have three measurements.
+
+After eight rapid replacements, the ordinary drive had the lowest median
+at 266 ms. The split profiles must sometimes finish a previous erase.
+The direct 17-frame candidate left a median +0.58 percentage points of
+residual contrast on erased black lettering after a rested turn, compared
+with +0.09 for ordinary Gray3. This is the signed difference between
+black-to-white and white-to-white areas relative to a clean copy.
+
+## Preparing the controller
+
+On `af24a0ff1297`, all 35 trials passed the camera checks. The following
+medians use three trials per cell with the same 24-frame waveform.
+
+| Condition | Ordinary | Preloaded | Preparation |
+| --- | ---: | ---: | ---: |
+| Rested | 335 ms | 233 ms | 130 ms |
+| Within the power hold | 286 ms | 170 ms | 129 ms |
+| After eight rapid turns | 274 ms | 197 ms | 129 ms |
+
+The prediction is supplied by the test. It can hide the preparation cost
+only while the reader is still looking at the prior page. In the burst
+experiment the upload follows the eighth turn and precedes the ninth
+command. Include it when computing total elapsed time for the burst.
+Both deliberate misses showed the requested page. The 20-frame drive
+improved the gray target match but left more contrast on erased strokes.
+
+## Gray depends on the previous pixel
+
+On `42ccf85395b1` a prediction hit could trigger the retained masks without
+copying them again. The warm reply went from 451 to 432 ms on the ordinary
+bank. The panel still signaled BUSY for about 395 ms. These are firmware
+measurements. Several optical comparisons failed the exposure or movement
+checks, so the first warm reading alone cannot establish a typical gain.
+
+Vertical bars followed by horizontal bars revealed the failure of a fixed
+edge lift. On a gray target, the difference between previously black and
+previously white stripes was 17–18 percentage points for the ordinary
+drive. Four frames of lift brought the gray over white close to the cleared
+reference but left gray over black about 15 points too dark.
+
+On `0e480aac4ce3` the preview first drove new ink black for 18 frames.
+The second pass lifted new gray edges by four frames over old paper and
+five over old black. The black versus white gap dropped to 2–4 percentage
+points, but the gray pixels left unchanged still made vertical bars visible.
+
+With the markers tracked through each frame, three warm hits reached the
+readability threshold at 186, 178 and 201 ms against controls at 289, 311
+and 276 ms. At rest, two hits measured 193 and 199 ms. The third never
+crossed within the recording window and the camera gain differed between
+the turn and the cleared reference. Using each turn's own final contrast
+as a sensitivity check gave a 199 ms rested median versus 308 ms.
+For unstaged rapid turns, the two usable split samples measured 277 and
+272 ms, compared with ordinary samples at 283, 242 and 298 ms.
+
+## Choosing a correction
+
+On `9b2eba56f3a1` the runner compared two pairs of white pulse durations
+with three policies for old gray. Each combination used an 18-frame
+preview. The shorter pair lifts paper-origin edges by three frames and
+black-origin edges by four. The longer pair uses four and five. Both fit
+in the same six-frame refinement with the full erase on old lettering.
+
+The screen showed vertical bars and immediately replaced them with horizontal
+bars. On a new gray bar, measure the error against a clean page in each
+previous color. The spread is the largest of those three errors minus
+the smallest. Rank by spread plus maximum absolute error. The first
+short-pair candidate that redrew old gray like black scored slightly better
+than the alternative that redrew it like paper. Both gave about one
+percentage point of spread on rapid replacements.
+
+That test alone could not select a policy for old gray. The intermediate
+page was interrupted while its new gray pixels were still black. On a
+separate cleared vertical source, treating old gray like black gave a
+12.8-point spread. Treating it like paper gave 3.8 points and preserving
+it gave 3.5. Preserving gray had scored 5.4 points on the rapid test.
+The ordinary control on the cleared source gave 19.8 points.
+
+## Validation on the physical reader
+
+The best compromise in these experiments was `(18, condition, 3, 2)`.
+Load the predicted page without starting a refresh. On a hit, drive new
+ink black for 18 frames. During refinement, use three white frames for a
+gray target over old paper or gray, and four over old black. Complete the
+remaining six frames of white erase where needed. The input can supersede
+the refinement. A loaded prediction took 134 ms and survived idle power-off.
+
+The final validation boot used the same prepared pages for each comparison.
+All 14 text turns and five bar pairs passed the optical checks. The first
+two rows report medians of three trials per variant. The last row is one
+pair without preparation and the difference is within a camera frame.
+
+| Condition | Ordinary first ink | Candidate first ink | Ordinary readable | Candidate readable |
+| --- | ---: | ---: | ---: | ---: |
+| Idle power-off | 239 ms | 102 ms | 339 ms | 182 ms |
+| Within the 500 ms power hold | 168 ms | 43 ms | 268 ms | 138 ms |
+| After eight rapid turns | 177 ms | 193 ms | 243 ms | 260 ms |
+
+First ink means two consecutive samples with at least 10% new contrast.
+Readability improved by 46% after idle and 48% while warm. One rested
+control was particularly sensitive to camera gain. Using each turn's
+final contrast instead of its cleared reference gave 289 to 201 ms after
+idle and 268 to 158 ms while warm. The faster first ink is real within
+the limits of this setup. These results do not establish a 75% reduction
+in time to readable text. The warm firmware reply was at 353 ms and the
+separate gray correction continued afterwards.
+
+The gray spread after a cleared source fell from 19.0 points on the
+control to 3.9 and 3.7 on the two candidate repeats. Both rapid
+replacements measured 0.7 points. Very faint vertical boundaries remain.
+Across the two candidate text conditions the median erased-letter residual
+was slightly light, at −0.36 points after idle and −0.25 while warm.
+This requires a direct check on the glass before enabling it in the reader.
+
+Across all recorded runs in the measurement bundle, 127 text traces and
+35 bar comparisons were retained. One trace never reached the threshold.
+There were 25 additional optical rejections in those runs. The camera
+registration evolved during calibration, so compare paired controls within
+one boot. The candidate is confined to the diagnostic. The ordinary
+reader still needs a real prediction policy, cancellation and measurement
+from physical input through layout and the scheduled full page clear.
