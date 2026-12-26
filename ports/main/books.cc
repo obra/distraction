@@ -1,4 +1,5 @@
 #include "desk.h"
+#include "books/controls.h"
 #include <new>
 
 namespace folio {
@@ -84,32 +85,38 @@ void Desk::library() {
         note=bookView.mode==Mode::Marks ? "No bookmarks yet." : "No books here.";
 }
 
+void Desk::bookControl(books::Request request) {
+    switch (request.op) {
+        case Op::Menu: menu=true; focus=0; break;
+        case Op::Shelf: show(View::Library); break;
+        case Op::Type: origin=view; show(View::Type); break;
+        default: bookAction(request.op,request.index); break;
+    }
+}
+
 void Desk::bookMenu() {
     title=bookView.title;
     if (!menu) return;
-    add("Contents",[this]{bookAction(Op::Contents);},bookView.chapter);
-    add(bookView.marked ? "Remove bookmark" : "Bookmark this page",[this]{bookAction(Op::ToggleMark);});
-    add("Bookmarks",[this]{bookAction(Op::Marks);});
-    if (bookView.canReturn) add("Return to passage",[this]{bookAction(Op::Return);});
-    add("Back to library",[this]{show(View::Library);});
+    books::menuItems(bookView,[&](Op op,const char* label) {
+        add(label,[this,op]{bookControl({op});},op==Op::Contents ? bookView.chapter : "");
+    });
 }
 
 void Desk::bookPage() {
+    readingTargets.clear();
     if (bookView.mode==Mode::Illustration) {
         screen.sheet(*bookView.sheet);
         return;
     }
     auto area=bars();
     screen.sheet(*bookView.sheet,area.first(),area.first(),area.end()-area.first());
-    if (!area.header) return;
-    const auto& b=bookView;
-    auto count=std::to_string(b.page+1)+" / "+std::to_string(b.pages);
-    screen.text(Sans(labelSize,true),18,39,note.empty() ? (b.page ? b.chapter : b.title) : note,screen.width-164);
-    screen.text(Sans(labelSize),screen.width-150,39,count,132,true);
-    if (b.marked) screen.fill(screen.width-16,0,10,40);
-    int w=screen.width-36;
-    screen.fill(18,56,w,1);
-    screen.fill(18,54,uint64_t(w)*(b.section*b.pages+b.page+1)/(b.sections*b.pages),4);
+    auto label=[&](books::Bounds b,const std::string& name,bool strong) {
+        screen.text(Sans(labelSize,strong),b.x+5,b.y+b.h/2+9,name,b.w-10,true);
+    };
+    auto target=[&](books::Bounds b,Op op,size_t index) {
+        readingTargets.push_back({{b.x,b.y,b.w,b.h,{}},{op,index}});
+    };
+    books::ReadingPage::draw(screen,bookView,note,area.first(),area.end(),label,target);
 }
 
 bool Desk::bookHit(Input tap,bool activate) {
@@ -117,17 +124,12 @@ bool Desk::bookHit(Input tap,bool activate) {
         bookAction(Op::Read);
         return true;
     }
-    if (tap.key!=Key::Tap) return false;
-    auto hit=[&](const std::vector<books::Hit>& regions,Op action) {
-        for (size_t i=0;i<regions.size();++i) {
-            auto& r=regions[i];
-            if (tap.x>=r.left && tap.x<r.right && tap.y>=r.top && tap.y<r.bottom) {
-                if (activate) bookAction(action,i);
-                return true;
-            }
-        }
-        return false;
-    };
-    return hit(bookView.sheet->links,Op::Follow) || hit(bookView.sheet->pictures,Op::Illustration);
+    for (auto& [hit,request]:readingTargets) {
+        if (!hit.contains(tap)) continue;
+        if (!activate) return request.op==Op::Follow || request.op==Op::Illustration;
+        bookControl(request);
+        return true;
+    }
+    return false;
 }
 }

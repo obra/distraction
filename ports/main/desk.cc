@@ -1,4 +1,5 @@
 #include "desk.h"
+#include "books/controls.h"
 #include "markdown.h"
 #include <algorithm>
 #include <cstdio>
@@ -233,11 +234,11 @@ void Desk::type() {
     using books::Op;
     const bool paper=origin==View::Edition;
     const auto& f=paper ? newsType : bookType;
-    styleChoices.clear();
+    readingTargets.clear();
     auto choice=[&](Op op,size_t i,Hit hit,bool selected) {
         if (op==Op::Read) screen.button(hit,true);
         else screen.choice(hit,selected);
-        styleChoices.push_back({std::move(hit),{op,i}});
+        readingTargets.push_back({std::move(hit),{op,i}});
     };
     screen.text(Serif(titleSize,true),18,44,paper ? "Edition" : "Books",180);
     choice(Op::Read,0,{410,2,126,60,"Done"},true);
@@ -267,7 +268,7 @@ void Desk::type() {
     for (size_t i=0;i<2;++i) {
         int x=18+258*int(i);
         screen.text(Serif(textSize,true),x,369,i ? "Page" : "Type",258,true);
-        styleChoices.push_back({{x,328,258,62,{}},{Op::Page,i}});
+        readingTargets.push_back({{x,328,258,62,{}},{Op::Page,i}});
     }
     screen.fill(18,389,516,1);
     screen.fill(pageOptions ? 276 : 18,385,258,5);
@@ -305,7 +306,7 @@ void Desk::type() {
             screen.fill(x+19,y,2,21);
             if (on) screen.fill(x+5,y+5,11,11);
             screen.text(Sans(labelSize,true),x+36,y+19,label,208);
-            styleChoices.push_back({{x-8,608,254,62,{}},{op,!on}});
+            readingTargets.push_back({{x-8,608,254,62,{}},{op,!on}});
         };
         toggle(Op::Weight,27,"Darker fonts",f.heavier);
         toggle(Op::Smooth,285,"Anti-aliasing",f.smooth);
@@ -316,7 +317,7 @@ void Desk::type() {
 bool Desk::styleInput(Input input) {
     if (input.key==Key::Back || input.key==Key::Confirm) { show(origin); return true; }
     if (input.key!=Key::Tap) return false;
-    for (auto& [hit,request]:styleChoices) {
+    for (auto& [hit,request]:readingTargets) {
         if (!hit.contains(input)) continue;
         if (request.op==books::Op::Read) show(origin);
         else if (request.op==books::Op::Page) pageOptions=request.index!=0;
@@ -761,11 +762,15 @@ void Desk::list() {
             break;
         }
     }
+#if FREEINK_DEVICE_X4
     if (menu && (view==View::Books || (view==View::Edition && (edition->view()->article || edition->view()->contents==News::None)))) {
         Item style{"Reading style","Aa",[this]{origin=view;show(View::Type);}};
         items.insert(items.begin(),std::move(style));
     }
     if (menu && view!=View::Review) add("Continue reading",[this]{back();});
+#else
+    if (menu && view==View::Evener) add("Continue reading",[this]{back();});
+#endif
 }
 
 bool Desk::reading() {
@@ -787,7 +792,7 @@ void Desk::page() {
         next=offset+screen.passage(title,buffer,bookType,total ? 100*uint64_t(offset)/total : 0);
 #else
         bookPage();
-        if (bookView.mode==books::Mode::Illustration || !bars().footer) return;
+        return;
 #endif
     } else {
         std::string_view body=passage;
@@ -813,8 +818,7 @@ void Desk::page() {
     screen.button({0,y,w,78,"Menu"},false);
     if (view!=View::Evener || !wire.readOnly())
         screen.button({w,y,w,78,view==View::Evener ? "Reply" : "Aa"},false);
-    bool more=view==View::Books ? bookView.next : next<total;
-    screen.button({2*w,y,w,78,more ? "Next" : "Options"},false);
+    screen.button({2*w,y,w,78,next<total ? "Next" : "Options"},false);
 #endif
 }
 
@@ -1001,7 +1005,7 @@ bool Desk::input(Input input) {
     if (input.key==Key::Tap && paging()) {
         auto visible=bars();
         bool number=view==View::Books ?
-            visible.header && input.y<visible.first() && input.x>=screen.width-150 :
+            visible.footer && books::ReadingPage::number.contains(input.x,input.y) :
             visible.footer && input.y>=visible.end() && input.x>=176 && input.x<376;
         if (number) {
             // A same-mode refresh can leave unchanged gray edges untouched.
@@ -1107,8 +1111,8 @@ bool Desk::dispatch(Input input) {
     if (k==Key::Back) { back(); return true; }
     if (reading()) {
 #if FREEINK_DEVICE_EEGO_A4
-        if (view==View::Books && (bookView.mode==books::Mode::Illustration ||
-            !bars().covers(input.y)) && bookHit(input)) return true;
+        if (view==View::Books && (bookView.mode==books::Mode::Illustration || k==Key::Tap))
+            return bookHit(input);
 #endif
         if (view==View::Review) {
             if (k==Key::Up || k==Key::Left || (k==Key::Tap && input.x<screen.width/3)) return turn(false);
@@ -1124,11 +1128,7 @@ bool Desk::dispatch(Input input) {
         if (k==Key::Tap) {
             if (input.y>=screen.height-80) {
                 if (input.x>=2*screen.width/3) {
-#if FREEINK_DEVICE_EEGO_A4
-                    if (view==View::Books ? bookView.next : next<total) return turn(true);
-#else
                     if (next<total) return turn(true);
-#endif
                 } else if (input.x>=screen.width/3) {
                     if (view==View::Evener && wire.readOnly()) return false;
                     if (view==View::Evener) edit(Entry::Message);

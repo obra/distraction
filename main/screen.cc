@@ -1,4 +1,5 @@
 #include "screen.h"
+#include "books/controls.h"
 #include "typefaces.h"
 #include "qrcodegen.h"
 #include <algorithm>
@@ -645,38 +646,15 @@ void bookPage(Panel& p, const books::View& view, const Snapshot& state, bool pag
     }
     if (view.mode == Mode::Reading && view.sheet) {
         p.sheet(*view.sheet);
-        p.type(Label(),104,40,view.page ? view.chapter : view.title,476,true);
-        if (!view.canReturn) {
-            p.type(SmallBold(),0,43,"Aa",100,true);
-            area(Op::Type,0,0,104,68);
-        }
-        if (view.canReturn) link(Op::Return,"<",0,0,76);
-        if (view.marked) {
-            p.fill(614,0,30,37);
-            for (int j=0; j<14; ++j) {
-                p.fill(614,37+j,15-j,1);
-                p.fill(629+j,37+j,15-j,1);
-            }
-        }
-        area(Op::ToggleMark,580,0,104,80);
-        p.fill(42,1154,600,1);
-        p.fill(42,1152,int(600*(view.page+1)/view.pages),5);
-        if (view.error.empty()) {
-            p.type(Label(),42,1194,"Chapter "+number(view.section,view.sections),378);
-            p.type(Label(),416,1194,"Page "+number(view.page,view.pages),244,true);
-        } else p.type(Label(),42,1194,view.error,600,true);
-        for (size_t i=0; i<view.sheet->links.size(); ++i) {
-            auto& h = view.sheet->links[i];
-            area(Op::Follow,h.left-8,h.top,h.right-h.left+16,h.bottom-h.top,i);
-        }
-        for (size_t i=0; i<view.sheet->pictures.size(); ++i) {
-            auto& h = view.sheet->pictures[i];
-            area(Op::Illustration,h.left,h.top,h.right-h.left,h.bottom-h.top,i);
-        }
-        p.controls.push_back({410,1152,274,64,Action::CleanScreen,{}});
-        if (view.previous) area(Op::Previous,0,72,222,1080);
-        if (view.next) area(Op::Next,462,72,222,1080);
-        area(Op::Menu,0,0,684,1216);
+        using books::Bounds;
+        auto label = [&](Bounds b, const std::string& name, bool strong) {
+            p.type(strong ? SmallBold() : Label(),b.x+4,b.y+b.h/2+10,name,b.w-8,true);
+        };
+        auto target = [&](Bounds b, Op op, size_t index) { area(op,b.x,b.y,b.w,b.h,index); };
+        using Page = books::ReadingPage;
+        Page::draw(p,view,view.error,Page::header,Page::footer,label,target);
+        auto b = Page::number;
+        p.controls.push_back({b.x,b.y,b.w,b.h,Action::CleanScreen,{}});
         return;
     }
     if (view.opening) {
@@ -711,18 +689,14 @@ void bookPage(Panel& p, const books::View& view, const Snapshot& state, bool pag
         p.type(Book(),36,384,view.chapter,390);
         p.type(Label(),436,384,number(view.page,view.pages),212,true);
         p.fill(36,422,612,2);
-        auto row = [&](Op op, int y, const std::string& name) {
+        int y = 424;
+        books::menuItems(view,[&](Op op, const char* name) {
             p.type(Bold(),48,y+64,name,545);
             p.type(Label(),594,y+60,">",54,true);
             p.fill(36,y+101,612,1);
             area(op,24,y,636,102);
-        };
-        row(Op::Contents,424,"Contents");
-        row(Op::Type,526,"Reading settings");
-        row(Op::ToggleMark,628,view.marked ? "Remove bookmark" : "Bookmark this page");
-        row(Op::Marks,730,"Bookmarks");
-        row(Op::Shelf,832,"Library");
-        if (view.canReturn) row(Op::Return,934,"Return to passage");
+            y += 102;
+        });
         p.type(Label(),36,1090,view.error.empty() ? "Turn pages with the side keys or tap the edges." : view.error,612,true);
         p.type(Label(),36,1138,"Tap the page number to clean the screen.",612,true);
         return;
@@ -752,7 +726,7 @@ void bookPage(Panel& p, const books::View& view, const Snapshot& state, bool pag
     }
     if (!view.total && !shelf) {
         p.type(Bold(),36,476,"No bookmarks yet",612,true);
-        p.type(Book(),36,564,"Tap the top right of a page",612,true);
+        p.type(Book(),36,564,"Tap the bookmark beside Aa",612,true);
         p.type(Book(),36,611,"to save your place.",612,true);
     }
     if (!view.error.empty()) p.type(Label(),36,1068,view.error,612,true);
