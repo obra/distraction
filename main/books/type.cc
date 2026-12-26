@@ -139,6 +139,28 @@ void paintMask(uint8_t* plane, const uint8_t* mask, int left, int top, int width
     const int first = std::max(0,left), right = std::min(Sheet::width,left+width);
     const int bottom = std::min(Sheet::height,top+height);
     if (first >= right) return;
+    // A 24-bit row plus up to seven bits of the next row fits in one word.
+    // Read only the bytes needed, even at the end of the glyph.
+    if (width <= 24 && left >= 0 && left+width <= Sheet::width && top >= 0) {
+        const int span = left%8 + width;
+        const uint32_t keep = (1u << width)-1;
+        uint32_t bits = 0;
+        int available = 0;
+        for (int y=top; y<bottom; ++y) {
+            while (available < width) {
+                bits = (bits << 8) | *mask++;
+                available += 8;
+            }
+            available -= width;
+            const uint32_t row = ((bits >> available) & keep) << (32-span);
+            auto* dst = plane + y*Sheet::stride + left/8;
+            dst[0] |= row >> 24;
+            if (span > 8) dst[1] |= row >> 16;
+            if (span > 16) dst[2] |= row >> 8;
+            if (span > 24) dst[3] |= row;
+        }
+        return;
+    }
     for (int y=std::max(0,top); y<bottom; ++y) {
         // Glyph rows are packed continuously. Align the next source bits
         // to each sheet byte without reading past the final partial byte.
