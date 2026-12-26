@@ -682,16 +682,28 @@ int main(int argc, char** argv) {
     tap(Action::News,News::Back);
     draw();
     assert(pixels==laterFeed);
-    assert(screen.scroll(-1)==Action::News && screen.news().action==News::Next);
-    app.submit(screen.news());
-    app.work(false,20);
-    assert(app.view()->pages.size()==1 && !app.view()->offset);
+    // Mixed headline lengths can split a batch across several screens.
+    size_t feedRow=nextRow;
+    std::vector<std::vector<uint8_t>> feedPages;
+    while (app.view()->pages.empty()) {
+        auto rows=rowsFor(News::Open);
+        assert(!rows.empty());
+        for (auto row:rows) assert(row==feedRow++);
+        feedPages.push_back(pixels);
+        assert(screen.scroll(-1)==Action::News && screen.news().action==News::Next);
+        app.submit(screen.news());
+        app.work(false,20);
+    }
+    assert(feedRow==Issue::streamBatch && app.view()->pages.size()==1 && !app.view()->offset);
     draw();
-    assert(screen.scroll(1)==Action::News && screen.news().action==News::Previous);
-    app.submit(screen.news());
-    app.work(false,21);
-    draw();
-    assert(pixels==laterFeed);
+    while (!feedPages.empty()) {
+        assert(screen.scroll(1)==Action::News && screen.news().action==News::Previous);
+        app.submit(screen.news());
+        app.work(false,21);
+        draw();
+        assert(pixels==feedPages.back());
+        feedPages.pop_back();
+    }
     tap(Action::EditionMenu);
     tap(Action::News,News::Saved);
     assert(app.view()->stories.size() == 1 && app.view()->stories.front().read);

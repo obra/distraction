@@ -1,6 +1,7 @@
 #pragma once
 #include "hub.h"
 #include "ink_image.h"
+#include <algorithm>
 #include <memory>
 #include <atomic>
 #include <mutex>
@@ -90,6 +91,14 @@ struct Issue {
     size_t group = std::string::npos, offset = 0, selected = 0;
     bool grouped() const { return group < stories.size(); }
     const std::vector<Story>& rows() const { return grouped() ? stories[group].sources : stories; }
+    // The touch layouts locate the page containing this article. The X4
+    // menu starts at a fixed row boundary.
+    void showRow(size_t row) {
+        offset = rows().empty() ? 0 : std::min(row,rows().size()-1);
+#if FREEINK_DEVICE_X4
+        offset -= offset % pageSize;
+#endif
+    }
     bool earlier() const { return directory || grouped() ? offset > 0 : !pages.empty(); }
     bool later() const {
         if (directory) return offset + feedRows < feeds.size();

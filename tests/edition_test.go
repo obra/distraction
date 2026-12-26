@@ -41,7 +41,7 @@ func TestMetalioEdition(t *testing.T) {
 	now := time.Now().UTC()
 	a := app.seedArticle(t, ctx, feed, "first", now, false)
 	b := app.seedArticle(t, ctx, other, "second", now.Add(-time.Minute), false)
-	for i := 0; i < 22; i++ {
+	for i := 0; i < 28; i++ {
 		app.seedArticle(t, ctx, feed, fmt.Sprintf("day-%d", i), now.Add(-time.Duration(i+2)*time.Hour), false)
 	}
 	app.seedCluster(t, ctx, "Two views of the harbor", a, b)
@@ -173,7 +173,16 @@ Three boats are bringing books to the little libraries along the coast. The last
 	body += strings.Repeat("海 wind\n", (22500-len(body))/9)
 	body += strings.Repeat(" ", 22500-len(body))
 	execSQL("UPDATE articles SET extracted_text=?, is_saved=1, title='Morning on the breakwater' WHERE id=?", body, first)
-	for i, title := range []string{"The lighthouse keeper’s winter log", "Mapping the shallow channels", "When the ferry stopped at every island", "A new home for the boatyard"} {
+	for i, title := range []string{
+		"The lighthouse keeper’s winter log",
+		"Mapping the shallow channels that cut the outer islands off from the mainland at low tide",
+		"When the ferry stopped at every island",
+		"A new home for the boatyard",
+		"How a washed-out railway became the coast’s most popular walking trail",
+		"The lost maps of Gull Island",
+		"Notes from the salt marsh",
+		"First snow on the breakwater",
+	} {
 		execSQL("UPDATE articles SET title=? WHERE guid=?", title, fmt.Sprintf("story-%03d", i))
 	}
 	site := s.server

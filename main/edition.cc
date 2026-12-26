@@ -1194,7 +1194,7 @@ void Edition::change(Issue& issue, bool saveArticle) {
         auto& sources = issue.rows();
         for (size_t i = issue.selected + 1; i < sources.size(); ++i) {
             if (!issue.all && sources[i].read) continue;
-            issue.offset = i / Issue::pageSize * Issue::pageSize;
+            issue.showRow(i);
             return open(issue, i);
         }
     }
@@ -1203,13 +1203,13 @@ void Edition::change(Issue& issue, bool saveArticle) {
         [](const Story& story) { return story.read; });
     if (finished) issue.stories[row].read = true;
     issue.group = std::string::npos;
-    issue.offset = 0;
     issue.article.reset();
 
     // Edition cursors count matching rows. Keep working through this batch
     // and refill its original offset after any unread rows leave the stream.
     if (!issue.all && finished) issue.stories.erase(issue.stories.begin()+row);
     else ++row;
+    issue.showRow(row);
     if (row < issue.stories.size()) return open(issue, row);
     if (issue.next.empty()) return;
     if (issue.stories.size() == Issue::streamBatch) {
@@ -1222,7 +1222,10 @@ void Edition::change(Issue& issue, bool saveArticle) {
         }
         issue = std::move(following);
         row = 0;
-    } else if (!stream(issue)) return;
+    } else {
+        if (!stream(issue)) return;
+        issue.showRow(row);
+    }
     if (row < issue.stories.size()) open(issue, row);
 }
 
@@ -1294,12 +1297,7 @@ void Edition::navigate(Issue& issue, NewsRequest request, int64_t now) {
             if (issue.local) downloaded(issue);
             else if (issue.scope=="saved" && !issue.stories[anchor].saved) stream(issue);
         }
-#if !FREEINK_DEVICE_X4
-        // A removed item yields its place to the following headline.
-        issue.offset=issue.rows().empty() ? 0 : std::min(anchor,issue.rows().size()-1);
-#else
-        if (!source) issue.offset=0;
-#endif
+        issue.showRow(anchor);
         return;
     }
     Issue target = issue;
@@ -1314,11 +1312,7 @@ void Edition::navigate(Issue& issue, NewsRequest request, int64_t now) {
         if (forward && !target.all && target.stories.size() < Issue::streamBatch) {
             // Newly pulled-in rows would be skipped by the old cursor.
             auto firstUnseen=issue.stories.size();
-            if (stream(issue) && firstUnseen<issue.stories.size()) {
-#if !FREEINK_DEVICE_X4
-                issue.offset=firstUnseen;
-#endif
-            }
+            if (stream(issue)) issue.showRow(firstUnseen);
             return;
         }
         if (forward) target.pages.push_back(target.next);
@@ -1344,9 +1338,7 @@ void Edition::navigate(Issue& issue, NewsRequest request, int64_t now) {
     target.paired = true;
     target.local = issue.local;
     if (stream(target) || !target.paired) {
-#if !FREEINK_DEVICE_X4
-        if (action==News::Previous && !target.stories.empty()) target.offset=target.stories.size()-1;
-#endif
+        if (action==News::Previous) target.showRow(target.stories.size());
         if (target.paired && action == News::NextFeed)
             feedOffset = issue.nextFeed / Issue::feedRows * Issue::feedRows;
         issue = std::move(target);

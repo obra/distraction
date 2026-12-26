@@ -225,10 +225,23 @@ struct Pager {
 
 struct InboxRow {
     static constexpr int padding=small/2;
+    static constexpr int titleLine=heading+(nav::compact ? 3 : 4);
     std::vector<std::string> title;
 
-    explicit InboxRow(const Story& article) : title(wrap(article.title,Serif(heading,true),3)) {}
-    int height() const { return 2*padding+line*(1+int(title.size())); }
+    explicit InboxRow(const Story& article) : title(wrap(article.title,Serif(heading,true),3)) {
+        if (title.empty()) title.emplace_back("Untitled article");
+        // Keep a short last word with its neighbor when both fit.
+        if (title.size()<2 || title.back().find(' ')!=std::string::npos) return;
+        auto& prior=title[title.size()-2];
+        auto split=prior.rfind(' ');
+        if (split==prior.npos || split==prior.find(' ')) return;
+        auto together=prior.substr(split+1)+" "+title.back();
+        if (measure(Serif(heading,true),together)<=column) {
+            prior.resize(split);
+            title.back()=std::move(together);
+        }
+    }
+    int height() const { return 2*padding+line+titleLine*int(title.size()); }
 
     void draw(auto& panel,const Story& article,int y,bool all) const {
         auto detail=article.saved ? "Saved" : article.date;
@@ -242,7 +255,7 @@ struct InboxRow {
         panel.text(Sans(small),x,baseline,article.source,width-margin-x-span-12);
         if (span) panel.text(Sans(small),width-margin-span,baseline,detail,span);
         for (const auto& text:title) {
-            baseline+=line;
+            baseline+=titleLine;
             panel.text(Serif(heading,true),margin,baseline,text,column);
         }
     }
@@ -309,13 +322,17 @@ inline Pager inbox(auto& panel,const Issue& issue,bool loading,auto hit) {
             remaining-=row.height();
             rows.push_back(std::move(row));
         }
+        // Share spare space between rows only after fitting every whole
+        // headline. Keep a short final page aligned with the top.
+        int extra=start+rows.size()<count ? std::min(small/3,remaining/(2*int(rows.size()))) : 0;
         int y=first;
         size_t end=start;
         for (const auto& row:rows) {
+            int height=row.height()+2*extra;
             if (y!=top) panel.fill(margin,y,column,1);
-            row.draw(panel,issue.rows()[end],y,issue.all);
-            if (!loading) hit(0,y,width,row.height(),News::Open,end);
-            y+=row.height();
+            row.draw(panel,issue.rows()[end],y+extra,issue.all);
+            if (!loading) hit(0,y,width,height,News::Open,end);
+            y+=height;
             ++end;
         }
         if (start) pager.previous={News::Previous,previous};
