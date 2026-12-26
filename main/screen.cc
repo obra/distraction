@@ -817,7 +817,7 @@ void editionPage(Panel& p, const Issue& issue, bool online, SectionIndex& index,
         pages = 0;
         p.parent(Action::Home,"Home");
         p.type(Serif(35,true),nav::parentWidth,52,"Edition",nav::width-2*nav::parentWidth,true);
-        setting(p,Action::EditionMenu,"Close",526,8,146);
+        setting(p,Action::EditionMenu,"Close",526,0,146);
         edition_ui::menu(EditionPanel{p},issue,online,readOnly);
         return;
     }
@@ -878,19 +878,22 @@ void editionPage(Panel& p, const Issue& issue, bool online, SectionIndex& index,
             p.controls.back().book = {books::Op::Type};
         }
     }
+    auto target = [&](News action,int x,int y,int width,size_t value) {
+        if (issue.busy) return;
+        p.controls.push_back({x,y,width,80,Action::News,{}});
+        p.controls.back().news = {action,value};
+    };
+    auto choice = [&](News action,const std::string& label,int x,int y,int width,bool selected=false,size_t value=0) {
+        nav::choice(p,x,y,width,80,label,selected);
+        target(action,x,y,width,value);
+    };
     auto link = [&](News action, const std::string& label, int x, int y, int width, bool solid = false, size_t value = 0) {
         if (x==0 && y==0) nav::parent(p,label);
-        else if (action==News::Budget || action==News::Unread || action==News::All ||
-                 action==News::Inbox || action==News::Feeds || action==News::Saved ||
-                 action==News::Paper || action==News::Stories)
-            nav::choice(p,x,y,width,80,label,solid);
         else {
             if (solid) p.fill(x, y+4, width, 72);
             p.type(Sans(books::sizes[3],true), x+4, y+49, label, width-8, true, !solid);
         }
-        if (issue.busy) return;
-        p.controls.push_back({x,y,width,80,Action::News,{}});
-        p.controls.back().news = {action,value};
+        target(action,x,y,width,value);
     };
     auto row = [&](int y, int height, size_t index) {
         p.fill(36, y, 612, 1);
@@ -915,7 +918,7 @@ void editionPage(Panel& p, const Issue& issue, bool online, SectionIndex& index,
         if (info.card && !readOnly) {
             int x = 36;
             for (auto mib : {16u,32u,64u,128u,256u,0u}) {
-                link(News::Budget,mib ? std::to_string(mib) : "Off",x,452,102,mib == info.budget,mib);
+                choice(News::Budget,mib ? std::to_string(mib) : "Off",x,452,102,mib == info.budget,mib);
                 x += 102;
             }
         } else p.type(Book(),36,507,readOnly ? "Read-only preview" : "Insert a card, then restart.");
@@ -933,8 +936,9 @@ void editionPage(Panel& p, const Issue& issue, bool online, SectionIndex& index,
             } else status = "Ready to sync";
         }
         p.type(Label(),36,695,status,612,true);
+        if (!readOnly) p.fill(nav::inset,readingFooter-4,nav::width-2*nav::inset,2);
         if (!readOnly && online && !info.syncing)
-            link(info.budget ? News::Sync : News::Refresh,"Sync now",36,768,612,true);
+            link(info.budget ? News::Sync : News::Refresh,"Sync now",420,readingFooter,240,true);
         pages = 0;
         return;
     }
@@ -1007,13 +1011,12 @@ void editionPage(Panel& p, const Issue& issue, bool online, SectionIndex& index,
         auto header=edition_ui::headingFor(issue);
         if (header.action!=News::None) link(header.action,header.parent,0,0,nav::parentWidth);
         else if (!issue.busy && issue.code.empty()) p.parent(Action::Home,header.parent);
-        p.type(Title(), 173, 69, "Edition", 338, true);
+        p.type(Serif(35,true),nav::parentWidth,52,"Edition",nav::width-2*nav::parentWidth,true);
         if (issue.paired && !issue.busy) {
             nav::menu(p);
-            p.controls.push_back({588,0,96,100,Action::EditionMenu,{}});
+            p.controls.push_back({588,0,96,nav::bar,Action::EditionMenu,{}});
         }
-        p.fill(36, 101, 612, 4);
-        p.fill(36, 111, 612, 1);
+        p.fill(nav::inset,nav::bar-4,nav::width-2*nav::inset,2);
         pages = 0;
         if (!issue.paired) {
             if (issue.code.empty()) {
@@ -1035,11 +1038,11 @@ void editionPage(Panel& p, const Issue& issue, bool online, SectionIndex& index,
             return;
         }
         if (!issue.front && !issue.grouped()) {
-            link(News::Paper,"Paper",26,124,122);
-            link(News::Stories,"Stories",148,124,144);
-            link(News::Inbox,"Inbox",292,124,120,!issue.directory && issue.scope == "all");
-            link(News::Feeds,"Feeds",412,124,122,issue.directory || issue.scope == "feed");
-            link(News::Saved,"Saved",534,124,124,issue.scope == "saved" && !issue.directory);
+            choice(News::Paper,"Paper",26,124,122);
+            choice(News::Stories,"Stories",148,124,144);
+            choice(News::Inbox,"Inbox",292,124,120,!issue.directory && issue.scope == "all");
+            choice(News::Feeds,"Feeds",412,124,122,issue.directory || issue.scope == "feed");
+            choice(News::Saved,"Saved",534,124,124,issue.scope == "saved" && !issue.directory);
         }
     }
     // Toggling back to the same story reuses its page and byte anchor.
@@ -1110,8 +1113,8 @@ void editionPage(Panel& p, const Issue& issue, bool online, SectionIndex& index,
         } else {
             p.type(Bold(), 36, 264, issue.name, 350);
             edition_ui::filters(issue,[&](News action,const char* label,bool selected) {
-                if (action==News::Unread) link(action,label,402,212,143,selected);
-                else link(action,label,545,212,103,selected);
+                if (action==News::Unread) choice(action,label,402,212,143,selected);
+                else choice(action,label,545,212,103,selected);
             });
         }
         int y = 301;

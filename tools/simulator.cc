@@ -279,6 +279,14 @@ int browse(SDL_Window* window, SDL_Renderer* renderer, SDL_Texture* texture, boo
             !back(Action::News) || state.issue->contents!=News::Topics) return failed("return to sections");
         if (!choose(Action::EditionMenu) || !choose(Action::News,Operation::None,News::Feeds) ||
             !state.issue->directory || !state.issue->error.empty()) return failed("feed directory");
+        if (!state.issue->feeds.empty()) {
+            auto directory=state.issue;
+            if (!choose(Action::News,Operation::None,News::Open) || state.issue->feed!=directory->feeds.front().id ||
+                !choose(Action::News,Operation::None,News::All) || !state.issue->all || !state.issue->error.empty() ||
+                !choose(Action::News,Operation::None,News::Unread) || state.issue->all || !state.issue->error.empty() ||
+                !back(Action::News) || !state.issue->directory || state.issue->offset!=directory->offset)
+                return failed("filter and return to feeds");
+        }
         std::cout<<"Plus: "<<state.issue->feeds.size()<<" feeds, paper, type, section, story and return paths rendered.\n";
         return 0;
     }

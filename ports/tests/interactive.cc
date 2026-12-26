@@ -162,6 +162,18 @@ bool Desk::checkLive() {
         std::cerr<<"Could not open the feed directory.\n";
         return false;
     }
+    if (!edition->view()->feeds.empty()) {
+        auto directory=edition->view();
+        auto loaded=[&] { return !edition->navigating(); };
+        press({Key::Tap,95,110});
+        if (!wait(loaded) || edition->view()->feed!=directory->feeds.front().id) return false;
+        press({Key::Tap,380,100}); // All
+        if (!wait(loaded) || !edition->view()->all || !edition->view()->error.empty()) return false;
+        press({Key::Tap,110,100}); // Unread
+        if (!wait(loaded) || edition->view()->all || !edition->view()->error.empty()) return false;
+        press({Key::Back});
+        if (!wait(loaded) || !edition->view()->directory || edition->view()->offset!=directory->offset) return false;
+    }
     std::cout<<"Edition: "<<edition->view()->feeds.size()<<" feeds, paper, "<<stories
              <<" items in the first section window and full story rendered.\n";
     return true;

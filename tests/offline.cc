@@ -468,6 +468,7 @@ int main(int argc, char** argv) {
     state.wifi.connected=false;
     tap(Action::News,News::Topics);
     tap(Action::News,News::Topic,3);
+    preview("transport");
     tap(Action::News,News::Full,0);
     assert(app.view()->topicIndex==3 && app.view()->section==0);
     auto advance = [&] {
@@ -496,7 +497,7 @@ int main(int argc, char** argv) {
         else tap(Action::News,single ? News::Back : News::TopicBack);
     }
     assert(app.view()->contents==News::Topic && app.view()->topic->sections.size()==3);
-    preview("transport");
+    preview("transport-resumed");
     auto topic = app.view()->topic;
     for (size_t i=0; i<topic->sections.size(); ++i) {
         auto& item = topic->sections[i];
