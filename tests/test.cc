@@ -7,6 +7,7 @@
 #include "volume_key.h"
 #include "generated/app_assets.h"
 #include "revealed_page.h"
+#include "evener_lists.h"
 #include "generated/body/font.h"
 #include <algorithm>
 #include <fstream>
@@ -334,7 +335,10 @@ static void setupOnThePanel() {
     image->links.push_back({190,1145,200,1163,"footer"});
     draw();
     assert(pixels==image->ink);
-    assert(screen.touch(644,36,request)==Action::Reveal);
+    pageTap(644,36,books::Op::Next);
+    pageTap(456,1215,books::Op::Next);
+    assert(screen.touch(227,560,request)==Action::None);
+    assert(screen.touch(455,36,request)==Action::Reveal);
     draw();
     assert(pixels!=image->ink);
     checkRevealedText(image->ink,pixels,66,1152);
@@ -342,11 +346,7 @@ static void setupOnThePanel() {
     assert(screen.touch(195,1147,request)==Action::None);
     assert(screen.touch(322,560,request)==Action::Reveal);
     draw();
-    assert(screen.touch(195,70,request)==Action::Reveal);
-    draw();
     pageTap(195,70,books::Op::Follow);
-    draw();
-    assert(screen.touch(195,1147,request)==Action::Reveal);
     draw();
     pageTap(195,1147,books::Op::Follow);
     image->links.pop_back();
@@ -355,9 +355,13 @@ static void setupOnThePanel() {
     assert(pixels==image->ink);
     image->links.push_back({26,18,92,46,"edge"});
     draw();
-    assert(screen.touch(60,32,request)==Action::Reveal);
-    draw();
     pageTap(60,32,books::Op::Follow);
+    image->links.push_back({300,18,330,46,"middle"});
+    draw();
+    assert(screen.touch(315,32,request)==Action::Reveal);
+    draw();
+    pageTap(315,32,books::Op::Follow);
+    image->links.pop_back();
     image->links.pop_back();
     draw();
     assert(screen.scroll(-1)==Action::Book && screen.book().op==books::Op::Next);
@@ -650,7 +654,15 @@ static void setupOnThePanel() {
     state.immersive=true;
     draw();
     auto hidden=pixels;
-    assert(screen.touch(575,540,request)==Action::Reveal);
+    for (int y : {0,540,1215}) {
+        assert(screen.touch(456,y,request)==Action::PageNext);
+        draw();
+        assert(pixels!=hidden);
+        assert(screen.touch(227,y,request)==Action::PageBack);
+        draw();
+        assert(pixels==hidden);
+    }
+    assert(screen.touch(228,540,request)==Action::Reveal);
     draw();
     assert(pixels!=hidden);
     assert(screen.touch(332,522,request)==Action::Reveal);
@@ -909,6 +921,24 @@ static void setupOnThePanel() {
     for (const auto& button : screen.controls()) assert(button.op != Operation::NewSession);
     choose(Operation::Projects);
     auto liveSessions = *reading;
+    for (auto section : {Operation::Live, Operation::Projects}) {
+        *reading = sampleList(section);
+        preview(section==Operation::Live ? "live-rows" : "project-rows");
+        auto op = section==Operation::Live ? Operation::Open : Operation::Project;
+        std::vector<Button> rows;
+        for (const auto& b : screen.controls()) if (b.op==op) rows.push_back(b);
+        assert(rows.size()>6 && rows.size()<12);
+        assert(rows[1].height>rows[0].height);
+        if (op==Operation::Open) assert(rows[2].height<rows[0].height);
+        assert(screen.scroll(-1)==Action::Reader && screen.command().op==Operation::Next);
+        assert(screen.command().ref==std::to_string(rows.size()));
+        for (const auto& row : rows) {
+            draw();
+            assert(screen.touch(row.x+row.width/2,row.y+row.height-1,request)==Action::Reader);
+            assert(screen.command().op==op && screen.command().ref==row.value);
+        }
+    }
+    *reading = liveSessions;
     reading->section = Operation::Projects;
     reading->sessions.clear();
     reading->more = false;

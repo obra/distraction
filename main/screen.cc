@@ -1811,7 +1811,7 @@ Action Screen::scroll(int steps) {
         auto op = steps > 0 ? Operation::Previous : Operation::Next;
         for (const auto& button : buttons) {
             if (button.op != op) continue;
-            selected = {op};
+            selected = {op,button.value};
             browsing = false;
             return Action::Reader;
         }
@@ -1952,6 +1952,8 @@ Action Screen::touch(int x, int y, Profile& request) {
         return b.action;
     }
     // Links and explicit controls take precedence over the reading zones.
+    if (fullPage && editionVisible() && y>=revealed.first() && y<revealed.end(readingFooter-2))
+        return nav::middleThird(x) ? Action::None : scroll(x<width/3 ? 1 : -1);
     if (paging && y>=nav::bar && y<1034) {
         if (x<width/3 || x>=2*width/3) return scroll(x<width/3 ? 1 : -1);
         sessionMenu=true;

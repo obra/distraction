@@ -395,7 +395,9 @@ bool Desk::paperInput(pocketboard::Input input) {
             else return false;
             return true;
         }
-        if (input.y<top) {
+        if (reading() && !bars().covers(input.y)) {
+            key=nav::middleThird(input.x) ? Key::Confirm : input.x<screen.width/3 ? Key::Left : Key::Right;
+        } else if (input.y<top) {
             if (input.x<152) key=Key::Back;
             else if (input.x>=398 && input.x<476 && reading()) {
                 origin=view;
@@ -403,7 +405,7 @@ bool Desk::paperInput(pocketboard::Input input) {
                 return true;
             } else if (input.x>=nav::menuLeft) key=Key::Confirm;
             else return false;
-        } else if (input.y>=footer || reading()) {
+        } else if (input.y>=footer) {
             key=input.x<176 ? Key::Left : input.x>=376 ? Key::Right : Key::Confirm;
         }
     }

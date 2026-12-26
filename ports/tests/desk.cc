@@ -2,6 +2,10 @@
 #include "board_input.h"
 #include "archive.h"
 #include "../../tests/revealed_page.h"
+#if FREEINK_DEVICE_EEGO_A4
+#include "../../tests/evener_lists.h"
+#include "sessions.h"
+#endif
 #include <cassert>
 #include <fstream>
 #include <functional>
@@ -168,8 +172,9 @@ static void exerciseHub(uint16_t port) {
     pairing.work(true,1600);
     assert(pairing.view()->paired);
     auto first=pairing.view()->sessions;
-    assert(first.size()==(FREEINK_DEVICE_X4 ? 6 : 4) && pairing.view()->more);
     assert(first.front().host=="local");
+#if FREEINK_DEVICE_X4
+    assert(first.size()==6 && pairing.view()->more);
     pairing.submit({Operation::Next});
     pairing.work(true,1700);
     auto second=pairing.view();
@@ -178,6 +183,9 @@ static void exerciseHub(uint16_t port) {
     pairing.submit({Operation::Previous});
     pairing.work(true,1750);
     assert(pairing.view()->sessions==first);
+#else
+    assert(first.size()==8 && !pairing.view()->more);
+#endif
     auto ref=pairing.view()->sessions[0].ref;
     checkHistory(pairing,ref);
     width=FREEINK_DEVICE_X4 ? 480 : 552;
@@ -221,13 +229,17 @@ static void exerciseHub(uint16_t port) {
     assert(pixels==latestPage);
     press({Key::Tap,60,36}); // Sessions
     assert(!desk.reading() && pixels==sessions);
+    connected=false;
     press({Key::Down});
     assert(!desk.reading() && pixels!=sessions);
-    connected=false;
-    press({Key::Up}); // An error must not displace the controls for the loaded page.
-    connected=true;
-    press({Key::Tap,74,724}); // Previous
+    auto last=pixels;
+    press({Key::Up});
     assert(pixels==sessions);
+    press({Key::Tap,484,724});
+    assert(pixels==last);
+    press({Key::Tap,74,724});
+    assert(pixels==sessions);
+    connected=true;
     press({Key::Tap,76,170});
 #else
     selectRow(press,1);
@@ -705,7 +717,7 @@ static void exercisePaper(uint16_t port,const std::string& root) {
         openApp(read,1);
         assert(quiet.reading() && pixels!=lead);
         auto clean=pixels;
-        read({Key::Tap,425,28});
+        read({Key::Tap,184,28});
         assert(pixels!=clean && pixels!=lead);
         checkRevealedText(clean,pixels,66,686);
         read({Key::Tap,250,410});
@@ -918,6 +930,39 @@ static void exercisePaper(uint16_t port,const std::string& root) {
 }
 
 #if FREEINK_DEVICE_EEGO_A4
+static void checkSessionLists() {
+    using namespace evener;
+    width=552;
+    Canvas panel{width,768};
+    for (auto section:{Operation::Live,Operation::Projects}) {
+        auto state=sampleList(section);
+        auto op=section==Operation::Live ? Operation::Open : Operation::Project;
+        unsigned index=0;
+        do {
+            pixels.assign(width*768/8,0);
+            std::vector<int> heights;
+            std::string next;
+            SessionList list{state,true,true,0,{}};
+            list.draw(panel,[&](auto& face,int x,int y,const auto& value,int w) {
+                panel.text(face,x,y,value,w);
+            },[&](int,int y,int w,int h,evener::Request request) {
+                if (request.op==Operation::Next) next=request.ref;
+                if (request.op!=op) return;
+                assert(request.ref==std::to_string(index++) && w==width && y+h<=695);
+                heights.push_back(h);
+            });
+            assert(!heights.empty());
+            if (state.listAnchor.empty()) {
+                snapshot(section==Operation::Live ? "a4-live-rows" : "a4-project-rows");
+                assert(heights.size()>=4 && heights[1]>heights[0]);
+                if (section==Operation::Live) assert(heights[2]<heights[0]);
+            }
+            state.listAnchor=next;
+        } while (!state.listAnchor.empty());
+        assert(index==12);
+    }
+}
+
 static void checkInk() {
     using namespace books;
     for (auto face:readingFaces) {
@@ -1199,6 +1244,7 @@ int main(int argc,char** argv) {
     if (argc==2) { exerciseHub(std::stoi(argv[1])); return 0; }
 #if FREEINK_DEVICE_EEGO_A4
     checkInk();
+    checkSessionLists();
     exerciseBooks();
 #endif
     std::string root="build-host/desk-card";
@@ -1339,7 +1385,11 @@ int main(int argc,char** argv) {
             return std::all_of(pixels.begin()+from*width/8,pixels.begin()+to*width/8,[](auto v){return !v;});
         };
         assert(!blank(0,62) && !blank(66,678) && blank(752,768));
-        read({Key::Tap,499,32});
+        read({Key::Tap,368,767});
+        assert(pixels!=content && quiet.reading());
+        read({Key::Tap,183,32});
+        assert(pixels==content);
+        read({Key::Tap,367,32});
         assert(!quiet.takeClear());
         auto bars=pixels;
         read({Key::Tap,276,720});

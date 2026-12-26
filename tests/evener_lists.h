@@ -1,0 +1,26 @@
+#pragma once
+#include "reader.h"
+
+namespace evener {
+inline Reading sampleList(Operation section) {
+    Reading list;
+    list.paired = true;
+    list.section = section;
+    for (int i=0; i<12; ++i) {
+        auto key = std::to_string(i);
+        if (section == Operation::Projects) {
+            std::string name = i==1 ? "The North Atlantic Coastal Navigation and Weather Archive" :
+                               i==3 ? "distraction-reader-integration-test-fixtures" : "Harbor "+key;
+            list.projects.push_back({key, name, {{"studio","/Books/"+name}}, 9+i, i%3, i==1});
+        } else {
+            std::string title = i==1 ? "Decide which charts and sailing directions to include in the winter edition" :
+                                i==3 ? "Update arrival times for the ferry at high tide" : "Route "+key;
+            Session item{key,title,"Harbor","idle",i==2 ? "" : "Check the tide tables before departure."};
+            if (i==1) item.reason = "Question";
+            item.host = "studio";
+            list.sessions.push_back(item);
+        }
+    }
+    return list;
+}
+}

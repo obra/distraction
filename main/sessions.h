@@ -34,25 +34,64 @@ struct SessionList {
     std::string notice, opening{};
     const std::map<std::string, std::string>* drafts = nullptr;
 
+    static constexpr int label = books::sizes[3], title = books::sizes[0];
+    static constexpr int line = label+6, titleLine = title+(nav::compact ? 3 : 4);
+    static constexpr int padding = label*2/5;
+
+    struct Row {
+        std::string detail, status, preview;
+        std::vector<std::string> name;
+        bool highlight;
+
+        int height() const {
+            return 2*padding + (detail.empty() && status.empty() ? 0 : line) +
+                   int(name.size())*titleLine + (preview.empty() ? 0 : line);
+        }
+    };
+
+    Row row(size_t i, int span) const {
+        auto& face = Serif(title,true);
+        if (state.section == Operation::Projects) {
+            const auto& item = state.projects[i];
+            std::string summary;
+            if (item.attention) summary = std::to_string(item.attention)+(item.attention==1 ? " needs you" : " need you")+"  /  ";
+            if (item.working) summary += std::to_string(item.working)+" working  /  ";
+            summary += std::to_string(item.count)+(item.count==1 ? " session" : " sessions");
+            return {projectLocation(item), "", std::move(summary), nav::headline(item.name,face,span), item.attention>0};
+        }
+        const auto& item = state.sessions[i];
+        bool draft = drafts && drafts->contains(item.ref);
+        bool attention = !item.offline && (item.group == Operation::Attention || !item.reason.empty());
+        std::string status = !item.reason.empty() ? item.reason : attention ? "Needs you" :
+                             item.group == Operation::Working ? "Working" : item.group == Operation::Waiting ? "Waiting" : "Idle";
+        if (draft) status = (attention || item.offline) ? "Draft / "+status : "Draft";
+        auto detail = projectLocation(state.project, item.host);
+        if (detail.empty()) {
+            detail = item.project;
+            if (!item.host.empty() && item.host != "local") {
+                if (!detail.empty()) detail += "  /  ";
+                detail += item.host;
+            }
+        }
+        return {std::move(detail), std::move(status), item.preview, nav::headline(item.title,face,span), draft || attention};
+    }
+
     void draw(auto& surface, auto text, auto target) const {
         using Op = Operation;
         constexpr int width = books::Sheet::width, height = books::Sheet::height;
-        constexpr int label = books::sizes[3], title = books::sizes[0];
         constexpr int margin = label+2, right = width-margin, span = right-margin;
         constexpr int bar = label*7/2, footer = height-bar;
-        const int tabs = top+bar, first = tabs+bar;
         const bool catalog = state.section == Op::Projects;
+        const int tabs = top+bar, first = catalog ? tabs : tabs+bar;
         const bool project = !state.project.key.empty();
-        auto measure = [](const auto& face, const std::string& value) -> int {
-            return plus_font::MeasureText(face, value.data(), value.size()).width;
-        };
-        auto control = [&](int x, int y, int w, const std::string& name, Op op, int align = 0, bool selected = false) {
+        using nav::measure;
+        auto control = [&](int x, int y, int w, const std::string& name, Op op, int align = 0, bool selected = false, std::string ref = {}) {
             const auto& face = Sans(label,true);
             int size = std::min(measure(face, name), w-8);
             int left = align < 0 ? margin : align > 0 ? right-size : x+(w-size)/2;
             text(face, left, y+bar/2+label/3, name, size);
             if (selected) surface.fill(left, y+bar-12, size, 4);
-            target(x, y, w, bar, Request{op});
+            target(x, y, w, bar, Request{op,std::move(ref)});
         };
         constexpr int third = width/3;
         if (project) {
@@ -77,10 +116,8 @@ struct SessionList {
             int size = home && !project ? width/4 : third;
             control(width-size, top, size, "+ New", Op::NewSession, 1);
         }
-        surface.fill(margin, tabs, span, 1);
-        if (catalog) {
-            text(Sans(label), margin, tabs+bar/2+label/3, "Choose a project", span);
-        } else {
+        if (!catalog) {
+            surface.fill(margin, tabs, span, 1);
             auto filter = [&](int i, const char* name, Op op) {
                 int count = project ? 3 : 4;
                 int x = width*i/count;
@@ -99,58 +136,55 @@ struct SessionList {
         }
 
         surface.fill(margin, first, span, 3);
-        int end = footer - (notice.empty() ? 0 : label*3/2);
-        int index = 0;
-        auto row = [&](const std::string& detail, const std::string& status, const std::string& name,
-                       const std::string& preview, bool highlight, Request request) {
-            int y = first+(end-first)*index/Reading::rows;
-            ++index;
-            int h = first+(end-first)*index/Reading::rows-y;
-            if (index > 1) surface.fill(margin, y, span, 1);
-            const auto& face = Sans(label, highlight);
-            int w = std::min(span/2, measure(face, status));
-            int baseline = y+h/4;
-            text(Sans(label), margin, baseline, detail, span-w-16);
-            if (catalog) nav::chevron(surface,right-16,y+h/2-title/3,true);
-            else text(face, right-w, baseline, status, w);
-            text(Serif(title,true), margin, y+h/2, name, span-(catalog ? 30 : 0));
-            text(Sans(label,catalog && highlight), margin, y+3*h/4, preview, span);
-            if (state.busy && request.op == Op::Open && request.ref == opening)
-                surface.fill(8, y+12, 6, h-24);
-            target(0, y, width, h, std::move(request));
+        const size_t count = catalog ? state.projects.size() : state.sessions.size();
+        auto ref = [&](size_t i) -> const std::string& {
+            return catalog ? state.projects[i].key : state.sessions[i].ref;
         };
-        for (const auto& item : state.projects) {
-            std::string summary;
-            if (item.attention) summary = std::to_string(item.attention)+(item.attention==1 ? " needs you" : " need you")+"  /  ";
-            if (item.working) summary += std::to_string(item.working)+" working  /  ";
-            summary += std::to_string(item.count)+(item.count==1 ? " session" : " sessions");
-            row(projectLocation(item), "", item.name, summary, item.attention>0, {Op::Project, item.key});
-        }
-        for (const auto& item : state.sessions) {
-            bool draft = drafts && drafts->contains(item.ref);
-            bool attention = !item.offline && (item.group == Op::Attention || !item.reason.empty());
-            std::string status = !item.reason.empty() ? item.reason : attention ? "Needs you" :
-                                 item.group == Op::Working ? "Working" : item.group == Op::Waiting ? "Waiting" : "Idle";
-            if (draft) status = (attention || item.offline) ? "Draft / "+status : "Draft";
-            auto detail = projectLocation(state.project, item.host);
-            if (detail.empty()) {
-                detail = item.project;
-                if (!item.host.empty() && item.host != "local") detail += "  /  "+item.host;
+        size_t anchor = 0;
+        for (size_t i=0; i<count; ++i) if (ref(i)==state.listAnchor) anchor=i;
+        int space = footer-first-(notice.empty() ? 0 : label*3/2);
+        int column = span-(catalog ? 30 : 0);
+        nav::ListPage<Row> page(count,anchor,space,[&](size_t i){ return row(i,column); });
+        int extra = page.padding(count,label/3);
+        int y = first;
+        size_t index = page.start;
+        for (const auto& item : page.rows) {
+            int h = item.height()+2*extra;
+            if (y>first) surface.fill(margin, y, span, 1);
+            int baseline = y+extra+padding+label/3;
+            if (!item.detail.empty() || !item.status.empty()) {
+                const auto& face = Sans(label, item.highlight);
+                int w = std::min(span/2, measure(face, item.status));
+                text(Sans(label), margin, baseline+line/2, item.detail, column-w-(w ? 16 : 0));
+                if (w) text(face, right-w, baseline+line/2, item.status, w);
+                baseline += line;
             }
-            row(detail, status, item.title, item.preview, draft || attention, {Op::Open, item.ref});
+            for (const auto& name : item.name) {
+                text(Serif(title,true), margin, baseline+titleLine/2, name, column);
+                baseline += titleLine;
+            }
+            if (!item.preview.empty()) text(Sans(label,catalog && item.highlight), margin, baseline+line/2, item.preview, column);
+            if (catalog) nav::chevron(surface,right-16,y+h/2,true);
+            if (state.busy && !catalog && ref(index)==opening) surface.fill(8, y+12, 6, h-24);
+            target(0, y, width, h, Request{catalog ? Op::Project : Op::Open, ref(index)});
+            y += h;
+            ++index;
         }
-        if (!index && notice.empty()) {
+        if (!count && notice.empty()) {
             auto empty = catalog ? "No projects" : state.section == Op::Attention ? "Nothing needs you" : "No sessions";
             text(Sans(label), margin, height/2, empty, span);
         }
         if (!notice.empty()) text(Sans(label), margin, footer-9, notice, span);
         surface.fill(margin, footer, span, 3);
         const bool exit = home && project;
-        const int slot = exit && state.offset ? width/4 : third;
+        bool earlier = page.start || state.offset;
+        const int slot = exit && earlier ? width/4 : third;
         if (exit) control(0, footer, slot, "Home", Op::None, -1);
-        if (state.offset) control(width-3*slot, footer, slot, "Previous", Op::Previous, exit ? 0 : -1);
+        if (earlier) control(width-3*slot, footer, slot, "Previous", Op::Previous, exit ? 0 : -1,
+                             false, page.start ? ref(page.previous) : "");
         control(width-2*slot, footer, slot, "Refresh", Op::Refresh);
-        if (state.more) control(width-slot, footer, slot, "Next", Op::Next, 1);
+        if (page.end()<count || state.more)
+            control(width-slot, footer, slot, "Next", Op::Next, 1, false, page.end()<count ? ref(page.end()) : "");
     }
 };
 }

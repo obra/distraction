@@ -2,6 +2,8 @@
 #include "books/layout.h"
 #include "typefaces.h"
 #include <algorithm>
+#include <string_view>
+#include <vector>
 
 namespace evener::nav {
 inline constexpr bool compact = books::Sheet::width==552;
@@ -15,6 +17,94 @@ inline constexpr int cancelLeft = width-parentWidth;
 inline bool cancelAt(int x,int y) {
     return x>=cancelLeft && x<width && y>=0 && y<bar;
 }
+
+inline int measure(const plus_font::Font& face,std::string_view text) {
+    return plus_font::MeasureText(face,text.data(),text.size()).width;
+}
+
+inline std::vector<std::string> wrap(const std::string& text,const plus_font::Font& face,int column,size_t limit=0) {
+    std::vector<std::string> lines;
+    size_t start=text.find_first_not_of(" \n");
+    while (start<text.size()) {
+        size_t end=start, split=start;
+        int used=0;
+        const bool last=limit && lines.size()+1==limit;
+        while (end<text.size() && text[end]!='\n') {
+            size_t next=end+1;
+            while (next<text.size() && (text[next]&0xc0)==0x80) ++next;
+            if (text[end]==' ') split=end;
+            used+=plus_font::MeasureText(face,text.data()+end,next-end).width;
+            if (end>start && used>column) {
+                if (split>start) end=split;
+                break;
+            }
+            if (text[end]=='-' || text[end]=='/' || text[end]=='_') split=next;
+            end=next;
+        }
+        lines.push_back(text.substr(start,end-start));
+        start=text.find_first_not_of(" \n",end);
+        if (last) {
+            if (start<text.size()) {
+                auto& tail=lines.back();
+                while (!tail.empty() && measure(face,tail)+measure(face,"...")>column) {
+                    auto at=tail.rfind(' ');
+                    if (at==tail.npos) {
+                        at=tail.size()-1;
+                        while (at && (tail[at]&0xc0)==0x80) --at;
+                    }
+                    tail.resize(at);
+                }
+                tail+="...";
+            }
+            break;
+        }
+    }
+    return lines;
+}
+
+inline std::vector<std::string> headline(const std::string& text,const plus_font::Font& face,int column) {
+    auto title=wrap(text,face,column,3);
+    // Keep a short last word with its neighbor when both fit.
+    if (title.size()<2 || title.back().find(' ')!=std::string::npos) return title;
+    auto& prior=title[title.size()-2];
+    auto split=prior.rfind(' ');
+    if (split==prior.npos || split==prior.find(' ')) return title;
+    auto together=prior.substr(split+1)+" "+title.back();
+    if (measure(face,together)<=column) {
+        prior.resize(split);
+        title.back()=std::move(together);
+    }
+    return title;
+}
+
+// Fit complete rows, starting at the page containing the selected record.
+// Keep only that page's lines and the previous page's starting position.
+template<class Row>
+struct ListPage {
+    size_t start=0, previous=0;
+    std::vector<Row> rows;
+    int remaining;
+
+    ListPage(size_t count,size_t anchor,int space,auto makeRow) : remaining(space) {
+        for (size_t i=0;i<count;++i) {
+            Row row=makeRow(i);
+            if (row.height()>remaining && !rows.empty()) {
+                if (i>anchor) break;
+                previous=start;
+                start=i;
+                rows.clear();
+                remaining=space;
+            }
+            remaining-=row.height();
+            rows.push_back(std::move(row));
+        }
+    }
+    size_t end() const { return start+rows.size(); }
+    int padding(size_t count,int limit) const {
+        if (rows.empty() || end()==count) return 0;
+        return std::clamp(remaining/(2*int(rows.size())),0,limit);
+    }
+};
 
 inline void waiting(auto& panel,const std::string& message) {
     constexpr int y=bar/2+books::sizes[3]/3;
@@ -60,8 +150,12 @@ struct VisibleRows {
     }
 };
 
-// Reveal a page without hiding a link under the finger. The second
-// tap can then follow the link, or dismiss the controls in the middle.
+inline bool middleThird(int x) {
+    return x>=width/3 && x<2*width/3;
+}
+
+// Keep both page-turn zones active while the controls are hidden.
+// A center tap must leave the link underneath available for a second tap.
 struct Bars {
     bool header=false, footer=false;
     bool hidden() const { return !header && !footer; }
@@ -70,11 +164,12 @@ struct Bars {
     bool covers(int y) const { return y<first() || y>=end(); }
 
     bool tap(int x, int y, bool link, int top=bar, int bottom=compact ? 686 : 1136) {
+        if (!middleThird(x)) return false;
         if (hidden()) {
             // A link on the same line as a toolbar cut must remain tappable.
             header = !(link && y<top+VisibleRows::line);
             footer = !(link && y>=bottom-VisibleRows::line);
-        } else if (!link && y>=first(top) && y<end(bottom) && x>=width/3 && x<2*width/3) {
+        } else if (!link && y>=first(top) && y<end(bottom)) {
             *this = {};
         } else return false;
         return true;

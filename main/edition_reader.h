@@ -42,47 +42,10 @@ inline std::string summary(const Section& story,char separator=' ') {
     return result;
 }
 
-inline int measure(const plus_font::Font& face,std::string_view text) {
-    return plus_font::MeasureText(face,text.data(),text.size()).width;
-}
+using nav::measure;
 
 inline std::vector<std::string> wrap(const std::string& text,const plus_font::Font& face,size_t limit=0) {
-    std::vector<std::string> lines;
-    size_t start=text.find_first_not_of(" \n");
-    while (start<text.size()) {
-        size_t end=start, space=start;
-        int used=0;
-        const bool last=limit && lines.size()+1==limit;
-        while (end<text.size() && text[end]!='\n') {
-            size_t next=end+1;
-            while (next<text.size() && (text[next]&0xc0)==0x80) ++next;
-            if (text[end]==' ') space=end;
-            used+=plus_font::MeasureText(face,text.data()+end,next-end).width;
-            if (end>start && used>column) {
-                if (space>start) end=space;
-                break;
-            }
-            end=next;
-        }
-        lines.push_back(text.substr(start,end-start));
-        start=text.find_first_not_of(" \n",end);
-        if (last) {
-            if (start<text.size()) {
-                auto& tail=lines.back();
-                while (measure(face,tail)+measure(face,"...")>column) {
-                    auto at=tail.rfind(' ');
-                    if (at==tail.npos) {
-                        at=tail.size()-1;
-                        while (at && (tail[at]&0xc0)==0x80) --at;
-                    }
-                    tail.resize(at);
-                }
-                tail+="...";
-            }
-            break;
-        }
-    }
-    return lines;
+    return nav::wrap(text,face,column,limit);
 }
 
 inline std::string outlets(const Section& story,const plus_font::Font& face) {
@@ -228,18 +191,8 @@ struct InboxRow {
     static constexpr int titleLine=heading+(nav::compact ? 3 : 4);
     std::vector<std::string> title;
 
-    explicit InboxRow(const Story& article) : title(wrap(article.title,Serif(heading,true),3)) {
+    explicit InboxRow(const Story& article) : title(nav::headline(article.title,Serif(heading,true),column)) {
         if (title.empty()) title.emplace_back("Untitled article");
-        // Keep a short last word with its neighbor when both fit.
-        if (title.size()<2 || title.back().find(' ')!=std::string::npos) return;
-        auto& prior=title[title.size()-2];
-        auto split=prior.rfind(' ');
-        if (split==prior.npos || split==prior.find(' ')) return;
-        auto together=prior.substr(split+1)+" "+title.back();
-        if (measure(Serif(heading,true),together)<=column) {
-            prior.resize(split);
-            title.back()=std::move(together);
-        }
     }
     int height() const { return 2*padding+line+titleLine*int(title.size()); }
 
@@ -307,27 +260,13 @@ inline Pager inbox(auto& panel,const Issue& issue,bool loading,auto hit) {
     } else if (count) {
         // Back can name any article, including one reached via Read & next.
         // Locate its page using the same lines that supply the hit rectangles.
-        size_t start=0,previous=0;
-        std::vector<InboxRow> rows;
-        int remaining=space;
-        for (const auto& article:issue.rows()) {
-            InboxRow row(article);
-            if (row.height()>remaining && !rows.empty()) {
-                if (start+rows.size()>issue.offset) break;
-                previous=start;
-                start+=rows.size();
-                rows.clear();
-                remaining=space;
-            }
-            remaining-=row.height();
-            rows.push_back(std::move(row));
-        }
-        // Share spare space between rows only after fitting every whole
-        // headline. Keep a short final page aligned with the top.
-        int extra=start+rows.size()<count ? std::min(small/3,remaining/(2*int(rows.size()))) : 0;
+        nav::ListPage<InboxRow> page(count,issue.offset,space,
+                                    [&](size_t i){ return InboxRow(issue.rows()[i]); });
+        size_t start=page.start;
+        int extra=page.padding(count,small/3);
         int y=first;
         size_t end=start;
-        for (const auto& row:rows) {
+        for (const auto& row:page.rows) {
             int height=row.height()+2*extra;
             if (y!=top) panel.fill(margin,y,column,1);
             row.draw(panel,issue.rows()[end],y+extra,issue.all);
@@ -335,7 +274,7 @@ inline Pager inbox(auto& panel,const Issue& issue,bool loading,auto hit) {
             y+=height;
             ++end;
         }
-        if (start) pager.previous={News::Previous,previous};
+        if (start) pager.previous={News::Previous,page.previous};
         else if (!issue.grouped() && !issue.pages.empty()) pager.previous={News::Previous,NewsRequest::adjacentBatch};
         if (end<count) pager.next={News::Next,end};
         else if (!issue.grouped() && !issue.next.empty()) pager.next={News::Next,NewsRequest::adjacentBatch};
