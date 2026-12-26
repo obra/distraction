@@ -62,7 +62,7 @@ int main() {
             for (int bit=0;bit<32;++bit) {
                 uint32_t mask=1u<<bit;
                 auto code=a4::grayTransition(next==2 ? ~mask : ~0u,next==1 ? mask : 0u,
-                                            previous==0 ? ~0u : ~mask,previous==1 ? mask : 0u);
+                                            previous==0 ? ~0u : ~mask,previous==1 ? mask : 0u,false);
                 unsigned expected=next==2 ? 2 : next==previous ? 0 : next==1 ? 1 : 3;
                 assert(code.high==(expected&2 ? mask : 0u));
                 assert(code.low==(expected&1 ? mask : 0u));
@@ -70,16 +70,12 @@ int main() {
             }
         }
     }
-#ifdef EEGO_A4_INK_CHECK
-    a4::wholePage=true;
     for (auto previous:{0u,0x55555555u,~0u}) {
-        auto code=a4::grayTransition(0xccccccccu,0x33333333u,previous,~previous);
+        auto code=a4::grayTransition(0xccccccccu,0x33333333u,previous,~previous,true);
         assert(code.high==0xccccccccu && code.low==~0u);
-        code=a4::grayTransition(0x44444444u,0x33333333u,previous,~previous);
+        code=a4::grayTransition(0x44444444u,0x33333333u,previous,~previous,true);
         assert(code.high==0xccccccccu && code.low==0x77777777u);
     }
-    a4::wholePage=false;
-#endif
     struct Wire {
         std::vector<uint8_t> sent;
         int packets=0;
