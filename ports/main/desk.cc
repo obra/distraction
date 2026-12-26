@@ -1,5 +1,5 @@
 #include "desk.h"
-#include "books/controls.h"
+#include "books/typography.h"
 #include "markdown.h"
 #include <algorithm>
 #include <cstdio>
@@ -242,83 +242,35 @@ void Desk::type() {
     const bool paper=origin==View::Edition;
     const auto& f=paper ? newsType : bookType;
     readingTargets.clear();
-    auto choice=[&](Op op,size_t i,Hit hit,bool selected) {
-        if (op==Op::Read) screen.button(hit,true);
-        else screen.choice(hit,selected);
-        readingTargets.push_back({std::move(hit),{op,i}});
-    };
     screen.text(Serif(titleSize,true),18,44,paper ? "Edition" : "Books",180);
-    choice(Op::Read,0,{410,2,126,60,"Done"},true);
     screen.fill(18,63,516,2);
-
     auto page=paper ? newspaper.sheet(f) : bookView.sheet;
     if (page) {
-        // Show the passage below an opening illustration and stop between lines.
         int first=books::Layout::contentTop(immersive);
         if (paper && !newspaper.page && !newspaper.anchor.section) first+=newspaper.imageHeight;
-        for (auto& picture:page->pictures)
-            if (picture.top<242 && picture.bottom<520) first=picture.bottom;
-        int rows=note.empty() ? 178 : 142;
-        auto ink=page->ink.begin()+(first+rows)*page->stride;
-        while (rows>76 && std::any_of(ink,ink+page->stride,[](uint8_t b){return b!=0;})) {
-            ink-=page->stride;
-            --rows;
-        }
-        screen.sheet(*page,first,66,rows);
+        books::Typography::preview(screen,*page,first,!note.empty());
     }
     if (!note.empty()) screen.text(Sans(labelSize),18,238,note,516,true);
     screen.fill(18,250,516,1);
-    const char* presets[]={"Compact","Classic","Open"};
-    for (size_t i=0;i<3;++i)
-        choice(Op::Preset,i,{18+172*int(i),258,172,62,presets[i]},books::adjusted(f,{Op::Preset,i},paper)==f);
-    screen.fill(18,327,516,1);
-    for (size_t i=0;i<2;++i) {
-        int x=18+258*int(i);
-        screen.text(Serif(textSize,true),x,369,i ? "Page" : "Type",258,true);
-        readingTargets.push_back({{x,328,258,62,{}},{Op::Page,i}});
-    }
-    screen.fill(18,389,516,1);
-    screen.fill(pageOptions ? 276 : 18,385,258,5);
-    auto row=[&](Op op,const char* label,int y,int selected,std::initializer_list<const char*> values) {
-        screen.text(Serif(labelSize,true),18,y+39,label,156);
-        int i=0,w=360/int(values.size());
-        for (auto value:values) {
-            choice(op,i,{174+w*i,y,w,62,value},selected==i);
-            ++i;
-        }
+    auto label=[&](books::Bounds b,const char* name) {
+        screen.text(Serif(labelSize,true),b.x,b.y+b.h/2+8,name,b.w);
     };
-    if (pageOptions) {
-        row(Op::Margin,"Margins",406,f.margin,{"Slim","Normal","Wide"});
-        row(Op::Justify,"Alignment",476,f.justified,{"Left","Justified"});
-        row(Op::Paragraph,"Paragraph",546,f.paragraph,{"None","Small","Open"});
-        row(Op::Indent,"First line",616,f.indent,{"Flush","Indent","Deep"});
-        if (!paper) row(Op::Hyphens,"Hyphens",686,f.hyphens,{"Off","Auto"});
-    } else {
-        screen.text(Sans(labelSize),18,431,"Typeface",162);
-        if (!paper) {
-            bool builtIn=f.font==books::readingFaces[books::faceIndex(f.font)];
-            choice(Op::Fonts,0,{180,393,354,58,builtIn ? "All typefaces  >" : f.font+"  >"},false);
-        }
-        for (size_t i=0;i<books::readingFaces.size();++i)
-            choice(Op::Face,i,{18+129*int(i),452,129,62,i ? books::readingFaces[i] : "Serif"},f.font==books::readingFaces[i]);
-        screen.text(Serif(labelSize,true),18,569,"Size",110);
-        constexpr int sizes[]={3,0,1,2,4};
-        for (int i=0;i<5;++i)
-            choice(Op::Size,sizes[i],{134+80*i,530,80,62,std::to_string(books::Format{sizes[i]}.pixels())},f.size==sizes[i]);
-        auto toggle=[&](Op op,int x,const char* label,bool on) {
-            int y=629;
+    auto choice=[&](Op op,size_t i,books::Bounds b,const std::string& name,bool selected) {
+        Hit hit{b.x,b.y,b.w,b.h,name};
+        if (op==Op::Read) screen.button(hit,true);
+        else if (op==Op::Page) screen.text(Serif(textSize,true),b.x,b.y+b.h/2+10,name,b.w,true);
+        else if (op==Op::Weight || op==Op::Smooth) {
+            int x=b.x+9,y=b.y+b.h/2-10;
             screen.fill(x,y,21,2);
             screen.fill(x,y+19,21,2);
             screen.fill(x,y,2,21);
             screen.fill(x+19,y,2,21);
-            if (on) screen.fill(x+5,y+5,11,11);
-            screen.text(Sans(labelSize,true),x+36,y+19,label,208);
-            readingTargets.push_back({{x-8,608,254,62,{}},{op,!on}});
-        };
-        toggle(Op::Weight,27,"Darker fonts",f.heavier);
-        toggle(Op::Smooth,285,"Anti-aliasing",f.smooth);
-        row(Op::Leading,"Spacing",686,f.leading,{"Tight","Normal","Open"});
-    }
+            if (selected) screen.fill(x+5,y+5,11,11);
+            screen.text(Sans(labelSize,true),x+36,y+19,name,b.w-50);
+        } else screen.choice(hit,selected);
+        readingTargets.push_back({std::move(hit),{op,i}});
+    };
+    books::Typography::draw(screen,f,paper,pageOptions,label,choice);
 }
 
 bool Desk::styleInput(Input input) {
