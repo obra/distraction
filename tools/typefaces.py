@@ -1,5 +1,6 @@
 """Prepare one-bit reading faces from the web fonts and local reading subsets. Normal builds use the checked-in packs."""
 from pathlib import Path
+import hashlib
 import io
 import sys
 import zlib
@@ -109,6 +110,9 @@ def array(out, name, data):
 
 
 def packed_array(out, name, data, bitmap=False):
+    on_card = a4 and name in ("JapaneseData", "BodyData")
+    if on_card:
+        digest = hashlib.sha256(data).digest()
     # NTF1 uses 20-byte glyph records beginning at byte 64. Nearby glyphs
     # have similar dimensions and consecutive bitmap offsets.
     end = 0
@@ -117,7 +121,21 @@ def packed_array(out, name, data, bitmap=False):
         end = 64 + 20 * len(glyphs)
         delta = bytes((a - b) % 256 for a, b in zip(data[84:end], data[64:end-20]))
         data = data[:84] + delta + data[end:]
-    array(out, name, zlib.compress(data, 9))
+    compressed = zlib.compress(data, 9)
+    if on_card:
+        folder = Path("main/generated/a4-fonts")
+        folder.mkdir(exist_ok=True)
+        filename = f"{name}-{hashlib.sha256(compressed).hexdigest()[:16]}.z"
+        (folder / filename).write_bytes(compressed)
+        out.write("#if defined(EEGO_A4_CARD_FONTS) && !defined(EEGO_A4_INSTALL_FONTS)\n")
+        out.write(f"static constexpr const uint8_t* {name} = nullptr;\n#else\n")
+    array(out, name, compressed)
+    if on_card:
+        out.write("#endif\n#ifdef EEGO_A4_CARD_FONTS\n")
+        array(out, name+"Digest", digest)
+        out.write("#endif\n")
+        return (f"{{{name}, {len(compressed)}, {len(data)}, {end}\n"
+                f'#ifdef EEGO_A4_CARD_FONTS\n, "{filename}", {name}Digest\n#endif\n}}')
     return f"{{{name}, sizeof({name}), {len(data)}, {end}}}"
 
 

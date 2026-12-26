@@ -1,4 +1,5 @@
 #include "desk.h"
+#include "packed_font.h"
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
@@ -10,6 +11,12 @@ using namespace pocketboard;
 // Exercise the actual page keys and display path with a private sample
 // catalog. Do not tick autosave or persist a position in the reader's shelf.
 void Desk::panelCheck() {
+#ifdef EEGO_A4_INSTALL_FONTS
+    auto start=esp_timer_get_time();
+    bool installed=card() && evener::assets::installFonts();
+    ESP_LOGI("Panel","fonts=%d us=%lld",int(installed),esp_timer_get_time()-start);
+    if (!installed) return;
+#endif
     auto wait=[](int ms) {
         int64_t end=esp_timer_get_time()+ms*1000;
         while (esp_timer_get_time()<end) {

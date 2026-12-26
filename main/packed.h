@@ -14,8 +14,15 @@ struct Packed {
     const uint8_t* data;
     size_t compressed, size;
     size_t glyphTableEnd = 0;
+#ifdef EEGO_A4_CARD_FONTS
+    const char* file = nullptr;
+    const uint8_t* digest = nullptr;
+#endif
     Buffer unpack() const;
 };
 
+#ifdef EEGO_A4_INSTALL_FONTS
+bool installFonts();
+#endif
 extern const Packed Body, Japanese, Grotesk, Literata, Atkinson, Lock, Deep;
 }
