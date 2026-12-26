@@ -50,8 +50,13 @@ std::string folio::load(const char* name) {
     return it==records.end() ? std::string{} : it->second;
 }
 bool folio::save(const char* name,const std::string& data) { records[name]=data; return true; }
-void folio::receive(bool) {}
-std::string folio::transfer() { return {}; }
+static bool listening=false;
+bool folio::receive(bool enable) {
+    if (enable && connected) assert(!listening);
+    listening=enable && connected;
+    return true;
+}
+std::string folio::transfer() { return listening ? "Ready" : "Waiting"; }
 static void selectRow(const std::function<void(Input)>& press,int row) {
     if (FREEINK_DEVICE_X4) {
         for (int i=0;i<row;++i) press({Key::Down});
@@ -552,6 +557,24 @@ int main(int argc,char** argv) {
         };
         render("home");
 #if EEGO_A4_TRIAL
+        // Receive files may open before the tunnel finishes negotiating.
+        tap({Key::Tap,409,706});
+        auto waiting=pixels;
+        assert(!listening);
+        connected=true;
+        assert(desk.tick(300) && listening);
+        desk.draw();
+        assert(pixels!=waiting && !desk.tick(600));
+        connected=false;
+        assert(desk.tick(900) && !listening);
+        desk.draw();
+        assert(pixels==waiting);
+        connected=true;
+        assert(desk.tick(1200) && listening);
+        desk.draw();
+        tap({Key::Back});
+        assert(!listening && !desk.tick(1500));
+        connected=false;
         auto home=pixels;
         tap({Key::Tap,105,710});
         render("settings");

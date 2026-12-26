@@ -19,19 +19,29 @@ namespace folio {
 namespace {
 std::mutex lock;
 std::string files;
+bool listening=false;
 std::atomic<bool> requested{false}, receiving{false};
 
 void update(const books::Transfer& t) {
     std::lock_guard guard(lock);
+    listening=true;
     if (!t.error.empty()) files=t.error;
     else if (t.active) files=std::to_string(t.percent)+"%  "+t.file;
+#if FREEINK_DEVICE_EEGO_A4
+    else if (t.saved && t.file==evener::invitationName) files="Invitation saved. Open Evener.";
+#endif
     else if (t.saved) files=std::to_string(t.saved)+" saved";
     else files=t.device.empty() ? t.address : t.device;
 }
 
 void server(void*) {
     books::taildrop("/sdcard",update,[]{return !requested.load();});
-    receiving=false;
+    {
+        std::lock_guard guard(lock);
+        listening=false;
+        if (requested) files="Taildrop stopped. Reopen to retry.";
+        receiving=false;
+    }
     vTaskDelete(nullptr);
 }
 }
@@ -41,15 +51,15 @@ std::string transfer() {
     return files;
 }
 
-void receive(bool enable) {
+bool receive(bool enable) {
     if (!enable) {
         requested=false;
-        return;
+        return true;
     }
     std::lock_guard guard(lock);
     if (!pocketboard::card()) files="Insert a microSD card";
-    else if (!pocketlink::online()) files="Connect to Tailscale first";
-    else if (receiving) files="Finishing transfer";
+    // The old socket may still be draining after a quick reconnect.
+    else if (receiving) return false;
     else {
         files="Opening Taildrop";
         requested=receiving=true;
@@ -58,6 +68,7 @@ void receive(bool enable) {
             requested=receiving=false;
         }
     }
+    return true;
 }
 
 std::string load(const char* name) {
@@ -122,7 +133,10 @@ void folio::Desk::reportState() {
                  state->paper ? unsigned(state->paper->sections.size()) : 0,int(!state->error.empty()));
     } else if (view==View::Books && reading()) {
         ESP_LOGI("Distraction","state=book cached=%d",int(book.cached()));
-    } else if (view==View::Files) ESP_LOGI("Distraction","state=files");
+    } else if (view==View::Files) {
+        std::lock_guard guard(lock);
+        ESP_LOGI("Distraction","state=files ready=%d",int(listening && requested));
+    }
 }
 #endif
 

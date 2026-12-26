@@ -62,12 +62,16 @@ Desk::Desk(Canvas canvas, std::string folder, Wire transport)
 #endif
 }
 
+void Desk::updateReceiver() {
+    bool ready=view==View::Files && pocketlink::online();
+    if (ready!=receiverRequested && receive(ready)) receiverRequested=ready;
+}
+
 void Desk::show(View target) {
     if (target==View::Network || target==View::Files || target==View::Evener || target==View::Edition)
         pocketlink::begin();
     note.clear();
     if (view==View::Books && target!=View::Books) bookmark();
-    if (view==View::Files && target!=View::Files) receive(false);
 #if FREEINK_DEVICE_EEGO_A4
     if (target==View::Edition && edition && !edition->view()->paper) edition->restorePaper();
     if (view==View::Edition && target==View::Home) {
@@ -77,6 +81,7 @@ void Desk::show(View target) {
     }
 #endif
     view=target;
+    updateReceiver();
     entry=Entry::None;
     focus=0;
     menu=false;
@@ -640,12 +645,12 @@ void Desk::list() {
             add("Evener",[this]{show(View::Evener);offset=0;passage.clear();earlier.clear();},"Projects and sessions");
 #if FREEINK_DEVICE_EEGO_A4
             add("Settings",[this]{show(View::Settings);});
-            add("Receive files",[this]{show(View::Files);receive(true);});
+            add("Receive files",[this]{show(View::Files);});
             break;
         case View::Settings: case View::Reading: break;
 #else
             add("Network",[this]{show(View::Network);},pocketlink::online() ? "Tailscale connected" : "Wi-Fi and Tailscale");
-            add("Receive files",[this]{show(View::Files);receive(true);},"Taildrop");
+            add("Receive files",[this]{show(View::Files);},"Taildrop");
             add("Sleep",[this]{sleep();});
             break;
         case View::Settings: case View::Reading:
@@ -692,10 +697,17 @@ void Desk::list() {
         case View::Review: review(); break;
         case View::Edition: news(); break;
         case View::Evener: sessions(); break;
-        case View::Files:
+        case View::Files: {
             title="Taildrop";
-            add("Done",[this]{back();},transfer());
+            std::string detail="Waiting for Tailscale";
+            if (receiverRequested) detail=transfer();
+            else if (!card()) detail="Insert a microSD card";
+            else if (network.stage==Stage::Login || network.stage==Stage::Denied ||
+                     network.stage==Stage::Offline || network.stage==Stage::Failed)
+                detail="Connect in Settings > Network";
+            add("Done",[this]{back();},detail);
             break;
+        }
     }
     if (menu && (view==View::Books || (view==View::Edition && (edition->view()->article || edition->view()->contents==News::None)))) {
         Item style{"Reading style","Aa",[this]{origin=view;show(View::Type);}};
@@ -780,13 +792,16 @@ void Desk::draw() {
     if (view==View::Restart) { restartPage(); return; }
     if (view==View::Network && url.empty()) { networks(); return; }
     if (view==View::Evener && !reader.view()->comparison.empty()) {
-        auto value=reader.view()->comparison;
+        auto live=reader.view();
+        auto value=live->comparison;
         screen.heading(title);
         screen.text(Serif(textSize),20,160,"Check all eight groups before",512,true);
         screen.text(Serif(textSize),20,201,"approving this reader.",512,true);
         screen.text(Sans(titleSize,true),18,318,value.substr(0,19),516,true);
         screen.text(Sans(titleSize,true),18,382,value.substr(20),516,true);
-        screen.text(Sans(labelSize),18,476,reader.view()->address,516,true);
+        screen.text(Sans(labelSize),18,476,live->address,516,true);
+        screen.text(Sans(labelSize,true),18,548,!live->problem.empty() ? "Reconnecting to Hub" :
+                    live->pending ? "Waiting for approval" : "Contacting Hub",516,true);
         screen.fill(18,686,516,1);
         screen.button({0,691,552,76,"Cancel"},false);
         return;
@@ -1033,6 +1048,7 @@ bool Desk::tick(int64_t time) {
         if (status!=network) note.clear();
     }
 #endif
+    if (view==View::Files && status.stage!=network.stage) dirty=true;
     network=status;
     if (entry!=Entry::None || time-lastWork<250) return dirty && entry==Entry::None;
     lastWork=time;
@@ -1048,7 +1064,11 @@ bool Desk::tick(int64_t time) {
             if (old->paper!=edition->view()->paper) passage.clear();
             dirty=true;
         }
-    } else if (view==View::Files) dirty=items.empty() || items.front().detail!=transfer();
+    } else if (view==View::Files) {
+        bool active=receiverRequested;
+        updateReceiver();
+        dirty |= active!=receiverRequested || (receiverRequested && (items.empty() || items.front().detail!=transfer()));
+    }
     return dirty;
 }
 }

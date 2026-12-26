@@ -15,7 +15,7 @@
 namespace folio {
 std::string load(const char* name);
 bool save(const char* name, const std::string& bytes);
-void receive(bool enable);
+bool receive(bool enable);
 std::string transfer();
 std::string connection(evener::Stage stage);
 #ifdef EEGO_A4_TRIAL
@@ -72,6 +72,8 @@ private:
     evener::Draft draft;
     evener::Status network{};
     int64_t now = 0, lastWork = -1000;
+    bool receiverRequested=false;
+    void updateReceiver();
     void show(View target);
     void back();
     void add(std::string label, std::function<void()> action, std::string detail = {});
