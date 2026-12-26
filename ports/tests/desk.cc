@@ -294,7 +294,9 @@ static void exercisePaper(uint16_t port,const std::string& root) {
     assert(desk.reading() && pixels==lead);
     press({Key::Confirm});
     selectRow(press,4); // Sync
-    selectRow(press,2); // 16 MiB
+    press({Key::Tap,466,535}); // Off and every size fit on the first screen.
+    assert(records["budget"]=="0");
+    press({Key::Tap,55,465});
     assert(records["budget"]=="16");
     for (int i=0;i<160;++i) desk.tick(2500+500*i);
     desk.draw();
@@ -402,6 +404,10 @@ static void exercisePaper(uint16_t port,const std::string& root) {
     preview("post");
     assert(offline.reading() && pixels!=nextStory);
     auto post=pixels;
+    // A repeated Previous at the beginning must not acknowledge a story.
+    offline.input({Key::Tap,77,720});
+    offline.draw();
+    assert(pixels==post);
     tap({Key::Down});
     assert(!offline.reading() && pixels==transport);
     tap({Key::Tap,80,400});

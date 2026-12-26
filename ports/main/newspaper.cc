@@ -59,6 +59,43 @@ bool Newspaper::visible(const Issue& issue) {
            (issue.contents!=News::None || issue.brief())));
 }
 
+void Newspaper::sync(Canvas screen,const Issue& issue) {
+    const auto& info=issue.offline;
+    links.clear();
+    screen.text(Serif(titleSize,true),22,49,"Edition",406);
+    screen.text(Sans(labelSize,true),471,47,"Sync",70);
+    screen.fill(20,77,512,1);
+    auto posts=std::to_string(info.available)+(info.available==1 ? " post" : " posts");
+    screen.text(Serif(titleSize,true),22,162,posts,506);
+    auto queued=std::to_string(info.waiting)+(info.waiting==1 ? " read update queued" : " read updates queued");
+    screen.text(Sans(labelSize),22,207,queued,508);
+    if (info.budget) {
+        constexpr uint64_t mib=1024*1024;
+        auto used=std::to_string((info.bytes+mib-1)/mib);
+        screen.fill(22,247,506,2);
+        screen.fill(22,242,std::min<uint64_t>(506,506ULL*info.bytes/(mib*info.budget)),12);
+        screen.text(Sans(labelSize),22,295,used+" of "+std::to_string(info.budget)+" MiB used",508);
+    } else screen.text(Sans(labelSize),22,295,"Sync off",508);
+    screen.fill(20,340,512,1);
+    if (info.card) {
+        screen.text(Serif(titleSize,true),22,395,"Storage limit",506);
+        int i=0;
+        for (unsigned n:{16,32,64,128,256,0}) {
+            Hit hit{18+i%3*172,425+i/3*84,172,76,n ? std::to_string(n)+" MiB" : "Off"};
+            screen.choice(hit,info.budget==n);
+            links.push_back({hit,{News::Budget,n}});
+            ++i;
+        }
+    } else screen.text(Serif(textSize),22,445,"Insert a card and restart.",508);
+    screen.text(Sans(labelSize),22,636,issue.error.empty() ? info.message : issue.error,508,true);
+    screen.fill(20,683,512,1);
+    Hit back{0,685,166,80,"Back"}, start{332,691,201,68,info.syncing ? "Syncing" : "Sync now"};
+    screen.button(back,false);
+    links.push_back({back,{News::Back}});
+    screen.button(start,!info.syncing);
+    if (!info.syncing) links.push_back({start,{info.budget ? News::Sync : News::Refresh}});
+}
+
 void Newspaper::briefs(Canvas screen,const Issue& issue) {
     if (paper.lock()!=issue.paper) {
         paper=issue.paper;
@@ -312,11 +349,6 @@ void Newspaper::read(Canvas screen,const Issue& issue,const books::Format& type,
     if (bars.footer) screen.button({176,footer,200,82,progress},false);
     if (page || anchor.section) {
         if (bars.footer) screen.button({0,footer,176,82,"Previous"},false);
-    }
-    else if (bars.footer && item && issue.front && !item->read) {
-        Hit mark{0,footer,176,82,"Mark read"};
-        screen.button(mark,false);
-        links.push_back({mark,{News::ReadNext}});
     }
     if (page+1<count || anchor.section+2<parts.size()) {
         if (bars.footer) screen.button({376,footer,176,82,"Next >"},false);

@@ -70,6 +70,14 @@ void Canvas::qr(const std::string& value) {
 }
 
 #if FREEINK_DEVICE_EEGO_A4
+void Canvas::choice(const Hit& hit, bool selected) {
+    button(hit,false);
+    if (selected) {
+        int w=std::min(hit.w-16,12+plus_font::MeasureText(Sans(labelSize,true),hit.label.data(),hit.label.size()).width);
+        fill(hit.x+(hit.w-w)/2,hit.y+hit.h-9,w,4);
+    }
+}
+
 void Canvas::sheet(const books::Sheet& page, int first, int y, int rows) {
     // Skip whole runs of white paper, including the margins of an image.
     for (int i=0;i<rows && first+i<page.height && y+i<height;++i) {

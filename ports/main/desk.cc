@@ -216,11 +216,11 @@ void Desk::type() {
     const auto& f=paper ? newsType : bookType;
     styleChoices.clear();
     auto choice=[&](Op op,size_t i,Hit hit,bool selected) {
-        screen.button(hit,selected);
+        if (op==Op::Read) screen.button(hit,true);
+        else screen.choice(hit,selected);
         styleChoices.push_back({std::move(hit),{op,i}});
     };
     screen.text(Serif(titleSize,true),18,44,paper ? "Edition" : "Books",180);
-    screen.text(Sans(labelSize),186,42,"READING",180,true);
     choice(Op::Read,0,{410,2,126,60,"Done"},true);
     screen.fill(18,63,516,2);
 
@@ -265,7 +265,7 @@ void Desk::type() {
         row(Op::Justify,"Alignment",476,f.justified,{"Left","Justified"});
         row(Op::Paragraph,"Paragraph",546,f.paragraph,{"None","Small","Open"});
         row(Op::Indent,"First line",616,f.indent,{"Flush","Indent","Deep"});
-        if (!paper) row(Op::Hyphens,"Hyphens",686,f.hyphens,{"Off","Book"});
+        if (!paper) row(Op::Hyphens,"Hyphens",686,f.hyphens,{"Off","Auto"});
     } else {
         screen.text(Sans(labelSize),18,431,"Typeface",162);
         if (!paper) {
@@ -279,7 +279,7 @@ void Desk::type() {
         for (int i=0;i<5;++i)
             choice(Op::Size,sizes[i],{134+80*i,530,80,62,std::to_string(books::Format{sizes[i]}.pixels())},f.size==sizes[i]);
         row(Op::Weight,"Ink",608,f.heavier,{"Regular","Darker"});
-        row(Op::Leading,"Line space",686,f.leading,{"Tight","Normal","Open"});
+        row(Op::Leading,"Spacing",686,f.leading,{"Tight","Normal","Open"});
     }
 }
 
@@ -339,22 +339,15 @@ void Desk::news() {
         return;
     }
     if (issue->storage) {
+#if FREEINK_DEVICE_EEGO_A4
+        newspaper.sync(screen,*issue);
+#else
         auto& info=issue->offline;
         title="Sync";
-#if FREEINK_DEVICE_EEGO_A4
-        auto used=std::to_string((info.bytes+1048575)/1048576);
-        link("Done",News::Back,0,info.budget ? used+" / "+std::to_string(info.budget)+" MiB used" : "Sync off");
-        link(info.syncing ? "Syncing" : "Sync now",info.syncing ? News::Storage : info.budget ? News::Sync : News::Refresh,
-             0,std::to_string(info.available)+" posts, "+std::to_string(info.waiting)+" reads queued");
-        if (info.card) {
-            for (auto n:{16,32,64,128,256,0})
-                link(n ? std::to_string(n)+" MiB" : "Turn off",News::Budget,n,info.budget==unsigned(n) ? "Selected" : "");
-        } else note="Insert a card and restart.";
-#else
         link("Done",News::Back);
         link("Sync now",info.budget ? News::Sync : News::Refresh,0,std::to_string(info.available)+" posts");
-#endif
         if (note.empty()) note=info.message;
+#endif
         return;
     }
 #if FREEINK_DEVICE_EEGO_A4
@@ -785,6 +778,7 @@ void Desk::draw() {
     list();
 #if FREEINK_DEVICE_EEGO_A4
     clean |= !previousCode.empty() && previousCode!=url;
+    if (view==View::Edition && edition && edition->view()->storage) return;
     if (view==View::Type && !bookList()) return;
     if (view==View::Home) { home(); return; }
     if (view==View::Settings) { settings(); return; }
@@ -965,6 +959,16 @@ bool Desk::dispatch(Input input) {
     }
 #if FREEINK_DEVICE_EEGO_A4
     if (view==View::Type && !bookList()) return styleInput(input);
+    if (view==View::Edition && edition && edition->view()->storage) {
+        if (k==Key::Back) { news(News::Back); return true; }
+        for (auto& [hit,request]:newspaper.links) {
+            if (hit.contains(input)) {
+                news(request.action,request.row);
+                return true;
+            }
+        }
+        return false;
+    }
     if (view==View::Edition && !menu && edition && Newspaper::visible(*edition->view()))
         return paperInput(input);
 #endif

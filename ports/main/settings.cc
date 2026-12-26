@@ -77,7 +77,7 @@ void Desk::settings() {
         screen.text(Sans(labelSize),476-plus_font::MeasureText(Sans(labelSize),value.data(),value.size()).width,y+57,value,212);
         for (int i=0;i<24;++i) screen.fill(501+std::min(i,23-i),y+36+i,4,2);
     };
-    row(367,"Reading controls","");
+    row(367,"Reading controls",immersive ? "Immersive" : "Standard");
     row(466,"Network",connection(network.stage));
 #ifdef EEGO_A4_TRIAL
     row(565,"Open CrossPoint","");
@@ -93,20 +93,20 @@ void Desk::settings() {
 void Desk::readingControls() {
     screen.heading("Reading controls");
     screen.text(Serif(textSize),28,139,"Immersive reading",350);
-    screen.button({391,91,134,69,immersive ? "On" : "Off"},immersive);
+    screen.choice({391,91,134,69,immersive ? "On" : "Off"},immersive);
     screen.text(Sans(labelSize),28,184,"Tap the page to show controls.",496);
     screen.fill(20,218,512,1);
     for (int i=0;i<2;++i) {
         int y=226+131*i;
         screen.text(Serif(textSize),28,y+40,i ? "Swipe on the right" : "Swipe on the left",490);
         for (int j=0;j<3;++j)
-            screen.button({edgeStart[j],y+54,edgeStart[j+1]-edgeStart[j],65,assignments[j]},(i ? right : left)==Edge(j));
+            screen.choice({edgeStart[j],y+54,edgeStart[j+1]-edgeStart[j],65,assignments[j]},(i ? right : left)==Edge(j));
     }
     screen.fill(20,508,512,1);
     screen.text(Serif(textSize),28,558,"Full refresh",220);
     screen.text(Sans(labelSize),251,556,interval==1 ? "Every change" : "Every "+std::to_string(interval)+" changes",278,true);
     for (int i=0;i<5;++i)
-        screen.button({18+i*103,576,103,70,std::to_string(intervals[i])},intervals[i]==interval);
+        screen.choice({18+i*103,576,103,70,std::to_string(intervals[i])},intervals[i]==interval);
     screen.fill(18,674,516,2);
     if (!note.empty()) screen.text(Sans(labelSize),18,730,note,516,true);
     else {
