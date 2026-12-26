@@ -236,9 +236,9 @@ The upper-left arrow names the parent. Open the menu from the upper right or tap
 
 **Feeds** in a live window lists subscriptions from Edition’s feed directory. It skips the web sidebar’s additional social links. Opening a post leaves its read state unchanged. Back returns to the same feed page. **‹ Feeds** returns to that feed’s place in the directory.
 
-The A4 shows four sessions or three section stories at a time. The Plus shows six sessions or four section stories. Both keep the preview under each session title. The screens share Home, session lists, transcript paging, section rows, source navigation, book navigation, reading settings and light controls. Network setup, audio, hardware input and panel refresh use the device adapters.
+The A4 shows four sessions at a time and the Plus shows six. Both keep the preview under each session title. Edition fits as many whole rows as each page can hold, based on the headlines, excerpts and sources. The screens share Home, session lists, transcript paging, section rows, source navigation, book navigation, reading settings and light controls. Network setup, audio, hardware input and panel refresh use the device adapters.
 
-With a populated paper and Hub, run `make a4-simulator-live-check plus-simulator-live-check EDITION_NODE=my-edition` to open a conversation, projects, the paper, a full story and the feed directory on both layouts, switch a subscription between All and Unread, and return to the directory without showing a window. The checks report counts and keep the contents private.
+With a populated paper and Hub, run `make a4-simulator-live-check plus-simulator-live-check EDITION_NODE=my-edition` to exercise Reading controls, open a conversation, projects, the paper, a full story and Inbox on both layouts, page through a section when it spans multiple screens, switch a subscription between All and Unread, and return to the directory without showing a window. The checks report counts and keep the contents private.
 
 ## Test on a Mac
 

@@ -143,6 +143,7 @@ Action backAction(Screen& screen, const Snapshot& state, Profile& unused) {
             default: return b.book.op==Op::Read;
             }
         }
+        if (b.action==Action::Settings && b.x==0 && b.y==0) return true;
         if (b.action==Action::Sessions || b.action==Action::Back) return true;
         if (screen.sessionMenuVisible()) return b.action==Action::SessionMenu;
         if (screen.conversationVisible()) return b.op==Operation::Back;
@@ -225,9 +226,11 @@ int browse(SDL_Window* window, SDL_Renderer* renderer, SDL_Texture* texture, boo
     };
     Profile unused;
     if (check) {
-        auto choose = [&](Action action, Operation op = Operation::None, News news = News::None) {
+        auto choose = [&](Action action, Operation op = Operation::None, News news = News::None,
+                          const std::string& ref = "") {
             for (auto button : screen.controls()) {
                 if (button.action!=action || button.op!=op || button.news.action!=news) continue;
+                if (!ref.empty() && button.value!=ref) continue;
                 auto selected = screen.touch(button.x+button.width/2,button.y+button.height/2,unused);
                 if (selected!=action) return false;
                 step(selected);
@@ -249,11 +252,23 @@ int browse(SDL_Window* window, SDL_Renderer* renderer, SDL_Texture* texture, boo
                      <<", Edition error: "<<!state.issue->error.empty()<<"\n";
             return 1;
         };
-        if (!choose(Action::Settings) || !back(Action::Sessions) || !screen.homeVisible()) return failed("Settings and Home");
+        if (!choose(Action::Settings) || !choose(Action::ReadingControls) ||
+            !choose(Action::Immersive) || !state.immersive || !choose(Action::Immersive) || state.immersive ||
+            !back(Action::Settings) || !choose(Action::MacConnection) || !back(Action::Settings) ||
+            !back(Action::Sessions) || !screen.homeVisible()) return failed("Reading controls, Mac connection and Home");
         if (!choose(Action::Evener) || state.reading->sessions.empty()) return failed("Live sessions");
         for (const auto& b : screen.controls()) if (b.op==Operation::NewSession) return failed("read-only session controls");
-        if (!choose(Action::Reader,Operation::Open) || !state.reading->conversation ||
-            state.reading->conversation->messages.empty()) return failed("open conversation");
+        // A live session can be waiting for its first message.
+        auto list=state.reading;
+        for (const auto& session:list->sessions) {
+            if (!choose(Action::Reader,Operation::Open,News::None,session.ref) ||
+                !state.reading->conversation || state.reading->conversation->session.ref!=session.ref ||
+                !state.reading->problem.empty()) return failed("open conversation");
+            if (!state.reading->conversation->messages.empty()) break;
+            std::cout<<"Plus: empty conversation opened. Checking the next row.\n";
+            if (!back(Action::Reader) || state.reading->conversation) return failed("return from empty conversation");
+        }
+        if (!state.reading->conversation) return failed("find a conversation with messages");
         auto messages=state.reading->conversation->messages.size();
         if (screen.laterPage() || !choose(Action::SessionMenu) || !back(Action::SessionMenu) ||
             !screen.conversationVisible()) return failed("conversation menu");
@@ -275,8 +290,20 @@ int browse(SDL_Window* window, SDL_Renderer* renderer, SDL_Texture* texture, boo
             !choose(Action::EditionMenu) || !choose(Action::News,Operation::None,News::Topics) ||
             !choose(Action::News,Operation::None,News::Topic) || !state.issue->topic ||
             !choose(Action::News,Operation::None,News::Full) || !state.issue->error.empty()) return failed("Edition paper, type and story");
-        if (!back(Action::News) || !state.issue->topic || state.issue->contents!=News::Topic ||
-            !back(Action::News) || state.issue->contents!=News::Topics) return failed("return to sections");
+        if (!back(Action::News) || !state.issue->topic || state.issue->contents!=News::Topic)
+            return failed("return to story list");
+        auto stories=state.issue->topic->sections.size();
+        size_t second=0;
+        if (choose(Action::News,Operation::None,News::Next)) {
+            second=state.issue->offset;
+            if (!second || second>=stories || !choose(Action::News,Operation::None,News::Previous) ||
+                state.issue->offset) return failed("story list paging");
+        }
+        if (!back(Action::News) || state.issue->contents!=News::Topics) return failed("return to sections");
+        if (!choose(Action::EditionMenu) || !choose(Action::News,Operation::None,News::Inbox) ||
+            state.issue->front || state.issue->scope!="all" || !state.issue->error.empty()) return failed("Inbox");
+        std::cout<<"Plus: "<<stories<<" section stories, "<<(second ? second : stories)
+                 <<" on page one, "<<state.issue->rows().size()<<" Inbox rows.\n";
         if (!choose(Action::EditionMenu) || !choose(Action::News,Operation::None,News::Feeds) ||
             !state.issue->directory || !state.issue->error.empty()) return failed("feed directory");
         if (!state.issue->feeds.empty()) {

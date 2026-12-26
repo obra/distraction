@@ -256,7 +256,8 @@ inline void inbox(auto& panel,const Issue& issue,bool loading,auto hit) {
             const auto& article=issue.rows()[i];
             auto detail=article.saved ? "Saved" : article.date;
             int span=std::min(column/3,measure(Sans(small),detail));
-            int baseline=y+(nav::compact ? line : line+5);
+            auto lines=wrap(article.title,Serif(heading,true),std::clamp(height/line-1,1,3));
+            int baseline=y+(height-int(lines.size())*line)/2+small/3;
             int x=margin;
             if (!article.read && issue.all) {
                 panel.fill(x,baseline-small/2,small/2,small/2);
@@ -264,7 +265,6 @@ inline void inbox(auto& panel,const Issue& issue,bool loading,auto hit) {
             }
             panel.text(Sans(small),x,baseline,article.source,width-margin-x-span-12);
             panel.text(Sans(small),width-margin-span,baseline,detail,span);
-            auto lines=wrap(article.title,Serif(heading,true),nav::compact && height<102 ? 1 : 2);
             for (const auto& text:lines) {
                 baseline+=line;
                 panel.text(Serif(heading,true),margin,baseline,text,column);

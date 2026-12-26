@@ -83,6 +83,15 @@ bool Desk::checkLive() {
     press({Key::Tap,100,719}); // Settings
     press({Key::Tap,120,614}); // Restart and Sleep need hardware.
     if (view!=View::Settings || input({Key::Tap,440,715})) return false;
+    press({Key::Tap,120,410}); // Reading controls
+    if (view!=View::Reading) return false;
+    bool saved=immersive;
+    press({Key::Tap,120,133});
+    if (immersive==saved) return false;
+    press({Key::Tap,120,133});
+    if (immersive!=saved) return false;
+    press({Key::Back});
+    if (view!=View::Settings) return false;
     press({Key::Tap,122,507}); // Mac connection
     if (view!=View::Network || items.size()!=1) return false;
     press({Key::Tap,88,31});
@@ -97,11 +106,24 @@ bool Desk::checkLive() {
         return false;
     }
     auto count=reader.view()->sessions.size();
-    press({Key::Tap,140,170});
-    if (!wait([&]{return !hubRead.valid();})) return false;
+    auto rows=sessionHits;
+    for (const auto& [hit,request]:rows) {
+        if (request.op!=evener::Operation::Open) continue;
+        press({Key::Tap,hit.x+hit.w/2,hit.y+hit.h/2});
+        if (!wait([&]{return !hubRead.valid();})) return false;
+        auto chat=reader.view()->conversation;
+        if (!reading() || !chat || chat->session.ref!=request.ref || !reader.view()->problem.empty()) {
+            std::cerr<<"Could not open the selected session.\n";
+            return false;
+        }
+        if (!chat->messages.empty()) break;
+        std::cout<<"A4: empty conversation opened. Checking the next row.\n";
+        press({Key::Back});
+        if (!wait([&]{return !hubRead.valid();}) || reader.view()->conversation) return false;
+    }
     auto chat=reader.view()->conversation;
-    if (!reading() || !chat || chat->messages.empty()) {
-        std::cerr<<"Could not open messages in the first session.\n";
+    if (!chat) {
+        std::cerr<<"No conversation with messages on this page.\n";
         return false;
     }
     if (transcript.next()) return false;
@@ -155,6 +177,23 @@ bool Desk::checkLive() {
         return false;
     }
     auto stories=edition->view()->topic->sections.size();
+    auto loaded=[&] { return !edition->navigating(); };
+    press({Key::Back});
+    if (!wait(loaded) || reading() || edition->view()->contents!=evener::News::Topic) return false;
+    size_t second=0;
+    if (newspaper.forward.action==evener::News::Next) {
+        second=newspaper.forward.row;
+        press({Key::Down});
+        if (!wait(loaded) || !second || second>=stories || edition->view()->offset!=second) return false;
+        press({Key::Up});
+        if (!wait(loaded) || edition->view()->offset) return false;
+    }
+    press({Key::Tap,510,32});
+    press({Key::Tap,120,330}); // Inbox
+    if (!wait(loaded) || edition->view()->front || edition->view()->scope!="all" ||
+        !edition->view()->error.empty()) return false;
+    std::cout<<"A4: "<<stories<<" section stories, "<<(second ? second : stories)
+             <<" on page one, "<<edition->view()->rows().size()<<" Inbox rows.\n";
     press({Key::Tap,510,32});
     press({Key::Tap,120,410}); // Feeds
     if (!wait([&]{return !edition->navigating();}) || !edition->view()->directory ||
@@ -164,7 +203,6 @@ bool Desk::checkLive() {
     }
     if (!edition->view()->feeds.empty()) {
         auto directory=edition->view();
-        auto loaded=[&] { return !edition->navigating(); };
         press({Key::Tap,95,110});
         if (!wait(loaded) || edition->view()->feed!=directory->feeds.front().id) return false;
         press({Key::Tap,380,100}); // All
