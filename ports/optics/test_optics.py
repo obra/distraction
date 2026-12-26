@@ -350,6 +350,19 @@ class Protocol(unittest.TestCase):
             self.assertEqual(int(link.send('turn 1')['pending']), 0)
             link.send('finish')
 
+    def test_drifting_frames_cannot_blur_a_reference(self):
+        with tempfile.TemporaryDirectory() as out, transport(None) as streams:
+            session = Session(streams, argparse.Namespace(port='test', camera=None, version='simulator'), Path(out))
+            session.profile(1, 0, 80)
+            normal = photograph(session.pages[0], 3)
+            moving = [(i, np.roll(normal, i, axis=1)) for i in range(5)]
+            session.frames = iter([moving, [(0, normal)]*5]).__next__
+            with patch('run.time.sleep'):
+                session.reference(0)
+            session.link.send('finish')
+            np.testing.assert_array_equal(session.frame, normal)
+            self.assertEqual(session.index, 2)
+
     def test_reframing_retries_only_the_stationary_image(self):
         with tempfile.TemporaryDirectory() as out, transport(None) as streams:
             session = Session(streams, argparse.Namespace(port='test', camera=None, version='simulator'), Path(out))

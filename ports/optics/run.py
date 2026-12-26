@@ -158,6 +158,16 @@ class Session:
             frame = photograph(expected if synthetic is None else synthetic, self.index)
         pose = follow_marks(self.frame, frame, self.pose) if self.pose is not None else None
         normalized, quality = register(frame, expected, pose)
+        if self.live and self.frames:
+            # Averaging moving text can lower the reference contrast even
+            # when every marker on the averaged image still decodes.
+            corners = np.float32([[[0, 0], [551, 0], [551, 767], [0, 767]]])
+            poses = [follow_marks(frame, sample, quality['transform']) for _, sample in frames]
+            points = [cv.perspectiveTransform(corners, matrix)[0] for matrix in poses]
+            drift = float(np.linalg.norm(np.ptp(points, axis=0), axis=1).max())
+            if drift > 1:
+                raise Unusable(f"Display moved {drift:.2f} pixels during capture")
+            quality['drift'] = drift
         if pose is not None:
             self.pose = pose
         self.frame = frame
