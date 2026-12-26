@@ -18,36 +18,54 @@ void Desk::panelCheck() {
         }
         return true;
     };
-    book.catalog("",{});
-    bookView=book.act({books::Op::Sample});
-    if (!bookView.sheet) {
-        ESP_LOGE("Panel","sample failed");
-        return;
-    }
-    view=View::Books;
-    draw();
-    present(true);
-    bool forward=true;
+    const auto savedType=bookType;
     unsigned turns=0;
-    for (unsigned i=1;i<=209;++i) {
-        bool rested=i<=20;
-        if (!wait(rested ? 1200 : 40)) break;
-        if (forward ? !bookView.next : !bookView.previous) forward=!forward;
-        auto start=esp_timer_get_time();
-        if (!input({forward ? Key::Down : Key::Up}) || !bookView.sheet || view!=View::Books) break;
+    for (bool gray:{false,true}) {
+        book={};
+        bookView={};
+        books::Format type;
+        type.smooth=gray;
+        book.catalog("",{},type);
+        bookView=book.act({books::Op::Sample});
+        if (!bookView.sheet) {
+            ESP_LOGE("Panel","sample failed");
+            break;
+        }
+        view=View::Books;
         draw();
-        auto drawn=esp_timer_get_time();
-        present(false);
-        ESP_LOGI("Panel","turn=%u rest=%d draw=%lld total=%lld stack=%u",i,int(rested),
-                 drawn-start,esp_timer_get_time()-start,unsigned(uxTaskGetStackHighWaterMark(nullptr)));
-        turns=i;
+        refresh(true);
+        bool forward=true;
+        ESP_LOGI("Panel","sample gray=%d pages=%u",int(gray),unsigned(bookView.pages));
+        constexpr unsigned count=60;
+        unsigned completed=0;
+        for (unsigned i=1;i<=count;++i) {
+            bool rested=i<=20;
+            if (rested) {
+                if (!wait(550)) break;
+                prepareTurn();
+                if (!wait(650)) break;
+            } else if (!wait(40)) break;
+            if (forward ? !bookView.next : !bookView.previous) forward=!forward;
+            auto start=esp_timer_get_time();
+            if (!input({forward ? Key::Down : Key::Up}) || !bookView.sheet || view!=View::Books) break;
+            draw();
+            auto drawn=esp_timer_get_time();
+            refresh(false);
+            ESP_LOGI("Panel","turn=%u rest=%d draw=%lld total=%lld stack=%u gray=%d hit=%d page=%u",
+                     i,int(rested),drawn-start,esp_timer_get_time()-start,unsigned(uxTaskGetStackHighWaterMark(nullptr)),
+                     int(gray),int(book.cached()),unsigned(bookView.page));
+            completed=i;
+            ++turns;
+        }
+        if (completed!=count) break;
     }
     ESP_LOGI("Panel","hold=%u",turns);
-    if (turns==209 && wait(30000)) {
-        present(true);
+    if (turns==120 && wait(30000)) {
+        refresh(true);
         ESP_LOGI("Panel","reference=%u",turns);
         wait(30000);
     }
+    bookType=savedType;
     saveAt=0;
     view=View::Home;
     bookView={};

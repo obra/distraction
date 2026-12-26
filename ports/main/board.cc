@@ -310,9 +310,12 @@ void present(bool full,int interval,void (*prepare)(void*),void* context) {
         if (prepare) panel.setRefreshIdleHook(prepare,context);
         panel.displayGrayBuffer(true);
         panel.cleanupGrayscaleBuffers(panel.getFrameBuffer());
-    } else
-#endif
+    } else {
+        panel.displayBuffer(mode,true);
+    }
+#else
     panel.displayBuffer(mode,true);
+#endif
 #ifdef EEGO_A4_PANEL_CHECK
     ESP_LOGI("Panel","wave=%s us=%lld frame=%08x",full ? "full" : "fast",
              esp_timer_get_time()-start,unsigned(current));
