@@ -71,4 +71,8 @@ if(EDITION_NODE)
     add_dependencies(${ml_lib} edition_peers)
     target_sources(${ml_lib} PRIVATE "${patched}")
     target_compile_definitions(${ml_lib} PRIVATE EDITION_HOST="${edition_host}")
+    message(STATUS "Edition enabled on Home")
+elseif(EEGO_A4_TRIAL AND NOT EEGO_A4_PANEL_CHECK AND NOT EEGO_A4_PICTURE_CHECK AND NOT EEGO_A4_OPTICS)
+    message(WARNING "This A4 build omits Edition from Home, even with a saved pairing. "
+                    "Set -DEDITION_NODE=<Tailscale node name> to include it.")
 endif()

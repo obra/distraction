@@ -262,7 +262,7 @@ do
 done
 ```
 
-To include Edition, export `EDITION_NODE` as the Edition machine's Tailscale node name first. Configuration resolves the address and Serve name through the local Tailscale CLI. An empty value leaves Edition unconfigured.
+To include Edition, export `EDITION_NODE` as the Edition machine's Tailscale node name first. Configuration resolves the address and Serve name through the local Tailscale CLI. Check for `Edition enabled on Home` when configuring the firmware. Leaving the node empty omits the app from Home, even on a paired device. To restore it, build with the same server selected. The reader reuses its saved login only when the configured address and port match.
 
 ## Try the A4 and Plus on a Mac
 
