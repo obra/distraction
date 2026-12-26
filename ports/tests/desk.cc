@@ -281,6 +281,29 @@ static void checkLongPaper() {
     }
     assert(issue.offset>1 && restored==brief.text);
 
+    auto section=std::make_shared<Paper>();
+    auto& report=section->sections.emplace_back();
+    report.kind="story";
+    report.title="The island ferry returns";
+    report.text="The [harbor master](article:1) reopened the channel.";
+    for (size_t i=1;i<=27;++i) {
+        report.credits.push_back({"Coast Review","Report "+std::to_string(i)});
+        report.sources.push_back(std::to_string(i));
+    }
+    section->sections.resize(5,report);
+    issue.topic=section;
+    issue.topicIndex=1;
+    issue.contents=News::Topic;
+    issue.offset=0;
+    draw();
+    assert(newspaper.forward.action==News::Next && newspaper.forward.row==3);
+    assert(newspaper.links.size()==4); // Full view and three full-width rows.
+    assert(newspaper.links.back().first.contains({Key::Tap,551,685}));
+    issue.contents=News::None;
+    draw();
+    assert(newspaper.layout.pages.size()==1 && newspaper.forward.action==News::Full);
+    assert(newspaper.links.size()==1 && newspaper.links.front().second.action==News::Citation);
+    issue.topic.reset();
     auto article=std::make_shared<Story>();
     article->id="47";
     article->title="Wind reports";

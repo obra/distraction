@@ -364,8 +364,45 @@ static void setupOnThePanel() {
     photo->bits.clear();
     draw();
     assert(!dot(left,88));
-    paper->topic.reset();
+    // Credits are reachable without adding pages to a one-paragraph story.
     paper->image.reset();
+    paper->article.reset();
+    paper->contents = News::None;
+    auto issue = std::make_shared<Paper>();
+    issue->sections.emplace_back().title = "Coast";
+    paper->paper = issue;
+    auto& report = stream->sections.front();
+    report.kind = "story";
+    report.title = "The island ferry returns";
+    report.text = "The [harbor master](article:1) reopened the channel.";
+    for (size_t i=1; i<=27; ++i) {
+        report.credits.push_back({"Coast Review","Report "+std::to_string(i)});
+        report.sources.push_back(std::to_string(i));
+    }
+    stream->sections.resize(5,report);
+    draw();
+    assert(screen.scroll(-1)==Action::News && screen.news().action==News::Full && screen.news().row==1);
+    assert(std::count_if(screen.controls().begin(),screen.controls().end(),[](const Button& b) {
+        return b.news.action==News::Citation;
+    })==1);
+    assert(tap(Action::EditionMenu)==Action::EditionMenu);
+    preview("edition-menu");
+    std::set<News> destinations;
+    for (const auto& b : screen.controls()) {
+        assert(b.y+b.height<=Screen::height);
+        destinations.insert(b.news.action);
+    }
+    for (auto action : {News::Paper,News::Topics,News::Stories,News::Inbox,News::Feeds,News::Saved,News::Storage,News::Sources})
+        assert(destinations.contains(action));
+    assert(tap(Action::EditionMenu)==Action::EditionMenu);
+    paper->contents = News::Topic;
+    preview("edition-story-list");
+    assert(std::count_if(screen.controls().begin(),screen.controls().end(),[](const Button& b) {
+        return b.news.action==News::Section;
+    })==4);
+    paper->topic.reset();
+    paper->paper.reset();
+    paper->article = article;
     paper->front = false;
     paper->contents = News::None;
     draw();
