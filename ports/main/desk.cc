@@ -962,6 +962,22 @@ bool Desk::input(Input input) {
         newspaper.loading=false;
         return redraw;
     }
+    if (input.key==Key::Tap && paging()) {
+        auto visible=bars();
+        bool number=view==View::Books ?
+            visible.header && input.y<visible.first() && input.x>=screen.width-150 :
+            visible.footer && input.y>=visible.end() && input.x>=176 && input.x<376;
+        if (number) {
+            // A same-mode refresh can leave unchanged gray edges untouched.
+            // Seed from white, then redraw the identical page and controls.
+            if ((view==View::Books ? bookType : newsType).smooth) {
+                clear();
+                present(true);
+            }
+            clean=true;
+            return true;
+        }
+    }
     if (immersive && input.key==Key::Tap && reading() &&
         ((view==View::Books && bookView.mode==books::Mode::Reading) ||
          (view==View::Edition && Newspaper::visible(*edition->view())))) {

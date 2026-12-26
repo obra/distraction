@@ -32,7 +32,10 @@ void pocketboard::pixel(int x,int y,bool black) {
     if (black) cell |= 128>>(x%8);
     else cell &= ~(128>>(x%8));
 }
-void pocketboard::present(bool,int,void (*)(void*),void*,bool) {}
+static int whiteClears=0;
+void pocketboard::present(bool full,int,void (*)(void*),void*,bool) {
+    if (full && std::all_of(pixels.begin(),pixels.end(),[](uint8_t byte){return !byte;})) ++whiteClears;
+}
 #if FREEINK_DEVICE_EEGO_A4
 static std::vector<uint8_t> overlay;
 void pocketboard::pagePixels(const uint8_t* base,const uint8_t* mask,int first,int y,int rows) {
@@ -339,6 +342,8 @@ static void exercisePaper(uint16_t port,const std::string& root) {
         snapshot("a4-"+name);
     };
     preview("lead");
+    press({Key::Tap,275,723});
+    assert(desk.takeClear() && !desk.takeClear() && pixels==lead && desk.reading());
     press({Key::Confirm});
     selectRow(press,2); // Sections
     auto sections=pixels;
@@ -659,6 +664,9 @@ static void exerciseBooks() {
     samePage();
     assert(!page.sheet->pictures.empty());
     auto first=pixels;
+    auto white=whiteClears;
+    press({Key::Tap,490,34});
+    assert(reader.takeClear() && !reader.takeClear() && pixels==first && whiteClears==white);
     auto burst=[](Key direction,unsigned count) {
         PageKeys keys;
         for (unsigned t=0;t<60*count;t+=5)
@@ -875,7 +883,11 @@ int main(int argc,char** argv) {
             return std::all_of(pixels.begin()+from*width/8,pixels.begin()+to*width/8,[](auto v){return !v;});
         };
         assert(!blank(0,62) && !blank(66,678) && blank(752,768));
-        read({Key::Tap,449,710});
+        read({Key::Tap,499,32});
+        assert(!quiet.takeClear());
+        auto bars=pixels;
+        read({Key::Tap,499,32});
+        assert(quiet.takeClear() && pixels==bars);
         assert(pixels!=content && !blank(0,62) && !blank(686,768));
         assert(std::equal(pixels.begin()+66*width/8,pixels.begin()+686*width/8,content.begin()+66*width/8));
         read({Key::Tap,240,330});
@@ -939,6 +951,13 @@ int main(int argc,char** argv) {
         assert(savedStyle("bookType").heavier && !savedStyle("bookType").smooth);
         press({Key::Tap,454,640}); // Anti-aliasing
         assert(savedStyle("bookType").smooth);
+        press({Key::Tap,480,32});
+        auto grayPage=pixels, edges=overlay;
+        int before=whiteClears;
+        press({Key::Tap,470,29});
+        assert(whiteClears==before+1 && next.takeClear() && !next.takeClear());
+        assert(grayPage==pixels && edges==overlay);
+        press({Key::Tap,276,720});
         assert(std::any_of(overlay.begin(),overlay.end(),[](uint8_t b){return b!=0;}));
         press({Key::Tap,459,720}); // Open line spacing
         auto enlarged=savedStyle("bookType");
