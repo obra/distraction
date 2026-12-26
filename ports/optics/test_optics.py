@@ -350,6 +350,20 @@ class Protocol(unittest.TestCase):
             self.assertEqual(int(link.send('turn 1')['pending']), 0)
             link.send('finish')
 
+    def test_reframing_retries_only_the_stationary_image(self):
+        with tempfile.TemporaryDirectory() as out, transport(None) as streams:
+            session = Session(streams, argparse.Namespace(port='test', camera=None, version='simulator'), Path(out))
+            session.profile(1, 0, 80)
+            normal = photograph(session.pages[0], 3)
+            session.frames = iter([[(0, image)]*5 for image in (normal//8, normal)]).__next__
+            with patch('run.time.sleep'):
+                session.reference(0)
+            session.link.send('finish')
+            events = [json.loads(line) for line in (Path(out)/'events.jsonl').read_text().splitlines()]
+            self.assertEqual(sum(e['type']=='unstable' for e in events), 1)
+            self.assertEqual(sum(e.get('command')=='reference 0' for e in events), 1)
+            self.assertEqual(events[-1]['drives'], '1')
+
     def test_calibration_excludes_clipped_and_dim_samples(self):
         with tempfile.TemporaryDirectory() as out, transport(None) as streams:
             session = Session(streams, argparse.Namespace(port=None, camera=None, version='simulator'), Path(out))

@@ -136,6 +136,18 @@ class Session:
             print(json.dumps(dict(time=time.time(), **record), allow_nan=False), file=out)
 
     def capture(self, label, expected, synthetic=None):
+        # Sample a stationary sheet again if the camera was reframing.
+        # A failed timing trace is never retried or shifted.
+        for attempt in range(3):
+            try:
+                return self.still_page(label, expected, synthetic)
+            except Unusable as exc:
+                if not self.live or not self.frames or attempt==2:
+                    raise
+                self.log(type='unstable', label=label, reason=str(exc))
+                time.sleep(.35)
+
+    def still_page(self, label, expected, synthetic):
         self.index += 1
         if self.frames:
             frames = self.frames()[-5:]
