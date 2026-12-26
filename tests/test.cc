@@ -798,6 +798,21 @@ static void setupOnThePanel() {
     assert(tap(Action::Evener) == Action::Evener);
     preview("sessions-read-only");
     for (const auto& button : screen.controls()) assert(button.op != Operation::NewSession);
+    choose(Operation::Projects);
+    auto liveSessions = *reading;
+    reading->section = Operation::Projects;
+    reading->sessions.clear();
+    reading->more = false;
+    reading->projects = {{"one", "Evener", {{"local","/Books/Evener"}}, 6},
+                         {"two", "Evener", {{"local","/Archive/Evener"}}, 6}};
+    reading->projects[0].working = 3;
+    reading->projects[0].attention = 1;
+    preview("projects-read-only");
+    for (const auto& button : screen.controls()) assert(button.op != Operation::NewSession);
+    choose(Operation::Project);
+    assert(screen.command().ref == "one");
+    *reading = liveSessions;
+    draw();
     reading->offset = 6;
     reading->problem = "Could not refresh.";
     choose(Operation::Previous);

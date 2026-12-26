@@ -234,22 +234,28 @@ int browse(SDL_Window* window, SDL_Renderer* renderer, SDL_Texture* texture, boo
             finish();
             return true;
         };
-        if (!choose(Action::Settings) || !back(Action::Sessions) || !screen.homeVisible()) return 1;
-        if (!choose(Action::Evener) || state.reading->sessions.empty()) return 1;
-        for (const auto& b : screen.controls()) if (b.op==Operation::NewSession) return 1;
+        auto failed = [&](const char* step) {
+            std::cerr<<"Plus walkthrough failed at "<<step
+                     <<". Hub error: "<<!state.reading->problem.empty()
+                     <<", Edition error: "<<!state.issue->error.empty()<<"\n";
+            return 1;
+        };
+        if (!choose(Action::Settings) || !back(Action::Sessions) || !screen.homeVisible()) return failed("Settings and Home");
+        if (!choose(Action::Evener) || state.reading->sessions.empty()) return failed("Live sessions");
+        for (const auto& b : screen.controls()) if (b.op==Operation::NewSession) return failed("read-only session controls");
         if (!choose(Action::Reader,Operation::Open) || !state.reading->conversation ||
-            state.reading->conversation->messages.empty()) return 1;
+            state.reading->conversation->messages.empty()) return failed("open conversation");
         auto messages=state.reading->conversation->messages.size();
         if (screen.laterPage() || !choose(Action::SessionMenu) || !back(Action::SessionMenu) ||
-            !screen.conversationVisible()) return 1;
+            !screen.conversationVisible()) return failed("conversation menu");
         if (screen.earlierPage() && (!choose(Action::PageBack) || !screen.laterPage() ||
             !choose(Action::Reader,Operation::Refresh) || screen.laterPage() || !state.reading->problem.empty()))
-            return 1;
+            return failed("return to latest");
         if (!back(Action::Reader) || state.reading->conversation ||
-            !choose(Action::Reader,Operation::Projects) || state.reading->section!=Operation::Projects) return 1;
+            !choose(Action::Reader,Operation::Projects) || state.reading->section!=Operation::Projects) return failed("Projects");
         auto projects=state.reading->projects.size();
         if (projects && (!choose(Action::Reader,Operation::Project) || state.reading->project.key.empty() ||
-            !back(Action::Reader) || state.reading->section!=Operation::Projects)) return 1;
+            !back(Action::Reader) || state.reading->section!=Operation::Projects)) return failed("project sessions");
         std::cout<<"Plus: "<<messages<<(messages==1 ? " message, " : " messages, ")<<projects<<" projects on screen. Latest and return paths passed.\n";
         if (!back(Action::Home) ||
             !choose(Action::Edition) || !state.issue->paper ||
@@ -259,9 +265,9 @@ int browse(SDL_Window* window, SDL_Renderer* renderer, SDL_Texture* texture, boo
             !back(Action::News) || state.issue->contents!=News::None ||
             !choose(Action::EditionMenu) || !choose(Action::News,Operation::None,News::Topics) ||
             !choose(Action::News,Operation::None,News::Topic) || !state.issue->topic ||
-            !choose(Action::News,Operation::None,News::Full) || !state.issue->error.empty()) return 1;
+            !choose(Action::News,Operation::None,News::Full) || !state.issue->error.empty()) return failed("Edition paper, type and story");
         if (!back(Action::News) || !state.issue->topic || state.issue->contents!=News::Topic ||
-            !back(Action::News) || state.issue->contents!=News::Topics) return 1;
+            !back(Action::News) || state.issue->contents!=News::Topics) return failed("return to sections");
         std::cout<<"Plus: paper, type, section, story and return paths rendered.\n";
         return 0;
     }
