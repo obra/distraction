@@ -214,6 +214,12 @@ extern "C" void app_main() {
     folio::Canvas screen{552,768};
 #endif
     folio::Desk desk(screen,"/sdcard");
+#ifdef EEGO_A4_PICTURE_CHECK
+    desk.pictureCheck();
+    powerOffDisplay();
+    esp_restart();
+    return;
+#endif
 #ifdef EEGO_A4_PANEL_CHECK
     desk.panelCheck();
 #endif

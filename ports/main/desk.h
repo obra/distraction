@@ -53,6 +53,9 @@ public:
     bool takeClear() { bool requested=clean; clean=false; return requested; }
 #endif
     void sleep();
+#ifdef EEGO_A4_PICTURE_CHECK
+    void pictureCheck();
+#endif
 #ifdef EEGO_A4_PANEL_CHECK
     void panelCheck();
 #endif

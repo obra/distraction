@@ -427,6 +427,10 @@ bool idleForBooks() {
 
 #ifdef EEGO_A4_PREDICT
 static bool predictNext=false;
+#ifdef EEGO_A4_PICTURE_CHECK
+static unsigned hits=0;
+unsigned stagedTurns() { return hits; }
+#endif
 
 bool canStage() {
     auto& state=a4::reading;
@@ -521,6 +525,9 @@ void present(bool full,int interval,void (*prepare)(void*),void* context,[[maybe
     a4::reading.enabled=grayPage;
     bool hit=a4::reading.select({panel.getFrameBuffer(),grayPage ? grayPlanes+frameSize : nullptr},
                                 turn && grayPage && !full);
+#ifdef EEGO_A4_PICTURE_CHECK
+    if (hit) ++hits;
+#endif
     if (reading) ESP_LOGI("Panel","prediction hit=%d gray=%d full=%d",int(hit),int(grayPage),int(full));
 #endif
     displayPage(mode,turn,prepare,context);

@@ -1,10 +1,11 @@
 """Tiny offline EPUBs with a picture per section and a non-linear insert."""
 from pathlib import Path
 from struct import pack
-from zipfile import ZipFile
+from sys import argv
+from zipfile import ZipFile, ZipInfo
 from zlib import compress, crc32
 
-root = Path("build-host/illustrations")
+root = Path(argv[1]).parent / "illustrations" if len(argv) == 2 else Path("build-host/illustrations")
 root.mkdir(exist_ok=True)
 
 
@@ -23,13 +24,21 @@ def picture(n):
 images = [picture(i) for i in range(8)]
 for version in (0, 1):
     with ZipFile(root / f"plates{version}.epub", "w") as epub:
-        epub.writestr("META-INF/container.xml",
+        epub.writestr(ZipInfo("META-INF/container.xml"),
                       '<container><rootfiles><rootfile full-path="test.opf"/></rootfiles></container>')
         items, order = [], []
         for i in range(7):
-            epub.writestr(f"{i}.png", images[7 if version and i == 0 else i])
+            epub.writestr(ZipInfo(f"{i}.png"), images[7 if version and i == 0 else i])
             items.append(f'<item id="p{i}" href="{i}.png" media-type="image/png"/>')
             flag = ' linear="no"' if i == 1 else ""
             order.append(f'<itemref idref="p{i}"{flag}/>')
-        epub.writestr("test.opf", '<package><metadata><title>Plates</title></metadata><manifest>'
+        epub.writestr(ZipInfo("test.opf"), '<package><metadata><title>Plates</title></metadata><manifest>'
                       + "".join(items) + '</manifest><spine>' + "".join(order) + '</spine></package>')
+
+if len(argv) == 2:
+    data = (root / "plates0.epub").read_bytes()
+    with Path(argv[1]).open("w") as source:
+        source.write('#include "books/sample.h"\nnamespace books {\nconst unsigned char railway[] = {\n')
+        for i in range(0, len(data), 24):
+            source.write(",".join(map(str, data[i:i+24])) + ",\n")
+        source.write("};\nconst size_t railwaySize=sizeof railway;\n}\n")
