@@ -12,7 +12,7 @@ import time
 import cv2 as cv
 import numpy as np
 
-from glass import register, residuals, score, target, Unusable
+from glass import follow_marks, register, residuals, score, target, Unusable
 from simulate import photograph, Pigment
 from motion import camera, contrast_masks, contrasts, motion
 
@@ -144,7 +144,10 @@ class Session:
             frame = still(self.camera)
         else:
             frame = photograph(expected if synthetic is None else synthetic, self.index)
-        normalized, quality = register(frame, expected, self.pose)
+        pose = follow_marks(self.frame, frame, self.pose) if self.pose is not None else None
+        normalized, quality = register(frame, expected, pose)
+        if pose is not None:
+            self.pose = pose
         self.frame = frame
         self.quality = quality
         name = f'{self.index:03d}-{label}.png'

@@ -64,6 +64,25 @@ def geometry(image, expected):
     return transform, error
 
 
+def follow_marks(before, image, pose):
+    """Track the same four printed marks when the camera reframes a stripe chart."""
+    centers = np.float32(CORNERS)+31.5
+    points = cv.perspectiveTransform(centers[None], np.asarray(pose))[0]
+    moved = []
+    for px, py in points:
+        x, y = round(float(px)), round(float(py))
+        if x<30 or y<30 or x+30>image.shape[1] or y+30>image.shape[0]:
+            raise Unusable("Insufficient margin to track markers")
+        tile = before[y-17:y+17, x-17:x+17]
+        window = image[y-30:y+30, x-30:x+30]
+        response = cv.matchTemplate(window, tile, cv.TM_CCOEFF_NORMED)
+        _, peak, _, (i, j) = cv.minMaxLoc(response)
+        if peak < .85 or max(abs(i-13), abs(j-13)) > 11:
+            raise Unusable("Lost stripe chart marker")
+        moved.append([px+i-13, py+j-13])
+    return cv.getPerspectiveTransform(centers, np.float32(moved))
+
+
 def register(image, expected, pose=None):
     """Return calibrated darkness (paper zero, solid ink one) and quality checks."""
     if pose is None:

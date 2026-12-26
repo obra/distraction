@@ -12,7 +12,7 @@ from unittest.mock import patch
 import cv2 as cv
 import numpy as np
 
-from glass import Unusable, register, residuals, score, target
+from glass import Unusable, follow_marks, register, residuals, score, target
 from run import BUILD, Link, Session, transport
 from motion import contrast_masks, contrasts, motion
 from simulate import Pigment, photograph
@@ -103,6 +103,13 @@ class Registration(unittest.TestCase):
         self.assertGreater(quality['match'], .95)
         with self.assertRaises(Unusable):
             register(np.roll(image, 18, axis=1), self.pages[4], pose['transform'])
+        prior = photograph(text, 4)
+        shifted = np.roll(image, 6, axis=1)
+        aligned = follow_marks(prior, shifted, pose['transform'])
+        _, quality = register(shifted, self.pages[4], aligned)
+        self.assertGreater(quality['match'], .95)
+        with self.assertRaises(Unusable):
+            follow_marks(prior, np.roll(image, 18, axis=1), pose['transform'])
 
     def test_read_time_requires_sustained_ink_and_clearance(self):
         page, old = self.pages[:2]
