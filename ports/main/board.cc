@@ -383,6 +383,15 @@ void clear() {
 #if FREEINK_DEVICE_EEGO_A4
 static void displayPage(Display::RefreshMode mode,bool turn,void (*prepare)(void*),void* context) {
     panel.setReaderRefresh(turn);
+#ifdef EEGO_A4_OPTICS
+    if (a4::reading.ready()) {
+        if (grayPage && turn && mode==Display::FAST_REFRESH && panel.canUpdateGrayscaleWindow())
+            panel.displayGrayBuffer(true);
+        else a4::reading.confirmed=false;
+        panel.setReaderRefresh(false);
+        return;
+    }
+#endif
     if (grayPage && panel.displayGrayscaleBase(freeink::GrayscaleMode::Overlay,mode,false)) {
         panel.copyGrayscaleBuffers(grayPlanes,grayPlanes+frameSize);
         if (prepare) panel.setRefreshIdleHook(prepare,context);

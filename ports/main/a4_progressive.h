@@ -29,6 +29,7 @@ struct Reading {
     enum class Transfer { Normal, Loading, Ready };
     Transfer transfer=Transfer::Normal;
     bool loading() const { return transfer==Transfer::Loading; }
+    bool ready() const { return transfer==Transfer::Ready; }
     bool handlesGray() const { return enabled || transfer!=Transfer::Normal; }
 #else
     bool loading() const { return false; }
@@ -123,7 +124,7 @@ struct Reading {
     // refresh may publish the new history, even when both planes are ready.
     void drive(auto& bus,Target page,History history,auto refresh) {
 #ifdef EEGO_A4_OPTICS
-        if (transfer!=Transfer::Ready) upload(bus,page,history);
+        if (!ready()) upload(bus,page,history);
         if (loading()) {
             transfer=Transfer::Ready;
             return;

@@ -122,7 +122,27 @@
 +    return;
 +  }
    for (uint8_t r = 0; r < 5; ++r) {
-@@ -673,2 +730,17 @@
+@@ -655,3 +712,15 @@
+   // never substitute the last rendered bit-plane as a black/white frame.
+-  const bool overlay = _overlayPass;
++#ifdef EEGO_A4_OPTICS
++  // A hit still owns both masks and both controller planes. Reuse
++  // them only while the original Gray3 session is valid.
++  const bool staged = a4::reading.ready();
++  if (staged && (!canUpdateGrayscaleWindow() || !_readerRefresh || _cleanupPage || _darkBackground ||
++                 _fullTone || _gray3Light || !_grayBase || !_grayLsb || !_grayMsb)) {
++    a4::reading.confirmed = false;
++    return;
++  }
++#else
++  constexpr bool staged = false;
++#endif
++  const bool overlay = _overlayPass || staged;
+   _overlayPass = true;  // overlay unless the next pass is begun as absolute
+@@ -671,4 +740,19 @@
+     // pixels leave the gray mask and stay black in the base.
+-    if (!twoGrays)
++    if (!twoGrays && !staged)
        for (size_t i = 0; i < n; ++i) _grayMsb[i] &= static_cast<uint8_t>(~_grayLsb[i]);
 +#ifdef EEGO_A4_PROGRESSIVE
 +    if (a4::reading.handlesGray() && _readerRefresh && _gray3HistoryValid && _gray3Session && !_cleanupPage && !_darkBackground &&
@@ -140,7 +160,7 @@
 +    }
 +#endif
      if (!_gray3HistoryValid) {
-@@ -688,3 +760,13 @@
+@@ -688,3 +772,13 @@
      // kept), then the page itself, both as Gray3 transitions.
 +#ifdef EEGO_A4_GRAY_CHECK
 +    const bool readingClear = _cleanupPage && _readerRefresh && !_darkBackground && !_fullTone;

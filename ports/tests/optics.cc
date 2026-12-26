@@ -198,7 +198,8 @@ struct Trial {
             line.remove_prefix(9);
             if (!number(a) || !number(b) || !number(gap) || !line.empty() ||
                 a>1 || (gap!=40 && gap!=80 && gap!=160)) return false;
-            bool allowed=a ? b==8 || b==10 || b==12 || b==14 || b==17 || b==20 : b==6 || b==8 || b==10;
+            bool allowed=a ? b==8 || b==10 || b==12 || b==14 || b==17 || b==20 || b==24
+                           : b==6 || b==8 || b==10;
             if (b && !allowed) return false;
             if ((!pages[0] || gray!=bool(a)) && !prepare(pages,a)) return false;
             gray=a;

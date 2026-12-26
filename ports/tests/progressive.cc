@@ -179,7 +179,7 @@ std::vector<Page> pages(bool gray) {
 }
 
 static void checkStaging() {
-    for (unsigned first:{0,8,17,20}) {
+    for (unsigned first:{0,8,17,20,24}) {
         for (bool success:{true,false}) {
             Simulation sim(true);
             auto& reader=sim.reader;
@@ -203,6 +203,11 @@ static void checkStaging() {
                 assert(sim.bus.lut[2][1]==0x50 && sim.bus.lut[2][2]==4);
                 assert(sim.bus.lut[3][1]==0x50 && sim.bus.lut[3][2]==0x84);
                 assert(sim.bus.lut[4][1]==0x94);
+            }
+            if (first==24) {
+                assert(sim.bus.lut[2][1]==0x52 && sim.bus.lut[2][2]==6);
+                assert(sim.bus.lut[3][1]==0x50 && sim.bus.lut[3][2]==0x84 && sim.bus.lut[3][3]==4);
+                assert(sim.bus.lut[4][1]==0x98);
             }
             unsigned triggers=0;
             reader.drive(sim.bus,target,history,[&] {

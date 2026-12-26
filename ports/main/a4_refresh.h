@@ -15,7 +15,7 @@ inline uint8_t bandFrames=0;
 
 #ifdef EEGO_A4_OPTICS
 // Fixed comparison banks for the optical trial. A value of zero uses
-// the regular Gray3 drive, including on a full reference.
+// regular Gray3. Full references always use the SDK cleanup.
 inline uint8_t grayFramesOverride=0;
 #endif
 
@@ -28,7 +28,11 @@ constexpr std::array<uint8_t,49> transition(bool gray,unsigned index,uint8_t fra
     uint8_t first=24,second=0,last=0;
     if (gray) {
 #ifdef EEGO_A4_OPTICS
-        if (grayFramesOverride) {
+        if (grayFramesOverride==24) {
+            // Keep the full erase and solid black pulse, with the edge
+            // drive from the 20-frame bank followed by four hold frames.
+            if (index==3) return {1,black|16,white|4,4,0,1,1};
+        } else if (grayFramesOverride) {
             first=grayFramesOverride;
             uint8_t lift=first==20 ? 4 : 5;
             if (index==2 || index==3) {

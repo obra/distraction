@@ -97,6 +97,9 @@ The controls cover direct 12-frame monochrome, ordinary 24-frame Gray3,
 the historical 17-frame gray timing and both original split timings.
 For timed trials, 20 selects a direct 16-frame black drive with four
 frames of white on gray edges and 20 frames of white on erased lettering.
+Choice 24 keeps those edges and adds four hold frames. It uses the ordinary
+18 black frames for solid strokes and 24 white frames for erased lettering.
+Choice 0 remains the ordinary 24-frame control with the five-frame edge lift.
 The sweep varies preview duration and the delay before refinement. A
 replacement preview can last longer when it must finish a previous erase.
 All split timings retain the normal uninterrupted total drive per pixel.
