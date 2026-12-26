@@ -1,8 +1,7 @@
 #include "desk.h"
 #ifdef EEGO_A4_USB_TOUCH
 #include "usb_touch.h"
-#include <fcntl.h>
-#include <unistd.h>
+#include "hal/usb_serial_jtag_ll.h"
 #endif
 #include "microlink/taildrop.h"
 #include "esp_log.h"
@@ -184,7 +183,7 @@ extern "C" void app_main() {
 #ifdef EEGO_A4_USB_TOUCH
     UsbTouch usb;
     unsigned frame=0;
-    bool accepting=fcntl(STDIN_FILENO,F_SETFL,O_NONBLOCK)==0;
+    bool accepting=true;
 #endif
     bool first=true;
     bool dirty=true;
@@ -208,8 +207,10 @@ extern "C" void app_main() {
             ESP_LOGI("Distraction","USB taps stopped");
         }
         if (accepting) {
-            char c;
-            for (int i=0;i<64 && read(STDIN_FILENO,&c,1)==1;++i) {
+            // Without a ring-buffer driver the nonblocking console reports
+            // zero available bytes. Poll the native USB FIFO like IDF's console.
+            uint8_t c;
+            for (int i=0;i<64 && usb_serial_jtag_ll_read_rxfifo(&c,1);++i) {
                 input=usb.take(c,frame);
                 if (input.key==Key::Tap) {
                     dirty=true;
