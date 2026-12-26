@@ -690,6 +690,25 @@ static void exercisePaper(uint16_t port,const std::string& root) {
     tap({Key::Tap,70,725});
     assert(pixels==firstBatch);
     tap({Key::Tap,510,32});
+    tap({Key::Tap,52,406}); // Feeds
+    auto directory=pixels;
+    tap({Key::Tap,72,112});
+    auto feed=pixels;
+    assert(feed!=directory);
+    tap({Key::Down});
+    auto later=pixels;
+    assert(later!=feed);
+    tap({Key::Tap,72,112});
+    assert(offline.reading());
+    tap({Key::Back});
+    assert(!offline.reading() && pixels==later);
+    tap({Key::Tap,55,31});
+    assert(pixels==directory);
+    tap({Key::Tap,72,112});
+    assert(pixels==feed);
+    tap({Key::Back});
+    assert(pixels==directory);
+    tap({Key::Tap,510,32});
     tap({Key::Tap,52,250}); // Stories
     assert(!offline.reading());
     preview("stories");

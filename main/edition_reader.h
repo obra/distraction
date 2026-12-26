@@ -106,6 +106,11 @@ struct Heading {
 inline Heading headingFor(const Issue& issue) {
     if (issue.article)
         return {issue.contents==News::Topic ? "Story list" : "Back",issue.article->source,News::Back};
+    if (!issue.front) {
+        if (issue.grouped() || issue.scope=="sources") return {"Back","Sources",News::Back};
+        if (issue.scope=="feed") return {"Feeds",issue.name,News::Feeds};
+        return {"Home",issue.directory ? "Feeds" : issue.scope=="all" ? "Inbox" : issue.name,News::None};
+    }
     if (issue.contents==News::Sources) return {"Story","Sources",News::Back};
     if (issue.contents!=News::None) {
         if (!issue.topic) return {"Paper",issue.contents==News::Topics ? "Sections" : "Stories",News::Paper};

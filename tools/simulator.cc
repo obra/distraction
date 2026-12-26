@@ -129,10 +129,9 @@ Action backAction(Screen& screen, const Snapshot& state, Profile& unused) {
             if (screen.editionMenuVisible()) return b.action==Action::EditionMenu;
             if (b.action==Action::Typography) return b.book.op==books::Op::Read;
             if (b.action==Action::Home) return true;
-            if (b.action!=Action::News) return false;
-            return b.news.action==News::Back || b.news.action==News::TopicBack ||
-                   b.news.action==News::Paper || b.news.action==News::Stories ||
-                   (b.news.action==News::Topics && b.y==0);
+            // Only the parent control goes back. Tabs may carry the same
+            // news request without being the parent of the current page.
+            return b.action==Action::News && b.x==0 && b.y==0;
         }
         if (screen.booksVisible()) {
             using namespace books;

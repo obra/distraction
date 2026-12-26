@@ -932,12 +932,8 @@ void editionPage(Panel& p, const Issue& issue, bool online, SectionIndex& index,
         }
     }
     auto link = [&](News action, const std::string& label, int x, int y, int width, bool solid = false, size_t value = 0) {
-        if (action==News::Back && y<20) {
-            nav::parent(p,label);
-            x=0;
-            y=0;
-            width=nav::parentWidth;
-        } else {
+        if (x==0 && y==0) nav::parent(p,label);
+        else {
             if (solid) p.fill(x, y+4, width, 72);
             p.type(Label(), x+4, y+49, label, width-8, true, !solid);
         }
@@ -1058,8 +1054,9 @@ void editionPage(Panel& p, const Issue& issue, bool online, SectionIndex& index,
             return;
         }
     } else {
-        if (issue.grouped() || issue.scope == "sources") link(News::Back,"Back",0,0,nav::parentWidth);
-        else if (!issue.busy && issue.code.empty()) p.parent(Action::Home,"Home");
+        auto header=edition_ui::headingFor(issue);
+        if (header.action!=News::None) link(header.action,header.parent,0,0,nav::parentWidth);
+        else if (!issue.busy && issue.code.empty()) p.parent(Action::Home,header.parent);
         p.type(Title(), 173, 69, "Edition", 338, true);
         if (issue.paired && !issue.busy) {
             nav::menu(p);

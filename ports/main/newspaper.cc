@@ -80,6 +80,9 @@ void Newspaper::sync(Canvas screen,const Issue& issue,bool readOnly) {
 // owns both local offsets and service cursors, including grouped sources.
 void Newspaper::feeds(Canvas screen,const Issue& issue) {
     links.clear();
+    auto header=edition_ui::headingFor(issue);
+    back={header.action};
+    if (!loading) nav::heading(screen,header.parent,header.title);
     previous={issue.earlier() ? News::Previous : News::None};
     forward={issue.later() ? News::Next : News::None};
     const auto count=issue.directory ? issue.feeds.size() : issue.rows().size();

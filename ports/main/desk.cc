@@ -358,8 +358,6 @@ void Desk::news() {
             pocketlink::online() ? "Opening the paper..." : "Waiting for connection";
         return;
     }
-    title=issue->directory ? "Feeds" : issue->grouped() ? "Sources" :
-          issue->scope=="all" ? "Inbox" : issue->name;
 #else
     if (issue->article) {
         const auto& a=*issue->article;
@@ -918,24 +916,21 @@ void Desk::draw() {
             newspaper.draw(screen,*issue,newsType,pocketlink::online(),immersive,revealed);
             return;
         }
-        if (!newspaper.loading) {
-            nav::menu(screen);
-            if (issue->front) {
-                nav::heading(screen,"Home",title);
-                screen.text(Serif(textSize),18,350,note,516,true);
-                return;
-            }
+        if (newspaper.loading) {
+            screen.heading("Loading...");
+            screen.button(newspaper.cancel,false);
+        } else nav::menu(screen);
+        if (!issue->front) newspaper.feeds(screen,*issue);
+        else if (!newspaper.loading) {
+            nav::heading(screen,"Home",title);
+            screen.text(Serif(textSize),18,350,note,516,true);
         }
+        return;
     }
 #endif
     if (reading()) { page(); return; }
 #if FREEINK_DEVICE_EEGO_A4
-    if (view==View::Edition && newspaper.loading) {
-        screen.heading("Loading...");
-        screen.button(newspaper.cancel,false);
-    } else if (view==View::Edition && edition && edition->view()->paired) {
-        nav::heading(screen,edition->view()->grouped() || edition->view()->scope=="sources" ? "Back" : "Home",title);
-    } else if (menu && !bookList()) {
+    if (menu && !bookList()) {
         nav::heading(screen,view==View::Review ? "Draft" : "Home",view==View::Books ? "Books" : view==View::Evener ? "Evener" : title);
         screen.button({400,0,152,nav::bar,"Close"},false);
     } else {
@@ -946,12 +941,6 @@ void Desk::draw() {
     }
 #else
     screen.heading(title);
-#endif
-#if FREEINK_DEVICE_EEGO_A4
-    if (view==View::Edition && edition && edition->view()->paired && !edition->view()->front) {
-        newspaper.feeds(screen,*edition->view());
-        return;
-    }
 #endif
     if (!url.empty()) {
         screen.qr(url);
@@ -1188,13 +1177,11 @@ bool Desk::dispatch(Input input) {
         return false;
     }
     if (view==View::Edition && edition && edition->view()->paired) {
-        if (menu || Newspaper::visible(*edition->view())) return paperInput(input);
+        if (menu || !edition->view()->front || Newspaper::visible(*edition->view())) return paperInput(input);
         if (k==Key::Tap && input.y<66 && input.x>=476) {
             menu=true;
             return true;
         }
-        if (!edition->view()->front && k!=Key::Back && (k!=Key::Tap || input.y>=66))
-            return paperInput(input);
     }
 #endif
     if (k==Key::Back) { back(); return true; }

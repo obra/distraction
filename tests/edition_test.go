@@ -35,6 +35,9 @@ func TestMetalioEdition(t *testing.T) {
 	app := apiTestApp{db: s.db}
 	feed := app.seedFeed(t, ctx, "https://example.org/feed", "Field Notes")
 	other := app.seedFeed(t, ctx, "https://example.net/feed", "The Dispatch")
+	for i := 0; i < 8; i++ {
+		app.seedFeed(t, ctx, fmt.Sprintf("https://example.org/empty-%d", i), fmt.Sprintf("Village %d", i))
+	}
 	now := time.Now().UTC()
 	a := app.seedArticle(t, ctx, feed, "first", now, false)
 	b := app.seedArticle(t, ctx, other, "second", now.Add(-time.Minute), false)
