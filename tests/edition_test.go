@@ -177,7 +177,7 @@ Three boats are bringing books to the little libraries along the coast. The last
 	publisher := &railwayPublisher{}
 	var recentContinuations, batches, warmBatches atomic.Int32
 	var slow atomic.Bool
-	var sections, sources atomic.Int32
+	var sections, sources, papers atomic.Int32
 	stalled := make(chan struct{}, 2)
 	if !portable || os.Getenv("BOARD") != "x4" {
 		path := filepath.Join(filepath.Dir(os.Getenv("METALIO_TEST")), "..", "main", "generated", "railway.epub")
@@ -210,6 +210,11 @@ Three boats are bringing books to the little libraries along the coast. The last
 						w.WriteHeader(http.StatusServiceUnavailable)
 						return
 					}
+				}
+				if r.URL.Path == "/api/offline/paper" && papers.Add(1) == 3 {
+					// A background recheck on the warm card must yield to a
+					// local request even when the server sends no headers.
+					hold = true
 				}
 				if hold {
 					stalled <- struct{}{}
@@ -278,7 +283,7 @@ Three boats are bringing books to the little libraries along the coast. The last
 	if portable {
 		fmt.Fprintln(input, raw)
 		if os.Getenv("BOARD") != "x4" {
-			for range 3 {
+			for range 4 {
 				select {
 				case <-stalled:
 					fmt.Fprintln(input, "stalled")

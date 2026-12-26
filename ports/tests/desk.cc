@@ -472,6 +472,24 @@ static void exercisePaper(uint16_t port,const std::string& root) {
         assert(pixels==clean);
     }
     records.erase("immersive");
+    {
+        Desk syncing({width,height},root,evener::Wire{port});
+        auto tap=[&](Input key) { assert(syncing.input(key)); syncing.draw(); };
+        syncing.draw();
+        openApp(tap,1);
+        connected=true;
+        syncing.tick(2000);
+        std::cin>>signal;
+        assert(signal=="stalled");
+        tap({Key::Down});
+        assert(pixels!=lead);
+        tap({Key::Up});
+        assert(pixels==lead);
+        tap({Key::Confirm});
+        selectRow(tap,4); // Opening Sync interrupts the blocked request.
+        assert(!syncing.reading());
+        connected=false;
+    }
     Desk offline({width,height},root,evener::Wire{port});
     auto tap=[&](Input key) { assert(offline.input(key)); offline.draw(); };
     offline.draw();
