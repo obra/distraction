@@ -285,6 +285,10 @@ static void checkLongPaper() {
     assert(lines.front().y<66 && lines.back().y>686);
     draw();
     assert(first==pixels);
+    // The repeated "w" paragraphs can produce identical frames on distinct
+    // pages. Compare the actual anchor when reversing across a part.
+    assert(standardPages>=2);
+    auto beforeBoundary=newspaper.layout.pages[standardPages-2].start;
     size_t turns=0;
     while (!newspaper.anchor.section) {
         assert(++turns<64 && newspaper.turn(true));
@@ -293,10 +297,10 @@ static void checkLongPaper() {
     auto startOfPart=pixels;
     assert(turns>=2 && newspaper.turn({0,2},issue));
     draw();
-    assert(newspaper.anchor.section==0 && pixels!=startOfPart);
+    assert(newspaper.anchor==beforeBoundary && newspaper.page==standardPages-2);
     assert(newspaper.turn({3,2},issue));
     draw();
-    assert(newspaper.anchor.section==1 && pixels==startOfPart);
+    assert(newspaper.anchor.section==1 && !newspaper.page && pixels==startOfPart);
     for (;turns;--turns) {
         assert(newspaper.turn(false));
         draw();
