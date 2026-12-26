@@ -46,7 +46,7 @@ Project projectRow(const cJSON* value) {
 }
 
 Operation liveGroup(const cJSON* value, const Session& row) {
-    if (cJSON_IsTrue(get(value, "offline")) || row.state == "ended" || row.state == "notLoaded")
+    if (row.offline || row.state == "ended" || row.state == "notLoaded")
         return Operation::Idle;
     if (!row.reason.empty() || row.state == "errored" || row.state == "restartRequired")
         return Operation::Attention;
@@ -93,7 +93,9 @@ bool navigationRows(const cJSON* result, Operation section, size_t pageSize, int
         if (row.ref.empty()) return false;
         row.host = field(value,"host_id");
         if (row.title.empty()) row.title = row.ref;
-        if (cJSON_IsTrue(get(value, "approval_pending"))) {
+        row.offline = cJSON_IsTrue(get(value, "offline"));
+        if (row.offline) row.reason = "Offline";
+        else if (cJSON_IsTrue(get(value, "approval_pending"))) {
             row.reason = "Approval";
             row.preview = field(value, "approval_tool");
             auto target = field(value, "approval_target");

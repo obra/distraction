@@ -117,10 +117,10 @@ struct SessionList {
                 false, {Op::Project, item.key});
         for (const auto& item : state.sessions) {
             bool draft = drafts && drafts->contains(item.ref);
-            bool attention = item.group == Op::Attention || !item.reason.empty();
+            bool attention = !item.offline && (item.group == Op::Attention || !item.reason.empty());
             std::string status = !item.reason.empty() ? item.reason : attention ? "Needs you" :
                                  item.group == Op::Working ? "Working" : item.group == Op::Waiting ? "Waiting" : "Idle";
-            if (draft) status = attention ? "Draft / "+status : "Draft";
+            if (draft) status = (attention || item.offline) ? "Draft / "+status : "Draft";
             auto detail = projectLocation(state.project, item.host);
             if (detail.empty()) {
                 detail = item.project;

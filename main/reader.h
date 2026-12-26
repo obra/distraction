@@ -39,6 +39,7 @@ struct Session {
     std::string preview{}, reason{};
     Operation group = Operation::Idle;
     std::string host{};
+    bool offline = false;
     bool operator==(const Session&) const = default;
 };
 
