@@ -30,6 +30,12 @@ For a supervised panel check on a prepared A4, `-DEEGO_A4_INSTALL_FONTS=ON` toge
 
 With the same Edition configuration, the normal app went from 4,056,784 bytes at `9ab197f` to 2,261,008 bytes at `3322aab`. The card files add 1,723,761 bytes. This saves 1,795,776 bytes in the app slot and 72,015 bytes overall, excluding filesystem overhead. The A4 build uses Wi-Fi station mode and client TLS. It omits access point, enterprise Wi-Fi and TLS server code. The touch controller receives the same 139 page selections and 278 data transfers.
 
+### Compact A4 build
+
+At `bb44ab7` the same configuration produced a 2,173,520-byte application. The two files on the card are unchanged. This saves another 87,488 bytes. The A4 generator crops empty bitmap borders while preserving the baseline and advance. FreeType retains the TrueType interpreter for fonts that require it. The reader requests gray outlines. Its A4 build omits unused color layers and packs Adobe glyph names in blocks with shared prefixes. The host profile exercises these same options.
+
+Keep a matching ELF for every release. A4 defaults retain assertion checks but omit their embedded messages. Decode a panic backtrace with `xtensa-esp-elf-addr2line -pfiaC -e build-a4/distraction.elf` followed by the program counter addresses. ESP-IDF defaults apply to a fresh SDK configuration. Check `CONFIG_COMPILER_OPTIMIZATION_ASSERTIONS_SILENT=y` if reusing a build directory.
+
 ### Driving an A4 test over USB
 
 For a supervised one-boot test, add `-DEEGO_A4_USB_TOUCH=ON` with the panel check off. This produces an `a4-usb-` diagnostic image that the normal CrossPoint launcher refuses. Anyone on the USB console can operate the touchscreen during this test. Use a trusted computer. A physical input stops remote taps until reboot. Leave the option off for ordinary use.
@@ -47,7 +53,7 @@ A diagnostic build at `50e2b89` exercised the sample book forward and backward o
 | Full after 1.2 s | 2 | 1,046 ms | 1,127 ms |
 | Full after 40 ms | 18 | 997 ms | 1,071 ms |
 
-The observer reported clean margins after the final fast turn and after a full clear of the same frame. The first hold lasted 30 seconds and the second ended on input after 18 seconds. These baseline figures predate the density-specific type and adjacent-page cache. The A4 idles the panel power supply after 500 ms. Fast turns use the SDK's standard monochrome drive.
+The observer reported clean margins after the final fast turn and after a full clear of the same frame. The first hold lasted 30 seconds and the second ended on input after 18 seconds. These baseline figures predate the density-specific type and adjacent-page cache. That build used the SDK's standard monochrome drive and idled the panel power supply after 500 ms.
 
 ### Monochrome and anti-aliased text on the same panel
 
@@ -61,7 +67,7 @@ The [panel check](tests/panel.cc) at `ce6dc2a` completed 118 turns before starti
 
 On rapid ordinary turns the display call alone took 630 ms in monochrome and 662 ms in Gray3. The reader rotates the text and edge masks directly into panel memory. It uses the [A4 driver's](https://github.com/Free-Ink/freeink-sdk/blob/3b5b9b60ec6ef086498862cbbd8784c8eeda6c80/libs/display/FreeInkDisplay/src/driver/Uc8279cA4Driver.cpp) Gray3 busy interval to prepare adjacent text. With Gray3, 21 of the 36 rapid ordinary turns found a prepared page. Their median was 687 ms. The 15 misses took 736 ms at the median. The sample includes illustrations and direction changes, so the two groups have different workloads. Illustration decoding waits for idle time.
 
-The SDK controls the waveforms, voltages and idle power-off. Full clears in Gray3 are expensive. With every tenth change set to clear, the mean across all 59 turns was 721 ms for monochrome and 838 ms for Gray3. These measurements cover one reader and the bundled EPUB. The final Gray3 page had the same framebuffer checksum before and after a forced full clear. A checksum cannot detect ghosting on the glass.
+That run used the SDK waveforms, voltages and idle power-off. Full clears in Gray3 are expensive. With every tenth change set to clear, the mean across all 59 turns was 721 ms for monochrome and 838 ms for Gray3. These measurements cover one reader and the bundled EPUB. The final Gray3 page had the same framebuffer checksum before and after a forced full clear. A checksum cannot detect ghosting on the glass.
 
 ### A4 paging measurements
 
@@ -106,7 +112,7 @@ X4 caps each inbound WebSocket message and Edition response at 12 KiB, with no c
 
 ## Build without flashing
 
-Use the [root prerequisites](../README.md#start-on-your-computer), Ninja and [ESP-IDF 6.1](https://github.com/espressif/esp-idf/tree/94639ab7251fc8230ca725df638c9a57dbb17153) with both the ESP32-C3 and ESP32-S3 tools. Activate the IDF environment. From the repository root, run these commands in Bash. The two configurations share the component cache, so build them sequentially.
+Use the [root prerequisites](../README.md#start-on-your-computer), Ninja, the `patch` utility and [ESP-IDF 6.1](https://github.com/espressif/esp-idf/tree/94639ab7251fc8230ca725df638c9a57dbb17153) with both the ESP32-C3 and ESP32-S3 tools. Activate the IDF environment. From the repository root, run these commands in Bash. The two configurations share the component cache, so build them sequentially.
 
 ```bash
 git submodule update --init --depth 1
