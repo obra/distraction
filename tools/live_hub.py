@@ -10,8 +10,6 @@ import tempfile
 import threading
 from urllib.parse import urlsplit
 
-from dictation import service
-
 
 def settings(host, loopback):
     endpoint = urlsplit(loopback)
@@ -32,6 +30,7 @@ def run_reader(binary, host, port, voice_port, cloud, credential):
 
 
 def main():
+    from dictation import service
     if "METALIO_CHECK" in os.environ:
         raise SystemExit("Automated input is disabled for real sessions.")
     cloud = os.getenv("METALIO_ASR") == "lunaroute"
