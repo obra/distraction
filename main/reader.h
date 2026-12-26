@@ -55,6 +55,11 @@ struct Conversation {
     bool partial = false;
     ProjectTarget target{};
     bool starting() const { return !target.source.empty(); }
+    std::string emptyText(bool history, bool active) const {
+        if (!history && !session.preview.empty()) return "Session preview: " + session.preview;
+        if (!older.empty()) return "No messages in this turn. Choose Previous to read earlier messages.";
+        return active ? "Waiting for a reply." : "No messages yet.";
+    }
 };
 
 struct Reading {

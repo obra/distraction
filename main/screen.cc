@@ -1644,9 +1644,7 @@ void Screen::compose(const plus_font::Font& font, uint8_t* pixels, const Snapsho
                     markdown(font, item, lines);
                 }
                 if (lines.empty() && !chat->starting()) {
-                    lines.emplace_back(!chat->older.empty() ? "No messages on this page." :
-                                       view->active ? "Waiting for a reply." : "No messages yet.");
-                    if (!chat->older.empty()) lines.emplace_back("Press up for earlier messages.");
+                    wrap(font,chat->emptyText(view->history,view->active),lines,Style::Body,{});
                 }
                 transcript.open((lines.size() + linesPerPage - 1) / linesPerPage, selected.op, *view);
                 auto mark = bookmarks.find(chat->instance.empty() ? chat->session.ref : chat->instance);

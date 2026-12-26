@@ -443,7 +443,7 @@ void Desk::openTranscript(const Reading& state,Operation op) {
         }
     }
     if (messages.blocks.empty())
-        messages.blocks.emplace_back().text=chat.older.empty() ? "No messages yet." : "No messages on this page.";
+        messages.blocks.emplace_back().text=chat.emptyText(state.history,state.active);
     auto format=newsType;
     format.smooth=false;
     transcriptLayout.compose(messages,format);

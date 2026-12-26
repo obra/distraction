@@ -6,6 +6,7 @@
 
 namespace evener {
 static std::function<void(const std::atomic<bool>*)> interrupt;
+static bool toolOnly=false;
 struct Subscription {
     const std::atomic<bool>* cancel;
 };
@@ -20,6 +21,10 @@ Json latestTurns(Subscription& subscription, const std::string& ref, const std::
     auto request = parse(params);
     auto latest = get(get(request.get(), "turnWindow"), "latest");
     assert(latest && latest->valueint == (ref == "test" ? 2 : 9));
+    if (toolOnly) return parse(R"({"window":{"servedTurns":2},"data":[
+        {"id":"B","items":[{"type":"userMessage","text":"second"}]},
+        {"id":"C","items":[{"type":"toolCall"}]},
+        {"id":"B","items":[{"type":"agentMessage","text":"second reply"}]}]})");
     return parse(R"({"window":{"servedTurns":4},"data":[
         {"id":"B","items":[{"type":"userMessage","text":"second"}]},
         {"id":"C","items":[{"type":"userMessage","text":"third"}]},
@@ -116,6 +121,11 @@ int main() {
     turn(Operation::Newer,"second","B");
     turn(Operation::Newer,"third","C");
     assert(!reader.view()->history);
+    toolOnly=true;
+    turn(Operation::Refresh,"second","B");
+    turn(Operation::Older,"first","");
+    turn(Operation::Newer,"second","B");
+    toolOnly=false;
     reader.submit({Operation::Back});
     reader.work(true,3);
     reader.submit({Operation::Open,"desk"});

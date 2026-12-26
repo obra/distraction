@@ -208,8 +208,7 @@ std::shared_ptr<Conversation> transcript(const cJSON* result, const Session& ses
     // budget cuts within the requested window.
     if (oldest != "turn_system" && (first != start || count(window, "withheldTurns") > 0))
         page->older = field(first, "id");
-    for (auto turn = first; turn; turn = turn->next) {
-        if (single && first != start && field(turn, "id") == oldest) continue;
+    auto append = [&](const cJSON* turn) {
         auto elision = get(turn, "elision");
         if (count(elision,"capWithheld") || count(elision,"truncatedBeyondCursorLimit") ||
             count(elision,"elidedBeyondCursorLimit")) page->partial = true;
@@ -222,6 +221,17 @@ std::shared_ptr<Conversation> transcript(const cJSON* result, const Session& ses
             if (cJSON_IsTrue(get(item,"truncated"))) text += "\n[Message shortened by Hub]";
             if (!text.empty()) page->messages.push_back({user, std::move(text)});
         }
+    };
+    for (auto turn = first; turn; turn = turn->next) {
+        if (single && first != start && field(turn, "id") == oldest) continue;
+        append(turn);
+    }
+    // A tool-only turn can displace the last exchange. Use the lookahead
+    // we already have and move the exclusive cursor past every fragment.
+    if (single && first != start && page->messages.empty() && oldest != "turn_system") {
+        for (auto turn = start; turn; turn = turn->next)
+            if (field(turn, "id") == oldest) append(turn);
+        page->older = oldest;
     }
     return page;
 }
