@@ -305,6 +305,43 @@ static void exercisePaper(uint16_t port,const std::string& root) {
         snapshot("a4-"+name);
     };
     preview("lead");
+    press({Key::Confirm});
+    selectRow(press,2); // Sections
+    auto sections=pixels;
+    Input transportRow{Key::Tap,450,590};
+    assert(!desk.input(transportRow));
+    std::string signal;
+    std::cin.ignore(1000,'\n'); // Skip both article ids on the token line.
+    std::cin>>signal;
+    assert(signal=="stalled");
+    assert(!desk.tick(2050) && desk.tick(2300));
+    desk.draw();
+    preview("section-loading");
+    auto sameList=[&] {
+        return std::equal(pixels.begin()+66*width/8,pixels.end(),sections.begin()+66*width/8);
+    };
+    assert(sameList() && pixels!=sections);
+    auto waiting=pixels;
+    assert(!desk.input(transportRow) && !desk.tick(2350));
+    press({Key::Tap,480,30}); // Cancel
+    assert(pixels==sections);
+    auto retry=[&] {
+        assert(!desk.input(transportRow));
+        auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds(2);
+        while (!desk.tick(2400)) {
+            assert(std::chrono::steady_clock::now()<deadline);
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+        desk.draw();
+    };
+    retry(); // Unavailable
+    assert(sameList() && pixels!=waiting && pixels!=sections);
+    retry();
+    assert(!sameList() && !desk.reading());
+    press({Key::Back});
+    assert(pixels==sections);
+    press({Key::Back});
+    assert(pixels==lead);
     press({Key::Tap,431,30});
     assert(!desk.reading() && sampleMatches(lead));
     preview("edition-type");

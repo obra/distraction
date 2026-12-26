@@ -177,6 +177,8 @@ Three boats are bringing books to the little libraries along the coast. The last
 	publisher := &railwayPublisher{}
 	var recentContinuations, batches, warmBatches atomic.Int32
 	var slow atomic.Bool
+	var sections atomic.Int32
+	stalled := make(chan struct{})
 	if !portable || os.Getenv("BOARD") != "x4" {
 		path := filepath.Join(filepath.Dir(os.Getenv("METALIO_TEST")), "..", "main", "generated", "railway.epub")
 		book, err := zip.OpenReader(path)
@@ -198,6 +200,21 @@ Three boats are bringing books to the little libraries along the coast. The last
 			Feeds: service.NewFeedService(s.db, nil, nil, nil), Tokens: s.tokens,
 		})
 		site = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if portable && strings.HasPrefix(r.URL.Path, "/api/offline/topics/") {
+				switch sections.Add(1) {
+				case 1:
+					close(stalled)
+					select {
+					case <-r.Context().Done():
+					case <-time.After(3 * time.Second):
+						t.Error("section request was not cancelled")
+					}
+					return
+				case 2:
+					w.WriteHeader(http.StatusServiceUnavailable)
+					return
+				}
+			}
 			if slow.Load() && r.URL.Path == "/api/offline/paper" {
 				time.Sleep(5100 * time.Millisecond)
 			}
@@ -254,6 +271,14 @@ Three boats are bringing books to the little libraries along the coast. The last
 	defer cmd.Process.Kill()
 	fmt.Fprintln(input, raw, first, second)
 	if portable {
+		if os.Getenv("BOARD") != "x4" {
+			select {
+			case <-stalled:
+				fmt.Fprintln(input, "stalled")
+			case <-time.After(10 * time.Second):
+				t.Fatal("expected an uncached section request")
+			}
+		}
 		input.Close()
 		if err = cmd.Wait(); err != nil {
 			t.Fatal(err)
