@@ -24,6 +24,8 @@ int count(const cJSON* object, const char* key) {
 
 Project projectRow(const cJSON* value) {
     Project project{field(value, "key"), field(value, "name"), {}, count(value, "session_count")};
+    project.working = count(value,"rollup_live");
+    project.attention = count(value,"rollup_attn");
     if (project.name.empty()) project.name = project.key;
     auto add = [&](std::string source, std::string cwd) {
         if (source.empty() || cwd.empty()) return;

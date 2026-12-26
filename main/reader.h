@@ -30,7 +30,7 @@ struct LaunchMenu {
 struct Project {
     std::string key, name;
     std::vector<ProjectTarget> targets;
-    int count = 0;
+    int count = 0, working = 0, attention = 0;
     bool operator==(const Project&) const = default;
 };
 

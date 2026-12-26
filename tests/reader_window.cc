@@ -29,6 +29,11 @@ Json latestTurns(Subscription& subscription, const std::string& ref, const std::
 
 Json Wire::call(const Hub&, const std::string& method, const std::string& params,
                 std::shared_ptr<Subscription>* watch, Json*, bool*, const std::atomic<bool>* cancel) const {
+    if (method == "evener/navigation/read" && field(parse(params).get(), "resource") == "catalog")
+        return parse(R"({"data":{"metadata":{"offset":0,"remaining":0},
+            "containers":[{"owner":{"kind":"resource_root"},"children":["project"]}],
+            "entities":[{"key":"project","value":{"key":"sailing","name":"Sailing","session_count":11,
+                         "rollup_live":3,"rollup_attn":2}}]}})");
     if (method == "evener/navigation/read") return parse(R"({"data":{
         "metadata":{"offset":0,"remaining":0},
         "containers":[{"owner":{"kind":"resource_root"},"children":["session","local"]}],
@@ -62,6 +67,13 @@ int main() {
     Reader reader(wire,nullptr,nullptr);
     reader.start(wire.liveHub);
     reader.work(true,0);
+    reader.submit({Operation::Projects});
+    reader.work(true,1);
+    auto projects=reader.view()->projects;
+    assert(projects.size()==1 && projects.front().count==11);
+    assert(projects.front().working==3 && projects.front().attention==2);
+    reader.submit({Operation::Live});
+    reader.work(true,2);
     auto turn = [&](Operation op, const std::string& prompt, const std::string& older) {
         reader.submit({op,"test"});
         reader.work(true,1);

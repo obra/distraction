@@ -887,7 +887,12 @@ static void setupOnThePanel() {
     reading->projects = {{"one", "Evener", {{"local","/Books/Evener"}}, 6},
                          {"two", "Evener", {{"local","/Archive/Evener"}}, 6}};
     reading->more = false;
+    draw();
+    auto inactive = pixels;
+    reading->projects[0].working = 3;
+    reading->projects[0].attention = 1;
     preview("projects");
+    assert(pixels!=inactive);
     auto beforeMove = pixels;
     reading->projects[1].targets[0].cwd = "/Library/Evener";
     draw();

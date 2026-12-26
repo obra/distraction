@@ -115,15 +115,18 @@ struct SessionList {
             if (catalog) nav::chevron(surface,right-16,y+h/2-title/3,true);
             else text(face, right-w, baseline, status, w);
             text(Serif(title,true), margin, y+h/2, name, span-(catalog ? 30 : 0));
-            text(Sans(label), margin, y+3*h/4, preview, span);
+            text(Sans(label,catalog && highlight), margin, y+3*h/4, preview, span);
             if (state.busy && request.op == Op::Open && request.ref == opening)
                 surface.fill(8, y+12, 6, h-24);
             target(0, y, width, h, std::move(request));
         };
-        for (const auto& item : state.projects)
-            row(projectLocation(item), "", item.name,
-                std::to_string(item.count)+(item.count == 1 ? " session" : " sessions"),
-                false, {Op::Project, item.key});
+        for (const auto& item : state.projects) {
+            std::string summary;
+            if (item.attention) summary = std::to_string(item.attention)+(item.attention==1 ? " needs you" : " need you")+"  /  ";
+            if (item.working) summary += std::to_string(item.working)+" working  /  ";
+            summary += std::to_string(item.count)+(item.count==1 ? " session" : " sessions");
+            row(projectLocation(item), "", item.name, summary, item.attention>0, {Op::Project, item.key});
+        }
         for (const auto& item : state.sessions) {
             bool draft = drafts && drafts->contains(item.ref);
             bool attention = !item.offline && (item.group == Op::Attention || !item.reason.empty());
