@@ -750,7 +750,7 @@ void drawBrief(Panel& p, const Issue& issue, const SectionIndex::Brief& brief, i
 
 void composeArticle(Panel& p, EditionLayout& layout, const books::Format& f, const std::string& key,
                     const std::string& title, const std::string& text, const Section* section,
-                    size_t& page, size_t& returnOffset, int imageHeight) {
+                    size_t& page, ArticlePosition& origin, int imageHeight) {
     bool same = layout.key == key;
     if (same && layout.format == f && layout.imageHeight==imageHeight) {
         if (page != layout.shown && page < layout.starts.size()) {
@@ -761,8 +761,8 @@ void composeArticle(Panel& p, EditionLayout& layout, const books::Format& f, con
     }
     // Anchor the first visible byte across repeated size changes and trips
     // through a linked source. A page number has no meaning after reflow.
-    size_t anchor = same ? layout.anchor : section ? returnOffset : 0;
-    if (!same && section) returnOffset = 0;
+    size_t anchor = same ? layout.anchor : section && key==origin.key ? origin.offset : 0;
+    if (!same && section) origin = {};
     layout = {};
     layout.key = key;
     layout.format = f;
@@ -833,7 +833,7 @@ void drawArticle(Panel& p, const EditionLayout& layout, const Section* section, 
 }
 
 void editionPage(Panel& p, const Issue& issue, bool online, SectionIndex& index, EditionLayout& layout,
-                 size_t& page, size_t& pages, size_t& returnOffset, const books::Format& f,
+                 size_t& page, size_t& pages, ArticlePosition& origin, const books::Format& f,
                  bool& editing, bool pageOptions, bool& menu, bool readOnly) {
     bool readable = issue.paired && !issue.storage &&
                     (issue.article || (issue.front && issue.contents==News::None && issue.brief()));
@@ -856,7 +856,7 @@ void editionPage(Panel& p, const Issue& issue, bool online, SectionIndex& index,
     }
     if (!issue.paired) {
         layout = {};
-        returnOffset = 0;
+        origin = {};
     }
     if (readable) {
         const Section* section = issue.article ? nullptr : issue.brief();
@@ -864,14 +864,15 @@ void editionPage(Panel& p, const Issue& issue, bool online, SectionIndex& index,
             const auto& article = *issue.article;
             const auto key = "article/"+article.id+"/"+article.title+"/"+
                              std::to_string(std::hash<std::string>{}(article.text));
-            if (issue.front && issue.contents!=News::Topic && layout.key != key) returnOffset = layout.anchor;
-            composeArticle(p,layout,f,key,article.title,article.text,nullptr,page,returnOffset,imageHeight);
+            if (issue.front && issue.contents!=News::Topic && layout.key.starts_with("paper/"))
+                origin = {layout.key,layout.anchor};
+            composeArticle(p,layout,f,key,article.title,article.text,nullptr,page,origin,imageHeight);
         } else {
             auto key = "paper/"+issue.paper->date+"/"+std::to_string(issue.section)+"/"+section->title+
                        "/"+section->kind+"/"+std::to_string(section->credits.size())+
                        "/"+std::to_string(std::hash<std::string>{}(section->text));
             bool last = issue.endOfLead && layout.key.empty();
-            composeArticle(p,layout,f,key,section->title,section->text,section,page,returnOffset,imageHeight);
+            composeArticle(p,layout,f,key,section->title,section->text,section,page,origin,imageHeight);
             if (last && !layout.positions.empty()) {
                 page = layout.shown = layout.starts.size()-1;
                 layout.anchor = layout.positions[layout.starts[page]].offset;
@@ -987,10 +988,14 @@ void editionPage(Panel& p, const Issue& issue, bool online, SectionIndex& index,
                 p.type(Label(),464,readingFooter+49,"Next  >",204,true);
                 p.controls.push_back({444,readingFooter,240,80,Action::PageNext,{}});
             };
+            if (page) {
+                p.type(Label(),20,readingFooter+49,"Previous",204,true);
+                p.controls.push_back({0,readingFooter,220,80,Action::PageBack,{}});
+            }
             if (single || (issue.topic && !issue.article)) {
-                if (single) {
+                if (page==0 && single) {
                     if (issue.article->read) p.type(Label(),20,readingFooter+49,"Read",190);
-                } else p.type(Label(),20,readingFooter+49,coverage(*section),218);
+                } else if (!page) p.type(Label(),20,readingFooter+49,coverage(*section),218);
                 auto next = issue.section+1;
                 if (more) nextPage();
                 else if (next<issue.topic->sections.size() || (online && !issue.topic->next.empty()))
@@ -999,16 +1004,18 @@ void editionPage(Panel& p, const Issue& issue, bool online, SectionIndex& index,
                 else link(single ? News::Back : News::TopicBack,"End  /  List",444,readingFooter,240);
             } else if (issue.article) {
                 const auto& article = *issue.article;
-                if (article.saved) p.type(Label(),20,readingFooter+49,"Saved",190);
+                if (!page && article.saved) p.type(Label(),20,readingFooter+49,"Saved",190);
                 if (more) nextPage();
                 else link(News::Back,issue.front ? "Back to story" : "Back to list",438,readingFooter,246);
             } else {
                 const auto& paper = *issue.publication();
                 const auto next = issue.section+1;
-                if (lead && more) link(News::Topics,"Sections",0,readingFooter,220);
-                else if (issue.local && section->credits.empty() && !section->sources.empty())
-                    link(News::Sources,"Sources",0,readingFooter,220);
-                else if (section->count) p.type(Label(),20,readingFooter+49,coverage(*section),218);
+                if (!page) {
+                    if (lead && more) link(News::Topics,"Sections",0,readingFooter,220);
+                    else if (issue.local && section->credits.empty() && !section->sources.empty())
+                        link(News::Sources,"Sources",0,readingFooter,220);
+                    else if (section->count) p.type(Label(),20,readingFooter+49,coverage(*section),218);
+                }
                 if (more) nextPage();
                 else if (next<paper.sections.size() && paper.sections[next].kind=="topic") {
                     link(News::Topics,"Sections  >",444,readingFooter,240);
@@ -1061,7 +1068,7 @@ void editionPage(Panel& p, const Issue& issue, bool online, SectionIndex& index,
     }
     // Toggling back to the same story reuses its page and byte anchor.
     if (!issue.topic && !sources) layout = {};
-    returnOffset = 0;
+    origin = {};
     if (issue.front) {
         if (!issue.paper || issue.paper->sections.empty()) {
             p.type(Title(),36,436,"Front page",612,true);
@@ -1430,7 +1437,7 @@ void Screen::compose(const plus_font::Font& font, uint8_t* pixels, const Snapsho
         return;
     }
     if (page == Page::Edition && state.issue) {
-        editionPage(panel, *state.issue, online, sections, article, articlePage, articlePages, storyOffset,
+        editionPage(panel, *state.issue, online, sections, article, articlePage, articlePages, sourceOrigin,
                     editionStyle, editingEdition, pageOptions, editionMenu, state.readOnly);
         return;
     }
@@ -1654,8 +1661,14 @@ void Screen::compose(const plus_font::Font& font, uint8_t* pixels, const Snapsho
                 return;
             }
             paging = !view->busy && !chat->starting();
-            if (state.readOnly) panel.type(Label(), 36, 1084, notice.empty() ? "Read-only" : notice);
-            else if (ui && notice.empty()) {
+            if (state.readOnly) {
+                auto counter=std::to_string(leaf+1)+" / "+std::to_string(leaves);
+                panel.type(Label(),36,1084,notice.empty() ? counter : notice,612,true);
+                if (paging && transcript.previous()) setting(panel,Action::PageBack,"Earlier",12,1122,210);
+                panel.link(Operation::Refresh,view->updates ? "New reply" : "Latest",232,1122,220,view->updates);
+                if (paging && transcript.next()) setting(panel,Action::PageNext,"Next  >",462,1122,210);
+                return;
+            } else if (ui && notice.empty()) {
                 panel.button(Action::Compose, "Write", 36, 1046, 195, 72);
                 panel.button(Action::Talk, "Hold to talk", 242, 1046, 243, 72);
                 panel.type(Label(), 492, 1092, view->active ? "Active" : "Ready", 156, true);
@@ -1925,7 +1938,8 @@ Action Screen::touch(int x, int y, Profile& request) {
                 else editionStyle = books::adjusted(editionStyle,b.book,true);
                 break;
             case Action::Edition: openEdition(); break;
-            case Action::PageNext: if (editionVisible() && articlePage+1 < articlePages) ++articlePage; break;
+            case Action::PageBack: return scroll(1);
+            case Action::PageNext: return scroll(-1);
             case Action::News: editionMenu = false; newsRequest = b.news; break;
             case Action::Settings:
                 if (page == Page::Home || page == Page::Status) settingsReturn = page;

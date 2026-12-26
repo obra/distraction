@@ -41,7 +41,7 @@ struct ReadingPage {
                 target(bounds,op,0);
             };
             button(view.canReturn ? Op::Return : Op::Shelf,0,left,view.canReturn ? "< Return" : "< Library");
-            label({left,0,mark-left,header},notice.empty() ? (view.page ? view.chapter : view.title) : notice,false);
+            label({left,0,mark-left,header},notice.empty() ? (view.page || view.section ? view.chapter : view.title) : notice,false);
             button(Op::ToggleMark,mark,type,"");
             int x = (mark+type)/2-12;
             panel.fill(x,16,24,view.marked ? 23 : 3);
@@ -71,7 +71,13 @@ struct ReadingPage {
             if (view.next) turn(Op::Next,width-edge,"Next >");
             label(number,std::to_string(view.page+1)+" / "+std::to_string(view.pages),false);
             panel.fill(18,footer+2,width-36,1);
-            if (view.pages) panel.fill(18,footer,(width-36)*(view.page+1)/view.pages,5);
+            // Chapters reflow independently. Weight spine items equally so a
+            // chapter transition never resets the progress line.
+            if (view.pages && view.sections) {
+                uint64_t position = uint64_t(view.section)*view.pages+view.page+1;
+                uint64_t total = uint64_t(view.sections)*view.pages;
+                panel.fill(18,footer,std::max<int>(1,(width-36)*position/total),5);
+            }
         }
         auto regions = [&](const std::vector<Hit>& hits, Op op, int pad) {
             for (size_t i=0; i<hits.size(); ++i) {

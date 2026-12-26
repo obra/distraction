@@ -263,6 +263,20 @@ static void setupOnThePanel() {
     screen.display.night = 0;
     shelf->mode = books::Mode::Reading;
     draw();
+    // The chapter counter can reset but the book progress line cannot.
+    auto widthRead = [&] {
+        draw();
+        int x=18;
+        while (x<666 && pixels[1152*Screen::stride+x/8] & (128>>(x%8))) ++x;
+        return x-18;
+    };
+    shelf->page=1;
+    int endOfFirst=widthRead();
+    shelf->section=1;
+    shelf->page=0;
+    assert(endOfFirst>0 && widthRead()>endOfFirst);
+    shelf->section=0;
+    draw();
     assert(screen.scroll(-1) == Action::Book && screen.book().op == books::Op::Next);
     assert(screen.scroll(1) == Action::None);
     assert(screen.touch(526,550,request) == Action::Book && screen.book().op == books::Op::Follow);
@@ -498,6 +512,39 @@ static void setupOnThePanel() {
     paper->front = false;
     paper->contents = News::None;
     pageArticle();
+    assert(tap(Action::EditionMenu)==Action::EditionMenu);
+    // A source remembers the originating report only. Selecting Paper
+    // directly from a citation must start at the top of the lead.
+    auto daily=std::make_shared<Paper>();
+    auto& lead=daily->sections.emplace_back();
+    lead.kind="lead";
+    lead.title="Morning edition";
+    lead.text=article->text+article->text;
+    daily->sections.push_back(lead);
+    daily->sections[1].kind="story";
+    paper->paper=daily;
+    paper->front=true;
+    paper->section=1;
+    paper->article.reset();
+    draw();
+    assert(screen.scroll(-1)==Action::PageNext);
+    draw();
+    auto beforeSource=pixels;
+    paper->article=article;
+    draw();
+    paper->article.reset();
+    draw();
+    assert(pixels==beforeSource);
+    assert(screen.touch(92,1170,request)==Action::PageBack);
+    assert(screen.scroll(-1)==Action::PageNext);
+    draw();
+    paper->article=article;
+    draw();
+    paper->article.reset();
+    paper->section=0;
+    draw();
+    assert(screen.scroll(1)!=Action::PageBack);
+    assert(tap(Action::EditionMenu)==Action::EditionMenu);
     assert(tap(Action::Home) == Action::Home);
     state = {};
     screen = {};
@@ -888,6 +935,9 @@ Then compare the stored profile on a cold boot.)"}};
         assert(button.action != Action::Compose && button.action != Action::Talk);
         assert(button.action != Action::Send && button.action != Action::ResumeDraft);
     }
+    assert(screen.touch(90,1160,request)==Action::PageBack);
+    draw();
+    assert(screen.touch(590,1160,request)==Action::PageNext);
     state.desktop = nullptr;
     state.readOnly = false;
     assert(screen.conversationVisible());

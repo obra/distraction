@@ -91,6 +91,11 @@ struct SectionIndex {
     std::vector<std::vector<Brief>> pages;
 };
 
+struct ArticlePosition {
+    std::string key;
+    size_t offset = 0;
+};
+
 struct EditionLayout {
     struct Position {
         uint32_t offset;
@@ -168,7 +173,8 @@ private:
     bool hasHome = false;
     EditionLayout article;
     SectionIndex sections;
-    size_t articlePage = 0, articlePages = 0, storyOffset = 0;
+    size_t articlePage = 0, articlePages = 0;
+    ArticlePosition sourceOrigin;
     Request selected;
     std::string bookmarkHub;
     std::shared_ptr<const Conversation> displayed;
