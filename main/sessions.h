@@ -8,17 +8,21 @@ namespace evener {
 
 // Show the checkout's parent rather than repeating the project name. A
 // repository may also have checkouts on several other machines.
-inline std::string projectLocation(const Project& project) {
+inline std::string projectLocation(const Project& project, const std::string& host = {}) {
     if (project.targets.empty()) return {};
-    const auto& target = project.targets.front();
-    auto folder = target.cwd;
-    auto slash = folder.rfind('/');
-    if (slash != folder.npos && folder.substr(slash+1) == project.name)
-        folder.resize(std::max<size_t>(1, slash));
-    auto parent = folder.size() > 1 ? folder.substr(folder.rfind('/')+1) : folder;
-    auto location = target.source;
+    auto target = std::find_if(project.targets.begin(), project.targets.end(),
+                               [&](const ProjectTarget& t){ return host.empty() || host == t.source; });
+    if (target == project.targets.end()) return host;
+    const auto& path = target->cwd;
+    auto slash = path.rfind('/');
+    auto parent = path;
+    if (slash != path.npos && slash > 0) {
+        parent = path.substr(path.rfind('/', slash-1)+1);
+        if (path.substr(slash+1) == project.name) parent.resize(parent.rfind('/'));
+    }
+    auto location = target->source;
     if (!parent.empty()) location += "  /  " + parent;
-    if (project.targets.size() > 1) location += "  +" + std::to_string(project.targets.size()-1);
+    if (host.empty() && project.targets.size() > 1) location += "  +" + std::to_string(project.targets.size()-1);
     return location;
 }
 
@@ -111,15 +115,18 @@ struct SessionList {
             row(projectLocation(item), ">", item.name,
                 std::to_string(item.count)+(item.count == 1 ? " session" : " sessions"),
                 false, {Op::Project, item.key});
-        auto location = projectLocation(state.project);
         for (const auto& item : state.sessions) {
             bool draft = drafts && drafts->contains(item.ref);
             bool attention = item.group == Op::Attention || !item.reason.empty();
             std::string status = !item.reason.empty() ? item.reason : attention ? "Needs you" :
                                  item.group == Op::Working ? "Working" : item.group == Op::Waiting ? "Waiting" : "Idle";
             if (draft) status = attention ? "Draft / "+status : "Draft";
-            row(location.empty() ? item.project : location, status, item.title, item.preview,
-                draft || attention, {Op::Open, item.ref});
+            auto detail = projectLocation(state.project, item.host);
+            if (detail.empty()) {
+                detail = item.project;
+                if (!item.host.empty() && item.host != "local") detail += "  /  "+item.host;
+            }
+            row(detail, status, item.title, item.preview, draft || attention, {Op::Open, item.ref});
         }
         if (!index && notice.empty()) {
             auto empty = catalog ? "No projects" : state.section == Op::Attention ? "Nothing needs you" : "No sessions";
@@ -127,10 +134,11 @@ struct SessionList {
         }
         if (!notice.empty()) text(Sans(label), margin, footer-9, notice, span);
         surface.fill(margin, footer, span, 3);
-        if (state.offset) control(0, footer, third, "< Previous", Op::Previous, -1);
-        else if (home) control(0, footer, third, "< Home", Op::None, -1);
-        control(third, footer, width-2*third, "Refresh", Op::Refresh);
-        if (state.more) control(width-third, footer, third, "Next  >", Op::Next, 1);
+        const int slot = home && state.offset ? width/4 : third;
+        if (home) control(0, footer, slot, "< Home", Op::None, -1);
+        if (state.offset) control(width-3*slot, footer, slot, "< Prev", Op::Previous, home ? 0 : -1);
+        control(width-2*slot, footer, slot, "Refresh", Op::Refresh);
+        if (state.more) control(width-slot, footer, slot, "Next  >", Op::Next, 1);
     }
 };
 }
