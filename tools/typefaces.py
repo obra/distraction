@@ -109,6 +109,30 @@ def array(out, name, data):
     out.write("};\n")
 
 
+def trim_glyph(glyph):
+    cp, width, _, x, y, advance, mask = glyph
+    if not any(mask):
+        return glyph
+    # NTF rows are continuous, with padding only at the end of the glyph.
+    bits = "".join(f"{byte:08b}" for byte in mask)
+    top = bits.index("1") // width
+    bottom = bits.rindex("1") // width + 1
+    rows = [bits[i*width:(i+1)*width] for i in range(top, bottom)]
+    left = min(row.index("1") for row in rows if "1" in row)
+    right = max(row.rindex("1") for row in rows if "1" in row) + 1
+    # Rows starting on half-byte boundaries give zlib more repeated bytes.
+    # Retain up to three blank columns within the original bounds.
+    cropped = right - left
+    aligned = (cropped + 3) // 4 * 4
+    if aligned <= width:
+        cropped = aligned
+        left = min(left, width - cropped)
+    bits = "".join(row[left:left+cropped] for row in rows)
+    size = (len(bits) + 7) // 8
+    mask = int(bits.ljust(size * 8, "0"), 2).to_bytes(size, "big")
+    return cp, cropped, len(rows), x + left, y + top, advance, mask
+
+
 def packed_array(out, name, data, bitmap=False):
     on_card = a4 and name in ("JapaneseData", "BodyData")
     if on_card:
@@ -117,7 +141,9 @@ def packed_array(out, name, data, bitmap=False):
     # have similar dimensions and consecutive bitmap offsets.
     end = 0
     if bitmap:
-        _, glyphs = decode(data)
+        spec, glyphs = decode(data)
+        if a4 and not on_card:
+            data = encode(spec, [trim_glyph(g) for g in glyphs])
         end = 64 + 20 * len(glyphs)
         delta = bytes((a - b) % 256 for a, b in zip(data[84:end], data[64:end-20]))
         data = data[:84] + delta + data[end:]
