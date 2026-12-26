@@ -21,6 +21,13 @@ static void enterBooks(evener::Screen& screen) {
     assert(false);
 }
 
+static void snapshot(const char* name,const std::vector<uint8_t>& pixels) {
+    std::ofstream file(std::string("build-host/")+name+".pbm",std::ios::binary);
+    file << "P4\n684 1216\n";
+    file.write(reinterpret_cast<const char*>(pixels.data()),pixels.size());
+    assert(file.good());
+}
+
 static void receiveControls(View shelf) {
     using namespace evener;
     Screen screen;
@@ -31,11 +38,7 @@ static void receiveControls(View shelf) {
     auto draw = [&](const char* preview) {
         state.books = std::make_shared<View>(shelf);
         screen.draw(font, pixels.data(), state);
-        if (preview) {
-            std::ofstream file(std::string("build-host/")+preview+".pbm",std::ios::binary);
-            file << "P4\n684 1216\n";
-            file.write(reinterpret_cast<const char*>(pixels.data()),pixels.size());
-        }
+        if (preview) snapshot(preview,pixels);
     };
     auto tap = [&](int x, int y, Action action, Op op) {
         Profile profile;
@@ -102,6 +105,7 @@ static void panelTurns(const View& first, const View& next, const View& marked) 
     auto preview = first;
     preview.mode = Mode::Type;
     assert(check(preview));
+    snapshot("book-opening-type",pixels);
     auto sample = pixels.begin()+121*Screen::stride;
     auto end = sample+165*Screen::stride;
     assert(std::any_of(sample,end,[](uint8_t byte) { return byte != 0; }));
