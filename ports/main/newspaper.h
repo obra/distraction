@@ -28,6 +28,8 @@ struct Newspaper {
     size_t preparedPage = 0;
     void prepare();
     bool turn(bool next);
+    bool turn(pocketboard::PageTurns turns,const evener::Issue& issue);
+    void reflow(const books::Format& type);
     std::shared_ptr<books::Sheet> sheet(const books::Format& type);
 
     static bool visible(const evener::Issue& issue);

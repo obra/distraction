@@ -36,6 +36,7 @@ public:
     void draw();
     bool reading();
 #if FREEINK_DEVICE_EEGO_A4
+    bool paging();
     void prepareTurn(bool textOnly=false);
     void refresh(bool full);
     void reportState();
@@ -91,7 +92,7 @@ private:
 #if FREEINK_DEVICE_X4
     void openBook(std::string path);
 #else
-    void bookAction(books::Op action, size_t index = 0);
+    void bookAction(books::Op action, size_t index = 0, std::span<const bool> turns = {});
     bool bookList() const;
     bool bookMore(bool forward);
     void bookMenu();

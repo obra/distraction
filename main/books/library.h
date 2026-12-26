@@ -1,6 +1,7 @@
 #pragma once
 #include "layout.h"
 #include "../transfer.h"
+#include <span>
 
 namespace books {
 enum class Op { None, Sample, Shelf, Select, Previous, Next, Read, Menu, Contents, Marks, ToggleMark,
@@ -85,7 +86,7 @@ struct View {
 class Library {
 public:
     View catalog(std::string root, const std::string& saved, Format format = {}, bool fullPage = false);
-    View act(Request request);
+    View act(Request request, std::span<const bool> turns = {});
     void prepare(bool textOnly = false);
     void received(const std::string& file);
     bool cached() const { return hit; }
@@ -124,7 +125,8 @@ private:
     void typesetting();
     void list(Mode mode, size_t offset = 0);
     void open(const std::string& path);
-    void move(Location at, bool end = false);
+    bool loadChapter(size_t section);
+    void move(Location at);
     void follow(const std::string& path);
     void display(size_t page);
     CachedPage& pageImage(size_t page);

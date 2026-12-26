@@ -928,8 +928,30 @@ bool Desk::turn(bool forward) {
     return true;
 }
 
+#if FREEINK_DEVICE_EEGO_A4
+bool Desk::paging() {
+    if (view==View::Books) return reading() && bookView.mode==books::Mode::Reading && bookView.sheet;
+    return view==View::Edition && reading() && !edition->loadingSection() && Newspaper::visible(*edition->view());
+}
+#endif
+
 bool Desk::input(Input input) {
 #if FREEINK_DEVICE_EEGO_A4
+    if (input.turns.count) {
+        if (!paging() || input.turns.count>PageTurns::capacity) return false;
+        if (input.turns.count>1) {
+            bool changed;
+            if (view==View::Books) {
+                bool steps[PageTurns::capacity];
+                for (unsigned i=0;i<input.turns.count;++i) steps[i]=input.turns.forward(i);
+                size_t section=bookView.section, page=bookView.page;
+                bookAction(steps[0] ? books::Op::Next : books::Op::Previous,0,{steps,input.turns.count});
+                changed=view!=View::Books || section!=bookView.section || page!=bookView.page;
+            } else changed=newspaper.turn(input.turns,*edition->view());
+            if (changed) revealed={};
+            return changed;
+        }
+    }
     if (view==View::Edition && edition && edition->loadingSection()) {
         if (input.key==Key::Power) { sleep(); return true; }
         bool cancel=newspaper.loading && input.key==Key::Tap && newspaper.cancel.contains(input);

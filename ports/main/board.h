@@ -4,16 +4,21 @@
 namespace pocketboard {
 enum class Key { None, Up, Down, Left, Right, Confirm, Back, Power, Tap, Slide, Release };
 
+#if !FREEINK_DEVICE_X4
 struct PageTurns {
+    static constexpr unsigned capacity=32;
     uint32_t directions=0;
     unsigned count=0;
     bool forward(unsigned i) const { return directions & (1u<<i); }
 };
+#endif
 
 struct Input {
     Key key = Key::None;
     int x = 0, y = 0;
+#if !FREEINK_DEVICE_X4
     PageTurns turns{};
+#endif
 };
 
 bool begin();

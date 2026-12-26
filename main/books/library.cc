@@ -296,30 +296,35 @@ size_t Library::adjacent(bool forward) const {
     return view.sections;
 }
 
-void Library::move(Location at, bool end) {
-    if (at.section >= view.sections) return;
-    if (view.section != at.section) {
+bool Library::loadChapter(size_t section) {
+    if (section >= view.sections) return false;
+    if (view.section != section) {
         cache.clear();
         view.sheet.reset();
         view.panel.reset();
         chapter = {};
-        chapter = book->chapter(at.section);
-        view.chapter = book->spine[at.section].label;
-        view.section = at.section;
+        chapter = book->chapter(section);
+        view.chapter = book->spine[section].label;
+        view.section = section;
         if (!chapter.error.empty() || chapter.blocks.empty()) {
             auto message = chapter.error.empty() ? "This section contains no text." : chapter.error;
             chapter.blocks.clear();
             chapter.blocks.emplace_back().text = message;
         }
-        layout.compose(chapter,view.format,at.section,book.get(),root);
+        layout.compose(chapter,view.format,section,book.get(),root);
         view.fontReady = layout.fontReady();
     }
     if (layout.pages.empty()) {
         view.error = "Empty chapter";
-        return;
+        return false;
     }
-    display(end ? layout.pages.size()-1 : layout.pageAt(at));
-    if (!end && at >= layout.pages.front().start && at.block < chapter.blocks.size())
+    return true;
+}
+
+void Library::move(Location at) {
+    if (!loadChapter(at.section)) return;
+    display(layout.pageAt(at));
+    if (at >= layout.pages.front().start && at.block < chapter.blocks.size())
         recent.front().at = at;
 }
 
@@ -416,7 +421,7 @@ void Library::reflow(Format format) {
     if (picker) typesetting();
 }
 
-View Library::act(Request request) {
+View Library::act(Request request, std::span<const bool> turns) {
     hit = false;
     view.error.clear();
     const auto op = request.op;
@@ -445,12 +450,26 @@ View Library::act(Request request) {
             else reflow(format);
         } else if (view.mode == Mode::Contents) follow(book->contents[i].path);
         else if (view.mode == Mode::Marks) move(recent.front().marks[i]);
+    } else if (view.mode == Mode::Reading && (op == Op::Next || op == Op::Previous)) {
+        bool single = op == Op::Next;
+        if (turns.empty()) turns = {&single,1};
+        // Crossing chapters needs layout to count pages. Only the destination
+        // needs a rendered sheet, even when the reader reverses direction.
+        size_t page = view.page;
+        size_t section = view.section;
+        for (bool forward : turns) {
+            if (forward && page+1 < layout.pages.size()) ++page;
+            else if (!forward && page) --page;
+            else {
+                size_t next = adjacent(forward);
+                if (next == view.sections) continue;
+                if (!loadChapter(next)) return view;
+                page = forward ? 0 : layout.pages.size()-1;
+            }
+        }
+        if (section != view.section || page != view.page || !view.sheet) display(page);
     } else if ((op == Op::Next && view.next) || (op == Op::Previous && view.previous)) {
-        bool forward = op == Op::Next;
-        if (view.mode != Mode::Reading) list(view.mode,forward ? view.offset+perPage : view.offset-perPage);
-        else if (forward && view.page+1 == view.pages) move({adjacent(true)});
-        else if (!forward && !view.page) move({adjacent(false)},true);
-        else display(forward ? view.page+1 : view.page-1);
+        list(view.mode,op == Op::Next ? view.offset+perPage : view.offset-perPage);
     } else if (book) {
         if (op == Op::Type) typesetting();
         if (op == Op::Fonts) {

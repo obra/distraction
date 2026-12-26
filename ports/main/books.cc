@@ -20,7 +20,7 @@ void Desk::bookmark() {
         note="Could not save reading progress.";
 }
 
-void Desk::bookAction(Op action,size_t index) {
+void Desk::bookAction(Op action,size_t index,std::span<const bool> turns) {
     try {
         if (action==Op::Shelf) {
             // Release the previous chapter, glyph cache and open card file
@@ -28,7 +28,7 @@ void Desk::bookAction(Op action,size_t index) {
             bookView={};
             book={};
             bookView=book.catalog(card() ? root : "",load("books"),bookType,immersive);
-        } else bookView=book.act({action,index});
+        } else bookView=book.act({action,index},turns);
         note=bookView.error;
         if (bookView.mode!=Mode::Type) focus=0;
         if (bookView.mode==Mode::Reading) {

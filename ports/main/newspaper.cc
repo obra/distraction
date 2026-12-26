@@ -297,15 +297,35 @@ void Newspaper::prepare() {
     }
 }
 
-std::shared_ptr<books::Sheet> Newspaper::sheet(const books::Format& type) {
+bool Newspaper::turn(pocketboard::PageTurns turns,const Issue& issue) {
+    auto first=anchor;
+    for (unsigned i=0;i<turns.count;++i) {
+        auto part=anchor.section;
+        if (!turn(turns.forward(i)) || part==anchor.section) continue;
+        // Resolve the next block's pagination before consuming another key.
+        // A burst ends at the story boundary and never selects a menu item.
+        layout.pages.clear();
+        compose(chapter,issue,parts[anchor.section],parts[anchor.section+1]);
+        reflow(format);
+        if (layout.pages.empty()) break;
+    }
+    return first!=anchor;
+}
+
+void Newspaper::reflow(const books::Format& type) {
     if (layout.pages.empty() || format!=type) {
         prepared.reset();
         format=type;
         layout.compose(chapter,format,anchor.section,nullptr,{},anchor.section ? 0 : imageHeight);
-        if (layout.pages.empty()) return {};
+        if (layout.pages.empty()) return;
         page=layout.pageAt(anchor);
         if (anchor.block==SIZE_MAX) anchor=layout.pages[page].start;
     }
+}
+
+std::shared_ptr<books::Sheet> Newspaper::sheet(const books::Format& type) {
+    reflow(type);
+    if (layout.pages.empty()) return {};
     if (prepared && preparedPage==page) return std::move(prepared);
     books::Publication book;
     return layout.render(book,chapter,page);

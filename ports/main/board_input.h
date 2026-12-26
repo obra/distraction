@@ -71,6 +71,7 @@ public:
     }
 };
 
+#if !FREEINK_DEVICE_X4
 // Preserve direction changes at page boundaries. One word holds at least
 // a second of presses even at the debounce limit. Ignore overflow until drain.
 class PageKeys {
@@ -83,7 +84,7 @@ public:
         auto event=press.update(key,now);
         if (event!=Key::Up && event!=Key::Down) return;
         auto& turns=pending.turns;
-        if (turns.count==32) return;
+        if (turns.count==PageTurns::capacity) return;
         if (!turns.count) pending.key=event;
         if (event==Key::Down) turns.directions|=1u<<turns.count;
         ++turns.count;
@@ -100,6 +101,7 @@ public:
         pending={};
     }
 };
+#endif
 
 // Wait for lift before committing a tap. An edge gesture owns the contact
 // until release even if the finger strays into a link or reverses direction.

@@ -1,4 +1,5 @@
 #include "desk.h"
+#include "board_input.h"
 #include "archive.h"
 #include <cassert>
 #include <fstream>
@@ -289,6 +290,13 @@ static void checkLongPaper() {
         assert(++turns<64 && newspaper.turn(true));
         draw();
     }
+    auto startOfPart=pixels;
+    assert(turns>=2 && newspaper.turn({0,2},issue));
+    draw();
+    assert(newspaper.anchor.section==0 && pixels!=startOfPart);
+    assert(newspaper.turn({3,2},issue));
+    draw();
+    assert(newspaper.anchor.section==1 && pixels==startOfPart);
     for (;turns;--turns) {
         assert(newspaper.turn(false));
         draw();
@@ -634,7 +642,32 @@ static void exerciseBooks() {
     samePage();
     assert(!page.sheet->pictures.empty());
     auto first=pixels;
+    auto burst=[](Key direction,unsigned count) {
+        PageKeys keys;
+        for (unsigned t=0;t<60*count;t+=5)
+            keys.sample(t%60<30 ? direction : Key::None,t);
+        return keys.take();
+    };
+    assert(reader.paging() && !reader.input(burst(Key::Up,3)));
+    auto skip=burst(Key::Down,8);
+    press(skip);
+    for (int i=0;i<8;++i) page=source.act({Op::Next});
+    samePage();
+    press(burst(Key::Up,10));
+    assert(pixels==first);
+    for (int i=0;i<8;++i) page=source.act({Op::Previous});
+    PageKeys reverse;
+    for (unsigned t=0;t<120;t+=5)
+        reverse.sample(t%60>=30 ? Key::None : t<60 ? Key::Up : Key::Down,t);
+    press(reverse.take());
+    assert(pixels!=first);
+    press({Key::Up});
+    assert(pixels==first);
+    press({Key::Confirm});
+    assert(!reader.paging() && !reader.input(skip));
+    press({Key::Back});
     touch(page.sheet->pictures.front());
+    assert(!reader.paging() && !reader.input(skip));
     assert(pixels!=first && pixels==source.act({Op::Illustration}).sheet->ink);
     press({Key::Tap,width/2,height/2});
     assert(pixels==first);

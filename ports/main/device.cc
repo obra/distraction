@@ -245,6 +245,9 @@ extern "C" void app_main() {
 #endif
         if (input.key!=Key::None) dirty |= desk.input(input);
         dirty |= desk.tick(esp_timer_get_time()/1000);
+#if FREEINK_DEVICE_EEGO_A4
+        if (dirty || input.key!=Key::None) capturePages(desk.paging());
+#endif
         if (dirty) {
             desk.draw();
 #if FREEINK_DEVICE_EEGO_A4
@@ -259,7 +262,8 @@ extern "C" void app_main() {
             if (accepting) ESP_LOGI("Distraction","frame=%u",++frame);
 #endif
             if (desk.reading() && input.key!=Key::None)
-                ESP_LOGI("Distraction","state=turn draw=%lld total=%lld",drawn-start,finished-start);
+                ESP_LOGI("Distraction","state=turn draw=%lld total=%lld keys=%u",
+                         drawn-start,finished-start,input.turns.count);
 #else
             present(first);
 #endif
