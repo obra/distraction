@@ -239,10 +239,100 @@ inline NewsRequest afterStory(const Issue& issue,bool online) {
     return {kind=="article" ? News::Single : News::Section,next};
 }
 
-inline size_t resume(const Issue& issue) {
-    return issue.section>=issue.offset && issue.section<issue.offset+Issue::sectionRows ?
-           issue.section : issue.offset;
-}
+struct StoryRow {
+    static constexpr int lead=width==552 ? 28 : 35;
+    static constexpr int bodyLine=line-4;
+    static constexpr int padding=small/2;
+    size_t index;
+    std::string topic, byline;
+    std::vector<std::string> title, excerpt;
+    int titleLine, height;
+
+    StoryRow(const Section& story,size_t index,bool first,bool showTopic)
+        : index(index), topic(showTopic ? story.topic : ""),
+          byline(outlets(story,Sans(small))),
+          title(wrap(story.title,Serif(first ? lead : heading,true),2)),
+          excerpt(wrap(summary(story),Serif(small),3)), titleLine(first ? line+5 : line) {
+        height=2*padding+int(title.size())*titleLine+int(excerpt.size())*bodyLine;
+        if (!topic.empty()) height+=line;
+        if (!byline.empty()) height+=line;
+        height=std::max(height,2*line);
+    }
+
+    void extendLead(const Section& story,int space) {
+        if (excerpt.size()!=3 || space<bodyLine || !excerpt.back().ends_with("...")) return;
+        auto longer=wrap(summary(story),Serif(small),3+std::min(3,space/bodyLine));
+        height+=(int(longer.size())-int(excerpt.size()))*bodyLine;
+        excerpt=std::move(longer);
+    }
+
+    void draw(auto view,int y,bool first) const {
+        if (!first) view.rule(y);
+        int baseline=y+padding;
+        if (!topic.empty()) {
+            baseline+=line;
+            view.text(Sans(small,true),margin,baseline-padding,topic,column);
+        }
+        for (const auto& text:title) {
+            baseline+=titleLine;
+            view.text(Serif(first ? lead : heading,true),margin,baseline-padding,text,column);
+        }
+        for (const auto& text:excerpt) {
+            baseline+=bodyLine;
+            view.text(Serif(small),margin,baseline-padding+3,text,column);
+        }
+        if (!byline.empty()) view.text(Sans(small),margin,baseline+line-padding+3,byline,column);
+    }
+};
+
+// Retain only the current page's text. Page boundaries are cheap to keep
+// and let Back, the side keys and Full view use exactly the same geometry.
+struct StoryPages {
+    std::weak_ptr<const Paper> paper;
+    std::vector<size_t> indices, starts;
+    std::vector<StoryRow> rows;
+    size_t first=0, previous=0;
+
+    size_t end() const { return first+rows.size(); }
+    size_t resume(const Issue& issue) const {
+        return issue.section>=first && issue.section<end() ? issue.section : first;
+    }
+
+    void locate(const Issue& issue) {
+        const auto& publication=issue.topic ? issue.topic : issue.paper;
+        if (paper.lock()!=publication) {
+            paper=publication;
+            first=previous=0;
+            rows.clear();
+            starts={0};
+            indices.clear();
+            for (size_t i=0;i<publication->sections.size();++i)
+                if (issue.topic || publication->sections[i].kind=="story") indices.push_back(i);
+        }
+        if (indices.empty()) return;
+        size_t anchor=std::min(issue.offset,indices.size()-1);
+        if (first<=anchor && anchor<end()) return;
+        size_t page=std::upper_bound(starts.begin(),starts.end(),anchor)-starts.begin()-1;
+        const auto& items=publication->sections;
+        do {
+            first=starts[page];
+            previous=page ? starts[page-1] : 0;
+            rows.clear();
+            int remaining=footer-top;
+            for (size_t i=first;i<indices.size();++i) {
+                const auto& story=items[indices[i]];
+                bool group=!issue.topic && (i==first || items[indices[i-1]].topic!=story.topic);
+                StoryRow row(story,indices[i],i==first,group);
+                if (row.height>remaining && !rows.empty()) break;
+                remaining-=row.height;
+                rows.push_back(std::move(row));
+            }
+            // Give the lead spare lines only after the last whole item fits.
+            if (anchor<end()) rows.front().extendLead(items[indices[first]],remaining);
+            if (++page==starts.size() && end()<indices.size()) starts.push_back(end());
+        } while (anchor>=end());
+    }
+};
 
 // Both panels use the same coordinates for text and full-width row targets.
 // The adapters only paint a line, draw a rule and register a tap.
@@ -283,59 +373,44 @@ struct Pager {
     bool needsConnection=false;
 };
 
-inline Pager list(auto view,const Issue& issue,bool online) {
+inline Pager list(auto view,const Issue& issue,bool online,StoryPages& stories) {
     const bool sources=issue.contents==News::Sources;
     const bool scoped=bool(issue.topic);
-    const auto& sections=issue.publication()->sections;
-    std::vector<size_t> rows;
-    if (!sources) {
-        for (size_t i=0;i<sections.size();++i)
-            if (scoped || sections[i].kind=="story") rows.push_back(i);
-    }
-    size_t total=sources ? issue.brief()->credits.size() : rows.size();
-    size_t count=sources ? sourceRows : scoped ? Issue::sectionRows : Issue::storyRows;
-    size_t end=std::min(total,issue.offset+count);
-    for (size_t i=issue.offset;i<end;++i) {
-        int row=int(i-issue.offset);
-        int y=top+(footer-top)*row/int(count);
-        int bottom=top+(footer-top)*(row+1)/int(count);
-        if (y!=top) view.rule(y);
-        if (sources) {
-            const auto& credit=issue.brief()->credits[i];
-            view.text(Sans(small,true),margin,y+line,credit.outlet,column);
-            view.text(Serif(heading,true),margin,y+2*line+heading/3,credit.title,column);
+    size_t first=issue.offset, total, end, previous;
+    if (sources) {
+        const auto& credits=issue.brief()->credits;
+        total=credits.size();
+        end=std::min(total,first+sourceRows);
+        previous=first-std::min(first,sourceRows);
+        for (size_t i=first;i<end;++i) {
+            int row=int(i-first);
+            int y=top+(footer-top)*row/int(sourceRows);
+            int bottom=top+(footer-top)*(row+1)/int(sourceRows);
+            if (y!=top) view.rule(y);
+            view.text(Sans(small,true),margin,y+line,credits[i].outlet,column);
+            view.text(Serif(heading,true),margin,y+2*line+heading/3,credits[i].title,column);
             view.row(y,bottom-y,{News::Citation,i});
-            continue;
         }
-        if (scoped && rows[i]==resume(issue)) view.selection(y,bottom-y);
-        const auto& story=sections[rows[i]];
-        auto title=wrap(story.title,Serif(heading,true),2);
-        auto body=wrap(summary(story),Serif(small),title.size()==2 ? 2 : 3);
-        int baseline=y+line+heading/4;
-        for (const auto& lineText:title) {
-            view.text(Serif(heading,true),margin,baseline,lineText,column);
-            baseline+=line;
+    } else {
+        stories.locate(issue);
+        first=stories.first;
+        total=stories.indices.size();
+        end=stories.end();
+        previous=stories.previous;
+        int y=top;
+        for (const auto& row:stories.rows) {
+            if (scoped && row.index==stories.resume(issue)) view.selection(y,row.height);
+            row.draw(view,y,y==top);
+            bool article=issue.publication()->sections[row.index].kind=="article";
+            view.row(y,row.height,{article ? News::Single : News::Section,row.index});
+            y+=row.height;
         }
-        baseline+=heading/5;
-        for (const auto& lineText:body) {
-            view.text(Serif(small),margin,baseline,lineText,column);
-            baseline+=line;
-        }
-        const auto& face=Sans(small,true);
-        auto names=outlets(story,face);
-        if (!scoped && !story.topic.empty()) {
-            auto label=story.topic+"  /  "+names;
-            if (names.empty()) names=story.topic;
-            else if (measure(face,label)<=column) names=label;
-        }
-        view.text(face,margin,std::min(bottom-small,baseline+small/3),names,column);
-        view.row(y,bottom-y,{story.kind=="article" ? News::Single : News::Section,rows[i]});
     }
     Pager pager;
     bool more=!sources && scoped && !issue.topic->next.empty();
-    if (total) pager.range=std::to_string(issue.offset+1)+"-"+std::to_string(end)+" of "+
+    if (total) pager.range=std::to_string(first+1)+"-"+std::to_string(end)+" of "+
                            std::to_string(total)+(more ? "+" : "");
-    if (issue.offset) pager.previous={News::Previous,issue.offset-std::min(issue.offset,count)};
+    if (first) pager.previous={News::Previous,previous};
     else if (!sources && scoped && !issue.pages.empty() && (online || issue.pages.size()==1))
         pager.previous={News::TopicPrevious};
     if (end<total) pager.next={News::Next,end};

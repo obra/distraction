@@ -364,15 +364,21 @@ static void checkLongPaper() {
         report.credits.push_back({"Coast Review","Report "+std::to_string(i)});
         report.sources.push_back(std::to_string(i));
     }
-    section->sections.resize(5,report);
+    section->sections.resize(12,report);
     issue.topic=section;
     issue.topicIndex=1;
     issue.contents=News::Topic;
     issue.offset=0;
     draw();
-    assert(newspaper.forward.action==News::Next && newspaper.forward.row==3);
-    assert(newspaper.links.size()==4); // Full view and three full-width rows.
-    assert(newspaper.links.back().first.contains({Key::Tap,551,685}));
+    assert(newspaper.forward.action==News::Next && newspaper.forward.row>3);
+    size_t firstPage=newspaper.forward.row;
+    assert(newspaper.links.size()==firstPage+1);
+    issue.offset=issue.section=firstPage+1;
+    draw();
+    assert(newspaper.previous.action==News::Previous && !newspaper.previous.row);
+    assert(newspaper.links.front().second.action==News::Full && newspaper.links.front().second.row==issue.section);
+    assert(newspaper.links[1].second.row==firstPage);
+    issue.offset=issue.section=0;
     issue.contents=News::None;
     draw();
     assert(newspaper.layout.pages.size()==1 && newspaper.forward.action==News::Full);
@@ -845,12 +851,14 @@ static void exercisePaper(uint16_t port,const std::string& root) {
     // Full view now points at the last article. Only the selection rail moves.
     auto selected=[&](const auto& page,int y) { return page[y*width/8] & (128>>5); };
     assert(selected(transport,130) && !selected(pixels,130));
-    assert(!selected(transport,530) && selected(pixels,530));
+    int lastMark=height-1;
+    while (lastMark>0 && !selected(pixels,lastMark)) --lastMark;
+    assert(lastMark>height/2 && lastMark<686 && !selected(transport,lastMark));
     for (int y=0;y<height;++y) {
         int start=y*width/8;
         assert(std::equal(pixels.begin()+start+2,pixels.begin()+start+width/8,transport.begin()+start+2));
     }
-    tap({Key::Tap,80,530});
+    tap({Key::Tap,80,lastMark-12});
     assert(offline.reading() && pixels==post);
     tap({Key::Tap,431,30}); // Aa
     assert(!offline.reading());

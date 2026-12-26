@@ -6,6 +6,7 @@ namespace folio {
 struct Newspaper {
     std::weak_ptr<const evener::Paper> paper;
     evener::edition_ui::BriefPages sections;
+    evener::edition_ui::StoryPages storyPages;
     std::vector<std::pair<Hit,evener::NewsRequest>> links;
     evener::NewsRequest back, previous, forward;
     bool loading=false;

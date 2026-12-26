@@ -86,6 +86,7 @@ struct Snapshot {
 struct SectionIndex {
     std::weak_ptr<const Paper> paper;
     edition_ui::BriefPages pages;
+    edition_ui::StoryPages stories;
 };
 
 struct ArticlePosition {

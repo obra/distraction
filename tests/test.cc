@@ -580,9 +580,39 @@ static void setupOnThePanel() {
     auto credits = edition_ui::outlets(longStory,Sans(26,true));
     assert(credits.starts_with("Coast Review") && credits.ends_with("+2") && credits.find('/')==credits.npos);
     preview("edition-story-list");
-    assert(std::count_if(screen.controls().begin(),screen.controls().end(),[](const Button& b) {
-        return b.news.action==News::Section;
-    })==4);
+    std::vector<int> heights;
+    for (auto& b:screen.controls()) {
+        if (b.news.action!=News::Section) continue;
+        assert(b.y>=edition_ui::top && b.y+b.height<=edition_ui::footer);
+        assert(b.news.row==heights.size());
+        heights.push_back(b.height);
+    }
+    assert(heights.size()>=3 && heights[2]>heights[1]);
+    auto leadOnly=std::make_shared<Paper>();
+    leadOnly->sections.push_back(stream->sections.front());
+    for (int n=0;n<20;++n) leadOnly->sections[0].text+=" The fishing fleet will sail at dawn.";
+    paper->topic=leadOnly;
+    draw();
+    auto leadHeight=[&] {
+        for (const auto& button:screen.controls())
+            if (button.news.action==News::Section) return button.height;
+        return 0;
+    };
+    assert(leadHeight()>6*edition_ui::line);
+    auto compact=std::make_shared<Paper>();
+    compact->sections.resize(12,stream->sections.front());
+    paper->topic=compact;
+    draw();
+    assert(screen.scroll(-1)==Action::News && screen.news().action==News::Next);
+    auto second=screen.news().row;
+    assert(second>4);
+    paper->section=paper->offset=second+1;
+    draw();
+    assert(screen.scroll(1)==Action::News && screen.news().action==News::Previous && !screen.news().row);
+    assert(screen.touch(503,39,request)==Action::News);
+    assert(screen.news().action==News::Full && screen.news().row==second+1);
+    paper->section=paper->offset=0;
+    paper->topic=stream;
     paper->article = article;
     paper->contents = News::None;
     state.readOnly = true;

@@ -147,7 +147,7 @@ void Newspaper::briefs(Canvas screen,const Issue& issue) {
 }
 
 void Newspaper::stories(Canvas screen,const Issue& issue,bool online) {
-    auto pager=edition_ui::list(EditionPanel{screen,*this},issue,online);
+    auto pager=edition_ui::list(EditionPanel{screen,*this},issue,online,storyPages);
     previous=pager.previous;
     forward=pager.next;
     if (loading) return;
@@ -393,7 +393,8 @@ void Newspaper::draw(Canvas screen,const Issue& issue,const books::Format& type,
             right=336;
             Hit hit{right,0,140,top,"Full view"};
             screen.button(hit,false);
-            links.push_back({hit,{News::Full,edition_ui::resume(issue)}});
+            storyPages.locate(issue);
+            links.push_back({hit,{News::Full,storyPages.resume(issue)}});
         }
         screen.text(Sans(labelSize),152,42,issue.error.empty() ? header.title : issue.error,right-152,true);
         nav::menu(screen);

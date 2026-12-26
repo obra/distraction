@@ -259,6 +259,8 @@ static void turnPaper(Issue& issue, NewsRequest request) {
         return;
     }
     if (action == News::Previous || action == News::Next) {
+        // A story index identifies the passage. Only the display knows
+        // how many headlines and excerpts fit together on this page.
         issue.offset = request.row;
         return;
     }
@@ -266,7 +268,7 @@ static void turnPaper(Issue& issue, NewsRequest request) {
         issue.image.reset();
         if (action == News::TopicBack) {
             issue.contents = News::Topic;
-            issue.offset = issue.section / Issue::sectionRows * Issue::sectionRows;
+            issue.offset = issue.section;
         } else if (request.row < issue.topic->sections.size()) {
             issue.contents = News::None;
             issue.section = request.row;
@@ -282,7 +284,6 @@ static void turnPaper(Issue& issue, NewsRequest request) {
     if (action == News::Stories && issue.front && !issue.topic && issue.brief() && issue.brief()->kind == "story") {
         for (size_t i=0; i<issue.section; ++i)
             if (paper->sections[i].kind == "story") ++offset;
-        offset -= offset%Issue::storyRows;
     }
     auto index = action == News::Back ? issue.section : request.row;
     auto local = issue.local;
@@ -901,7 +902,7 @@ void Edition::readStory(Issue& issue, NewsRequest request, bool online) {
         issue.stories.clear();
         issue.local = bool(cache);
         issue.section = request.row;
-        issue.offset = issue.section / Issue::sectionRows * Issue::sectionRows;
+        issue.offset = issue.section;
         issue.contents = News::None;
         if (issue.brief()->kind!="article") return;
         // A missing body still has a headline and snippet to page past.
@@ -977,7 +978,7 @@ void Edition::openTopic(Issue& issue, NewsRequest request, bool online) {
         issue.pages = std::move(history);
         issue.section = issue.offset = 0;
         if (previous && !issue.topic->sections.empty())
-            issue.offset = (issue.topic->sections.size()-1)/Issue::sectionRows*Issue::sectionRows;
+            issue.offset = issue.topic->sections.size()-1;
     };
     if (ahead && history.empty() && ahead->topicIndex==index && ahead->paper==issue.paper)
         return select(ahead->topic);

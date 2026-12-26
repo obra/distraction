@@ -433,12 +433,19 @@ int main(int argc, char** argv) {
     assert(app.view()->contents==News::Topics && !app.view()->offset);
     tap(Action::News,News::Topic,2);
     assert(app.view()->topic && app.view()->topic->sections.size()==50 && !app.view()->topic->next.empty());
-    for (size_t i=0; i<48/Issue::sectionRows; ++i) {
-        draw();
-        assert(screen.scroll(-1)==Action::News && screen.news().action==News::Next);
+    // Every single article must appear once, even when the last page
+    // of the downloaded window has room for more rows.
+    size_t seen=0;
+    std::vector<size_t> lastPage;
+    for (;;) {
+        lastPage=rowsFor(News::Single);
+        assert(!lastPage.empty());
+        for (auto row:lastPage) assert(row==seen++);
+        if (screen.scroll(-1)==Action::None) break;
+        assert(screen.news().action==News::Next && screen.news().row==seen);
         app.submit(screen.news());
     }
-    assert(app.view()->offset==48);
+    assert(seen==50);
     preview("science");
     draw();
     assert(screen.scroll(-1)==Action::None);
@@ -454,7 +461,7 @@ int main(int argc, char** argv) {
     assert(screen.scroll(1)==Action::News && screen.news().action==News::TopicPrevious);
     app.submit(screen.news());
     app.work(false,13);
-    assert(app.view()->offset==48 && app.view()->pages.empty());
+    assert(app.view()->pages.empty() && rowsFor(News::Single)==lastPage);
     tap(Action::News,News::Single,49);
     assert(app.view()->article && !app.view()->article->read);
     draw();
@@ -549,7 +556,11 @@ int main(int argc, char** argv) {
     tap(Action::News,News::Stories);
     assert(!app.view()->topic && app.view()->paper->sections[8].topic == "Transport");
     preview("stories");
-    tap(Action::News,News::Next,3);
+    auto pageStories=rowsFor(News::Section);
+    if (std::find(pageStories.begin(),pageStories.end(),11)==pageStories.end()) {
+        turn(-1,News::Next);
+        pageStories=rowsFor(News::Section);
+    }
     tap(Action::News,News::Section,11);
     draw();
     assert(screen.scroll(-1) == Action::PageNext);
@@ -573,8 +584,8 @@ int main(int argc, char** argv) {
     draw();
     assert(screen.scroll(1) == Action::PageBack);
     tap(Action::News,News::Stories);
-    assert(app.view()->offset == 3);
-    tap(Action::News,News::Previous);
+    assert(rowsFor(News::Section)==pageStories);
+    if (pageStories.front()!=8) turn(1,News::Previous);
     tap(Action::News,News::Section,8);
     assert(app.view()->image && app.view()->image->bits==image->bits);
     preview("overview");

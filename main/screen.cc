@@ -955,7 +955,10 @@ void editionPage(Panel& p, const Issue& issue, bool online, SectionIndex& index,
                 p.controls.push_back({0,0,nav::parentWidth,nav::bar,Action::News,{}});
                 p.controls.back().news = {header.action};
             }
-            if (list) link(News::Full,"Full view",438,0,150,false,edition_ui::resume(issue));
+            if (list) {
+                index.stories.locate(issue);
+                link(News::Full,"Full view",438,0,150,false,index.stories.resume(issue));
+            }
             p.type(Label(),180,48,notice.empty() ? header.title : notice,list ? 254 : readable ? 316 : 404,true);
             nav::menu(p);
             p.controls.push_back({588,0,96,80,Action::EditionMenu,{}});
@@ -1074,7 +1077,7 @@ void editionPage(Panel& p, const Issue& issue, bool online, SectionIndex& index,
             if (issue.busy) p.controls.clear();
             return;
         }
-        auto pager = edition_ui::list(EditionPanel{p},issue,online);
+        auto pager = edition_ui::list(EditionPanel{p},issue,online,index.stories);
         if (pager.range.empty()) {
             auto message = !issue.topic ? "No stories yet" :
                 issue.topic->next.empty() ? "All caught up" : "No unread items on this page";
