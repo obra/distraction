@@ -63,16 +63,14 @@ struct Conversation {
 };
 
 struct Reading {
-#if FREEINK_DEVICE_EEGO_A4
-    static constexpr int rows = 4;
-#else
-    static constexpr int rows = 6;
-#endif
     std::string address, comparison, problem;
     bool paired = false, more = false, busy = false, pending = false, loadingModels = false;
     Operation section = Operation::Live;
     Project project;
     std::vector<Project> projects;
+    // Hub offsets count source records. A screen can start anywhere in the
+    // filtered, sorted batch, and a refresh can move the selected record.
+    std::string listAnchor;
     int offset = 0;
     std::vector<Session> sessions;
     std::shared_ptr<const Conversation> conversation;

@@ -86,6 +86,15 @@ int main() {
     assert(projects.front().working==3 && projects.front().attention==2);
     reader.submit({Operation::Live});
     reader.work(true,2);
+    reader.submit({Operation::Next,"desk"});
+    reader.work(false,3);
+    assert(reader.view()->problem.empty() && reader.view()->listAnchor=="desk");
+    reader.submit({Operation::Refresh});
+    reader.work(true,4);
+    assert(reader.view()->listAnchor=="desk");
+    reader.submit({Operation::Previous,"test"});
+    reader.work(false,5);
+    assert(reader.view()->problem.empty() && reader.view()->listAnchor=="test");
     auto turn = [&](Operation op, const std::string& prompt, const std::string& older) {
         reader.submit({op,"test"});
         reader.work(true,1);

@@ -166,7 +166,7 @@ def navigation(socket):
             rows = [{"ref": "finished", "state": "awaiting"}, {"ref": "watch", "state": "idle", "armed_watch_count": 1},
                     {"ref": "busy", "state": "active", "wake_pending": True}, approval,
                     {"ref": "alarm", "state": "idle", "wake_pending": True}, {"ref": "job", "state": "idle", "running_job_count": 1}]
-            rows += [{"ref": str(i), "state": "active"} for i in range(7)]
+            rows += [{"ref": str(i), "state": "active"} for i in range(13)]
     elif params["resource"] == "catalog":
         assert params["catalog"] == "projects"
         rows = [{"key": "one", "name": "One", "working_dir": "/one"},
@@ -175,12 +175,13 @@ def navigation(socket):
                     {"source": "box", "working_dir": "/git"}, {"source": "local", "working_dir": "/clone"}]},
                 {"key": "none"}, {"key": "five", "working_dir": "/five"},
                 {"key": "six", "working_dir": "/six"}, {"key": "seven", "working_dir": "/seven"}]
+        rows += [{"key": str(i), "working_dir": "/books/"+str(i)} for i in range(6)]
     else:
         assert params["resource"] == "project_page" and params["catalog"] == "projects"
         assert params["projectKey"] == "git:3"
         rows = [{"ref": params["tier"], "state": "ended"}]
     start = params["offset"]
-    page = rows[start:start+min(6, params["limit"])]
+    page = rows[start:start+min(12, params["limit"])]
     keys = [str(i) for i in range(len(page))]
     data = {"containers": [{"owner": {"kind": "resource_root"}, "children": keys}],
             "entities": [{"key": key, "value": row} for key, row in zip(keys, page)][::-1],

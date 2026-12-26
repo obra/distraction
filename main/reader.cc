@@ -453,6 +453,7 @@ void Reader::load(Reading& next, const Request& command, std::string before) {
         else if (op == Operation::Newer && !boundaries.empty()) boundaries.pop_back();
         else boundaries.clear();
         next.conversation = std::move(chat);
+        if (op == Operation::Open) next.listAnchor = command.ref;
         next.history = !boundaries.empty();
         if (op == Operation::Open && subscribe) {
             // Restore only after obtaining a fresh subscription for the same instance.
@@ -631,7 +632,11 @@ void Reader::launchOptions(Reading& next, const Request& command) {
 }
 
 bool Reader::browse(Reading& next, const Request& command) {
-    constexpr int pageSize = Reading::rows;
+#if FREEINK_DEVICE_X4
+    constexpr int pageSize = 6;
+#else
+    constexpr int pageSize = 12;
+#endif
     auto op = command.op;
     auto section = next.section;
     auto project = next.project;
@@ -688,6 +693,13 @@ bool Reader::browse(Reading& next, const Request& command) {
     else if (op == Operation::Previous && !previousOffsets.empty()) previousOffsets.pop_back();
     else if (op != Operation::Refresh) previousOffsets.clear();
     if (section == Operation::Projects) catalogOffset = start;
+    if (op == Operation::Previous) {
+        // Enter the preceding batch on its last screen, even after filtering.
+        if (!projects.empty()) next.listAnchor = projects.back().key;
+        else if (!rows.empty()) next.listAnchor = rows.back().ref;
+        else next.listAnchor.clear();
+    } else if (op == Operation::Projects) next.listAnchor = next.project.key;
+    else if (op != Operation::Refresh) next.listAnchor.clear();
     nextOffset = offset;
     next.offset = start;
     next.more = more;
@@ -806,6 +818,10 @@ void Reader::work(bool online, int64_t now) {
             next.address = hub.authority();
             next.paired = true;
         }
+    } else if ((command.op == Operation::Next || command.op == Operation::Previous) &&
+               !command.ref.empty() && !next.picker && !next.conversation) {
+        // Only the batch boundary needs the Hub or a loading frame.
+        next.listAnchor = std::move(command.ref);
     } else if (!online && command.op != Operation::Back && command.op != Operation::Started) {
         next.problem = "Connect Tailscale to refresh.";
     } else if (command.op == Operation::Pair) {
