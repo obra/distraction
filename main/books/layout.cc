@@ -13,14 +13,13 @@ namespace books {
 namespace {
 using namespace evener;
 using namespace plus_font;
-constexpr int top = 66;
 #if FREEINK_DEVICE_EEGO_A4
-constexpr int bottom = Sheet::height-90;
+constexpr int bottomInset = 90;
 constexpr int illustrationHeight = 200;
 constexpr int headingLeading = 50, spacing = 5;
 constexpr int margins[] = {14, 28, 42};
 #else
-constexpr int bottom = 1140;
+constexpr int bottomInset = 76;
 constexpr int illustrationHeight = 255;
 constexpr int headingLeading = 62, spacing = 6;
 constexpr int margins[] = {26, 42, 64};
@@ -141,6 +140,8 @@ void Layout::compose(const Chapter& chapter, Format format, size_t section,
     pages.clear();
     style = format;
     Widths widths;
+    const int top = contentTop(fullPage);
+    const int bottom = Sheet::height - (fullPage ? top : bottomInset);
     int y = top + firstInset;
     const int em = style.pixels(), margin = margins[style.margin];
     const auto& body = bodyFace(style.font,em,true);

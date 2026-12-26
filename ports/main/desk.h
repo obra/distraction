@@ -75,6 +75,7 @@ private:
     bool receiverRequested=false;
     void updateReceiver();
     void show(View target);
+    bool dispatch(pocketboard::Input input);
     void back();
     void add(std::string label, std::function<void()> action, std::string detail = {});
     void list();
@@ -87,7 +88,7 @@ private:
     bool bookMore(bool forward);
     void bookMenu();
     void bookPage();
-    bool bookHit(pocketboard::Input tap);
+    bool bookHit(pocketboard::Input tap, bool activate=true);
 #endif
     void bookmark();
     void type();
@@ -95,7 +96,9 @@ private:
     enum class Edge { Off, Brightness, Warmth };
     Edge left=Edge::Warmth, right=Edge::Brightness, dragging=Edge::Off;
     int brightness=0, warmth=50, initial=0;
-    bool immersive=false, revealed=false;
+    bool immersive=false;
+    Bars revealed;
+    Bars bars() const { return immersive ? revealed : Bars{true,true}; }
     int interval=10;
     bool clean=false, passwordVisible=false, comparing=false;
     void settings();

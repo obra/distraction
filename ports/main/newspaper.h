@@ -26,9 +26,9 @@ struct Newspaper {
     std::shared_ptr<books::Sheet> sheet(const books::Format& type);
 
     static bool visible(const evener::Issue& issue);
-    void draw(Canvas screen, const evener::Issue& issue, const books::Format& type, bool online, bool immersive=false);
+    void draw(Canvas screen, const evener::Issue& issue, const books::Format& type, bool online, bool immersive=false, Bars revealed={});
     void briefs(Canvas screen, const evener::Issue& issue);
     void stories(Canvas screen, const evener::Issue& issue, bool online);
-    void read(Canvas screen, const evener::Issue& issue, const books::Format& type, bool online, bool immersive=false);
+    void read(Canvas screen, const evener::Issue& issue, const books::Format& type, bool online, Bars bars);
 };
 }

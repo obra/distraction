@@ -259,7 +259,7 @@ std::shared_ptr<books::Sheet> Newspaper::sheet(const books::Format& type) {
     return layout.render(book,chapter,page);
 }
 
-void Newspaper::read(Canvas screen,const Issue& issue,const books::Format& type,bool online,bool immersive) {
+void Newspaper::read(Canvas screen,const Issue& issue,const books::Format& type,bool online,Bars bars) {
     auto item=issue.article.get();
     auto id=item ? item->id : "";
     auto current=issue.topic ? issue.topic : issue.paper;
@@ -280,47 +280,52 @@ void Newspaper::read(Canvas screen,const Issue& issue,const books::Format& type,
     }
     if (!same || layout.pages.empty() || layout.pages.front().start.section!=anchor.section || imageHeight!=height) {
         imageHeight=height;
-        layout={};
+        layout.pages.clear();
         size_t part=anchor.section;
         compose(chapter,issue,parts[part],parts[part+1]);
     }
     auto content=sheet(type);
     if (!content) return;
-    screen.sheet(*content);
+    screen.sheet(*content,bars.first(),bars.first(),bars.end()-bars.first());
     for (auto& target:content->links) {
-        Hit hit{target.left,target.top,target.right-target.left,target.bottom-target.top,{}};
+        int y=std::max(target.top,bars.first());
+        int end=std::min(target.bottom,bars.end());
+        if (end<=y) continue;
+        Hit hit{target.left,y,target.right-target.left,end-y,{}};
         links.push_back({hit,{News::Citation,std::strtoul(target.target.c_str(),nullptr,10)}});
     }
     if (photo && !page && !anchor.section && height) {
         int w=std::min<int>(width,photo->width*height/photo->height);
         for (int y=0;y<height;++y) {
+            int rowY=books::Layout::contentTop(layout.fullPage)+y;
+            if (bars.covers(rowY)) continue;
             auto row=photo->bits.data()+(y*photo->height/height)*((photo->width+7)/8);
             for (int x=0;x<w;++x) {
                 int bit=x*photo->width/w;
-                if (row[bit/8] & (128>>(bit%8))) pocketboard::pixel((screen.width-w)/2+x,top+y,true);
+                if (row[bit/8] & (128>>(bit%8))) pocketboard::pixel((screen.width-w)/2+x,rowY,true);
             }
         }
     }
     size_t count=layout.pages.size();
     auto progress=parts.size()==2 ? number(page,count) :
         std::to_string(100*(anchor.section*count+page+1)/(count*(parts.size()-1)))+"%";
-    if (!immersive) screen.button({176,footer,200,82,progress},false);
+    if (bars.footer) screen.button({176,footer,200,82,progress},false);
     if (page || anchor.section) {
-        if (!immersive) screen.button({0,footer,176,82,"Previous"},false);
+        if (bars.footer) screen.button({0,footer,176,82,"Previous"},false);
     }
-    else if (!immersive && item && issue.front && !item->read) {
+    else if (bars.footer && item && issue.front && !item->read) {
         Hit mark{0,footer,176,82,"Mark read"};
         screen.button(mark,false);
         links.push_back({mark,{News::ReadNext}});
     }
     if (page+1<count || anchor.section+2<parts.size()) {
-        if (!immersive) screen.button({376,footer,176,82,"Next >"},false);
+        if (bars.footer) screen.button({376,footer,176,82,"Next >"},false);
     }
     else if (issue.topic && (!item || issue.contents==News::Topic)) {
         if (issue.section+1<issue.topic->sections.size() || (online && !issue.topic->next.empty()))
             forward={News::Full,issue.section+1};
         else if (!issue.topic->next.empty()) {
-            if (!immersive) screen.button({376,footer,176,82,"More online"},false);
+            if (bars.footer) screen.button({376,footer,176,82,"More online"},false);
         }
         else forward=back;
     } else if (!item) {
@@ -330,7 +335,7 @@ void Newspaper::read(Canvas screen,const Issue& issue,const books::Format& type,
     }
 }
 
-void Newspaper::draw(Canvas screen,const Issue& issue,const books::Format& type,bool online,bool immersive) {
+void Newspaper::draw(Canvas screen,const Issue& issue,const books::Format& type,bool online,bool immersive,Bars revealed) {
     links.clear();
     previous=forward=back={};
     std::string label="Home", context;
@@ -350,27 +355,33 @@ void Newspaper::draw(Canvas screen,const Issue& issue,const books::Format& type,
         back={issue.topic ? News::TopicBack : News::Stories};
         context=issue.brief()->topic;
     }
-    if (immersive && !listing) {
-        read(screen,issue,type,online,true);
-        return;
+    Bars bars=immersive && !listing ? revealed : Bars{true,true};
+    if (!listing) {
+        if (layout.fullPage!=immersive) layout.pages.clear();
+        layout.fullPage=immersive;
+        read(screen,issue,type,online,bars);
     }
-    screen.button({0,0,152,top,"< "+label},false);
-    int right=listing ? 476 : 398;
-    if (!listing) screen.button({398,0,78,top,"Aa"},false);
-    else if (issue.topic && !issue.topic->sections.empty()) {
-        right=336;
-        size_t row=issue.section>=issue.offset && issue.section<issue.offset+Issue::sectionRows ?
-                   issue.section : issue.offset;
-        Hit hit{right,0,140,top,"Full view"};
-        screen.button(hit,false);
-        links.push_back({hit,{News::Full,row}});
+    if (bars.header) {
+        screen.button({0,0,152,top,"< "+label},false);
+        int right=listing ? 476 : 398;
+        if (!listing) screen.button({398,0,78,top,"Aa"},false);
+        else if (issue.topic && !issue.topic->sections.empty()) {
+            right=336;
+            size_t row=issue.section>=issue.offset && issue.section<issue.offset+Issue::sectionRows ?
+                       issue.section : issue.offset;
+            Hit hit{right,0,140,top,"Full view"};
+            screen.button(hit,false);
+            links.push_back({hit,{News::Full,row}});
+        }
+        screen.text(Sans(labelSize),152,42,issue.error.empty() ? context : issue.error,right-152,true);
+        for (int i=0;i<3;++i) screen.fill(496,20+i*11,36,4);
+        screen.fill(left,top-4,width,2);
     }
-    screen.text(Sans(labelSize),152,42,issue.error.empty() ? context : issue.error,right-152,true);
-    for (int i=0;i<3;++i) screen.fill(496,20+i*11,36,4);
-    screen.fill(left,top-4,width,2);
-    if (!listing) read(screen,issue,type,online);
-    else if (issue.contents==News::Topics) briefs(screen,issue);
-    else stories(screen,issue,online);
+    if (!bars.footer) return;
+    if (listing) {
+        if (issue.contents==News::Topics) briefs(screen,issue);
+        else stories(screen,issue,online);
+    }
     screen.fill(left,footer,width,1);
     if (previous.action!=News::None)
         screen.button({0,footer,176,82,previous.action==News::Lead ? "< Lead" : "Previous"},false);

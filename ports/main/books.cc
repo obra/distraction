@@ -25,7 +25,7 @@ void Desk::bookAction(Op action,size_t index) {
             // before opening up to six publications for shelf metadata.
             bookView={};
             book={};
-            bookView=book.catalog(card() ? root : "",load("books"),bookType);
+            bookView=book.catalog(card() ? root : "",load("books"),bookType,immersive);
         } else bookView=book.act({action,index});
         note=bookView.error;
         if (bookView.mode!=Mode::Type) focus=0;
@@ -91,8 +91,13 @@ void Desk::bookMenu() {
 }
 
 void Desk::bookPage() {
-    screen.sheet(*bookView.sheet);
-    if (bookView.mode==Mode::Illustration || (immersive && !revealed)) return;
+    if (bookView.mode==Mode::Illustration) {
+        screen.sheet(*bookView.sheet);
+        return;
+    }
+    auto area=bars();
+    screen.sheet(*bookView.sheet,area.first(),area.first(),area.end()-area.first());
+    if (!area.header) return;
     const auto& b=bookView;
     auto count=std::to_string(b.page+1)+" / "+std::to_string(b.pages);
     screen.text(Sans(labelSize,true),18,39,note.empty() ? (b.page ? b.chapter : b.title) : note,screen.width-164);
@@ -103,7 +108,7 @@ void Desk::bookPage() {
     screen.fill(18,54,uint64_t(w)*(b.section*b.pages+b.page+1)/(b.sections*b.pages),4);
 }
 
-bool Desk::bookHit(Input tap) {
+bool Desk::bookHit(Input tap,bool activate) {
     if (bookView.mode==Mode::Illustration) {
         bookAction(Op::Read);
         return true;
@@ -113,7 +118,7 @@ bool Desk::bookHit(Input tap) {
         for (size_t i=0;i<regions.size();++i) {
             auto& r=regions[i];
             if (tap.x>=r.left && tap.x<r.right && tap.y>=r.top && tap.y<r.bottom) {
-                bookAction(action,i);
+                if (activate) bookAction(action,i);
                 return true;
             }
         }

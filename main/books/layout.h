@@ -56,6 +56,9 @@ struct Page {
 class Fonts;
 class Layout {
 public:
+    // Transient viewport geometry stays independent of saved type preferences.
+    bool fullPage = false;
+    static constexpr int contentTop(bool full) { return full ? 12 : 66; }
     std::vector<Page> pages;
     void compose(const Chapter& chapter, Format format, size_t section = 0,
                  Publication* book = nullptr, const std::string& root = {}, int firstInset = 0);

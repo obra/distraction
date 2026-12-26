@@ -222,6 +222,8 @@ static void checkLongPaper() {
     auto article=std::make_shared<Story>();
     article->id="47";
     article->title="Wind reports";
+    for (int i=0;i<80;++i) article->text+="The wind has eased. ";
+    article->text+="\n";
     while (article->text.size()<Archive::maxText) article->text+="w\n";
     issue.endOfLead=true;
     issue.contents=News::None;
@@ -230,6 +232,14 @@ static void checkLongPaper() {
     draw();
     assert(newspaper.page==0);
     auto first=pixels;
+    auto standardPages=newspaper.layout.pages.size();
+    clear();
+    newspaper.draw({552,768},issue,books::editionDefaults(),false,true);
+    assert(newspaper.layout.pages.size()<standardPages);
+    auto& lines=newspaper.layout.pages.front().lines;
+    assert(lines.front().y<66 && lines.back().y>686);
+    draw();
+    assert(first==pixels);
     size_t turns=0;
     while (!newspaper.anchor.section) {
         assert(++turns<64 && newspaper.turn(true));
@@ -304,7 +314,8 @@ static void exercisePaper(uint16_t port,const std::string& root) {
         assert(quiet.reading() && pixels!=lead);
         auto clean=pixels;
         read({Key::Tap,425,28});
-        assert(pixels==lead);
+        assert(pixels!=clean && pixels!=lead);
+        assert(std::equal(pixels.begin()+66*width/8,pixels.begin()+686*width/8,clean.begin()+66*width/8));
         read({Key::Tap,250,410});
         assert(pixels==clean);
     }
@@ -648,13 +659,15 @@ int main(int argc,char** argv) {
         auto blank=[](int from,int to) {
             return std::all_of(pixels.begin()+from*width/8,pixels.begin()+to*width/8,[](auto v){return !v;});
         };
-        assert(blank(0,62) && !blank(66,678) && blank(686,768));
+        assert(!blank(0,62) && !blank(66,678) && blank(752,768));
         read({Key::Tap,449,710});
-        assert(!blank(0,62) && !blank(686,768));
+        assert(pixels!=content && !blank(0,62) && !blank(686,768));
+        assert(std::equal(pixels.begin()+66*width/8,pixels.begin()+686*width/8,content.begin()+66*width/8));
         read({Key::Tap,240,330});
         assert(pixels==content);
         read({Key::Down});
-        assert(pixels!=content && blank(0,62) && blank(686,768));
+        render("immersive-text");
+        assert(pixels!=content && !blank(0,62) && !blank(686,768));
         read({Key::Up});
         assert(pixels==content);
         tap({Key::Tap,488,133});

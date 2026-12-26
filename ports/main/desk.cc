@@ -86,7 +86,7 @@ void Desk::show(View target) {
     focus=0;
     menu=false;
 #if FREEINK_DEVICE_EEGO_A4
-    revealed=false;
+    revealed={};
     if (view==View::Network && network.stage!=Stage::Login && !pocket::WifiConnectionSnapshot().connecting)
         pocket::RequestWifiScan();
     if (view==View::Library) bookAction(books::Op::Shelf);
@@ -227,7 +227,7 @@ void Desk::type() {
     auto page=paper ? newspaper.sheet(f) : bookView.sheet;
     if (page) {
         // Show the passage below an opening illustration and stop between lines.
-        int first=66;
+        int first=books::Layout::contentTop(immersive);
         if (paper && !newspaper.page && !newspaper.anchor.section) first+=newspaper.imageHeight;
         for (auto& picture:page->pictures)
             if (picture.top<242 && picture.bottom<520) first=picture.bottom;
@@ -735,7 +735,7 @@ void Desk::page() {
         next=offset+screen.passage(title,buffer,bookType,total ? 100*uint64_t(offset)/total : 0);
 #else
         bookPage();
-        if (bookView.mode==books::Mode::Illustration || (immersive && !revealed)) return;
+        if (bookView.mode==books::Mode::Illustration || !bars().footer) return;
 #endif
     } else {
         std::string_view body=passage;
@@ -807,7 +807,7 @@ void Desk::draw() {
         return;
     }
     if (view==View::Edition && !menu && edition && Newspaper::visible(*edition->view())) {
-        newspaper.draw(screen,*edition->view(),newsType,pocketlink::online(),immersive && !revealed);
+        newspaper.draw(screen,*edition->view(),newsType,pocketlink::online(),immersive,revealed);
         return;
     }
 #endif
@@ -897,6 +897,32 @@ bool Desk::turn(bool forward) {
 }
 
 bool Desk::input(Input input) {
+#if FREEINK_DEVICE_EEGO_A4
+    if (immersive && input.key==Key::Tap && reading() &&
+        ((view==View::Books && bookView.mode==books::Mode::Reading) ||
+         (view==View::Edition && Newspaper::visible(*edition->view())))) {
+        bool link=view==View::Books ? bookHit(input,false) :
+            std::any_of(newspaper.links.begin(),newspaper.links.end(),
+                        [&](const auto& target){return target.first.contains(input);});
+        if (!revealed.header && !revealed.footer) {
+            // Leave an edge link or illustration exposed for the second tap.
+            revealed={!(link && input.y<66),!(link && input.y>=686)};
+            return true;
+        }
+        if (!link && !revealed.covers(input.y) && input.x>=184 && input.x<368) {
+            revealed={};
+            return true;
+        }
+    }
+    bool changed=dispatch(input);
+    if (changed) revealed={};
+    return changed;
+#else
+    return dispatch(input);
+#endif
+}
+
+bool Desk::dispatch(Input input) {
     auto k=input.key;
     if (k==Key::None) return false;
     if (k==Key::Power) { sleep(); return false; }
@@ -915,21 +941,6 @@ bool Desk::input(Input input) {
     }
     if (view==View::Network && entry==Entry::None && url.empty() && k==Key::Tap)
         return networkInput(input);
-    if (immersive && reading() && ((view==View::Books && bookView.mode==books::Mode::Reading) ||
-                                   (view==View::Edition && Newspaper::visible(*edition->view())))) {
-        // A first tap anywhere reveals the controls without activating hidden
-        // links. A center tap dismisses them. Keys keep turning clean pages.
-        if (k==Key::Tap && !revealed) { revealed=true; return true; }
-        if (k==Key::Tap && input.y>=66 && input.y<686 &&
-            input.x>=184 && input.x<368) {
-            if (view==View::Books && bookHit(input)) { revealed=false; return true; }
-            bool link=false;
-            if (view==View::Edition)
-                for (auto& target:newspaper.links) link |= target.first.contains(input);
-            if (!link) { revealed=false; return true; }
-        }
-        revealed=false;
-    }
 #endif
     if (entry!=Entry::None) {
         Edit outcome=keyboard.press(screen,input,typed,entry==Entry::Ssid ? 32 : entry==Entry::Password ? 64 : 1024);
@@ -960,7 +971,8 @@ bool Desk::input(Input input) {
     if (k==Key::Back) { back(); return true; }
     if (reading()) {
 #if FREEINK_DEVICE_EEGO_A4
-        if (view==View::Books && bookHit(input)) return true;
+        if (view==View::Books && (bookView.mode==books::Mode::Illustration ||
+            !bars().covers(input.y)) && bookHit(input)) return true;
 #endif
         if (view==View::Review) {
             if (k==Key::Up || k==Key::Left || (k==Key::Tap && input.x<screen.width/3)) return turn(false);

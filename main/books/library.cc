@@ -126,7 +126,8 @@ std::string Library::filename(const std::string& path) const {
     return path == sample ? path : root+"/"+path;
 }
 
-View Library::catalog(std::string directory, const std::string& saved, Format format) {
+View Library::catalog(std::string directory, const std::string& saved, Format format, bool fullPage) {
+    layout.fullPage = fullPage;
     root = std::move(directory);
     view.format = std::move(format);
     view.card = !root.empty();

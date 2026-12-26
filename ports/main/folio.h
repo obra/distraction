@@ -16,6 +16,15 @@ struct Hit {
     }
 };
 
+#if FREEINK_DEVICE_EEGO_A4
+struct Bars {
+    bool header=false, footer=false;
+    int first() const { return header ? 66 : 0; }
+    int end() const { return footer ? 686 : books::Sheet::height; }
+    bool covers(int y) const { return y<first() || y>=end(); }
+};
+#endif
+
 struct Canvas {
     int width, height;
     void fill(int x, int y, int w, int h);
