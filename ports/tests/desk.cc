@@ -334,10 +334,39 @@ static void exercisePaper(uint16_t port,const std::string& root) {
     int height=width==480 ? 800 : 768;
     pixels.assign(width*height/8,0);
     Desk desk({width,height},root,evener::Wire{port});
+#if FREEINK_DEVICE_EEGO_A4
+    // Service the same nonblocking input loop until the Edition worker
+    // releases the route. Only the explicit stall checks leave it busy.
+    auto settle=[&](Desk& app,int time) {
+        auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds(5);
+        int before=networkPolls;
+        bool changed=false;
+        while (before==networkPolls) {
+            assert(std::chrono::steady_clock::now()<deadline);
+            app.pollNetwork();
+            if (before!=networkPolls) break;
+            changed |= app.tick(time);
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+        return changed;
+    };
+    auto apply=[&](Desk& app,Input key,int time) {
+        bool changed=app.input(key);
+        if (!changed) changed=settle(app,time);
+        assert(changed);
+        app.draw();
+    };
+    auto press=[&](Input key) { apply(desk,key,2000); };
+#else
     auto press=[&](Input key) {assert(desk.input(key));desk.draw();};
+#endif
     desk.draw();
     openApp(press,1);
+#if FREEINK_DEVICE_EEGO_A4
+    assert(!desk.tick(2000) && settle(desk,2000));
+#else
     assert(desk.tick(2000));
+#endif
     desk.draw();
     assert(desk.reading());
     auto lead=pixels;
@@ -448,7 +477,10 @@ static void exercisePaper(uint16_t port,const std::string& root) {
     assert(records["budget"]=="0");
     press({Key::Tap,55,465});
     assert(records["budget"]=="16");
-    for (int i=0;i<160;++i) desk.tick(3000+500*i);
+    for (int i=0;i<160;++i) {
+        desk.tick(3000+500*i);
+        settle(desk,3000+500*i);
+    }
     desk.draw();
     preview("sync");
     connected=false;
@@ -486,12 +518,12 @@ static void exercisePaper(uint16_t port,const std::string& root) {
         tap({Key::Up});
         assert(pixels==lead);
         tap({Key::Confirm});
-        selectRow(tap,4); // Opening Sync interrupts the blocked request.
+        selectRow([&](Input key){ apply(syncing,key,2200); },4); // Interrupt the blocked request.
         assert(!syncing.reading());
         connected=false;
     }
     Desk offline({width,height},root,evener::Wire{port});
-    auto tap=[&](Input key) { assert(offline.input(key)); offline.draw(); };
+    auto tap=[&](Input key) { apply(offline,key,81000); };
     offline.draw();
     openApp(tap,1);
     assert(pixels==lead);
@@ -595,7 +627,10 @@ static void exercisePaper(uint16_t port,const std::string& root) {
     assert(offline.reading() && pixels!=post);
     assert(records.contains("paperType") && !records.contains("bookType"));
     connected=true;
-    for (int i=0;i<160;++i) offline.tick(90000+500*i);
+    for (int i=0;i<160;++i) {
+        offline.tick(90000+500*i);
+        settle(offline,90000+500*i);
+    }
 #else
     press({Key::Confirm});
     selectRow(press,3);

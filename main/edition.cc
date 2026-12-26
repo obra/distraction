@@ -48,8 +48,20 @@ void failure(Issue& issue, int status) {
 }
 
 #if FREEINK_DEVICE_EEGO_A4
-// Only the socket and its response leave the panel task. Card access and
-// applying the result to the selected issue stay serialized in work().
+static bool launch(pthread_t& thread, void* (*run)(void*), void* context, [[maybe_unused]] size_t stack) {
+#ifdef ESP_PLATFORM
+    pthread_attr_t attr;
+    if (pthread_attr_init(&attr)!=0) return false;
+    bool started = pthread_attr_setstacksize(&attr,stack)==0 && pthread_create(&thread,&attr,run,context)==0;
+    pthread_attr_destroy(&attr);
+    return started;
+#else
+    return pthread_create(&thread,nullptr,run,context)==0;
+#endif
+}
+
+// A section request can be cancelled independently of card work. Its
+// response is applied to the selected row only after the socket closes.
 struct Edition::SectionLoad {
     const Wire& wire;
     const Hub& server;
@@ -69,16 +81,7 @@ struct Edition::SectionLoad {
             job.ready = true;
             return nullptr;
         };
-#ifdef ESP_PLATFORM
-        pthread_attr_t attr;
-        if (pthread_attr_init(&attr)==0) {
-            // Allow for the socket's receive buffers and nested JSON parsing.
-            started = pthread_attr_setstacksize(&attr,12288)==0 && pthread_create(&thread,&attr,fetch,this)==0;
-            pthread_attr_destroy(&attr);
-        }
-#else
-        started = pthread_create(&thread,nullptr,fetch,this)==0;
-#endif
+        started = launch(thread,fetch,this,12288);
         if (!started) ready = true;
     }
     ~SectionLoad() {
@@ -87,7 +90,79 @@ struct Edition::SectionLoad {
     }
 };
 
-Edition::~Edition() = default;
+// The panel keeps its immutable issue until it collects the result. Only
+// one step owns the archive and the tunnel, including during catalog mount.
+struct Edition::Job {
+    Edition& owner;
+    std::shared_ptr<const Issue> shown;
+    NewsRequest request;
+    bool online;
+    int64_t now;
+    std::atomic<bool> done = false;
+    pthread_t thread{};
+
+    static void* run(void* context) {
+        auto& job = *static_cast<Job*>(context);
+        job.owner.process(job.request,job.online,job.now,true);
+        job.done = true;
+        return nullptr;
+    }
+};
+
+Edition::~Edition() {
+    finishWork();
+}
+
+void Edition::finishWork() {
+    if (!job) return;
+    interrupt();
+    pthread_join(job->thread,nullptr);
+    job.reset();
+}
+
+bool Edition::navigating() {
+    if (job && job->request.action!=News::None) return true;
+    std::lock_guard lock(mutex);
+    return pending.action!=News::None || (job && current!=job->shown);
+}
+
+void Edition::service(bool online, int64_t now) {
+    if (job) {
+        if (!job->done) {
+            // A catalog scan can satisfy a saved story between index reads.
+            // Adopt only complete snapshots, never a busy foreground issue.
+            if (job->request.action==News::None) {
+                std::lock_guard lock(mutex);
+                if (!current->busy && pending.action==News::None) job->shown = current;
+            }
+            return;
+        }
+        finishWork();
+        // Give the panel a chance to draw and poll the route before
+        // borrowing the tunnel for another automatic step.
+        if (pending.action==News::None) return;
+    }
+    if (sectionLoad && !sectionLoad->ready) return;
+    if (pending.action==News::None && !(mountNeeded && server.valid())) {
+        if (!online) { connected = false; return; }
+        if (!deviceCode.empty()) {
+            if (now<pollAt && now<expires) return;
+        } else if (!server.valid()) return;
+        else if (cache) {
+            if (connected && !sync->running() && now<syncAt) return;
+        } else if (!current->front || current->storage || current->paper || !current->error.empty()) return;
+    }
+    job.reset(new Job{*this,current,pending,online,now});
+    pending = {};
+    interrupted = false;
+    if (!launch(job->thread,Job::run,job.get(),16384)) {
+        job.reset();
+        sectionLoad.reset();
+        auto page = *current;
+        page.error = "Not enough memory for Edition.";
+        publish(page);
+    }
+}
 
 void Edition::cancelSection() {
     if (!sectionLoad) return;
@@ -105,6 +180,13 @@ Edition::Edition(const Wire& wire, Hub server, std::string site, bool (*save)(co
 }
 
 std::shared_ptr<const Issue> Edition::view() {
+#if FREEINK_DEVICE_EEGO_A4
+    if (job) return job->shown;
+#endif
+    return snapshot();
+}
+
+std::shared_ptr<const Issue> Edition::snapshot() {
     std::lock_guard lock(mutex);
     return current;
 }
@@ -184,6 +266,9 @@ void Edition::submit(NewsRequest request) {
             if (request.action == News::Paper && latest) next->paper = latest;
             turnPaper(*next,request);
             current = std::move(next);
+#if FREEINK_DEVICE_EEGO_A4
+            if (job) job->shown = current;
+#endif
             return;
         }
         pending = request;
@@ -199,8 +284,8 @@ void Edition::readPending() {
     std::shared_ptr<const Issue> page;
     {
         std::lock_guard lock(mutex);
-        interrupted = false;
         if (pending.action==News::None) return;
+        interrupted = false;
         request = pending;
         page = current;
     }
@@ -252,11 +337,23 @@ void Edition::work(bool online, int64_t now, bool foreground) {
         request = pending;
         pending = {};
     }
+    process(request,online,now,foreground);
+}
+
+void Edition::process(NewsRequest request, bool online, int64_t now, bool foreground) {
     openCatalog();
     if (request.action == News::None && deviceCode.empty()) {
+#if FREEINK_DEVICE_EEGO_A4
+        // A card miss during a scan remains queued until the full index
+        // is available. Give it the next step before starting any socket.
+        {
+            std::lock_guard lock(mutex);
+            if (interrupted || pending.action!=News::None) return;
+        }
+#endif
         if (cache && server.valid()) background(online,now,foreground);
         else if (foreground && online && server.valid()) {
-            auto page = view();
+            auto page = snapshot();
             if (page->front && !page->storage && !page->paper && page->error.empty()) {
                 Issue issue = *page;
                 fetchPaper(issue);
@@ -267,7 +364,7 @@ void Edition::work(bool online, int64_t now, bool foreground) {
     }
     if (request.action == News::None && (deviceCode.empty() ||
         (now < expires && (!online || now < pollAt)))) return;
-    Issue issue = *view();
+    Issue issue = *snapshot();
     issue.error.clear();
     if (issue.paired && (issue.storage || request.action == News::Storage)) {
         storage(issue,request,online);
@@ -367,7 +464,7 @@ bool Edition::restorePaper() {
 // sees this copy. It never navigates the display or makes a network request.
 void Edition::readAhead() {
     if (interrupted || !mountNeeded || !cache || !cache->paper || ahead) return;
-    auto page = std::make_unique<Issue>(*view());
+    auto page = std::make_unique<Issue>(*snapshot());
     if (!page->front || page->topic || page->article) return;
     auto& sections = page->paper->sections;
     size_t slot = 1;
@@ -540,7 +637,7 @@ void Edition::background(bool online, int64_t now, bool foreground) {
     if (!connected || (!sync->running() && now >= syncAt)) sync->start();
     connected = true;
     if (!sync->running()) return;
-    auto prior = view();
+    auto prior = snapshot();
     auto held = prior->article ? prior->article->id : "";
     size_t before = cache->posts.size();
     sync->step(*cache,wire,server,interrupted,held);
@@ -553,7 +650,7 @@ void Edition::background(bool online, int64_t now, bool foreground) {
         auto updated = *prior;
         updated.paper = cache->paper;
         publish(updated);
-        prior = view();
+        prior = snapshot();
     }
     if (sync->running()) {
         // Refresh only the visible storage view at milestones. Updating
@@ -681,7 +778,8 @@ bool Edition::polling(Issue& issue, int64_t now) {
     int status = 0;
     if (now < expires) {
         auto response = wire.edition(server, "/api/auth/device/token",
-            R"({"device_code":)" + quote(deviceCode) + "}", status);
+            R"({"device_code":)" + quote(deviceCode) + "}", status, &interrupted);
+        if (interrupted && !response) return false;
         auto error = field(response.get(), "error");
         if (status == 400 && error == "slow_down") interval += 5000;
         if (!status || status == 429 || (status == 400 &&
@@ -775,7 +873,7 @@ void Edition::readStory(Issue& issue, NewsRequest request, bool online) {
 #if FREEINK_DEVICE_EEGO_A4
             sectionLoad = std::make_unique<SectionLoad>(wire,server,"/api/articles/"+source.id);
 #else
-            auto waiting = *view();
+            auto waiting = *snapshot();
             waiting.busy = true;
             publish(waiting);
 #endif
@@ -840,6 +938,7 @@ void Edition::openTopic(Issue& issue, NewsRequest request, bool online) {
             else issue.error = "Connect to load this topic.";
             return;
         }
+        if (!reply->started) { issue.error = "Not enough memory for Edition."; return; }
         int status = reply->status;
         auto data = std::move(reply->data);
 #else
@@ -875,7 +974,8 @@ void Edition::openTopic(Issue& issue, NewsRequest request, bool online) {
 
 void Edition::fetchPaper(Issue& issue) {
     int status = 0;
-    auto result = wire.edition(server,"/api/offline/paper",{},status);
+    auto result = wire.edition(server,"/api/offline/paper",{},status,&interrupted);
+    if (interrupted && !result) return;
     Archive memory;
     auto encoded = result ? cJSON_PrintUnformatted(result.get()) : nullptr;
     if (status == 200 && encoded && memory.identify(field(result.get(),"library_id"),field(result.get(),"generation")) &&
@@ -963,12 +1063,14 @@ void Edition::open(Issue& issue, size_t row) {
         if (sectionLoad && sectionLoad->storyPage) {
             auto reply = std::move(sectionLoad);
             status = reply->status;
+            if (!reply->started) issue.error = "Not enough memory for Edition.";
             return std::move(reply->data);
         }
 #endif
         return wire.edition(server, "/api/articles/" + storyRow.id, {}, status);
     };
     auto data = fetch();
+    if (!issue.error.empty()) return;
     if (status != 200 || identifier(data.get()) != storyRow.id) return failure(issue, status);
     auto article = story(data.get());
     article.text = field(data.get(), "extracted_text");

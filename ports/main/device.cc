@@ -246,10 +246,7 @@ extern "C" void app_main() {
             uint8_t c;
             for (int i=0;i<64 && usb_serial_jtag_ll_read_rxfifo(&c,1);++i) {
                 input=usb.take(c,frame);
-                if (input.key==Key::Tap) {
-                    dirty=true;
-                    break;
-                }
+                if (input.key==Key::Tap) break;
             }
         }
 #endif
@@ -258,6 +255,9 @@ extern "C" void app_main() {
 #endif
         if (input.key!=Key::None) dirty |= desk.input(input);
         dirty |= desk.tick(esp_timer_get_time()/1000);
+#ifdef EEGO_A4_USB_TOUCH
+        if (accepting && input.key==Key::Tap && !desk.awaitingNews()) dirty=true;
+#endif
 #if FREEINK_DEVICE_EEGO_A4
         if (dirty || input.key!=Key::None) capturePages(desk.paging());
 #endif

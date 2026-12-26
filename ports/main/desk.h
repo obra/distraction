@@ -43,6 +43,9 @@ public:
     void prepareTurn(bool textOnly=false);
     void refresh(bool full);
     void reportState();
+#ifdef EEGO_A4_USB_TOUCH
+    bool awaitingNews() const { return edition && edition->navigating(); }
+#endif
     int refreshEvery() const { return interval; }
     bool takeClear() { bool requested=clean; clean=false; return requested; }
 #endif

@@ -77,7 +77,10 @@ void Desk::show(View target) {
     note.clear();
     if (view==View::Books && target!=View::Books) bookmark();
 #if FREEINK_DEVICE_EEGO_A4
-    if (target==View::Edition && edition && !edition->view()->paper) edition->restorePaper();
+    if (target==View::Edition && edition && !edition->working() && !edition->view()->paper) edition->restorePaper();
+    if (view==View::Edition && target!=view && edition) edition->interrupt();
+    if (edition && (target==View::Evener || target==View::Files || target==View::Network ||
+                    target==View::Restart || target==View::Library)) edition->finishWork();
     if (view==View::Edition && target==View::Home) {
         // Keep the position without holding a second set of unpacked fonts while reading Books.
         newspaper.recent={};
@@ -119,7 +122,10 @@ void Desk::sleep() {
     if (view==View::Books) bookmark();
     if (entry==Entry::Message || !draft.text.empty() || !draft.mutation.empty()) return;
 #if FREEINK_DEVICE_EEGO_A4
-    if (edition) edition->cancelSection();
+    if (edition) {
+        edition->finishWork();
+        edition->cancelSection();
+    }
     newspaper.loading=false;
 #endif
     clear();
@@ -339,7 +345,13 @@ void Desk::news(News action,size_t row) {
 #endif
     auto before=edition->view();
     edition->submit({action,row});
-    if (before==edition->view()) edition->work(pocketlink::online(),now);
+    if (before==edition->view()) {
+#if FREEINK_DEVICE_EEGO_A4
+        edition->service(pocketlink::online(),now);
+#else
+        edition->work(pocketlink::online(),now);
+#endif
+    }
     offset=focus=0;
     earlier.clear();
     menu=false;
@@ -936,7 +948,7 @@ bool Desk::turn(bool forward) {
 #if FREEINK_DEVICE_EEGO_A4
 bool Desk::paging() {
     if (view==View::Books) return reading() && bookView.mode==books::Mode::Reading && bookView.sheet;
-    return view==View::Edition && reading() && !edition->loadingSection() && Newspaper::visible(*edition->view());
+    return view==View::Edition && reading() && !edition->navigating() && Newspaper::visible(*edition->view());
 }
 #endif
 
@@ -961,14 +973,14 @@ bool Desk::input(Input input) {
             return changed;
         }
     }
-    if (view==View::Edition && edition && edition->loadingSection()) {
+    if (view==View::Edition && edition && edition->navigating()) {
         if (input.key==Key::Power) { sleep(); return true; }
+        if (!edition->loadingSection()) return false;
         bool cancel=newspaper.loading && input.key==Key::Tap && newspaper.cancel.contains(input);
         if (!cancel && input.key!=Key::Back) return false;
         edition->cancelSection();
-        bool redraw=newspaper.loading;
         newspaper.loading=false;
-        return redraw;
+        return true;
     }
     if (input.key==Key::Tap && paging()) {
         auto visible=bars();
@@ -1003,11 +1015,11 @@ bool Desk::input(Input input) {
         }
     }
     bool changed=dispatch(input);
-    if (view==View::Edition && edition && edition->loadingSection()) {
+    if (changed) revealed={};
+    if (view==View::Edition && edition && edition->navigating()) {
         sectionHeaderAt=0;
         return false;
     }
-    if (changed) revealed={};
     return changed;
 #else
     return dispatch(input);
@@ -1158,9 +1170,9 @@ bool Desk::dispatch(Input input) {
 
 void Desk::pollNetwork() {
 #if FREEINK_DEVICE_EEGO_A4
-    // The section worker borrows the live tunnel. Resume route polling
-    // and teardown only after its socket is closed and the worker joined.
-    if (edition && edition->loadingSection()) return;
+    // Edition borrows the live tunnel. Poll the route only between
+    // steps, after the socket is closed and the worker has joined.
+    if (edition && (edition->working() || edition->loadingSection())) return;
 #endif
     pocketlink::tick();
 }
@@ -1169,15 +1181,20 @@ bool Desk::tick(int64_t time) {
     now=time;
 #if FREEINK_DEVICE_EEGO_A4
     if (saveAt && now>=saveAt) bookmark();
-    if (view==View::Edition && edition && edition->loadingSection()) {
-        lastWork=time;
-        edition->work(pocketlink::online(),time);
-        // Time from the first poll after the tap. The previous tick can
-        // predate a long panel refresh, even for an immediate response.
-        if (!sectionHeaderAt) sectionHeaderAt=time+250;
-        if (edition->loadingSection() && (newspaper.loading || time<sectionHeaderAt)) return false;
-        newspaper.loading=edition->loadingSection();
-        return true;
+    if (edition && (edition->working() || edition->navigating())) {
+        auto old=edition->view();
+        bool requested=edition->navigating();
+        edition->service(pocketlink::online(),time);
+        if (view!=View::Edition) return false;
+        if (edition->navigating()) {
+            if (!sectionHeaderAt) sectionHeaderAt=time+250;
+            if (!edition->loadingSection() || newspaper.loading || time<sectionHeaderAt) return false;
+            newspaper.loading=true;
+            return true;
+        }
+        if (old->paper!=edition->view()->paper) passage.clear();
+        newspaper.loading=false;
+        return requested || old!=edition->view();
     }
 #endif
     auto status=pocketlink::status();
@@ -1199,7 +1216,11 @@ bool Desk::tick(int64_t time) {
         dirty |= reader.view()!=old;
     } else if (view==View::Edition && edition) {
         auto old=edition->view();
+#if FREEINK_DEVICE_EEGO_A4
+        edition->service(online,time);
+#else
         edition->work(online,time);
+#endif
         if (edition->view()!=old) {
             if (old->paper!=edition->view()->paper) passage.clear();
             dirty=true;

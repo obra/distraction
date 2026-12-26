@@ -95,7 +95,11 @@ public:
     Edition(const Wire& wire, Hub server, std::string site, bool (*save)(const Hub&));
 #if FREEINK_DEVICE_EEGO_A4
     ~Edition();
-    bool loadingSection() const { return bool(sectionLoad); }
+    bool loadingSection() const { return !job && bool(sectionLoad); }
+    bool working() const { return bool(job); }
+    bool navigating();
+    void service(bool online, int64_t now);
+    void finishWork();
     void cancelSection();
 #endif
     void submit(NewsRequest request);
@@ -120,6 +124,8 @@ private:
     std::unique_ptr<Issue> ahead;
     NewsRequest pending;
 #if FREEINK_DEVICE_EEGO_A4
+    struct Job;
+    std::unique_ptr<Job> job;
     struct SectionLoad;
     std::unique_ptr<SectionLoad> sectionLoad;
 #endif
@@ -149,6 +155,8 @@ private:
     bool stream(Issue& issue);
     void open(Issue& issue, size_t row);
     void change(Issue& issue, bool saveArticle);
+    void process(NewsRequest request, bool online, int64_t now, bool foreground);
+    std::shared_ptr<const Issue> snapshot();
     void publish(const Issue& issue);
 };
 }
