@@ -19,7 +19,7 @@ void Desk::panelCheck() {
     ESP_LOGI("Panel","fonts=%d us=%lld",int(installed),esp_timer_get_time()-start);
     if (!installed) return;
 #endif
-#ifdef EEGO_A4_CHAPTER_CHECK
+#if defined(EEGO_A4_CHAPTER_CHECK) || defined(EEGO_A4_INK_CHECK)
     // Every pass reads a chapter and draws a new sheet without the page
     // cache. Alternate which layout goes first to balance warm flash reads.
     {
@@ -51,9 +51,12 @@ void Desk::panelCheck() {
             }
         }
         ESP_LOGI("Panel","done=22");
+#ifdef EEGO_A4_CHAPTER_CHECK
         return;
+#endif
     }
 #endif
+#ifndef EEGO_A4_INK_CHECK
     // Time an Edition return without including the glass or the wire.
     // Rendering the same page directly is the uncached reference.
     {
@@ -75,6 +78,7 @@ void Desk::panelCheck() {
             ESP_LOGI("Panel","reuse render_us=%lld cached_us=%lld",middle-before,after-middle);
         }
     }
+#endif
     auto wait=[](int ms) {
         int64_t end=esp_timer_get_time()+ms*1000;
         while (esp_timer_get_time()<end) {
@@ -219,6 +223,17 @@ void Desk::panelCheck() {
         return true;
     };
     auto compare=[&]() {
+#ifdef EEGO_A4_INK_CHECK
+        if (!sequence(true,true)) return false;
+        ESP_LOGI("Panel","capture ink_hold=%u",stressCount);
+        if (!wait(90000)) return false;
+        clear();
+        present(true);
+        draw();
+        refresh(true);
+        ESP_LOGI("Panel","capture reference=%u",stressCount);
+        return wait(45000);
+#else
         bool measured=sequence(false,false) && sequence(true,false);
         ESP_LOGI("Panel","hold=%u",turns);
         if (!measured || !wait(30000)) return false;
@@ -296,6 +311,7 @@ void Desk::panelCheck() {
         refresh(true);
         ESP_LOGI("Panel","capture reference=%u",2*stressCount);
         return wait(45000);
+#endif
     };
     bool complete=compare();
     a4::compareGrayBase=false;
