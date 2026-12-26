@@ -1,0 +1,120 @@
+"""Desktop tests only. No attached device or camera required."""
+import io
+import os
+import subprocess
+import unittest
+from unittest.mock import patch
+
+import cv2 as cv
+import numpy as np
+
+from glass import Unusable, register, residuals, score, target
+from run import BUILD, Link, transport
+from simulate import Pigment, photograph
+
+
+class Registration(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.pages = [target(BUILD/'targets', True, i) for i in range(5)]
+
+    def test_readable_landscape_and_portrait(self):
+        for gray in (False, True):
+            for i in range(5):
+                page = target(BUILD/'targets', gray, i)
+                image = photograph(page, i, sideways=bool(i%2))
+                for frame in (image, cv.rotate(image, cv.ROTATE_180)):
+                    registered, quality = register(frame, page)
+                    self.assertLess(quality['corner_error'], 1.0)
+                    self.assertGreater(quality['match'], .9)
+                    self.assertEqual(registered.shape, page.shape)
+
+    def test_reject_incomplete_or_wrong_input(self):
+        raw = photograph(self.pages[0])
+        cases = (raw[:, 210:], np.full_like(raw, 150), 120 + raw//10,
+                 cv.GaussianBlur(raw, (41, 41), 9), photograph(self.pages[2]))
+        for frame in cases:
+            with self.assertRaises(Unusable):
+                register(frame, self.pages[0])
+
+    def test_known_ghosting_and_age(self):
+        page, old, older = self.pages[:3]
+        def frame(dark, seed):
+            return register(photograph(dark, seed), page)[0]
+        ref = frame(page, 17)
+        control = score(frame(page, 9), ref, old, page)
+        self.assertLess(abs(control['black_to_white']), .005)
+        values = []
+        for amount in (.025, .06, .12):
+            held = frame(page + (page == 0)*(amount*old+.03*older), 20)
+            values.append(score(held, ref, old, page)['black_to_white'])
+        self.assertGreater(values[0], .01)
+        self.assertTrue(values[0] < values[1] < values[2])
+        recent, earlier = residuals(held, ref, page, [old,older])
+        self.assertGreater(recent, 2*earlier)
+        self.assertGreater(earlier, .01)
+        with self.assertRaises(Unusable):
+            residuals(held, ref, page, [old,old])
+
+    def test_all_transition_classes(self):
+        old, page = self.pages[3:]
+        clean, _ = register(photograph(page, 2), page)
+        held, _ = register(photograph(page+.08*(page==0)*old, 4), page)
+        m = score(held, clean, old, page)
+        self.assertEqual(len([k for k in m if '_to_' in k]), 9)
+        self.assertGreater(m['black_to_white'], m['gray_to_white'])
+        self.assertGreater(m['gray_to_white'], .02)
+        self.assertLess(abs(m['white_to_white']), .004)
+
+    def test_interruption_history(self):
+        panel = Pigment()
+        old, page = self.pages[3:]
+        panel.preview(old, True, 8)
+        panel.preview(page, True, 8)
+        cleared = (old > .9) & (page == 0)
+        self.assertTrue(np.all(panel.owed[cleared] == 16))
+        self.assertTrue(np.all(panel.direction[cleared] == -1))
+        panel.preview(old, True, 8)
+        self.assertTrue(np.all(panel.owed[cleared] == 0))
+        self.assertTrue(np.all(panel.direction[cleared] == 1))
+        self.assertTrue(np.all(panel.confidence[cleared] < .95))
+        panel.finish(True, 8)
+        self.assertFalse(panel.owed.any())
+
+
+class Protocol(unittest.TestCase):
+    def test_real_desktop_commands(self):
+        with patch('run.still', side_effect=AssertionError), transport(None) as streams:
+            link = Link(streams, 'simulator', lambda **kw: None)
+            link.send('waveform 1 8 80', -1)
+            link.send('reference 0', 0)
+            burst = link.send('burst 2 1 8 40', 1)
+            self.assertEqual(int(burst['drives']), 9)
+            self.assertEqual(int(link.send('turn 0')['pending']), 1)
+            link.send('idle', 0)
+            self.assertEqual(int(link.send('turn 1')['pending']), 0)
+            link.send('finish')
+
+    def test_fails_closed(self):
+        def run(lines):
+            return subprocess.run([BUILD/'a4-optics'], input=lines, text=True,
+                                  capture_output=True, check=True, timeout=5).stdout
+        for invalid in ('lab 1 waveform 1 19 80', 'lab 1 waveform 0 14 80',
+                        'lab 1 waveform 1 12 1000', 'lab 1 turn 0', 'lab 1 idle junk',
+                        'lab 2 finish', 'lab 1 waveform 1 12 80\nlab 1 reference 1',
+                        'lab 1 waveform 0 6 80\nlab 2 reference 99', 'x'*70):
+            self.assertIn('LAB aborted', run(invalid+'\n'))
+        self.assertNotIn('ok page=', run('lab 1 reference'))
+
+    def test_disconnect_and_wrong_build(self):
+        for reply, exception in [(b'', RuntimeError),
+                                 (b'LAB 0 ready version=other next=1\n', RuntimeError)]:
+            read, write = os.pipe()
+            os.write(write, reply)
+            os.close(write)
+            with os.fdopen(read, 'rb') as stream, self.assertRaises(exception):
+                Link((stream, io.BytesIO()), 'simulator', lambda **kw: None)
+
+
+if __name__=='__main__':
+    unittest.main()

@@ -1,0 +1,91 @@
+# Measuring an A4 page turn
+
+Use this diagnostic on a prepared A4 with a verified recovery image and the
+existing slot selector. It does not install or restore firmware. The build
+leaves card mounting and networking off. Its sample pages come from the
+bundled book, with four corner marks added for measurement.
+
+## Offline checks
+
+From the repository root, follow the [A4 prerequisites](../README.md) and
+configure the ESP32-S3 app with the regular port SDK defaults. Set
+`EEGO_A4_TRIAL`, `EEGO_A4_PANEL_CHECK`, `EEGO_A4_PROGRESSIVE` and
+`EEGO_A4_OPTICS` to `ON`. Leave the other A4 options off. Build only the
+`app` target. The version prefix is `a4-lab-`.
+
+```sh
+BOARD=a4 sh ports/tests/run.sh
+uv venv --python 3.12 build-host/optics
+uv pip install --python build-host/optics/bin/python -r ports/optics/requirements.txt
+build-host/optics/bin/python -B ports/optics/test_optics.py
+build-host/optics/bin/python -B ports/optics/run.py --job all --out build-host/synthetic
+```
+
+Use a new output directory for each run. Without a port the executable
+exercises the desktop build of the command parser and synthetic photographs.
+The desktop display tracks pending work in virtual time. The separate
+`a4-simulator` test checks the actual transition planes and pulse records.
+Synthetic ghosting is injected to check the measurement code. Its magnitude
+cannot predict which timing will look best on a physical reader.
+
+## Supervised alignment
+
+Use one verified diagnostic boot. Support the A4 sideways with all markers
+visible, steady light and the long edge nearly filling the camera view.
+The live runner requires the exact diagnostic version from the image,
+the intended serial port and the camera name. Close the serial monitor
+after it confirms app1 startup and selection of app0 for the next boot.
+
+```sh
+build-host/optics/bin/python -B ports/optics/run.py --job align \
+  --port "$A4PORT" --version "$LAB_VERSION" --camera "MacBook Pro Camera" \
+  --out build-host/alignment
+```
+
+The runner asks for two independent stills of a clean page. It uses
+FFmpeg's AVFoundation video input with audio disabled. It checks the four
+marker identities, geometry, contrast, target correlation and repeatability.
+It discards the camera frame after registration and saves the normalized
+screen only. Review the two images and optical scores before a longer run.
+The camera can change exposure between stills. Reject comparisons with glare
+or drifting light. The current tolerances were chosen on synthetic data.
+
+Alignment leaves the display up. Repeat within three minutes or the trial
+will restart into app0. Keep the Mac awake for a batch. Change the job
+and output directory to run `controls`, `sweep` or `all`. Every batch repeats
+the alignment check, then finishes the trial. Allow time to restore the
+ordinary app1 image after the experiment. Reboot alone leaves the diagnostic
+stored there.
+
+## Reading a run
+
+The controls cover direct 12-frame monochrome, ordinary 24-frame Gray3,
+the historical 17-frame gray timing and both original split timings.
+The sweep varies preview duration and the delay before refinement. A
+replacement preview can last longer when it must finish a previous erase.
+All split timings retain the normal uninterrupted total drive per pixel.
+
+Each profile measures the same page after nine rapid turns and a separate
+pair of row and column patterns. A white clear and a fresh copy of the
+target follow each held page. In `events.jsonl`, compare the `timing` lines
+for preview and refinement separately. For a physical measurement,
+`turn_ms` is foreground command execution time on a prepared sheet.
+It excludes publication layout and camera capture. Time to first readable
+text and visible flicker require observations during motion.
+
+The `measurement` rows report signed changes from the fresh reference in
+fractions of the local white-to-black range. Positive `black_to_white`
+means excess darkness where old black ink should have disappeared.
+Compare against the repeatability result and the other eight tone pairs.
+`history_fit` estimates contributions of the listed prior page masks in
+order. Repetition prevents assigning a unique age to identical masks.
+
+## Stop conditions
+
+The firmware accepts numbered commands for fixed targets and bounded
+profiles only. New profiles require a reference. No voltage registers or
+arbitrary waveform bytes are exposed. Physical input, invalid commands,
+failed refresh confirmation, three minutes of inactivity or 30 minutes
+elapsed terminate the trial. A request beyond 400 page presentations
+also stops it. A USB loss can leave the current bounded burst running
+until it completes. A lost acknowledgment ends the host run without retry.
