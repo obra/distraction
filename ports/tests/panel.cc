@@ -52,6 +52,7 @@ void Desk::panelCheck() {
     constexpr unsigned count=59;
     const int savedInterval=interval;
     interval=10;
+    capturePages(true);
     unsigned turns=0;
     for (bool gray:{false,true}) {
         book={};
@@ -93,15 +94,16 @@ void Desk::panelCheck() {
         if (completed!=count) break;
     }
     ESP_LOGI("Panel","hold=%u",turns);
-    if (turns==2*count && wait(30000)) {
+    bool complete=turns==2*count && wait(30000);
+    if (complete) {
         refresh(true);
         ESP_LOGI("Panel","reference=%u",turns);
-        wait(30000);
+        complete=wait(30000);
     }
     // Repeat the same trip through two chapters. Compare eight individual
     // drives with eight page keys already waiting at the end of a refresh.
     // Timing begins at dispatch, excluding the simulated input interval.
-    if (turns==2*count && wait(100)) {
+    if (complete) {
         for (bool batch:{false,true}) {
             book={};
             bookView={};
@@ -126,8 +128,10 @@ void Desk::panelCheck() {
             }
             ESP_LOGI("Panel","burst=%d keys=%u section=%u page=%u total=%lld",int(batch),keysHandled,
                      unsigned(bookView.section),unsigned(bookView.page),esp_timer_get_time()-started);
+            if (poll().key!=Key::None) break;
         }
     }
+    capturePages(false);
     interval=savedInterval;
     bookType=savedType;
     saveAt=0;
