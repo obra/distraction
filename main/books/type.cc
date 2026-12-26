@@ -118,10 +118,17 @@ const Glyph* Fonts::lookup(const Block& b, size_t offset, size_t length, int pix
     glyph.width = bitmap.width;
     glyph.height = bitmap.rows;
     glyph.mask.resize((bitmap.width*bitmap.rows+7)/8);
+#if FREEINK_DEVICE_EEGO_A4
+    if (smooth) glyph.gray.resize(glyph.mask.size());
+#endif
     for (unsigned y=0; y<bitmap.rows; ++y)
         for (unsigned x=0; x<bitmap.width; ++x) {
             unsigned bit = y*bitmap.width+x;
-            if (bitmap.buffer[y*bitmap.pitch+x]>=110) glyph.mask[bit/8] |= 128>>(bit%8);
+            auto coverage = bitmap.buffer[y*bitmap.pitch+x];
+            if (coverage>=110) glyph.mask[bit/8] |= 128>>(bit%8);
+#if FREEINK_DEVICE_EEGO_A4
+            if (smooth && coverage>=48 && coverage<176) glyph.gray[bit/8] |= 128>>(bit%8);
+#endif
         }
     return &glyph;
 }
@@ -132,8 +139,12 @@ void Glyph::paint(Sheet& page, int x, int baseline) const {
         if (y<0 || y>=Sheet::height) continue;
         for (int col=0; col<width; ++col) {
             int dx = x+left+col, bit = row*width+col;
-            if (dx>=0 && dx<Sheet::width && (mask[bit/8] & (128>>(bit%8))))
-                page.ink[y*Sheet::stride+dx/8] |= 128>>(dx%8);
+            if (dx<0 || dx>=Sheet::width) continue;
+            int at = y*Sheet::stride+dx/8;
+            if (mask[bit/8] & (128>>(bit%8))) page.ink[at] |= 128>>(dx%8);
+#if FREEINK_DEVICE_EEGO_A4
+            if (!gray.empty() && (gray[bit/8] & (128>>(bit%8)))) page.gray[at] |= 128>>(dx%8);
+#endif
         }
     }
 }

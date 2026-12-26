@@ -23,7 +23,7 @@ struct Format {
     bool justified = true;
     std::string font{};
     int paragraph = 1, indent = 1;
-    bool heavier = false, hyphens = true;
+    bool heavier = false, hyphens = true, smooth = false;
     int pixels() const {
         return sizes[size];
     }
@@ -41,6 +41,9 @@ struct Sheet {
 #endif
     static constexpr int stride = (width+7)/8;
     std::vector<unsigned char> ink = std::vector<unsigned char>(stride*height);
+#if FREEINK_DEVICE_EEGO_A4
+    std::vector<uint8_t> gray;
+#endif
     std::vector<Hit> links;
     std::vector<Hit> pictures;
 };

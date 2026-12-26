@@ -23,6 +23,12 @@ const plus_font::Font& SmallItalic();
 const plus_font::Font& LargeBook();
 const plus_font::Font& LargeBold();
 const plus_font::Font& LargeItalic();
+#if FREEINK_DEVICE_EEGO_A4
+const plus_font::Font& EdgeSerif(int pixels, bool bold, bool italic = false);
+const plus_font::Font& EdgeLabel();
+const plus_font::Font& EdgeMono();
+const plus_font::Font& EdgeTitle();
+#endif
 const plus_font::Font& Title();
 const plus_font::Font& Label();
 const plus_font::Font& Mono();

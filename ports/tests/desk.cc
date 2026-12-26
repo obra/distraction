@@ -458,6 +458,31 @@ static void exercisePaper(uint16_t port,const std::string& root) {
 }
 
 #if FREEINK_DEVICE_EEGO_A4
+static void checkInk() {
+    using namespace books;
+    for (auto face:readingFaces) {
+        Format f;
+        f.font=face;
+        Library book;
+        book.catalog("",{},f);
+        book.act({Op::Sample});
+        auto plain=book.act({Op::Next});
+        assert(plain.sheet && plain.sheet->gray.empty());
+        book.act({Op::Type});
+        auto smooth=book.act({Op::Smooth,1});
+        assert(smooth.format.smooth && smooth.page==plain.page && smooth.pages==plain.pages);
+        assert(smooth.sheet->ink==plain.sheet->ink);
+        auto& mask=smooth.sheet->gray;
+        assert(mask.size()==plain.sheet->ink.size());
+        assert(std::count_if(mask.begin(),mask.end(),[](uint8_t b){return b!=0;})>200);
+        auto darker=book.act({Op::Weight,1});
+        assert(darker.sheet->ink!=plain.sheet->ink && darker.sheet->gray!=mask);
+        assert(darker.format.heavier && darker.format.smooth);
+        Library reopened;
+        assert(reopened.catalog("",book.progress()).format==darker.format);
+    }
+}
+
 static void exerciseBooks() {
     using books::Op;
     width=552;
@@ -561,6 +586,7 @@ int main(int argc,char** argv) {
     if (argc==3) { exercisePaper(std::stoi(argv[1]),argv[2]); return 0; }
     if (argc==2) { exerciseHub(std::stoi(argv[1])); return 0; }
 #if FREEINK_DEVICE_EEGO_A4
+    checkInk();
     exerciseBooks();
 #endif
     std::string root="build-host/desk-card";

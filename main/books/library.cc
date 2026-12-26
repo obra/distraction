@@ -39,11 +39,11 @@ std::string Library::progress() const {
     std::string bytes = "BK1";
     // Size code 3 reserves two more bytes for extended typography. Book
     // positions and the optional card font remain independent of text size.
-    bool extended = f.size>2 || f.paragraph!=1 || f.indent!=1 || f.heavier || !f.hyphens;
+    bool extended = f.size>2 || f.paragraph!=1 || f.indent!=1 || f.heavier || !f.hyphens || f.smooth;
     bytes += char((extended ? 3 : f.size) + 4*f.leading + 16*f.margin + 64*f.justified + 128*!f.font.empty());
     if (extended) {
         bytes += char(f.size);
-        bytes += char(f.paragraph + 4*f.indent + 16*f.heavier + 32*f.hyphens);
+        bytes += char(f.paragraph + 4*f.indent + 16*f.heavier + 32*f.hyphens + 64*f.smooth);
     }
     if (!f.font.empty()) {
         bytes += char(f.font.size());
@@ -84,7 +84,8 @@ bool Library::restore(const std::string& bytes) {
         format.indent = (options>>2)&3;
         format.heavier = options&16;
         format.hyphens = options&32;
-        if (format.size>4 || options>63 || format.paragraph>2 || format.indent>2) return false;
+        format.smooth = options&64;
+        if (format.size>4 || options>127 || format.paragraph>2 || format.indent>2) return false;
     }
     if (f&128) {
         if (i==bytes.size()) return false;

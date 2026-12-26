@@ -5,7 +5,7 @@
 namespace books {
 enum class Op { None, Sample, Shelf, Select, Previous, Next, Read, Menu, Contents, Marks, ToggleMark,
                 Follow, Return, Size, Leading, Margin, Justify, Type, Parent, Refresh, Illustration, Fonts, Receive,
-                Preset, Weight, Paragraph, Indent, Hyphens, Page, Face };
+                Preset, Weight, Paragraph, Indent, Hyphens, Page, Face, Smooth };
 struct Request {
     Op op = Op::None;
     size_t index = 0;
@@ -36,6 +36,7 @@ inline Format adjusted(Format f, Request request, bool edition) {
     if (op == Op::Margin && n < 3) f.margin = n;
     if (op == Op::Paragraph && n < 3) f.paragraph = n;
     if (op == Op::Indent && n < 3) f.indent = n;
+    if (op == Op::Smooth && n < 2) f.smooth = n;
     if (op == Op::Weight && n < 2) f.heavier = n;
     if (op == Op::Hyphens && n < 2) f.hyphens = n;
     if (op == Op::Justify && n < 2) f.justified = n;
@@ -48,13 +49,13 @@ struct ReadingSettings {
     ReadingSettings() = default;
     explicit ReadingSettings(const Format& f)
         : size(f.size), spacing(f.leading + 4*f.margin), paragraph(f.paragraph + 4*f.indent),
-          flags(f.justified + 2*f.heavier + 4*f.hyphens + 8*faceIndex(f.font)) {}
+          flags(f.justified + 2*f.heavier + 4*f.hyphens + 8*faceIndex(f.font) + 32*f.smooth) {}
 
     bool restore(Format& f) const {
-        if (size>4 || spacing%4>2 || spacing/4>2 || paragraph%4>2 || paragraph/4>2 || flags/8>=readingFaces.size())
+        if (size>4 || spacing%4>2 || spacing/4>2 || paragraph%4>2 || paragraph/4>2 || flags>=64)
             return false;
-        f = {size,spacing%4,spacing/4,bool(flags&1),readingFaces[flags/8],
-             paragraph%4,paragraph/4,bool(flags&2),bool(flags&4)};
+        f = {size,spacing%4,spacing/4,bool(flags&1),readingFaces[(flags>>3)&3],
+             paragraph%4,paragraph/4,bool(flags&2),bool(flags&4),bool(flags&32)};
         return true;
     }
 };

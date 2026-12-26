@@ -26,12 +26,24 @@ constexpr int margins[] = {26, 42, 64};
 #endif
 constexpr int headingGap = 14;
 
-const Font& face(const Block& b, size_t offset, int em) {
-    if (!b.baseline.empty() && b.baseline[offset]) return Label();
+const Font& face(const Block& b, size_t offset, int em, bool edge = false) {
+#if FREEINK_DEVICE_EEGO_A4
+    auto serif = edge ? EdgeSerif : Serif;
+    auto title = edge ? EdgeTitle : Title;
+    auto mono = edge ? EdgeMono : Mono;
+    auto label = edge ? EdgeLabel : Label;
+#else
+    (void)edge;
+    auto serif = Serif;
+    auto title = Title;
+    auto mono = Mono;
+    auto label = Label;
+#endif
+    if (!b.baseline.empty() && b.baseline[offset]) return label();
     const int mark = b.marks.empty() ? 0 : b.marks[offset];
-    if (b.style == Style::Heading) return em > Title().spec().pixels ? Serif(em,true) : Title();
-    if (mark & Code) return Mono();
-    return Serif(em, b.style == Style::Subheading || (mark & Strong),
+    if (b.style == Style::Heading) return em > Title().spec().pixels ? serif(em,true,false) : title();
+    if (mark & Code) return mono();
+    return serif(em, b.style == Style::Subheading || (mark & Strong),
                  b.style == Style::Quote || b.style == Style::Caption || (mark & Emphasis));
 }
 
@@ -137,6 +149,7 @@ void Layout::compose(const Chapter& chapter, Format format, size_t section,
                      Publication* book, const std::string& root, int firstInset) {
     fonts.reset();
     fonts = std::make_shared<Fonts>(chapter,format.font,book,root);
+    fonts->smooth = format.smooth;
     pages.clear();
     style = format;
     Widths widths;
@@ -303,6 +316,10 @@ std::shared_ptr<Sheet> Layout::render(Publication& book, const Chapter& chapter,
     if (page >= pages.size()) return sheet;
     const int em = style.pixels();
     Surface1bpp surface{sheet->ink.data(), sheet->ink.size(), Sheet::width, Sheet::height, Sheet::stride, true};
+#if FREEINK_DEVICE_EEGO_A4
+    if (style.smooth) sheet->gray.resize(sheet->ink.size());
+    Surface1bpp edges{sheet->gray.data(), sheet->gray.size(), Sheet::width, Sheet::height, Sheet::stride, true};
+#endif
     for (auto& line : pages[page].lines) {
         auto& b = chapter.blocks[line.block];
         if (!b.media.empty()) continue;
@@ -330,6 +347,9 @@ std::shared_ptr<Sheet> Layout::render(Publication& book, const Chapter& chapter,
                 // selected FreeType face or Japanese supplement already drew.
                 auto* run = &font;
                 if (end > start+1 && MeasureText(font, text, end-start).missing_glyphs) run = &fallback();
+#if FREEINK_DEVICE_EEGO_A4
+                if (style.smooth && run==&font) DrawText(face(b,start,em,true),edges,text,end-start,x,baseline);
+#endif
                 x = DrawText(*run, surface, text, end-start, x, baseline).end_x;
             }
             if (*text == ' ' && line.extra) {
@@ -349,7 +369,12 @@ std::shared_ptr<Sheet> Layout::render(Publication& book, const Chapter& chapter,
             }
             start = end;
         }
-        if (line.hyphen) DrawText(face(b,line.end-1,em),surface,"-",1,x,line.y);
+        if (line.hyphen) {
+            DrawText(face(b,line.end-1,em),surface,"-",1,x,line.y);
+#if FREEINK_DEVICE_EEGO_A4
+            if (style.smooth) DrawText(face(b,line.end-1,em,true),edges,"-",1,x,line.y);
+#endif
+        }
     }
     // Extend strokes one pixel to the right before painting illustrations.
     // This keeps the original advances and emphasis in every typeface.
@@ -357,8 +382,22 @@ std::shared_ptr<Sheet> Layout::render(Publication& book, const Chapter& chapter,
         for (int y=0; y<Sheet::height; ++y) {
             auto* row = sheet->ink.data()+y*Sheet::stride;
             int carry = 0;
+#if FREEINK_DEVICE_EEGO_A4
+            int grayCarry = 0;
+#endif
             for (int i=0; i<Sheet::stride; ++i) {
                 int bits = row[i];
+#if FREEINK_DEVICE_EEGO_A4
+                if (style.smooth) {
+                    // Expand the coverage one pixel. Solid ink wins wherever
+                    // a neighboring gray edge overlaps a stroke.
+                    auto& gray = sheet->gray[y*Sheet::stride+i];
+                    int solid = bits & ~gray;
+                    int prior = gray;
+                    gray = (gray | (gray>>1) | grayCarry) & ~(solid | (solid>>1) | (carry & ~grayCarry));
+                    grayCarry = (prior&1)<<7;
+                }
+#endif
                 row[i] |= (bits>>1) | carry;
                 carry = (bits&1)<<7;
             }

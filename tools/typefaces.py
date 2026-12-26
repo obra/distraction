@@ -36,7 +36,7 @@ def faces():
     yield "Mono", "jetbrains-mono", pixels_at_density(28), 510
 
 
-def prepare(folder):
+def prepare(folder, edges=False):
     from fontTools.ttLib import TTFont
     from PIL import Image, ImageFont
 
@@ -48,6 +48,8 @@ def prepare(folder):
     ]
     bitmaps.mkdir(exist_ok=True)
     for face, family, pixels, weight in faces():
+        if edges and family != "source-serif-4" and face not in ("Mono", "Label"):
+            continue
         style = "italic" if face.endswith("Italic") else "normal"
         src = folder / family
         local = family in ("Literata", "Atkinson")
@@ -68,7 +70,10 @@ def prepare(folder):
                 continue
             ch = chr(cp)
             mask, (x, y) = font.getmask2(ch, mode="L", anchor="ls")
-            ink = Image.frombytes("L", mask.size, bytes(mask)).point(lambda v: int(v >= threshold))
+            # The A4 uses a single middle gray for text. Keep the ordinary
+            # monochrome strike and its advance as the fallback and layout.
+            levels = Image.frombytes("L", mask.size, bytes(mask))
+            ink = levels.point(lambda v: int(48 <= v < 176) if edges else int(v >= threshold))
             # Omit blank borders to fit the extra reading sizes in flash.
             # Adjust the origin so spacing and ink positions stay identical.
             if local or pixels in (26, 49) or "Sans" in face:
@@ -86,6 +91,8 @@ def prepare(folder):
         ascent = max(-g[4] for g in glyphs)
         descent = max(g[4]+g[2] for g in glyphs)
         packed = encode((pixels, weight, threshold, ascent, descent, ascent+descent), glyphs)
+        if edges:
+            face = "Edge" + face
         (bitmaps / f"{face}.ntf.zlib").write_bytes(zlib.compress(packed, 9))
     if a4:
         assert all(notice in (root / "OFL.txt").read_text() for notice in notices)
@@ -155,12 +162,16 @@ def generate(packed=False):
                 decode(data)
                 array(out, "data", data)
                 out.write("static const auto font = [] { plus_font::Font f; f.Open(data, sizeof(data)); return f; }();\nreturn font;\n}\n")
-        for signature, select in [
+        selectors = [
             ("Serif(int pixels, bool bold, bool italic)", "bold ? {0}Bold() : italic ? {0}Italic() : {0}Book()"),
             ("Sans(int pixels, bool bold)", "bold ? {0}SansBold() : {0}SansBook()"),
             ("Literata(int pixels)", "{0}LiterataBook()"),
             ("Atkinson(int pixels)", "{0}AtkinsonBook()"),
-        ]:
+        ]
+        if a4:
+            selectors.append(("EdgeSerif(int pixels, bool bold, bool italic)",
+                              "bold ? Edge{0}Bold() : italic ? Edge{0}Italic() : Edge{0}Book()"))
+        for signature, select in selectors:
             out.write(f"const plus_font::Font& {signature} {{\nswitch (pixels) {{\n")
             for pixels, prefix in sizes.items():
                 case = "default" if pixels == pixels_at_density(35) else f"case {pixels}"
@@ -173,4 +184,6 @@ if __name__ == "__main__":
     args = [arg for arg in sys.argv[1:] if arg != "--a4"]
     if args and args != ["--packed"]:
         prepare(Path(args[0]))
+        if a4:
+            prepare(Path(args[0]), edges=True)
     generate(a4 or args == ["--packed"])
