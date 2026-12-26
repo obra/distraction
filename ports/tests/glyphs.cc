@@ -1,0 +1,56 @@
+#include "type.h"
+#include "typefaces.h"
+#include <cassert>
+
+using namespace books;
+
+int main() {
+    // The bitmap font renderer provides an independent per-pixel reference.
+    // Exercise every bit alignment, clipped edges and overlapping ink.
+    const auto& face = evener::Serif(28);
+    const auto& edge = evener::EdgeSerif(28,false);
+    Sheet expected;
+    expected.gray.resize(expected.ink.size());
+    auto surface = [](auto& plane) {
+        return plus_font::Surface1bpp{plane.data(),plane.size(),Sheet::width,Sheet::height,Sheet::stride,true};
+    };
+    auto ink = surface(expected.ink), gray = surface(expected.gray);
+    Chapter chapter;
+    auto& block = chapter.blocks.emplace_back();
+    block.text = "jWg\tA? é!";
+    Layout layout;
+    Format style;
+    style.smooth = true;
+    layout.compose(chapter,style);
+    auto& lines = layout.pages.front().lines;
+    lines.clear();
+    for (int i=0; i<8; ++i) {
+        for (int x : {-14+i, 48+i, Sheet::width-45+i}) {
+            for (int y : {9+i, 90+40*i, Sheet::height-3+i}) {
+                lines.push_back({0,0,block.text.size(),x,y,0,0});
+                plus_font::DrawText(face,ink,block.text.data(),block.text.size(),x,y);
+                plus_font::DrawText(edge,gray,block.text.data(),block.text.size(),x,y);
+            }
+        }
+    }
+    Publication book;
+    auto page = layout.render(book,chapter,0);
+    assert(page->ink == expected.ink);
+    assert(page->gray == expected.gray);
+
+    // FreeType masks have no row padding, and gray can cover different pixels.
+    Glyph glyph;
+    glyph.left = -2;
+    glyph.top = 1;
+    glyph.width = 11;
+    glyph.height = 2;
+    glyph.mask = {0xff,0xe0,0x00};
+    glyph.gray = {0x00,0x1f,0xfc};
+    Sheet sheet;
+    sheet.gray.resize(sheet.ink.size());
+    glyph.paint(sheet,0,1);
+    glyph.paint(sheet,Sheet::width-1,Sheet::height-1);
+    assert(sheet.ink[0]==0xff && sheet.ink[1]==0x80 && !sheet.ink[Sheet::stride]);
+    assert(sheet.gray[Sheet::stride]==0xff && sheet.gray[Sheet::stride+1]==0x80 && !sheet.gray[0]);
+    assert(sheet.ink[sheet.ink.size()-Sheet::stride-1]==7 && sheet.gray.back()==7);
+}
