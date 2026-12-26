@@ -7,7 +7,6 @@ namespace a4 {
 // The shortest clean monochrome sample on the test A4. Gray edges
 // require a longer two-polarity pulse, so their timing stays independent.
 constexpr uint8_t monoFrames=12;
-constexpr uint8_t grayBlack=12, grayLift=5, grayFrames=grayBlack+grayLift;
 #ifdef EEGO_A4_COMPARE_DURATIONS
 // Each band is exposed separately. Hold the other four rows steady
 // during this comparison, including their unchanged black dots.
@@ -16,17 +15,17 @@ inline uint8_t bandFrames=0;
 
 // UC8279C register 0x20 is VCOM. The next four select the transition
 // identified by the two data planes. The high bits select drive polarity.
-// Drive black for the duration measured on this panel, then lift the
-// edges with the same five white frames. White clearing can run through
-// both phases. Keep the grayscale timing independent of mono experiments.
+// Keep the SDK's 18 black frames and five white frames for new gray
+// edges. The longest active pulse clears white for 24 frames.
 constexpr std::array<uint8_t,49> transition(bool gray,unsigned index,uint8_t frames=monoFrames) {
     constexpr uint8_t black=0x40, white=0x80;
-    uint8_t first=grayFrames,second=0;
+    uint8_t first=24,second=0,last=0;
     if (gray) {
-        if (index==4) first=white|grayFrames;
+        if (index==4) first=white|24;
         if (index==2 || index==3) {
-            first=black|grayBlack;
-            second=index==2 ? grayLift : white|grayLift;
+            first=black|18;
+            second=index==2 ? 6 : white|5;
+            last=index==2 ? 0 : 1;
         }
     } else {
         // Re-drive held black so retained and fresh dots match in pictures.
@@ -34,10 +33,11 @@ constexpr std::array<uint8_t,49> transition(bool gray,unsigned index,uint8_t fra
         if (index==2) first=white|frames;
         if (index==3 || index==4) first=black|frames;
     }
-    return {1,first,second,0,0,1,1};
+    return {1,first,second,last,0,1,1};
 }
 
 #ifdef EEGO_A4_GRAY_CHECK
+constexpr uint8_t grayBlack=12, grayLift=5, grayFrames=grayBlack+grayLift;
 // Recondition the entire page in one drive. Charge each pixel in the
 // opposite direction, allow two frames to settle and finish the paper
 // white before drawing the text. The last phase only lifts gray edges.
@@ -59,19 +59,15 @@ inline void holdOtherBands(uint8_t* high,uint8_t* low) {
         if (i/16+1!=grayBand) high[i]=low[i]=0;
 }
 inline std::array<uint8_t,49> graySample(unsigned index) {
-    if (grayBand==2 || grayBand==4) {
-        if (index==4) return {1,0x80|24,0,0,0,1,1};
-        if (index==3) return {1,0x40|18,0x80|5,1,0,1,1};
-        if (index==2) return {1,0x40|18,6,0,0,1,1};
-        return {1,24,0,0,0,1,1};
+    if (grayBand==2 || grayBand==4) return transition(true,index);
+    uint8_t tail=grayBand==6 ? 5 : 0;
+    uint8_t frames=grayFrames+tail;
+    if (index==4) return {1,uint8_t(0x80|frames),0,0,0,1,1};
+    if (index==2 || index==3) {
+        uint8_t lift=index==2 ? grayLift : 0x80|grayLift;
+        return {1,0x40|grayBlack,lift,tail,0,1,1};
     }
-    auto record=transition(true,index);
-    if (grayBand==6) {
-        // Add five erase frames without altering the gray edge pulse.
-        if (index==2 || index==3) record[3]=5;
-        else record[1]=uint8_t((record[1]&0xc0)|22);
-    }
-    return record;
+    return {1,frames,0,0,0,1,1};
 }
 #endif
 
