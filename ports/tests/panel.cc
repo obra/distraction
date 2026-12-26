@@ -19,6 +19,41 @@ void Desk::panelCheck() {
     ESP_LOGI("Panel","fonts=%d us=%lld",int(installed),esp_timer_get_time()-start);
     if (!installed) return;
 #endif
+#ifdef EEGO_A4_CHAPTER_CHECK
+    // Every pass reads a chapter and draws a new sheet without the page
+    // cache. Alternate which layout goes first to balance warm flash reads.
+    {
+        books::Publication sample;
+        if (!sample.open(":railway")) return;
+        for (bool gray:{false,true}) {
+            books::Format format{.font="Grotesk",.smooth=gray};
+            books::Layout reader;
+            for (unsigned i=0;i<11;++i) {
+                if (poll().key!=Key::None) return;
+                books::Layout cold;
+                unsigned section=1+i%2;
+                std::shared_ptr<books::Sheet> reference;
+                int64_t times[2]{};
+                for (unsigned step=0;step<2;++step) {
+                    bool reuse=step!=(i/2)%2;
+                    auto& layout=reuse ? reader : cold;
+                    auto start=esp_timer_get_time();
+                    auto chapter=sample.chapter(section);
+                    layout.compose(chapter,format,section,&sample);
+                    auto page=layout.render(sample,chapter,0);
+                    times[reuse]=esp_timer_get_time()-start;
+                    if (!page || layout.pages.empty() || !layout.fontReady() || !chapter.error.empty()) return;
+                    if (!step) reference=page;
+                    else if (reference->ink!=page->ink || reference->gray!=page->gray) return;
+                }
+                ESP_LOGI("Panel","capture chapter=%u gray=%d cold=%lld reused=%lld",
+                         section,int(gray),times[0],times[1]);
+            }
+        }
+        ESP_LOGI("Panel","done=22");
+        return;
+    }
+#endif
     // Time an Edition return without including the glass or the wire.
     // Rendering the same page directly is the uncached reference.
     {
