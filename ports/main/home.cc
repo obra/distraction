@@ -24,6 +24,7 @@ void Desk::home() {
     page.render([&](auto& face,int x,int y,const auto& label,int w){ screen.text(face,x,y,label,w); },
                 [&](int x,int y,int w,int h){ screen.fill(x,y,w,h); },
                 [&](Destination to,int x,int y,int w,int h) {
+        if (homeFocus && focus==homeHits.size()) screen.fill(x+5,y+14,5,h-28);
         homeHits.push_back({x,y,w,h,{}});
         add({},[this,to] {
             offset=0;
@@ -71,6 +72,11 @@ bool Desk::sessionInput(pocketboard::Input input) {
 }
 
 void Desk::networkList() {
+    if (wire.readOnly()) {
+        title="Mac connection";
+        add("Back to Settings",[this]{back();},"Using the Mac’s network");
+        return;
+    }
     auto wifi=pocket::WifiConnectionSnapshot();
     scanVersion=wifi.revision;
     if (wifi.scanning) title="Finding networks";

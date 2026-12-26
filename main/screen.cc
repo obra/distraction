@@ -531,6 +531,11 @@ void bookPage(Panel& p, const books::View& view, const Snapshot& state, bool pag
         p.type(Label(),36,62,"BOOKS   /   TAILSCALE");
         p.fill(36,91,612,3);
         p.type(Title(),34,183,"Taildrop");
+        if (state.readOnly) {
+            p.type(Book(),36,309,"Available on the physical reader");
+            link(Op::Shelf,"Back to library",36,1072,612,true);
+            return;
+        }
         if (!state.taildrop || !t) {
             p.type(Bold(),36,309,!state.taildrop ? "Receiving is off" : "Waiting for Tailscale");
             p.type(Book(),36,380,!state.taildrop ? "Turn on Taildrop in Settings." : "Check Wi-Fi and your card.");
@@ -1210,7 +1215,8 @@ void settingsPage(Panel& panel, const Snapshot& state, DeviceSettings settings, 
     panel.type(Book(), 36, 748, "Vibration", 175);
     setting(panel, Action::Feedback, settings.feedback ? "On" : "Off", 212, 697, 98, {}, settings.feedback);
     panel.type(Book(), 359, 748, "Taildrop", 175);
-    setting(panel, Action::Taildrop, state.taildrop ? "On" : "Off", 550, 697, 98, {}, state.taildrop);
+    if (state.readOnly) panel.type(Label(),533,748,"Device",115,true);
+    else setting(panel, Action::Taildrop, state.taildrop ? "On" : "Off", 550, 697, 98, {}, state.taildrop);
     auto row = [&](Action what, int y, const char* title, const std::string& detail) {
         panel.fill(36, y, 612, 1);
         panel.type(Book(), 36, y+58, title, 264);
@@ -1221,8 +1227,15 @@ void settingsPage(Panel& panel, const Snapshot& state, DeviceSettings settings, 
         }
         panel.controls.push_back({24,y,636,94,what,{}});
     };
-    row(Action::Network, 787, "Network", state.wifi.connected ? pocket::WifiSsidLabel(state.wifi.ssid) : "Offline");
-    row(Action::Hubs, 881, "Evener Hubs", state.reading && state.reading->paired ? state.reading->address : "Pair a Hub");
+    if (state.readOnly) {
+        panel.fill(36,787,612,1);
+        panel.type(Book(),36,845,"Mac connection");
+        panel.type(Label(),36,899,"Edition and Evener are read-only.");
+        panel.type(Label(),36,943,"Settings last until you close this window.");
+    } else {
+        row(Action::Network, 787, "Network", state.wifi.connected ? pocket::WifiSsidLabel(state.wifi.ssid) : "Offline");
+        row(Action::Hubs, 881, "Evener Hubs", state.reading && state.reading->paired ? state.reading->address : "Pair a Hub");
+    }
     panel.fill(36, 975, 612, 1);
     if (failed || state.storageError)
         panel.type(Label(), 36, 1030, "Could not apply or save settings.", 612, true);
@@ -1920,7 +1933,7 @@ Action Screen::touch(int x, int y, Profile& request) {
                 }
                 selected = {b.op, b.value};
                 break;
-            case Action::Home: editionMenu = false; page = Page::Home; break;
+            case Action::Home: openHome(); break;
             case Action::EditionMenu: editionMenu = !editionMenu; break;
             case Action::Evener: page = Page::Status; break;
             case Action::Books: page = Page::Books; break;

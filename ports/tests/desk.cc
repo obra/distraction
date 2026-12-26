@@ -1065,6 +1065,12 @@ int main(int argc,char** argv) {
             desk.draw();
         };
         render("home");
+#if FREEINK_DEVICE_EEGO_A4
+        auto untouched=pixels;
+        tap({Key::Down});
+        assert(pixels!=untouched);
+        tap({Key::Up});
+#endif
 #if EEGO_A4_TRIAL
         // Receive files may open before the tunnel finishes negotiating.
         tap({Key::Tap,409,706});

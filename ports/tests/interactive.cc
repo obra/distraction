@@ -51,7 +51,8 @@ bool checkWindow(Desk& app,auto& step,const std::vector<uint8_t>& ink) {
     if (!wait([&]{return ink==paper;})) return false;
     event.key.keysym.sym=SDLK_ESCAPE;
     step(event);
-    if (!wait([&]{return ink==home;})) return false;
+    // Home can display the newly opened paper once its headline is available.
+    if (!wait([&]{return app.homeVisible() && ink!=paper;})) return false;
     tap(140,170);
     tap(120,120);
     if (!app.reading()) return false;
@@ -79,6 +80,15 @@ bool Desk::checkLive() {
         return false;
     };
     draw();
+    press({Key::Tap,100,719}); // Settings
+    press({Key::Tap,122,507}); // Mac connection
+    if (view!=View::Network || items.size()!=1) return false;
+    press({Key::Tap,88,731});
+    press({Key::Back});
+    press({Key::Tap,408,719}); // Receive files
+    if (view!=View::Files || receiverRequested) return false;
+    press({Key::Back});
+    if (view!=View::Home) return false;
     press({Key::Tap,140,510});
     if (!wait([&]{return !reader.view()->sessions.empty() || !reader.view()->problem.empty();}) ||
         reader.view()->sessions.empty()) {
@@ -205,6 +215,7 @@ int run(Desk& app,bool check,const std::vector<uint8_t>& ink,const std::vector<u
     auto window=SDL_CreateWindow(title,SDL_WINDOWPOS_CENTERED,
                                  SDL_WINDOWPOS_CENTERED,w,h,check ? SDL_WINDOW_HIDDEN : SDL_WINDOW_SHOWN);
     if (!window) return 1;
+    if (!check && pocketlink::online()) positionReader(window,true);
     auto surface=SDL_GetWindowSurface(window);
     if (!surface) return 1;
     auto paint=[&] {

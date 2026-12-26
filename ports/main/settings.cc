@@ -172,6 +172,14 @@ void Desk::restartPage() {
 }
 
 void Desk::networks() {
+    if (wire.readOnly()) {
+        screen.heading("Mac connection");
+        screen.text(Serif(textSize),22,151,"Edition and Evener are read-only.",508);
+        screen.text(Sans(labelSize),22,214,"Using the Mac’s network.",508);
+        screen.fill(18,689,516,2);
+        screen.button({0,692,184,76,"Back"},false);
+        return;
+    }
     auto wifi=pocket::WifiConnectionSnapshot();
     screen.heading("Network");
     screen.button({332,3,204,58,wifi.scanning ? "Scanning" : "Scan again"},false);
@@ -204,6 +212,11 @@ void Desk::networks() {
 }
 
 bool Desk::networkInput(Input tap) {
+    if (wire.readOnly()) {
+        if (tap.y<689 || tap.x>=184) return false;
+        back();
+        return true;
+    }
     auto wifi=pocket::WifiConnectionSnapshot();
     if (wifi.revision!=scanVersion) return true;
     size_t count=items.size()-2;

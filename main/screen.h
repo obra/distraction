@@ -154,7 +154,9 @@ public:
     books::Request book() const { return bookRequest; }
     bool booksVisible() const { return page == Page::Books; }
     void openEdition() { hasHome = true; page = Page::Edition; }
+    void openHome() { editionMenu = false; page = Page::Home; }
     bool homeVisible() const { return page == Page::Home; }
+    bool editionMenuVisible() const { return editionMenu; }
     bool editionVisible() const { return page == Page::Edition; }
     Request command() const { return selected; }
     bool conversationVisible() const { return page == Page::Status && showingConversation; }

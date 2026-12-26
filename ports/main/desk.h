@@ -42,6 +42,7 @@ public:
     bool reading();
 #ifdef A4_SIMULATOR
     bool checkLive();
+    bool homeVisible() const { return view==View::Home; }
 #endif
 #if FREEINK_DEVICE_EEGO_A4
     bool paging();
@@ -133,6 +134,7 @@ private:
     void home();
     evener::Home::RecentBook recentBook;
     std::vector<Hit> homeHits;
+    bool homeFocus=false;
     std::vector<std::pair<Hit,evener::Request>> sessionHits;
     void sessionList(const evener::Reading& state);
     books::Layout transcriptLayout;

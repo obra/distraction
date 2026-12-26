@@ -74,7 +74,7 @@ Desk::Desk(Canvas canvas, std::string folder, Wire transport)
 }
 
 void Desk::updateReceiver() {
-    bool ready=view==View::Files && pocketlink::online();
+    bool ready=view==View::Files && !wire.readOnly() && pocketlink::online();
     if (ready!=receiverRequested && receive(ready)) receiverRequested=ready;
 }
 
@@ -103,7 +103,8 @@ void Desk::show(View target) {
     menu=false;
 #if FREEINK_DEVICE_EEGO_A4
     revealed={};
-    if (view==View::Network && network.stage!=Stage::Login && !pocket::WifiConnectionSnapshot().connecting)
+    homeFocus=false;
+    if (view==View::Network && !wire.readOnly() && network.stage!=Stage::Login && !pocket::WifiConnectionSnapshot().connecting)
         pocket::RequestWifiScan();
     if (view==View::Library) {
         recentBook.remember(bookView);
@@ -767,7 +768,7 @@ void Desk::list() {
             title="Taildrop";
             std::string detail="Waiting for Tailscale";
             if (wire.readOnly()) detail="Available on the physical reader";
-            if (receiverRequested) {
+            else if (receiverRequested) {
                 receiver=transfer();
                 detail=receiver.text;
             }
@@ -1206,6 +1207,7 @@ bool Desk::dispatch(Input input) {
         return true;
     }
 #if FREEINK_DEVICE_EEGO_A4
+    if (view==View::Home && (k==Key::Up || k==Key::Down)) homeFocus=true;
     if (view==View::Home && k==Key::Tap) {
         auto hit=std::find_if(homeHits.begin(),homeHits.end(),[&](auto& target){return target.contains(input);});
         if (hit==homeHits.end()) return false;
@@ -1278,7 +1280,7 @@ bool Desk::tick(int64_t time) {
     auto status=pocketlink::status();
     bool dirty=(view==View::Home || view==View::Network || view==View::Settings) && status!=network;
 #if FREEINK_DEVICE_EEGO_A4
-    if (view==View::Network && entry==Entry::None && time-lastWork>=250 && status.stage!=Stage::Login) {
+    if (view==View::Network && !wire.readOnly() && entry==Entry::None && time-lastWork>=250 && status.stage!=Stage::Login) {
         dirty |= scanVersion!=pocket::WifiConnectionSnapshot().revision;
         if (status!=network) note.clear();
     }

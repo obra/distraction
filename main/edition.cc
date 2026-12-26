@@ -389,7 +389,14 @@ void Edition::work(bool online, int64_t now, bool foreground) {
         request = pending;
         pending = {};
     }
+    auto previous = wire.readOnly() ? snapshot() : nullptr;
     process(request,online,now,foreground);
+    // A read-only window may dismiss a slow download and keep its passage.
+    // A writable client cannot discard an acknowledgement this way.
+    if (previous && interrupted) {
+        std::lock_guard lock(mutex);
+        if (current->paired) current = std::move(previous);
+    }
 }
 
 void Edition::process(NewsRequest request, bool online, int64_t now, bool foreground) {
@@ -1002,7 +1009,7 @@ void Edition::openTopic(Issue& issue, NewsRequest request, bool online) {
         publish(issue);
         issue.busy = false;
         int status = 0;
-        auto data = wire.edition(server,path,{},status);
+        auto data = wire.edition(server,path,{},status,&interrupted);
 #endif
         if (status!=200 || !data) return failure(issue,status);
         auto encoded = cJSON_PrintUnformatted(data.get());

@@ -129,6 +129,11 @@ void deviceSettings(const plus_font::Font& font) {
         assert(false && "Missing settings action");
     };
     tap(Action::Settings);
+    state.readOnly=true;
+    draw();
+    for (const auto& button:screen.controls())
+        assert(button.action!=Action::Hubs && button.action!=Action::Network && button.action!=Action::Taildrop);
+    state.readOnly=false;
     auto adjust = [&](Action channel, int x) {
         draw();
         for (const auto& b : screen.controls()) {
