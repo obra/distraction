@@ -181,21 +181,33 @@ void listModels(LaunchMenu& menu, const cJSON* result, const ProjectTarget& targ
     }
 }
 
+bool remote(const Session& session) {
+    return !session.host.empty() && session.host != "local";
+}
+
 std::shared_ptr<Conversation> transcript(const cJSON* result, const Session& session) {
     auto window = get(result, "window");
     auto turns = get(result, "data");
     if (!window || (!cJSON_IsArray(turns) && count(window, "servedTurns") != 0)) return {};
     auto page = std::make_shared<Conversation>();
     page->session = session;
-    // withheldTurns only counts budget cuts inside the requested window.
-    // Request one extra turn to detect history outside a full page.
-    const bool extra = cJSON_GetArraySize(turns) > transcriptRows;
-    auto first = cJSON_GetArrayItem(turns, extra ? 1 : 0);
-    // The Hub's system prelude precedes every real turn. When it is the
-    // lookahead, the first visible prompt is already on this page.
-    const bool atStart = field(cJSON_GetArrayItem(turns, 0), "id") == "turn_system";
-    if (!atStart && (extra || count(window, "withheldTurns") > 0)) page->older = field(first, "id");
+    // The Hub counts logical turns, and one turn can arrive in interleaved
+    // fragments. Remove every fragment of the remote lookahead together.
+    auto start = cJSON_GetArrayItem(turns, 0);
+    auto first = start;
+    auto oldest = field(start, "id");
+    const bool single = remote(session);
+    if (single) {
+        auto turn = start;
+        while (turn && field(turn, "id") == oldest) turn = turn->next;
+        if (turn) first = turn;
+    } else if (cJSON_GetArraySize(turns) > transcriptRows) first = start->next;
+    // The system prelude has no earlier history. withheldTurns only counts
+    // budget cuts within the requested window.
+    if (oldest != "turn_system" && (first != start || count(window, "withheldTurns") > 0))
+        page->older = field(first, "id");
     for (auto turn = first; turn; turn = turn->next) {
+        if (single && first != start && field(turn, "id") == oldest) continue;
         auto elision = get(turn, "elision");
         if (count(elision,"capWithheld") || count(elision,"truncatedBeyondCursorLimit") ||
             count(elision,"elidedBeyondCursorLimit")) page->partial = true;
@@ -221,11 +233,12 @@ std::string turnPage(const std::string& ref, const std::string& window) {
 // Keep the subscription and its bounded first page on one authenticated socket.
 // A daemon restart between the two responses invalidates the session identity.
 std::shared_ptr<Conversation> latestPage(const Wire& wire, const Hub& hub, const Session& session,
-                                         Reading& next, std::shared_ptr<Subscription>* watch, int limit) {
+                                         Reading& next, std::shared_ptr<Subscription>* watch, int limit,
+                                         const std::atomic<bool>* cancel = nullptr) {
     std::shared_ptr<Subscription> connection;
     auto params = threadHeader(session.ref);
     if (watch) params += R"(,"subscribe":true,"replaceSubscription":true)";
-    auto header = wire.call(hub, "thread/read", params + "}", &connection, nullptr, &next.canTranscribe);
+    auto header = wire.call(hub, "thread/read", params + "}", &connection, nullptr, &next.canTranscribe, cancel);
     auto thread = get(header.get(), "thread");
     auto meta = get(thread, "evener");
     if (!connection || field(meta, "ref") != session.ref) return {};
@@ -264,8 +277,22 @@ void Reader::submit(Request command) {
         if (current && current->loadingModels) cancelModels = true;
         return;
     }
-    if (command.op == Operation::Cancel || (request.op == Operation::None && current && !current->busy))
+    if (readingWindow) return;
+    if (command.op == Operation::Cancel || (request.op == Operation::None && current && !current->busy)) {
+        if (wire.readOnly() && follow == Follow::Manual) {
+            readingWindow = command.op == Operation::Open || command.op == Operation::Older ||
+                            command.op == Operation::Newer || (command.op == Operation::Refresh && current->conversation);
+            stopRead = false;
+        }
         request = std::move(command);
+    }
+}
+
+bool Reader::cancelRead() {
+    std::lock_guard lock(mutex);
+    if (!readingWindow) return false;
+    stopRead = true;
+    return true;
 }
 
 std::shared_ptr<const Reading> Reader::view() {
@@ -276,6 +303,7 @@ std::shared_ptr<const Reading> Reader::view() {
 void Reader::publish(const Reading& next) {
     auto state = std::make_shared<Reading>(next);
     std::lock_guard lock(mutex);
+    if (!state->busy && request.op == Operation::None) readingWindow = false;
     // Serialize completion with a final Cancel tap on the loading page.
     if (current && current->loadingModels && cancelModels) {
         state->picker.reset();
@@ -335,6 +363,7 @@ void Reader::load(Reading& next, const Request& command, std::string before) {
         // refreshable session, with no way to launch that prompt again.
         auto chat = std::make_shared<Conversation>();
         chat->session = {command.ref, "New session", next.conversation->session.project, "active"};
+        chat->session.host = next.conversation->target.source;
         next.conversation = std::move(chat);
         load(next, {Operation::Refresh});
         if (!next.problem.empty()) next.problem = "Session started. Tap Latest to load.";
@@ -371,17 +400,31 @@ void Reader::load(Reading& next, const Request& command, std::string before) {
         }
         if (op == Operation::Older && before.empty()) before = next.conversation->older;
         if (op == Operation::Newer && boundaries.size() > 1) before = boundaries[boundaries.size()-2];
+        // Reading a remote turn requires another Hub hop. Fetch one display
+        // turn plus the lookahead needed for an exclusive before cursor.
+        int limit = remote(selected) ? 2 : transcriptRows + 1;
+        auto cancel = wire.readOnly() && !subscribe ? &stopRead : nullptr;
         std::shared_ptr<Conversation> chat;
         if (before.empty()) {
-            chat = latestPage(wire, hub, selected, next, subscribe ? &watch : nullptr, transcriptRows + 1);
+            chat = latestPage(wire, hub, selected, next, subscribe ? &watch : nullptr, limit, cancel);
             if (chat) next.updates = false;
         } else {
             auto window = R"({"before":{"turnId":)" + quote(before) + R"(,"limit":)" +
-                std::to_string(transcriptRows + 1) + "}}";
+                std::to_string(limit) + "}}";
             auto result = wire.call(hub, "thread/turns/list", turnPage(selected.ref, window),
-                                    nullptr, nullptr, &next.canTranscribe);
+                                    nullptr, nullptr, &next.canTranscribe, cancel);
             chat = transcript(result.get(), selected);
             if (chat) chat->instance = next.conversation->instance;
+        }
+        if (cancel) {
+            // Close cancellation before changing history, even if a complete
+            // response raced the stop request on its way back from the Hub.
+            std::lock_guard lock(mutex);
+            readingWindow = false;
+            if (stopRead) {
+                next = *current;
+                return;
+            }
         }
         if (!chat || (!before.empty() && chat->older == before)) {
             next.problem = "Could not read this conversation.";

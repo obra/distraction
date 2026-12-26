@@ -98,6 +98,7 @@ public:
            Follow follow = Follow::Manual, HubSelection select = nullptr);
     void start(Hub saved);
     void submit(Request command);
+    bool cancelRead();
     std::shared_ptr<const Reading> view();
     void work(bool online, int64_t now);
     // The network worker owns both pairing and authenticated requests.
@@ -110,7 +111,8 @@ private:
     std::mutex mutex;
     std::shared_ptr<const Reading> current;
     Request request;
-    std::atomic<bool> cancelModels{false};
+    std::atomic<bool> cancelModels{false}, stopRead{false};
+    bool readingWindow = false;
     Hub hub;
     std::unique_ptr<Pairing> pairing;
     int64_t nextPoll = 0, expires = 0;

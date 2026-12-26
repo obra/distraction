@@ -78,6 +78,8 @@ hub-test: $(HUBLIB)
 	$(CC) -std=c99 $(SANITIZE) -c $(JSON)/cJSON.c -o $(HOST)/json.o
 	$(CXX) $(CXXFLAGS) $(HUBFLAGS) $(SANITIZE) tests/hub.cc $(HUB) $(HOST)/json.o $(HUBLIB) -o $(HOST)/hub-test
 	$(HOST)/hub-test
+	$(CXX) $(CXXFLAGS) $(HUBFLAGS) $(SANITIZE) -DPLUS_SIMULATOR tests/reader_window.cc main/reader.cc $(HUB) $(HOST)/json.o $(HUBLIB) -o $(HOST)/reader-window
+	$(HOST)/reader-window
 
 PLAYDATE_SOURCE ?= ../prime-radiant/evener-client-playdate
 CHIRP := $(PLAYDATE_SOURCE)/src
