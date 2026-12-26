@@ -129,8 +129,23 @@ void deviceSettings(const plus_font::Font& font) {
         assert(false && "Missing settings action");
     };
     tap(Action::Settings);
-    tap(Action::Brightness, "60");
-    tap(Action::Warmth, "70");
+    auto adjust = [&](Action channel, int x) {
+        draw();
+        for (const auto& b : screen.controls()) {
+            if (b.action != channel || x < b.x || x >= b.x+b.width) continue;
+            assert(screen.touch(x,b.y+b.height/2,profile)==channel);
+            return;
+        }
+        assert(false && "Missing light control");
+    };
+    // The track spans x=142 to x=542, with fine adjustments on either side.
+    adjust(Action::Brightness,242);
+    assert(screen.settings.brightness==25);
+    adjust(Action::Brightness,60);
+    assert(screen.settings.brightness==24);
+    adjust(Action::Brightness,382);
+    adjust(Action::Warmth,402);
+    adjust(Action::Warmth,600);
     tap(Action::Timeout, "10");
     tap(Action::Feedback);
     tap(Action::Taildrop);
@@ -146,8 +161,8 @@ void deviceSettings(const plus_font::Font& font) {
     auto daytime = screen.settings;
     tap(Action::NightMode);
     assert(screen.display.night && screen.display.active(daytime).brightness==15);
-    tap(Action::Brightness, "10");
-    tap(Action::Warmth, "90");
+    adjust(Action::Brightness,182);
+    adjust(Action::Warmth,502);
     for (auto interval : refreshOptions) {
         tap(Action::RefreshEvery, std::to_string(interval));
         assert(screen.display.valid() && screen.display.interval==interval);
@@ -185,7 +200,7 @@ void deviceSettings(const plus_font::Font& font) {
     tap(Action::RestartCrossPoint);
     tap(Action::Settings);
 #endif
-    tap(Action::Brightness, "0");
+    adjust(Action::Brightness,142);
     assert(screen.settings.brightness == 0);
     tap(Action::Timeout, "0");
     assert(!screen.settings.sleepMinutes);

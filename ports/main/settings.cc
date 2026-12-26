@@ -1,4 +1,5 @@
 #include "desk.h"
+#include "light_control.h"
 #include <algorithm>
 #include <cstdlib>
 
@@ -6,6 +7,7 @@ namespace folio {
 using namespace pocketboard;
 using namespace evener;
 namespace {
+constexpr LightControl lightScale{552,90,9};
 constexpr int intervals[]={1,3,5,10,20};
 constexpr int edgeStart[]={18,142,351,534};
 constexpr const char* assignments[]={"Off","Brightness","Warmth"};
@@ -64,10 +66,7 @@ void Desk::settings() {
         screen.text(Sans(labelSize),507-plus_font::MeasureText(Sans(labelSize),value.data(),value.size()).width,y+29,value,180);
         screen.button({12,y+33,72,65,"−"},false);
         screen.button({468,y+33,72,65,"+"},false);
-        int x=90+372*level/100;
-        screen.fill(90,y+64,372,3);
-        screen.fill(90,y+59,x-90,13);
-        screen.fill(x-8,y+45,17,41);
+        lightScale.draw(y+65,level,[&](int x,int top,int w,int h){ screen.fill(x,top,w,h); });
     };
     slider(107,"Brightness",brightness,brightness ? std::to_string(brightness)+"%" : "Off");
     slider(230,"Warmth",warmth,std::to_string(warmth)+"%");
@@ -141,8 +140,7 @@ bool Desk::settingInput(Input tap) {
     if ((y>=140 && y<215) || (y>=263 && y<338)) {
         bool first=y<215;
         auto& level=first ? brightness : warmth;
-        int step=first ? 1 : 5;
-        int value=std::clamp(x<81 ? level-step : x>471 ? level+step : ((x-90)*100+186)/372,0,100);
+        int value=lightScale.select(x,level,!first);
         if (value==level) return false;
         if (store(first ? "lamp" : "warmth",value)) {
             level=value;

@@ -1,5 +1,6 @@
 #include "screen.h"
 #include "home.h"
+#include "light_control.h"
 #include "labels.h"
 #include "sessions.h"
 #include "edition_reader.h"
@@ -1165,25 +1166,17 @@ void editionPage(Panel& p, const Issue& issue, bool online, SectionIndex& index,
     } else p.type(Label(), 36, 1090, notice, 612, true);
 }
 
+constexpr LightControl lightScale{Screen::width,142,20};
+
 void lightControl(Panel& panel, Action action, const char* title, int value, int y) {
     panel.type(Bold(), 36, y, title, 356);
-    auto label = std::to_string(value) + "%";
-    if (action == Action::Warmth) label += " warm";
-    else if (value == 0) label = "Off";
-    panel.type(Label(), 442, y, label, 206, true);
-    const int step = action == Action::Warmth ? 5 : 1;
-    y += 18;
-    panel.button(action, "-", 36, y, 78, 78);
-    panel.controls.back().value = std::to_string(std::max(0, value-step));
-    panel.button(action, "+", 570, y, 78, 78);
-    panel.controls.back().value = std::to_string(std::min(100, value+step));
-    for (int i = 0; i <= 10; ++i) {
-        int x = 122 + 40*i;
-        panel.controls.push_back({x,y,40,78,action,std::to_string(i*10)});
-        int h = i == (value+5)/10 ? 48 : 20;
-        if (i*10 <= value || h == 48) panel.fill(x+3, y+39-h/2, 34, h);
-        else panel.fill(x+3, y+37, 34, 4);
-    }
+    auto label = value || action == Action::Warmth ? std::to_string(value) + "%" : "Off";
+    int width = plus_font::MeasureText(Label(),label.data(),label.size()).width;
+    panel.type(Label(), 648-width, y, label, width);
+    panel.type(Bold(), 36, y+67, "−", 78, true);
+    panel.type(Bold(), 570, y+67, "+", 78, true);
+    lightScale.draw(y+57,value,[&](int x,int top,int w,int h){ panel.fill(x,top,w,h); });
+    panel.controls.push_back({36,y+18,612,78,action,{}});
 }
 
 void settingsPage(Panel& panel, const Snapshot& state, DeviceSettings settings, DisplaySettings display, bool failed) {
@@ -1194,7 +1187,7 @@ void settingsPage(Panel& panel, const Snapshot& state, DeviceSettings settings, 
     panel.controls.back().width = 363;
     panel.fill(36, 162, 612, 2);
     lightControl(panel, Action::Brightness, "Brightness", settings.brightness, 202);
-    lightControl(panel, Action::Warmth, "Light temperature", settings.warmth, 333);
+    lightControl(panel, Action::Warmth, "Warmth", settings.warmth, 333);
     panel.type(Bold(), 36, 467, "Full refresh every");
     auto count = display.interval;
     auto cadence = !count ? "Automatic" : count==1 ? "Every change" : std::to_string(count)+" changes";
@@ -1959,12 +1952,16 @@ Action Screen::touch(int x, int y, Profile& request) {
                 break;
             case Action::NightMode: display.toggle(settings); break;
             case Action::RefreshEvery: display.interval = std::atoi(b.value.c_str()); break;
-            case Action::Brightness:
-                (display.night ? display.brightness : settings.brightness) = std::atoi(b.value.c_str());
+            case Action::Brightness: {
+                auto& level = display.night ? display.brightness : settings.brightness;
+                level = lightScale.select(x,level,false);
                 break;
-            case Action::Warmth:
-                (display.night ? display.warmth : settings.warmth) = std::atoi(b.value.c_str());
+            }
+            case Action::Warmth: {
+                auto& level = display.night ? display.warmth : settings.warmth;
+                level = lightScale.select(x,level,true);
                 break;
+            }
             case Action::Timeout: settings.sleepMinutes = std::atoi(b.value.c_str()); break;
             case Action::Feedback: settings.feedback = !settings.feedback; break;
             case Action::Network: page = Page::Network; break;
