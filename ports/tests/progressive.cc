@@ -1,0 +1,380 @@
+#include "a4_progressive.h"
+#include "board_input.h"
+#include "layout.h"
+#include <cassert>
+#include <cstdio>
+#include <vector>
+
+namespace {
+using Plane=std::array<uint8_t,a4::bytes>;
+struct Page {
+    Plane base,edge{};
+    Page() { base.fill(255); }
+};
+
+// Record the actual UC8279C transfer. Decode the two data planes in scan
+// order and apply the pulses independently of the firmware's history masks.
+struct Panel {
+    Plane high{},low{};
+    std::array<std::array<uint8_t,49>,5> lut{};
+    uint8_t command=0;
+    unsigned offset=0,transfers=0;
+    void cmd(uint8_t c) {
+        ++transfers;
+        assert(c==0x10 || c==0x13);
+        if (command) assert(offset==600*96);
+        command=c;
+        offset=0;
+    }
+    void cmdData(uint8_t c,const uint8_t* data,size_t n) {
+        if (c==0x50) { assert(n==1 && !data[0]); return; }
+        assert(c>=0x20 && c<=0x24 && n==49);
+        std::copy_n(data,n,lut[c-0x20].begin());
+    }
+    Panel& beginTxn() { return *this; }
+    void writeBytes(const uint8_t* data,size_t n) {
+        assert(n<=4092 && offset+n<=600*96);
+        for (size_t i=0;i<n;++i,++offset) {
+            if (offset>=a4::bytes) assert(data[i]==0);
+            else (command==0x10 ? high : low)[(551-offset/96)*96+offset%96]=data[i];
+        }
+    }
+};
+
+struct Pulse {
+    unsigned black=0,white=0;
+    bool operator==(const Pulse&) const = default;
+};
+
+struct Simulation {
+    Panel bus;
+    Plane white,middle{},owed{};
+    a4::Reading reader;
+    enum Pixel { White, Erasing, Ink, InkFromPaper, Gray };
+    std::vector<Pixel> glass=std::vector<Pixel>(8*a4::bytes,White);
+    unsigned previews=0,finished=0,carried=0,replaced=0,held=0;
+    bool gray;
+    explicit Simulation(bool smooth):gray(smooth) { white.fill(255); }
+
+    void send(const Page& target,bool finish,bool success=true) {
+        if (finish) assert(reader.pending);
+        bool pending=reader.pending;
+        reader.refining=finish;
+        auto before=white,edges=middle,debt=owed;
+        reader.drive(bus,{target.base.data(),gray ? target.edge.data() : nullptr},
+                     {white.data(),gray ? middle.data() : nullptr,owed.data()},[&] {
+            assert(bus.offset==600*96);
+            assert(white==before && middle==edges && owed==debt);
+            reader.confirmed=success;
+        });
+        reader.refining=false;
+        if (!success) {
+            assert(!reader.pending && white==before && middle==edges && owed==debt);
+            return;
+        }
+        finish ? ++finished : ++previews;
+        unsigned first=reader.previewFrames ? reader.previewFrames : gray ? 12 : 8;
+        unsigned rest=(gray ? 24 : 12)-first;
+        Pulse action[4]{};
+        for (int i=0;i<5;++i) {
+            auto& lut=bus.lut[i];
+            assert(lut[0]==1 && lut[5]==1 && lut[6]==1);
+            for (unsigned n=7;n<lut.size();++n) assert(lut[n]==0);
+            unsigned frames=0;
+            for (int n=1;n<=4;++n) {
+                unsigned tone=lut[n]>>6,count=lut[n]&63;
+                frames+=count;
+                assert(tone<3 && (i || !tone));
+                if (tone==1) {
+                    assert(!action[i-1].white);
+                    action[i-1].black+=count;
+                }
+                if (tone==2) action[i-1].white+=count;
+            }
+            assert(frames==(finish ? rest : pending ? std::max(rest,first) : first));
+        }
+        bool unfinished=false;
+        for (unsigned i=0;i<glass.size();++i) {
+            unsigned pos=i/8,bit=1<<(i%8);
+            // UC8279C Gray3 codes (DTM1,DTM2) select 21,23,22,24 hex.
+            // The first plane chooses the low bit of the register offset.
+            unsigned selector=bool(bus.high[pos]&bit)+2*bool(bus.low[pos]&bit);
+            auto& pixel=glass[i];
+            bool edge=gray && (target.edge[pos]&bit);
+            bool paper=!edge && (target.base[pos]&bit);
+            Pulse expected;
+            if (paper) {
+                if (pixel==Erasing) {
+                    expected.white=rest;
+                    pixel=White;
+                    if (!finish) ++carried;
+                } else if (pixel!=White) {
+                    assert(!finish);
+                    expected.white=first;
+                    pixel=Erasing;
+                }
+            } else if (edge && pixel==Gray && !reader.redrawGray) {
+                ++held;
+            } else if (finish) {
+                assert(pixel==Ink || pixel==InkFromPaper);
+                expected.black=gray ? 18-first : rest;
+                if (edge) {
+                    expected.white=first==18 ? reader.paperLift+unsigned(pixel!=InkFromPaper) : 5;
+                    pixel=Gray;
+                }
+            } else {
+                if (pixel==Erasing) ++replaced;
+                expected.black=first;
+                if (pixel==Gray && edge && !pending) expected.black-=reader.trim;
+                bool paperOrigin=pixel==White || pixel==Erasing || (pixel==Gray && reader.redrawGray==2);
+                pixel=first==18 && edge && paperOrigin ? InkFromPaper : Ink;
+            }
+            assert(action[selector]==expected);
+            assert(bool(white[pos]&bit)==(pixel==Erasing || pixel==White));
+            assert(bool(owed[pos]&bit)==(pixel==Erasing || pixel==InkFromPaper));
+            assert(bool(middle[pos]&bit)==(pixel==Gray));
+            if (finish) assert(pixel==(paper ? White : edge ? Gray : Ink));
+            if (pixel==Erasing || pixel==Ink || pixel==InkFromPaper) unfinished=true;
+        }
+        assert(reader.pending==(!finish && unfinished));
+    }
+};
+
+// For an uninterrupted turn, compare the polarity of every frame to
+// the existing Gray3 bank. A new edge starts in the black register.
+void checkGrayPulses() {
+    auto append=[](auto& pulses,auto record) {
+        for (int i=1;i<=4;++i)
+            pulses.insert(pulses.end(),record[i]&63,record[i]>>6);
+    };
+    for (unsigned reg=1;reg<=4;++reg) {
+        a4::Reading reader;
+        std::vector<unsigned> expected,actual;
+        append(expected,a4::transition(true,reg));
+        append(actual,reader.waveform(true,reg==3 ? 2 : reg));
+        reader.refining=true;
+        append(actual,reader.waveform(true,reg));
+        assert(actual==expected);
+    }
+}
+
+std::vector<Page> pages(bool gray) {
+    books::Publication book;
+    assert(book.open(":railway"));
+    std::vector<Page> samples;
+    books::Layout layout;
+    for (unsigned i=0;i<book.spine.size() && samples.size()<10;++i) {
+        auto chapter=book.chapter(i);
+        layout.compose(chapter,books::Format{.smooth=gray},i,&book);
+        for (unsigned j=0;j<layout.pages.size();++j) {
+            auto sheet=layout.render(book,chapter,j);
+            assert(sheet && sheet->ink.size()==a4::bytes);
+            auto& page=samples.emplace_back();
+            pocketboard::rotateMask(page.base.data(),sheet->ink.data(),0,0,768,true);
+            if (gray && !sheet->gray.empty())
+                pocketboard::rotateMask(page.edge.data(),sheet->gray.data(),0,0,768);
+        }
+    }
+    assert(samples.size()>=4);
+    return samples;
+}
+}
+
+static void checkStaging() {
+    for (unsigned first:{0,8,17,20,24}) {
+        for (bool success:{true,false}) {
+            Simulation sim(true);
+            auto& reader=sim.reader;
+            reader.previewFrames=first;
+            reader.enabled=first==8;
+            a4::grayFramesOverride=first>=17 ? first : 0;
+            Page page;
+            page.base[0]=0x7f;
+            page.edge[0]=0x40;
+            sim.white[0]=0xdf;
+            a4::Target target{page.base.data(),page.edge.data()};
+            a4::History history{sim.white.data(),sim.middle.data(),sim.owed.data()};
+            reader.transfer=a4::Reading::Transfer::Loading;
+            reader.drive(sim.bus,target,history,[]{ assert(false); });
+            assert(reader.transfer==a4::Reading::Transfer::Ready && !reader.pending);
+            Page request=page;
+            a4::Target actual{request.base.data(),request.edge.data()};
+            for (unsigned miss=0;miss<3;++miss) {
+                auto candidate=reader;
+                if (miss==0) request.base.back()^=1;
+                if (miss==1) request.edge.back()^=1;
+                assert(!candidate.select(actual,miss!=2));
+                assert(!candidate.ready() && !candidate.select(target,true));
+                request=page;
+            }
+            assert(reader.select(actual,true));
+            assert(sim.white[0]==0xdf && !sim.middle[0] && !sim.owed[0]);
+            assert(sim.bus.high[0]==(first==8 ? 0xe0 : 0xa0));
+            assert(sim.bus.low[0]==(first==8 ? 0x20 : 0x60));
+            assert(sim.bus.lut[0][1]==(first ? first : 24));
+            if (first==20) {
+                assert(sim.bus.lut[2][1]==0x50 && sim.bus.lut[2][2]==4);
+                assert(sim.bus.lut[3][1]==0x50 && sim.bus.lut[3][2]==0x84);
+                assert(sim.bus.lut[4][1]==0x94);
+            }
+            if (first==24) {
+                assert(sim.bus.lut[2][1]==0x52 && sim.bus.lut[2][2]==6);
+                assert(sim.bus.lut[3][1]==0x50 && sim.bus.lut[3][2]==0x84 && sim.bus.lut[3][3]==4);
+                assert(sim.bus.lut[4][1]==0x98);
+            }
+            unsigned triggers=0;
+            reader.drive(sim.bus,target,history,[&] {
+                assert(sim.white[0]==0xdf && !sim.middle[0] && !sim.owed[0]);
+                reader.confirmed=success;
+                ++triggers;
+            });
+            assert(sim.bus.transfers==2 && triggers==1);
+            assert(reader.transfer==a4::Reading::Transfer::Normal);
+            assert(reader.pending==(success && first==8));
+            assert(sim.white[0]==(success ? 0x3f : 0xdf));
+            assert(sim.middle[0]==(success && first!=8 ? 0x40 : 0));
+            assert(sim.owed[0]==(reader.pending ? 0x20 : 0));
+        }
+    }
+    a4::grayFramesOverride=0;
+}
+
+static void checkPreparation() {
+    for (unsigned early:{0,1,2}) {
+        Simulation sim(true);
+        auto& reader=sim.reader;
+        reader.previewFrames=18;
+        reader.paperLift=3;
+        reader.redrawGray=2;
+        reader.trim=4;
+        Page page;
+        // The first three bits test erased ink, a repeated gray and new ink.
+        page.base[0]=0x9f;
+        page.edge[0]=0x40;
+        sim.white[0]=0x3f;
+        sim.middle[0]=0x40;
+        a4::Target target{page.base.data(),page.edge.data()};
+        a4::History history{sim.white.data(),sim.middle.data(),sim.owed.data()};
+        reader.transfer=a4::Reading::Transfer::Loading;
+        reader.early=early;
+        unsigned triggers=0;
+        reader.drive(sim.bus,target,history,[&] {
+            ++triggers;
+            assert(early && sim.bus.lut[2][1]==0x40+early && sim.bus.lut[4][1]==0x80+early);
+        });
+        assert(triggers==bool(early) && reader.ready() && !reader.pending);
+        assert(sim.white[0]==0x3f && sim.middle[0]==0x40 && !sim.owed[0]);
+        assert(sim.bus.high[0]==0xa0 && sim.bus.low[0]==0xc0);
+        reader.drive(sim.bus,target,history,[&] { ++triggers; });
+        assert(triggers==1+bool(early) && reader.pending);
+        assert(sim.bus.lut[2][1]==0x40+18-early && sim.bus.lut[4][1]==0x80+18-early);
+        assert(sim.bus.lut[3][1]==0x40+14-early && sim.bus.lut[3][2]==4);
+        assert(!reader.early && sim.white[0]==0x9f && sim.owed[0]==0xc0);
+    }
+}
+
+static void checkBorder() {
+    for (unsigned side:{1,2}) {
+        Simulation sim(true);
+        auto& reader=sim.reader;
+        reader.previewFrames=18;
+        reader.redrawGray=2;
+        reader.paperLift=3;
+        reader.trim=2;
+        reader.border=side;
+        Page page;
+        // Old gray occupies one whole row and one byte. Check both
+        // screen axes, byte boundaries, and the end of a scan line.
+        constexpr unsigned start=96*257;
+        std::fill_n(sim.middle.data()+start,96,255);
+        sim.middle[65]=255;
+        for (unsigned i=0;i<a4::bytes;++i) sim.white[i]=~sim.middle[i];
+        page.edge.fill(255);
+        a4::Target target{page.base.data(),page.edge.data()};
+        a4::History history{sim.white.data(),sim.middle.data(),sim.owed.data()};
+        reader.drive(sim.bus,target,history,[]{});
+        assert(reader.pending);
+        assert(sim.owed[start+10]==(side==1 ? 0 : 255));
+        assert(sim.owed[start-86]==(side==1 ? 255 : 0));
+        assert(sim.owed[start+106]==(side==1 ? 255 : 0));
+        assert(sim.owed[65]==(side==1 ? 0 : 255));
+        assert(sim.owed[64]==(side==1 ? 255 : 254));
+        assert(sim.owed[66]==(side==1 ? 255 : 127));
+        assert(sim.owed[96]==255);
+        reader.refining=true;
+        reader.drive(sim.bus,target,history,[]{});
+        assert(!reader.pending);
+        assert(sim.bus.lut[2][1]==0x83 && sim.bus.lut[3][1]==0x84);
+        assert(sim.bus.low[start+10]==(side==1 ? 255 : 0));
+    }
+}
+
+int main() {
+    checkBorder();
+    checkPreparation();
+    checkStaging();
+    checkGrayPulses();
+    for (bool gray:{false,true}) {
+        auto samples=pages(gray);
+        if (gray) for (unsigned lift:{3,4}) for (unsigned redraw:{0,1,2}) {
+            Simulation sim(true);
+            sim.reader.previewFrames=18;
+            sim.reader.paperLift=lift;
+            sim.reader.redrawGray=redraw;
+            sim.send(samples[0],false);
+            sim.send(samples[0],true);
+            sim.send(samples[0],false);
+            sim.send(samples[0],true);
+            assert(bool(sim.held)==(redraw==0));
+            sim.send(samples[1],false);
+            sim.send(samples[2],false);
+            sim.send(samples[2],true);
+        }
+        if (gray) for (unsigned trim:{1,2,3,4,5,6,7,8}) {
+            Simulation sim(true);
+            sim.reader.previewFrames=18;
+            sim.reader.redrawGray=2;
+            sim.reader.paperLift=3;
+            sim.reader.trim=trim;
+            sim.send(samples[0],false);
+            sim.send(samples[0],true);
+            sim.send(samples[0],false);
+            sim.send(samples[1],false);
+            sim.send(samples[1],true);
+        }
+        for (auto frames:gray ? std::vector{8,10,12,14,18} : std::vector{6,8,10}) {
+            Simulation split(gray);
+            split.reader.previewFrames=frames;
+            for (unsigned i=0;i<15;++i) {
+                const auto& page=samples[i%samples.size()];
+                split.send(page,false);
+                if (i%3==2) split.send(page,true);
+            }
+            assert(split.carried && split.replaced);
+        }
+        Simulation sim(gray);
+        for (unsigned i=0;i<360;++i) {
+            auto at=i%(2*samples.size());
+            auto& page=samples[at<samples.size() ? at : 2*samples.size()-1-at];
+            sim.send(page,false);
+            sim.reader.since=UINT32_MAX-39;
+            assert(!sim.reader.due(39) && sim.reader.due(40));
+            if (i<120 || (i>=240 && i%3==2)) {
+                sim.send(page,true);
+                assert(!sim.reader.due(999));
+            }
+        }
+        assert(sim.carried && sim.replaced && (!gray || sim.held));
+        // An all-white turn can owe a final erase even without foreground ink.
+        Page blank;
+        sim.send(blank,false);
+        assert(sim.reader.pending);
+        sim.send(blank,false);
+        assert(!sim.reader.pending);
+        sim.send(samples[1],false);
+        sim.send(samples[1],true,false);
+        sim.send(samples[0],false,false);
+        printf("%s: %zu source pages, %u previews, %u refinements, %u carried erases, %u overwritten erases, %u retained edges\n",
+               gray ? "Gray3" : "Mono",samples.size(),sim.previews,sim.finished,sim.carried,sim.replaced,sim.held);
+    }
+}

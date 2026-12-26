@@ -93,6 +93,8 @@ public:
         ++turns.count;
     }
 
+    bool queued() const { return pending.turns.count!=0; }
+
     Input take() {
         auto result=pending;
         pending={};
@@ -113,6 +115,8 @@ class Contact {
     bool down=false, sliding=false, sideways=false, cancelled=false;
     Key swipe=Key::None;
 public:
+    bool touching() const { return down || cancelled; }
+
     Input update(int fingers,Input point) {
         if (!fingers) {
             auto event=sliding ? Input{Key::Release} : cancelled ? Input{} :

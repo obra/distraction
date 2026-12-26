@@ -52,6 +52,9 @@ Desk::Desk(Canvas canvas, std::string folder, Wire transport)
       wire(std::move(transport)), reader(wire,invitation,[](const Hub& hub) { return save("hub",hub.stored()); }) {
 #if FREEINK_DEVICE_EEGO_A4
     restoreDisplay();
+#ifdef EEGO_A4_PREDICT
+    bookType.smooth=newsType.smooth=true;
+#endif
 #endif
     reader.start(Hub::restore(load("hub")));
     pocketlink::prioritizeHub(reader.peerHost());

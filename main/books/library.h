@@ -96,6 +96,9 @@ public:
     View catalog(std::string root, const std::string& saved, Format format = {}, bool fullPage = false);
     View act(Request request, std::span<const bool> turns = {});
     void prepare(bool textOnly = false);
+#if FREEINK_DEVICE_EEGO_A4
+    View prediction() const;
+#endif
     void received(const std::string& file) { arrivals.add(file); }
     void release();
     void immersive(bool enabled);
@@ -145,6 +148,7 @@ private:
     bool loadChapter(size_t section);
     void move(Location at);
     void follow(const std::string& path);
+    bool marked(size_t page) const;
     void display(size_t page);
     CachedPage& pageImage(size_t page);
     size_t adjacent(bool forward) const;

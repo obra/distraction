@@ -182,6 +182,10 @@ void folio::Desk::reportState() {
 }
 #endif
 
+#ifdef EEGO_A4_OPTICS
+void measureDisplay();
+#endif
+
 extern "C" void app_main() {
     using namespace pocketboard;
 #ifdef EEGO_A4_TRIAL
@@ -195,14 +199,20 @@ extern "C" void app_main() {
         ESP_LOGE("Distraction","Startup failed. Storage left intact.");
         return;
     }
+    ESP_LOGI("Distraction","card=%d internal=%u psram=%u",int(card()),
+             unsigned(heap_caps_get_free_size(MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT)),
+             unsigned(heap_caps_get_free_size(MALLOC_CAP_SPIRAM)));
+#ifdef EEGO_A4_OPTICS
+    // Keep the diagnostic isolated from the user's library and network.
+    measureDisplay();
+    powerOffDisplay();
+    esp_restart();
+#else
 #if FREEINK_DEVICE_X4
     folio::Canvas screen{480,800};
 #else
     folio::Canvas screen{552,768};
 #endif
-    ESP_LOGI("Distraction","card=%d internal=%u psram=%u",int(card()),
-             unsigned(heap_caps_get_free_size(MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT)),
-             unsigned(heap_caps_get_free_size(MALLOC_CAP_SPIRAM)));
     folio::Desk desk(screen,"/sdcard");
 #ifdef EEGO_A4_PANEL_CHECK
     desk.panelCheck();
@@ -261,6 +271,9 @@ extern "C" void app_main() {
 #if FREEINK_DEVICE_EEGO_A4
         if (dirty || input.key!=Key::None) capturePages(desk.paging());
 #endif
+#ifdef EEGO_A4_PROGRESSIVE
+        if (!dirty && input.key==Key::None) refinePage();
+#endif
         if (dirty) {
             desk.draw();
 #if FREEINK_DEVICE_EEGO_A4
@@ -290,8 +303,15 @@ extern "C" void app_main() {
         if (prepareAt && start>=prepareAt && input.key==Key::None) {
             prepareAt=0;
             desk.prepareTurn();
+#ifdef EEGO_A4_PREDICT
+            if (canStage() && desk.drawPrediction()) {
+                bool staged=stageGrayPage();
+                ESP_LOGI("Panel","prediction staged=%d",int(staged));
+            }
+#endif
         }
 #endif
         vTaskDelay(pdMS_TO_TICKS(8));
     }
+#endif
 }

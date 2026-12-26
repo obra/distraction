@@ -1,0 +1,258 @@
+#pragma once
+
+#include "a4_refresh.h"
+
+#if defined(EEGO_A4_OPTICS) || defined(EEGO_A4_PREDICT)
+#define EEGO_A4_STAGE 1
+#endif
+
+namespace a4 {
+constexpr unsigned bytes=552*96;
+
+// Each completed preview is a usable page. New edges start black. The
+// second pass only lifts edges that have not already reached middle gray.
+// The first erase and its remainder share the normal white pulse budget.
+struct History {
+    uint8_t *white,*middle,*erasing;
+};
+
+struct Target {
+    const uint8_t *base,*edge;
+};
+
+struct Reading {
+    bool pending=false;
+    bool refining=false;
+    bool confirmed=true;
+    uint32_t since=0;
+
+    unsigned delayMs=80;
+    unsigned previewFrames=0;
+    bool enabled=true;
+    uint8_t paperLift=4;
+    // For middle-to-middle transitions, hold (0), redraw like previous
+    // black (1) or redraw like previous white (2).
+    uint8_t redrawGray=0;
+#ifdef EEGO_A4_STAGE
+    uint8_t trim=0;
+    uint8_t border=0;
+    // Bits are MSB-first in controller rows. Do not wrap a neighbor
+    // across a scan line or count padding as an old gray pixel.
+    static uint8_t adjacent(const uint8_t* plane,unsigned at) {
+        uint8_t b=plane[at];
+        uint8_t bits=(b<<1) | (b>>1);
+        if (at%96) bits|=plane[at-1]<<7;
+        if (at%96!=95) bits|=plane[at+1]>>7;
+        if (at>=96) bits|=plane[at-96];
+        if (at+96<bytes) bits|=plane[at+96];
+        return bits;
+    }
+    // The previous paper/gray boundary can survive as a narrow dark line
+    // even when both interiors match. Mark one side for the longer lift
+    // only inside a new gray area. Leave isolated letter edges alone.
+    void markBorders(Target page,History history) const {
+        auto other=border==1 ? history.white : history.middle;
+        auto side=border==1 ? history.middle : history.white;
+        for (unsigned at=0;at<bytes;++at) {
+            uint8_t edge=page.edge[at] & side[at];
+            history.erasing[at]=edge ? edge & adjacent(other,at) & adjacent(page.edge,at) : 0;
+        }
+    }
+    uint8_t early=0;
+    bool waking=false;
+    enum class Transfer { Normal, Loading, Ready };
+    Transfer transfer=Transfer::Normal;
+    bool loading() const { return transfer==Transfer::Loading; }
+    bool ready() const { return transfer==Transfer::Ready; }
+    bool handlesGray() const { return enabled || transfer!=Transfer::Normal; }
+
+    // The driver retains its own copies of the base and edge planes. A
+    // direction hint alone cannot validate a staged turn after a redraw.
+    Target staged{};
+    bool select(Target page,bool eligible) {
+        if (ready() && eligible && staged.base && staged.edge && page.base && page.edge &&
+            !std::memcmp(staged.base,page.base,bytes) && !std::memcmp(staged.edge,page.edge,bytes))
+            return true;
+        transfer=Transfer::Normal;
+        return false;
+    }
+#else
+    bool loading() const { return false; }
+    bool handlesGray() const { return enabled; }
+#endif
+
+    bool due(uint32_t now) const {
+        // Give a fresh gesture a chance to preempt refinement, including
+        // its debounce. Keep the two passes inside the 500 ms idle window.
+        return pending && now-since>=delayMs;
+    }
+
+    // Interval 0 selects 0x22 for DTM1 alone (black) and 0x23 for
+    // DTM2 alone (gray). In a preview the gray slot can finish an erase.
+    std::array<uint8_t,49> waveform(bool gray,unsigned reg) const {
+#ifdef EEGO_A4_OPTICS
+        if (!enabled) return transition(true,reg);
+#endif
+        uint8_t preview=previewFrames ? previewFrames : gray ? 12 : 8;
+        uint8_t rest=(gray ? 24 : monoFrames)-preview;
+#ifdef EEGO_A4_STAGE
+        // A probe splits the preview once. Its pulses come out of the
+        // subsequent turn, including the erase and repeated gray pixels.
+        if (early) preview=loading() ? early : preview-early;
+        // With no outstanding erase the low-only code is free. Use a
+        // shorter black pulse on gray that already has ink underneath.
+        if (reg==3 && !refining && !pending && trim && !(loading() && early))
+            return {1,uint8_t(0x40|(preview-trim)),trim,0,0,1,1};
+#endif
+        // A replacement may owe more white frames than its new ink needs.
+        // Pad the other records with hold so the erase still finishes.
+        uint8_t span=refining ? rest : pending && rest>preview ? rest : preview;
+        uint8_t first=span,second=0,last=0;
+        // A complete black preview frees both ink selectors for the lift.
+        // Ink over paper needs less white than a stroke over earlier ink.
+        if (gray && preview==18 && refining && (reg==2 || reg==3)) {
+            uint8_t lift=paperLift+(reg==3);
+            return {1,uint8_t(0x80|lift),uint8_t(rest-lift),0,0,1,1};
+        }
+        if (reg==4 || (reg==3 && !refining)) {
+            uint8_t erase=reg==3 || refining ? rest : preview;
+            if (reg!=3 || pending) {
+                first=0x80|erase;
+                second=span-erase;
+            }
+        } else if (reg==2 || reg==3) {
+            uint8_t ink=refining ? (gray ? 18-preview : rest) : preview;
+            first=0x40|ink;
+            second=span-ink;
+            if (reg==3 && gray) {
+                second=0x80|5;
+                last=1;
+            }
+        }
+        return {1,first,second,last,0,1,1};
+    }
+
+    // White includes partially cleared pixels. The scratch plane distinguishes
+    // them until the rest of their erase runs or new ink covers them.
+    struct Plan {
+        uint32_t high,low,white,middle,erasing;
+    };
+    Plan plan(Target page,History history,unsigned at) const {
+        uint32_t base=word(page.base+at);
+        uint32_t edge=page.edge ? word(page.edge+at) : 0;
+#ifdef EEGO_A4_OPTICS
+        if (!enabled) {
+            auto bits=grayTransition(base,edge,word(history.white+at),word(history.middle+at));
+            return {bits.high,bits.low,bits.white,edge,0};
+        }
+#endif
+        uint32_t white=base & ~edge;
+        uint32_t middle=page.edge ? edge & word(history.middle+at) : 0;
+        uint32_t held=redrawGray ? 0 : middle;
+        uint32_t wasWhite=word(history.white+at);
+        uint32_t scratch=pending ? word(history.erasing+at) : 0;
+        uint32_t owed=white & wasWhite & scratch;
+        uint32_t black=~(white | edge);
+        if (refining && previewFrames==18) {
+            uint32_t lift=edge & ~held;
+            return {(lift & scratch) | owed,(lift & ~scratch) | owed,white,edge,0};
+        }
+        if (refining) return {black | owed,(edge & ~held) | owed,white,edge,0};
+        uint32_t erased=white & ~wasWhite;
+        // The scratch bit describes erase debt on paper and origin on
+        // a new gray edge. A replacement uses the confirmed white mask
+        // to prevent an origin bit from shortening a fresh erase.
+        uint32_t fromPaper=previewFrames==18 ? edge & wasWhite : 0;
+        if (redrawGray==2) fromPaper|=middle;
+        uint32_t shorter=0;
+#ifdef EEGO_A4_STAGE
+        if (trim && !pending) shorter=middle;
+#endif
+        return {~(white | held | shorter) | erased,erased | owed | shorter,white,held,erased | fromPaper};
+    }
+
+    void upload(auto& bus,Target page,History history) {
+        for (bool low:{false,true}) {
+            bus.cmd(low ? 0x13 : 0x10);
+            auto&& txn=bus.beginTxn();
+            Rows rows;
+            uint8_t line[96];
+            for (int y=551;y>=0;--y) {
+                for (unsigned x=0;x<96;x+=4) {
+                    auto bits=plan(page,history,96*y+x);
+                    std::memcpy(line+x,low ? &bits.low : &bits.high,4);
+                }
+                rows.write(txn,line,96);
+            }
+            std::memset(line,0,96);
+            for (unsigned i=0;i<48;++i) rows.write(txn,line,96);
+            rows.finish(txn);
+        }
+        const uint8_t interval=0;
+        bus.cmdData(0x50,&interval,1);
+        for (unsigned i=0;i<5;++i) {
+            auto record=waveform(page.edge!=nullptr,i);
+            bus.cmdData(0x20+i,record.data(),record.size());
+        }
+    }
+
+    // The controller retains RAM across idle power-off. Only a confirmed
+    // refresh may publish the new history, even when both planes are ready.
+    void drive(auto& bus,Target page,History history,auto refresh) {
+#ifdef EEGO_A4_STAGE
+        if (!ready()) upload(bus,page,history);
+        if (loading()) {
+            if (early) {
+                refresh();
+                if (!confirmed) {
+                    transfer=Transfer::Normal;
+                    early=0;
+                    return;
+                }
+            }
+            staged=page;
+            transfer=Transfer::Ready;
+            // A refresh may change controller RAM. Replay both planes
+            // from the original history with the remaining pulse budget.
+            if (early) upload(bus,page,history);
+            return;
+        }
+        transfer=Transfer::Normal;
+        early=0;
+#else
+        upload(bus,page,history);
+#endif
+        refresh();
+        if (!confirmed) {
+            pending=false;
+            return;
+        }
+#ifdef EEGO_A4_STAGE
+        // Only a settled preview has a free scratch plane. Read both
+        // neighboring masks before publishing any changes to history.
+        bool correct=border && page.edge && !refining && !pending;
+        if (correct) markBorders(page,history);
+#endif
+        uint32_t remaining=0;
+        for (unsigned at=0;at<bytes;at+=4) {
+            auto bits=plan(page,history,at);
+#ifdef EEGO_A4_STAGE
+            if (correct) bits.erasing&=~word(history.erasing+at);
+#endif
+            remaining|=bits.erasing | (~bits.white & ~bits.middle);
+            std::memcpy(history.white+at,&bits.white,4);
+            if (page.edge) std::memcpy(history.middle+at,&bits.middle,4);
+            std::memcpy(history.erasing+at,&bits.erasing,4);
+        }
+        pending=enabled && !refining && remaining;
+    }
+};
+
+// The board owns one panel. Only the foreground display call and its
+// synchronous driver use this state. Key sampling never touches it.
+#ifdef EEGO_A4_PREDICT
+inline Reading reading{.previewFrames=18,.paperLift=3,.redrawGray=2,.trim=2,.border=1};
+#else
+inline Reading reading;
+#endif
+}

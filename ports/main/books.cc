@@ -15,6 +15,22 @@ void Desk::prepareTurn(bool textOnly) {
         newspaper.prepare();
 }
 
+bool Desk::drawPrediction() {
+    if (!paging() || dragging!=Edge::Off) return false;
+    try {
+        if (view==View::Edition)
+            return newsType.smooth && newspaper.predict(screen,*edition->view(),pocketlink::online());
+        auto next=book.prediction();
+        if (!next.sheet || next.sheet->gray.empty()) return false;
+        clear();
+        bookPage(&next);
+        return true;
+    } catch (const std::bad_alloc&) {
+        // Speculative drawing must never force a turn or advance progress.
+        return false;
+    }
+}
+
 void Desk::bookmark() {
     saveAt=0;
     if (!bookView.title.empty() && !save("books",book.progress()))
@@ -103,22 +119,25 @@ void Desk::bookMenu() {
     });
 }
 
-void Desk::bookPage() {
-    readingTargets.clear();
-    if (bookView.mode==Mode::Illustration) {
-        screen.sheet(*bookView.sheet);
+void Desk::bookPage(const books::View* forecast) {
+    const auto& page=forecast ? *forecast : bookView;
+    // Staging the next frame must leave the displayed page's links active.
+    if (!forecast) readingTargets.clear();
+    if (page.mode==Mode::Illustration) {
+        screen.sheet(*page.sheet);
         return;
     }
-    nav::VisibleRows area{bars().first(),bars().end()};
-    if (immersive && !revealed.hidden()) area.trim(*bookView.sheet);
-    screen.sheet(*bookView.sheet,area.first,area.first,area.end-area.first);
+    auto controls=forecast && immersive ? Bars{} : bars();
+    nav::VisibleRows area{controls.first(),controls.end()};
+    if (immersive && !controls.hidden()) area.trim(*page.sheet);
+    screen.sheet(*page.sheet,area.first,area.first,area.end-area.first);
     auto label=[&](books::Bounds b,const std::string& name,bool strong) {
         screen.text(Sans(labelSize,strong),b.x+5,b.y+b.h/2+9,name,b.w-10,true);
     };
     auto target=[&](books::Bounds b,Op op,size_t index) {
-        readingTargets.push_back({{b.x,b.y,b.w,b.h,{}},{op,index}});
+        if (!forecast) readingTargets.push_back({{b.x,b.y,b.w,b.h,{}},{op,index}});
     };
-    books::ReadingPage::draw(screen,bookView,note,area.first,area.end,label,target);
+    books::ReadingPage::draw(screen,page,note,area.first,area.end,label,target);
 }
 
 bool Desk::bookHit(Input tap,bool activate) {

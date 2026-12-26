@@ -1,0 +1,332 @@
+// Offline A4 display measurements. The desktop executable renders the same
+// targets and exercises the command protocol without opening a serial port.
+#include "a4_progressive.h"
+#include "board.h"
+#include "layout.h"
+#include <algorithm>
+#include <charconv>
+#include <cstdio>
+#include <string_view>
+#ifdef ESP_PLATFORM
+#include "esp_app_desc.h"
+#include "esp_timer.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include "hal/usb_serial_jtag_ll.h"
+#endif
+
+namespace {
+using books::Sheet;
+using namespace pocketboard;
+constexpr int width=Sheet::width,height=Sheet::height;
+static_assert(width==552 && height==768);
+using Pages=std::array<std::shared_ptr<Sheet>,5>;
+
+void mark(Sheet& sheet,int x,int y,int level) {
+    int at=y*Sheet::stride+x/8, bit=128>>(x%8);
+    auto& ink=sheet.ink[at];
+    ink=level ? ink|bit : ink&~bit;
+    if (!sheet.gray.empty()) {
+        auto& gray=sheet.gray[at];
+        gray=level==1 ? gray|bit : gray&~bit;
+    }
+}
+
+bool prepare(Pages& pages,bool gray) {
+    books::Publication sample;
+    if (!sample.open(":railway")) return false;
+    books::Layout layout;
+    unsigned count=0;
+    for (size_t section=0;section<sample.spine.size() && count<3;++section) {
+        auto chapter=sample.chapter(section);
+        layout.compose(chapter,books::Format{.smooth=gray},section,&sample);
+        for (unsigned i=0;i<layout.pages.size() && count<3;++i) {
+            auto page=layout.render(sample,chapter,i);
+            if (!page) return false;
+            pages[count++]=page;
+        }
+    }
+    if (count!=3) return false;
+    for (unsigned i=0;i<pages.size();++i) {
+        if (i>=3) pages[i]=std::make_shared<Sheet>();
+        auto& page=*pages[i];
+        if (gray) page.gray.resize(a4::bytes);
+        // A row pattern and a column pattern expose every tone transition.
+        if (i>=3) {
+            for (int y=72;y<height-72;++y)
+                for (int x=24;x<width-24;++x) {
+                    int stripe=i==3 ? x/32 : y/36;
+                    mark(page,x,y,gray ? stripe%3 : 2*(stripe%2));
+                }
+        }
+        // ArUco DICT_4X4_50 markers 0..3, clockwise. Include a quiet zone.
+        constexpr unsigned code[]={0xb532,0x0f9a,0x332d,0x9946};
+        for (int corner=0;corner<4;++corner) {
+            int left=corner==1 || corner==2 ? width-64 : 0;
+            int top=corner>=2 ? height-64 : 0;
+            for (int y=0;y<64;++y)
+                for (int x=0;x<64;++x) {
+                    int row=y/8,col=x/8;
+                    bool paper=!row || row==7 || !col || col==7;
+                    if (row>=2 && row<=5 && col>=2 && col<=5)
+                        paper=code[corner] & (1u<<(15-(row-2)*4-(col-2)));
+                    mark(page,left+x,top+y,paper ? 0 : 2);
+                }
+        }
+    }
+    return true;
+}
+
+#ifdef ESP_PLATFORM
+uint64_t now() { return esp_timer_get_time()/1000; }
+const char* version() { return esp_app_get_description()->version; }
+int receive() {
+    uint8_t c;
+    return usb_serial_jtag_ll_read_rxfifo(&c,1) ? c : -1;
+}
+#else
+uint64_t ticks=0;
+uint64_t now() { return ticks; }
+const char* version() { return "simulator"; }
+int receive() { return std::getchar(); }
+#endif
+
+struct Trial {
+    Pages pages{};
+    unsigned serial=0,displayed=0,sinceClear=0;
+    int current=-1;
+    int staged=-1;
+    bool hit=false,woke=false;
+    bool gray=false,stopped=false;
+    uint64_t start=now(),last=start;
+
+    bool service() {
+#ifdef ESP_PLATFORM
+        if (poll().key!=Key::None) return false;
+        refinePage();
+        vTaskDelay(1);
+#else
+        if (a4::reading.due(ticks)) a4::reading.pending=false;
+        ++ticks;
+#endif
+        return a4::reading.confirmed && now()-start<1800000 && now()-last<180000;
+    }
+
+    bool wait(unsigned ms) {
+        auto end=now()+ms;
+        do {
+            if (!service()) return false;
+        } while (now()<end);
+        return true;
+    }
+
+    void discard() {
+        staged=-1;
+        woke=false;
+        a4::reading.early=0;
+        a4::reading.transfer=a4::Reading::Transfer::Normal;
+    }
+
+    bool stage(unsigned id,unsigned early=0) {
+        if (!gray || current<0 || id>=pages.size() || int(id)==current || staged>=0 ||
+            sinceClear>=9 || a4::reading.pending || !a4::reading.confirmed) return false;
+        if (early && (displayed>=399 || a4::reading.previewFrames!=18)) return false;
+        a4::reading.early=early;
+        if (early) ++displayed;
+#ifdef ESP_PLATFORM
+        auto& page=*pages[id];
+        clear();
+        pagePixels(page.ink.data(),page.gray.data(),0,0,height);
+        if (!stageGrayPage()) return false;
+#endif
+        staged=id;
+        return true;
+    }
+
+    bool show(unsigned id,bool reference) {
+        if (id>=pages.size() || !pages[id] || displayed>=400 ||
+            (!reference && (current<0 || int(id)==current))) return false;
+        auto& state=a4::reading;
+        if (!service()) return false;
+        hit=!reference && int(id)==staged;
+        // A charge probe is a real partial drive. A different target
+        // requires a full reference before any further differential turn.
+        if (state.early && !hit && !reference) return false;
+        if (!hit) discard();
+#ifdef ESP_PLATFORM
+        auto& page=*pages[id];
+        if (reference) {
+            clear();
+            present(true);
+            if (!state.confirmed || !service()) return false;
+        }
+        if (!hit) {
+            clear();
+            pagePixels(page.ink.data(),gray ? page.gray.data() : nullptr,0,0,height);
+        }
+        present(reference,10,nullptr,nullptr,true);
+        if (hit && state.transfer!=a4::Reading::Transfer::Normal) return false;
+#else
+        ++ticks;
+        state.pending=!reference && state.enabled && sinceClear<9;
+        state.since=ticks;
+#endif
+        discard();
+        sinceClear=reference || sinceClear>=9 ? 0 : sinceClear+1;
+        current=id;
+        ++displayed;
+        return state.confirmed;
+    }
+
+    bool command(std::string_view line) {
+        if (!line.starts_with("lab ")) return false;
+        line.remove_prefix(4);
+        auto number=[&](unsigned& out) {
+            if (line.empty()) return false;
+            auto end=line.data()+line.size();
+            auto result=std::from_chars(line.data(),end,out);
+            if (result.ec!=std::errc{}) return false;
+            line.remove_prefix(result.ptr-line.data());
+            if (line.empty()) return true;
+            if (line.size()<2 || line.front()!=' ') return false;
+            line.remove_prefix(1);
+            return true;
+        };
+        unsigned seq;
+        if (!number(seq)) return false;
+        if (seq==0 && line=="status") {
+            std::printf("LAB 0 ready version=%s next=%u\n",version(),serial+1);
+            return true;
+        }
+        if (seq!=serial+1 || seq>1000) return false;
+        auto begin=now();
+        hit=false;
+        unsigned a,b,n,gap;
+        if (line.starts_with("waveform ")) {
+            line.remove_prefix(9);
+            if (!number(a) || !number(b) || !number(gap) || !line.empty() ||
+                a>1 || (gap!=40 && gap!=80 && gap!=160)) return false;
+            bool allowed=a ? b==8 || b==10 || b==12 || b==14 || b==17 || b==18 || b==20 || b==24
+                           : b==6 || b==8 || b==10;
+            if (b && !allowed) return false;
+            if ((!pages[0] || gray!=bool(a)) && !prepare(pages,a)) return false;
+            gray=a;
+            discard();
+            current=-1;
+            a4::reading.pending=false;
+            a4::reading.enabled=(b!=0 && b<17) || b==18;
+            a4::reading.previewFrames=b;
+            a4::reading.delayMs=gap;
+            a4::reading.paperLift=4;
+            a4::reading.redrawGray=0;
+            a4::reading.trim=0;
+            a4::reading.border=0;
+            a4::grayFramesOverride=a4::reading.enabled ? 0 : b;
+        } else if (line.starts_with("edges ")) {
+            line.remove_prefix(6);
+            if (!gray || current!=-1 || a4::reading.previewFrames!=18 ||
+                !number(a) || !number(b) || !line.empty() || (a!=3 && a!=4) || b>2) return false;
+            a4::reading.paperLift=a;
+            a4::reading.redrawGray=b;
+            a4::reading.trim=0;
+            a4::reading.border=0;
+        } else if (line.starts_with("border ")) {
+            line.remove_prefix(7);
+            if (current!=-1 || a4::reading.redrawGray!=2 ||
+                !number(a) || !line.empty() || a>2) return false;
+            a4::reading.border=a;
+        } else if (line.starts_with("trim ")) {
+            line.remove_prefix(5);
+            if (current!=-1 || a4::reading.redrawGray!=2 ||
+                !number(a) || !line.empty() || a>8) return false;
+            a4::reading.trim=a;
+        } else if (line.starts_with("probe ")) {
+            line.remove_prefix(6);
+            if (!number(a) || !number(b) || !line.empty() || b>2 || !stage(a,b)) return false;
+        } else if (line=="wake") {
+            if (staged<0 || woke) return false;
+#ifdef ESP_PLATFORM
+            if (!wakeGrayPage()) return false;
+#endif
+            woke=true;
+        } else if (line.starts_with("stage ")) {
+            line.remove_prefix(6);
+            if (!number(a) || !line.empty() || !stage(a)) return false;
+        } else if (line.starts_with("reference ") || line.starts_with("turn ")) {
+            bool reference=line.front()=='r';
+            line.remove_prefix(reference ? 10 : 5);
+            if (!number(a) || !line.empty() || !show(a,reference)) return false;
+        } else if (line.starts_with("burst ")) {
+            line.remove_prefix(6);
+            if (!number(a) || !number(b) || !number(n) || !number(gap) || !line.empty() ||
+                a>=pages.size() || b>=pages.size() || a==b || n<2 || n>9 ||
+                displayed+n>400 || (gap!=40 && gap!=600)) return false;
+            for (unsigned i=0;i<n;++i) {
+                if (i && !wait(gap)) return false;
+                if (!show(i%2 ? b : a,false)) return false;
+            }
+        } else if (line=="idle") {
+            if (!wait(750) || a4::reading.pending) return false;
+        } else if (line=="finish") {
+            stopped=true;
+        } else return false;
+        ++serial;
+        last=now();
+        std::printf("LAB %u ok page=%d drives=%u pending=%d ms=%u hit=%d\n",serial,current,displayed,
+                    int(a4::reading.pending),unsigned(last-begin),int(hit));
+        return true;
+    }
+};
+}
+
+void measureDisplay() {
+    Trial trial;
+    char line[64];
+    unsigned used=0;
+    while (!trial.stopped) {
+        int c=receive();
+        if (c<0) {
+#ifndef ESP_PLATFORM
+            return;
+#else
+            if (!trial.service()) break;
+            continue;
+#endif
+        }
+        if (c=='\n') {
+            if (!trial.service() || !trial.command({line,used})) break;
+            std::fflush(stdout);
+            used=0;
+        } else if (used<sizeof(line)) line[used++]=char(c);
+        else break;
+    }
+    std::puts(trial.stopped ? "LAB finished" : "LAB aborted");
+    std::fflush(stdout);
+#ifdef ESP_PLATFORM
+    vTaskDelay(pdMS_TO_TICKS(150));
+#endif
+}
+
+#ifndef ESP_PLATFORM
+int main(int argc,char** argv) {
+    if (argc==1) { measureDisplay(); return 0; }
+    if (argc!=2) return 1;
+    for (bool gray:{false,true}) {
+        Pages pages;
+        if (!prepare(pages,gray)) return 1;
+        for (size_t i=0;i<pages.size();++i) {
+            auto& page=*pages[i];
+            auto file=std::string(argv[1])+"/"+(gray ? "gray" : "mono")+std::to_string(i)+".pgm";
+            auto out=std::fopen(file.c_str(),"wb");
+            if (!out) return 1;
+            std::fprintf(out,"P5\n%d %d\n255\n",width,height);
+            for (unsigned bit=0;bit<width*height;++bit) {
+                int mask=128>>(bit%8);
+                bool middle=gray && (page.gray[bit/8]&mask);
+                std::fputc(middle ? 128 : page.ink[bit/8]&mask ? 0 : 255,out);
+            }
+            if (std::fclose(out)) return 1;
+        }
+    }
+}
+#endif

@@ -96,7 +96,9 @@ int main() {
         sample(i%2 ? Key::Down : Key::Up,750+60*i,30);
         sample(Key::None,780+60*i,30);
     }
+    assert(keys.queued());
     auto burst=keys.take();
+    assert(!keys.queued());
     assert(burst.key==Key::Up && burst.turns.count==8);
     for (unsigned i=0;i<8;++i) assert(burst.turns.forward(i)==bool(i%2));
     assert(!keys.take().turns.count);
@@ -131,7 +133,9 @@ int main() {
     touch.update(1,{Key::Tap,510,250});
     touch.update(2,{});
     touch.update(1,{Key::Tap,510,140});
+    assert(touch.touching());
     assert(touch.update(0,{}).key==Key::None);
+    assert(!touch.touching());
     touch.update(1,{Key::Tap,220,250});
     touch.update(1,{Key::Tap,220,150});
     assert(touch.update(0,{}).key==Key::None);
@@ -141,7 +145,9 @@ int main() {
     auto drag=[&](int x,int y) {
         assert(touch.update(1,{Key::Tap,270,300}).key==Key::None);
         assert(touch.update(1,{Key::Tap,x,y}).key==Key::None);
+        assert(touch.touching());
         auto lifted=touch.update(0,{});
+        assert(!touch.touching());
         assert(touch.update(0,{}).key==Key::None);
         return lifted.key;
     };

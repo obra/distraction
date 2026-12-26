@@ -29,6 +29,16 @@ void pixel(int x, int y, bool black);
 #if FREEINK_DEVICE_EEGO_A4
 void capturePages(bool enabled);
 void keepGraySession();
+#ifdef EEGO_A4_PROGRESSIVE
+void refinePage();
+#endif
+#if defined(EEGO_A4_OPTICS) || defined(EEGO_A4_PREDICT)
+bool stageGrayPage();
+#ifdef EEGO_A4_PREDICT
+bool canStage();
+#endif
+bool wakeGrayPage();
+#endif
 void pagePixels(const uint8_t* base,const uint8_t* mask,int first,int y,int rows);
 #endif
 void present(bool full,int interval=10,void (*prepare)(void*)=nullptr,void* context=nullptr,bool reading=false);

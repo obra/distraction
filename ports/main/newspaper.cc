@@ -304,7 +304,11 @@ void Newspaper::read(Canvas screen,const Issue& issue,const books::Format& type,
             }
         }
     }
-    size_t count=layout.pages.size();
+    navigation(screen,issue,online,bars,layout.pages.size());
+}
+
+void Newspaper::navigation(Canvas screen,const Issue& issue,bool online,Bars bars,size_t count) {
+    auto item=issue.article.get();
     auto progress=parts.size()==2 ? number(page,count) :
         std::to_string(100*(anchor.section*count+page+1)/(count*(parts.size()-1)))+"%";
     if (bars.footer) screen.text(Sans(labelSize),160,footer+50,progress,232,true);
@@ -325,7 +329,23 @@ void Newspaper::read(Canvas screen,const Issue& issue,const books::Format& type,
     }
 }
 
-void Newspaper::draw(Canvas screen,const Issue& issue,const books::Format& type,bool online,bool immersive,Bars revealed) {
+bool Newspaper::predict(Canvas screen,const Issue& issue,bool online) const {
+    if (loading || page+1>=layout.pages.size() || !visible(issue)) return false;
+    const auto& cached=recent[(page+1)%recent.size()];
+    Newspaper next;
+    next.page=page+1;
+    if (preparedPage==next.page && prepared) next.prepared=prepared;
+    else if (cached.index==next.page) next.prepared=cached.sheet;
+    if (!next.prepared) return false;
+    // Draw the normal chrome with separate links and navigation targets.
+    next.anchor=layout.pages[next.page].start;
+    next.parts=parts;
+    pocketboard::clear();
+    next.draw(screen,issue,format,online,layout.fullPage,{},layout.pages.size());
+    return true;
+}
+
+void Newspaper::draw(Canvas screen,const Issue& issue,const books::Format& type,bool online,bool immersive,Bars revealed,size_t forecastPages) {
     links.clear();
     previous=forward=back={};
     bool listing=!issue.article && issue.contents!=News::None;
@@ -333,7 +353,10 @@ void Newspaper::draw(Canvas screen,const Issue& issue,const books::Format& type,
     back={header.action};
     Bars bars=immersive && !listing ? revealed : Bars{true,true};
     if (loading) bars={true,false};
-    if (!listing) {
+    if (forecastPages) {
+        screen.sheet(*prepared,bars.first(),bars.first(),bars.end()-bars.first());
+        navigation(screen,issue,online,bars,forecastPages);
+    } else if (!listing) {
         if (layout.fullPage!=immersive) layout.pages.clear();
         layout.fullPage=immersive;
         read(screen,issue,type,online,bars);

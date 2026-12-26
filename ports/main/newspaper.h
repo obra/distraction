@@ -31,13 +31,15 @@ struct Newspaper {
     std::shared_ptr<books::Sheet> prepared;
     size_t preparedPage = 0;
     void prepare();
+    bool predict(Canvas screen, const evener::Issue& issue, bool online) const;
+    void navigation(Canvas screen, const evener::Issue& issue, bool online, Bars bars, size_t count);
     bool turn(bool next);
     bool turn(pocketboard::PageTurns turns,const evener::Issue& issue);
     void reflow(const books::Format& type);
     std::shared_ptr<books::Sheet> sheet(const books::Format& type);
 
     static bool visible(const evener::Issue& issue);
-    void draw(Canvas screen, const evener::Issue& issue, const books::Format& type, bool online, bool immersive=false, Bars revealed={});
+    void draw(Canvas screen, const evener::Issue& issue, const books::Format& type, bool online, bool immersive=false, Bars revealed={}, size_t forecastPages=0);
     void sync(Canvas screen, const evener::Issue& issue, bool readOnly);
     void menu(Canvas screen, const evener::Issue& issue, bool online, bool readOnly);
     void feeds(Canvas screen, const evener::Issue& issue);
