@@ -313,6 +313,29 @@ static void checkLongPaper() {
     }
     assert(issue.offset>1 && restored==brief.text);
 
+    auto section=std::make_shared<Paper>();
+    auto& report=section->sections.emplace_back();
+    report.kind="story";
+    report.title="The island ferry returns";
+    report.text="The [harbor master](article:1) reopened the channel.";
+    for (size_t i=1;i<=27;++i) {
+        report.credits.push_back({"Coast Review","Report "+std::to_string(i)});
+        report.sources.push_back(std::to_string(i));
+    }
+    section->sections.resize(5,report);
+    issue.topic=section;
+    issue.topicIndex=1;
+    issue.contents=News::Topic;
+    issue.offset=0;
+    draw();
+    assert(newspaper.forward.action==News::Next && newspaper.forward.row==3);
+    assert(newspaper.links.size()==4); // Full view and three full-width rows.
+    assert(newspaper.links.back().first.contains({Key::Tap,551,685}));
+    issue.contents=News::None;
+    draw();
+    assert(newspaper.layout.pages.size()==1 && newspaper.forward.action==News::Full);
+    assert(newspaper.links.size()==1 && newspaper.links.front().second.action==News::Citation);
+    issue.topic.reset();
     auto article=std::make_shared<Story>();
     article->id="47";
     article->title="Wind reports";
@@ -427,7 +450,7 @@ static void exercisePaper(uint16_t port,const std::string& root) {
     press({Key::Tap,275,723});
     assert(desk.takeClear() && !desk.takeClear() && pixels==lead && desk.reading());
     press({Key::Confirm});
-    assert(!desk.input({Key::Tap,52,592})); // Inbox with no card sync.
+    assert(!desk.input({Key::Tap,52,330})); // Inbox with no card sync.
     std::string inbox;
     std::cin>>inbox;
     assert(inbox=="stalled");
@@ -437,7 +460,7 @@ static void exercisePaper(uint16_t port,const std::string& root) {
     press({Key::Back});
     assert(pixels==lead);
     press({Key::Confirm});
-    selectRow(press,2); // Sections
+    press({Key::Tap,52,180}); // Sections
     auto sections=pixels;
     Input transportRow{Key::Tap,450,590};
     auto stall=[&] {
@@ -482,9 +505,12 @@ static void exercisePaper(uint16_t port,const std::string& root) {
     press({Key::Tap,76,120}); // First ranked cluster
     assert(desk.reading());
     auto cluster=pixels;
+    press({Key::Confirm});
+    press({Key::Tap,52,635}); // Sources
+    auto credits=pixels;
+    assert(!desk.reading());
     auto citation=[&] {
-        press({Key::Confirm});
-        assert(!desk.input({Key::Tap,52,216}));
+        assert(!desk.input({Key::Tap,52,120}));
     };
     citation();
     std::string signal;
@@ -493,7 +519,7 @@ static void exercisePaper(uint16_t port,const std::string& root) {
     assert(!desk.tick(2420) && desk.tick(2680));
     desk.draw();
     press({Key::Tap,480,30});
-    assert(pixels==cluster);
+    assert(pixels==credits);
     citation();
     complete(2690);
     assert(desk.reading() && pixels!=cluster);
@@ -527,7 +553,7 @@ static void exercisePaper(uint16_t port,const std::string& root) {
     press({Key::Tap,480,32});
     assert(desk.reading() && pixels==lead);
     press({Key::Confirm});
-    selectRow(press,4); // Sync
+    press({Key::Tap,52,560}); // Sync
     press({Key::Tap,466,535}); // Off and every size fit on the first screen.
     assert(records["budget"]=="0");
     press({Key::Tap,55,465});
@@ -580,7 +606,7 @@ static void exercisePaper(uint16_t port,const std::string& root) {
         tap({Key::Up});
         assert(pixels==lead);
         tap({Key::Confirm});
-        selectRow([&](Input key){ apply(syncing,key,2200); },4); // Interrupt the blocked request.
+        apply(syncing,{Key::Tap,52,560},2200); // Interrupt the blocked request via Sync.
         assert(!syncing.reading());
         connected=false;
     }
@@ -590,7 +616,7 @@ static void exercisePaper(uint16_t port,const std::string& root) {
     openApp(tap,1);
     assert(pixels==lead);
     tap({Key::Confirm});
-    selectRow(tap,3);
+    tap({Key::Tap,52,250}); // Stories
     assert(!offline.reading());
     preview("stories");
     selectRow(tap,0);
@@ -598,11 +624,15 @@ static void exercisePaper(uint16_t port,const std::string& root) {
     auto story=pixels;
     preview("story");
     tap({Key::Confirm});
-    selectRow(tap,1); // first listed citation
+    preview("story-menu");
+    tap({Key::Tap,52,635}); // Sources
+    assert(!offline.reading());
+    preview("story-sources");
+    tap({Key::Tap,52,120}); // first listed citation
     assert(offline.reading() && pixels!=story);
     preview("source");
     tap({Key::Confirm});
-    selectRow(tap,1); // mark just this source
+    tap({Key::Tap,52,635}); // mark just this source
     assert(pixels==story);
     tap({Key::Back});
     tap({Key::Back});
@@ -625,7 +655,7 @@ static void exercisePaper(uint16_t port,const std::string& root) {
     tap({Key::Tap,40,120}); // Arts and letters
     assert(!offline.reading());
     preview("arts");
-    tap({Key::Tap,48,415}); // the third story has multiple pages
+    tap({Key::Tap,48,530}); // the third story has multiple pages
     assert(offline.reading());
     tap({Key::Down});
     auto continued=pixels;
@@ -659,9 +689,9 @@ static void exercisePaper(uint16_t port,const std::string& root) {
     preview("citation");
     tap({Key::Back});
     assert(offline.reading() && pixels==full);
-    // At the A4 density both the inline citation and its source list fit
-    // on the illustrated opening page.
-    tap({Key::Tap,95,490});
+    tap({Key::Tap,510,32});
+    tap({Key::Tap,52,635});
+    tap({Key::Tap,95,120});
     assert(offline.reading() && pixels!=full);
     tap({Key::Back});
     assert(pixels==full);
@@ -678,7 +708,7 @@ static void exercisePaper(uint16_t port,const std::string& root) {
     assert(pixels==post);
     tap({Key::Down});
     assert(!offline.reading() && pixels==transport);
-    tap({Key::Tap,80,400});
+    tap({Key::Tap,80,530});
     assert(offline.reading() && pixels==post);
     tap({Key::Tap,431,30}); // Aa
     assert(!offline.reading());

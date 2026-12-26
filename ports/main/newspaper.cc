@@ -1,5 +1,5 @@
 #include "desk.h"
-#include "markdown.h"
+#include "edition_reader.h"
 #include <algorithm>
 
 namespace folio {
@@ -9,45 +9,17 @@ constexpr int top=66, footer=686, left=18, width=516;
 constexpr int line=32, actionHeight=55;
 constexpr size_t capacity=(footer-top-actionHeight)/line;
 
-std::string summary(const Section& story) {
-    std::vector<Line> blocks;
-    if (!parseMarkdown(story.text,blocks)) return story.text;
-    std::string result;
-    for (const auto& block:blocks) {
-        if (!result.empty()) result+=' ';
-        result+=block.text;
+struct EditionPanel {
+    Canvas screen;
+    Newspaper& newspaper;
+    void rule(int y) { screen.fill(left,y,width,1); }
+    void text(const Face& face,int x,int y,const std::string& label,int w) {
+        screen.text(face,x,y,label,w);
     }
-    return result;
-}
-
-std::vector<std::string> wrap(const std::string& text,const Face& face,size_t limit=0) {
-    std::vector<std::string> lines;
-    int ellipsis=plus_font::MeasureText(face,"...",3).width;
-    size_t start=text.find_first_not_of(" \n");
-    while (start<text.size()) {
-        size_t end=start, space=start;
-        int used=0;
-        const bool last=limit && lines.size()+1==limit;
-        while (end<text.size() && text[end]!='\n') {
-            size_t next=end+1;
-            while (next<text.size() && (text[next]&0xc0)==0x80) ++next;
-            if (text[end]==' ') space=end;
-            used+=plus_font::MeasureText(face,text.data()+end,next-end).width;
-            if (end>start && used>width-(last ? ellipsis : 0)) {
-                if (space>start) end=space;
-                break;
-            }
-            end=next;
-        }
-        lines.push_back(text.substr(start,end-start));
-        start=text.find_first_not_of(" \n",end);
-        if (last) {
-            if (start<text.size()) lines.back()+="...";
-            break;
-        }
+    void row(int y,int height,NewsRequest request) {
+        newspaper.links.push_back({{0,y,screen.width,height,{}},request});
     }
-    return lines;
-}
+};
 
 std::string number(size_t page,size_t count) {
     return std::to_string(page+1)+" / "+std::to_string(count);
@@ -59,7 +31,15 @@ bool Newspaper::visible(const Issue& issue) {
            (issue.contents!=News::None || issue.brief())));
 }
 
-void Newspaper::sync(Canvas screen,const Issue& issue) {
+void Newspaper::menu(Canvas screen,const Issue& issue,bool online,bool readOnly) {
+    links.clear();
+    screen.button({0,0,152,top,"< Home"},false);
+    screen.text(Serif(titleSize,true),152,44,"Edition",248,true);
+    screen.button({400,0,152,top,"Close"},false);
+    edition_ui::menu(EditionPanel{screen,*this},issue,online,readOnly);
+}
+
+void Newspaper::sync(Canvas screen,const Issue& issue,bool readOnly) {
     const auto& info=issue.offline;
     links.clear();
     screen.text(Serif(titleSize,true),22,49,"Edition",406);
@@ -77,7 +57,7 @@ void Newspaper::sync(Canvas screen,const Issue& issue) {
         screen.text(Sans(labelSize),22,295,used+" of "+std::to_string(info.budget)+" MiB used",508);
     } else screen.text(Sans(labelSize),22,295,"Sync off",508);
     screen.fill(20,340,512,1);
-    if (info.card) {
+    if (info.card && !readOnly) {
         screen.text(Serif(titleSize,true),22,395,"Storage limit",506);
         int i=0;
         for (unsigned n:{16,32,64,128,256,0}) {
@@ -86,7 +66,7 @@ void Newspaper::sync(Canvas screen,const Issue& issue) {
             links.push_back({hit,{News::Budget,n}});
             ++i;
         }
-    } else screen.text(Serif(textSize),22,445,"Insert a card and restart.",508);
+    } else screen.text(Serif(textSize),22,445,readOnly ? "Read-only preview" : "Insert a card and restart.",508);
     screen.text(Sans(labelSize),22,636,issue.error.empty() ? info.message : issue.error,508,true);
     screen.fill(20,683,512,1);
     Hit back{0,685,166,80,"Back"}, start{332,691,201,68,info.syncing ? "Syncing" : "Sync now"};
@@ -104,7 +84,7 @@ void Newspaper::briefs(Canvas screen,const Issue& issue) {
         for (size_t i=0;i<issue.paper->sections.size();++i) {
             auto& story=issue.paper->sections[i];
             if (story.kind!="topic") continue;
-            auto lines=wrap(summary(story),Serif(labelSize));
+            auto lines=edition_ui::wrap(edition_ui::summary(story),Serif(labelSize));
             size_t start=0;
             do {
                 size_t n=std::min(capacity-1,lines.size()-start);
@@ -139,9 +119,7 @@ void Newspaper::briefs(Canvas screen,const Issue& issue) {
         }
         y+=actionHeight;
         if (story.topicID) {
-            auto label=std::to_string(story.unread)+(story.unread==1 ? " Story" : " Stories");
-            if (story.dimmed) label+="  ·  Muted";
-            screen.text(Sans(labelSize,true),left,y-14,label,width);
+            screen.text(Sans(labelSize,true),left,y-14,edition_ui::briefLink(story),width);
             links.push_back({{0,start,552,y-start,{}},{News::Topic,part.row}});
         } else {
             bool sources=issue.local && !story.sources.empty();
@@ -153,49 +131,12 @@ void Newspaper::briefs(Canvas screen,const Issue& issue) {
 }
 
 void Newspaper::stories(Canvas screen,const Issue& issue,bool online) {
-    auto& all=issue.publication()->sections;
-    std::vector<size_t> rows;
-    for (size_t i=0;i<all.size();++i)
-        if (issue.topic || all[i].kind=="story") rows.push_back(i);
-    size_t count=issue.topic ? Issue::sectionRows : Issue::storyRows;
-    int height=(footer-top)/int(count);
-    int y=top;
-    size_t end=std::min(rows.size(),issue.offset+count);
-    for (size_t i=issue.offset;i<end;++i,y+=height) {
-        auto& story=all[rows[i]];
-        screen.fill(left,y,width,1);
-        int baseline=y+33;
-        auto title=wrap(story.title,Serif(textSize,true),2);
-        for (auto& text:title) {
-            screen.text(Serif(textSize,true),left,baseline,text,width);
-            baseline+=line;
-        }
-        size_t available=(issue.topic ? 3 : 4)-title.size();
-        for (auto& text:wrap(summary(story),Serif(labelSize),available)) {
-            screen.text(Serif(labelSize),left,baseline,text,width);
-            baseline+=line;
-        }
-        std::string outlets=issue.topic ? "" : story.topic;
-        for (const auto& source:story.credits) {
-            if (source.outlet.empty() || outlets.find(source.outlet)!=outlets.npos) continue;
-            if (!outlets.empty()) outlets+=" / ";
-            outlets+=source.outlet;
-        }
-        screen.text(Sans(labelSize),left,y+height-13,outlets,width);
-        links.push_back({{0,y,552,height,{}},{issue.topic ? News::Full : News::Section,rows[i]}});
-    }
-    bool more=issue.topic && !issue.topic->next.empty();
-    if (rows.empty()) screen.text(Serif(textSize),left,350,"No stories",width,true);
-    else {
-        auto range=std::to_string(issue.offset+1)+"–"+std::to_string(end)+" of "+
-                   std::to_string(rows.size())+(more ? "+" : "");
-        screen.button({160,footer,232,82,range},false);
-    }
-    if (issue.offset) previous={News::Previous,issue.offset-count};
-    else if (issue.topic && !issue.pages.empty()) previous={News::TopicPrevious};
-    if (end<rows.size()) forward={News::Next,end};
-    else if (more && online) forward={News::TopicNext};
-    else if (more) screen.button({392,footer,160,82,"More online"},false);
+    auto pager=edition_ui::list(EditionPanel{screen,*this},issue,online);
+    previous=pager.previous;
+    forward=pager.next;
+    if (pager.range.empty()) screen.text(Serif(textSize),left,350,"No stories",width,true);
+    else screen.button({160,footer,232,82,pager.range},false);
+    if (pager.needsConnection) screen.button({392,footer,160,82,"More online"},false);
 }
 
 namespace {
@@ -258,13 +199,6 @@ void compose(books::Chapter& chapter,const Issue& issue,size_t start,size_t end)
             auto found=std::find(story->sources.begin(),story->sources.end(),ref.id);
             if (found!=story->sources.end()) citation(ref.begin,ref.end,found-story->sources.begin());
         }
-    }
-    for (size_t i=0;i<story->credits.size();++i) {
-        auto& credit=story->credits[i];
-        auto& block=chapter.blocks.emplace_back();
-        block.text=credit.outlet+"  /  "+credit.title;
-        block.align=books::Align::Left;
-        citation(0,block.text.size(),i);
     }
 }
 }
@@ -421,6 +355,10 @@ void Newspaper::draw(Canvas screen,const Issue& issue,const books::Format& type,
         label=issue.contents==News::Topic ? "Story list" : "Back";
         back={News::Back};
         context=issue.article->source;
+    } else if (issue.contents==News::Sources) {
+        label="Story";
+        context="Sources";
+        back={News::Back};
     } else if (listing) {
         label=issue.topic ? "Sections" : "Paper";
         back={issue.topic ? News::Topics : News::Paper};
@@ -446,13 +384,11 @@ void Newspaper::draw(Canvas screen,const Issue& issue,const books::Format& type,
         screen.button({0,0,152,top,"< "+label},false);
         int right=listing ? 476 : 398;
         if (!listing) screen.button({398,0,78,top,"Aa"},false);
-        else if (issue.topic && !issue.topic->sections.empty()) {
+        else if (issue.contents==News::Topic && issue.topic && !issue.topic->sections.empty()) {
             right=336;
-            size_t row=issue.section>=issue.offset && issue.section<issue.offset+Issue::sectionRows ?
-                       issue.section : issue.offset;
             Hit hit{right,0,140,top,"Full view"};
             screen.button(hit,false);
-            links.push_back({hit,{News::Full,row}});
+            links.push_back({hit,{News::Full,edition_ui::resume(issue)}});
         }
         screen.text(Sans(labelSize),152,42,issue.error.empty() ? context : issue.error,right-152,true);
         for (int i=0;i<3;++i) screen.fill(496,20+i*11,36,4);
@@ -476,10 +412,19 @@ void Newspaper::draw(Canvas screen,const Issue& issue,const books::Format& type,
 bool Desk::paperInput(pocketboard::Input input) {
     using namespace pocketboard;
     auto key=input.key;
+    if (menu && (key==Key::Back || key==Key::Confirm)) { back(); return true; }
+    if (menu && key!=Key::Tap) return false;
     if (key==Key::Tap) {
         for (auto& [hit,request]:newspaper.links) {
             if (!hit.contains(input)) continue;
             news(request.action,request.row);
+            return true;
+        }
+        if (menu) {
+            if (input.y>=top) return false;
+            if (input.x<152) show(View::Home);
+            else if (input.x>=400) back();
+            else return false;
             return true;
         }
         if (input.y<top) {

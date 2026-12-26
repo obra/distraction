@@ -66,7 +66,12 @@ struct Issue {
         auto issue = publication();
         return issue && section < issue->sections.size() ? &issue->sections[section] : nullptr;
     }
-    static constexpr size_t pageSize = 5, feedRows = 9, storyRows = 3, sectionRows = 4;
+    static constexpr size_t pageSize = 5, feedRows = 9, storyRows = 3;
+#if FREEINK_DEVICE_EEGO_A4
+    static constexpr size_t sectionRows = 3;
+#else
+    static constexpr size_t sectionRows = 4;
+#endif
     std::string url, code, error;
     DownloadStatus offline;
     bool local = false, storage = false;

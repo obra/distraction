@@ -101,7 +101,7 @@ bool Desk::checkLive() {
         return false;
     }
     press({Key::Tap,510,32});
-    press({Key::Tap,120,315}); // Reading style, Paper, Sections
+    press({Key::Tap,120,180}); // Sections
     if (edition->view()->contents!=evener::News::Topics) {
         std::cerr<<"Could not reach Sections from the paper menu.\n";
         return false;

@@ -55,6 +55,7 @@ struct Snapshot {
     int battery = -1;
     bool readOnly = false;
     bool storageError = false;
+    bool readOnly = false;
     bool taildrop = true;
     std::shared_ptr<const books::Transfer> incoming;
     Sound sound = Sound::Idle;
