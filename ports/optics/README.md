@@ -66,8 +66,16 @@ Python environment in the installer. Immediately after its verified reset,
 call `run.on_boot(open_port, version, directory, camera_name, crop, profiles)`.
 Supply a fresh output directory, a video rectangle (left, top, width, height)
 within 1920×1080 containing the whole display and a finite list of
-(preview frames, rapid) pairs. Each rested sample costs three presentations
-and a rapid sample costs twelve, plus one presentation for alignment.
+(frame choice, condition) pairs. Each rested sample costs three presentations,
+each warm sample four and each burst sample twelve, plus one for alignment.
+Use `rested`, `warm` or `burst` for ordinary submission. Compare with
+`staged`, `warm-staged` or `burst-staged` respectively. A `miss` preloads
+the wrong page and checks that the supplied target wins. A rested prediction
+must leave the old page visible through a 750 ms idle period. Both warm
+conditions allow 250 ms after a reference within the normal power hold.
+Use burst staging only with direct drives. It takes place after the last
+turn of the burst, so include `stage_ms` if measuring sustained throughput.
+The trial refuses to stage while an erase is pending or a full clear is due.
 
 The sampler passes only that rectangle and host-clock capture timestamps
 to a two-second memory buffer. Rounded corners can obscure marker borders.
@@ -87,6 +95,8 @@ settled page and the entire trace separately for residual ink and flicker.
 
 The controls cover direct 12-frame monochrome, ordinary 24-frame Gray3,
 the historical 17-frame gray timing and both original split timings.
+For timed trials, 20 selects a direct 16-frame black drive with four
+frames of white on gray edges and 20 frames of white on erased lettering.
 The sweep varies preview duration and the delay before refinement. A
 replacement preview can last longer when it must finish a previous erase.
 All split timings retain the normal uninterrupted total drive per pixel.

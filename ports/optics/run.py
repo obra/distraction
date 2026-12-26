@@ -18,7 +18,7 @@ from motion import camera, contrast_masks, contrasts, motion
 
 ROOT = Path(__file__).resolve().parents[2]
 BUILD = ROOT / 'build-host'
-# Mode, preview frames (0 = ordinary, 17 = short Gray3), idle delay in ms.
+# Mode, frame choice (0, 17 and 20 are direct drives), idle delay in ms.
 CONTROL = [(1, 0, 80), (1, 12, 80), (1, 17, 80), (0, 0, 80), (0, 8, 80)]
 SWEEP = [(1, i, 80) for i in (8, 10, 12, 14)] + [(1, 12, 40), (1, 12, 160),
                                                  (0, 6, 80), (0, 10, 80)]
@@ -176,20 +176,44 @@ class Session:
         if noise['noise']>.055 or abs(noise['black_to_white'])>.01:
             raise Unusable("Unstable control. Check lighting and focus")
 
-    def timed(self, rapid):
+    def timed(self, condition):
         gray, first, delay = self.profile_id
+        if condition not in ('rested','staged','miss','warm','warm-staged','burst','burst-staged'):
+            raise ValueError(condition)
+        rapid = condition.startswith('burst')
+        staged = condition.endswith('staged')
         page, old, older = self.pages[:3]
         masks = contrast_masks(old, page)
-        self.reference(1)
+        original = self.reference(1)
         transform = self.quality['transform']
         corners = np.asarray(self.quality['corners'])
         previous = contrasts(self.frame, transform, masks)
         if rapid:
             self.link.send('reference 0', 0)
             self.link.send('burst 2 1 8 40', 1)
+        if condition.startswith('warm'):
+            # Allow identical time for the glass to settle, within the stock
+            # half-second power hold. Never extend the panel's power policy.
+            self.link.send('reference 1', 1)
+            warm_until = time.monotonic()+.25
+        preparation = 0
+        if staged or condition=='miss':
+            stage = self.link.send('stage 0' if staged else 'stage 2', 1)
+            preparation = int(stage['ms'])
+            if condition in ('staged','miss'):
+                self.link.send('idle', 1)
+                unchanged = self.capture('loaded', old)
+                check = score(unchanged, original, page, old)
+                self.log(type='staged', **check)
+                if check['noise']>.055 or abs(check['black_to_white'])>.01:
+                    raise Unusable("Unstable image before the trigger")
+        if condition.startswith('warm'):
+            time.sleep(max(0, warm_until-time.monotonic()))
         last = self.link.send('turn 0', 0)
         start = self.link.sent
-        if bool(int(last['pending'])) != (first not in (0, 17)):
+        if bool(int(last['hit'])) != staged:
+            raise RuntimeError("Unexpected staged page selection")
+        if bool(int(last['pending'])) != (first not in (0, 17, 20)):
             raise RuntimeError("Wrong display profile")
         self.link.send('idle', 0)
         while time.monotonic()*1000-start < 1170:
@@ -206,9 +230,10 @@ class Session:
         history = residuals(held, clean, page, [old, older])
         timing = motion(frames, start, transform, masks, previous,
                         contrasts(self.frame, self.quality['transform'], masks))
-        self.log(type='optical', profile=self.profile_id, rapid=rapid,
+        self.log(type='optical', profile=self.profile_id, condition=condition, stage_ms=preparation,
+                 shift=float(shift), rapid=rapid,
                  history_fit=history, turn_ms=int(last['ms']), **metrics, **timing)
-        print('profile', self.profile_id, 'rapid', rapid, 'optical', timing['read_ms'],
+        print('profile', self.profile_id, condition, 'optical', timing['read_ms'],
               'ms, history', history, flush=True)
 
     def measure(self, pattern=False):
@@ -221,7 +246,7 @@ class Session:
         else:
             self.link.send('burst 2 1 8 40', 1)
         last = self.link.send(f'turn {page}', page)
-        if bool(int(last['pending'])) != (first not in (0, 17)):
+        if bool(int(last['pending'])) != (first not in (0, 17, 20)):
             raise RuntimeError("Requested waveform did not run")
         self.link.send('idle', page)
         simulated = None
@@ -264,13 +289,13 @@ def on_boot(port, version, directory, name, crop, profiles):
             session.frames = frames
             session.align()
             rejected = 0
-            for first, rapid in profiles:
+            for first, condition in profiles:
                 session.profile(1, first, 80)
                 try:
-                    session.timed(rapid)
+                    session.timed(condition)
                     rejected = 0
                 except Unusable as exc:
-                    session.log(type='rejected', profile=session.profile_id, rapid=rapid,
+                    session.log(type='rejected', profile=session.profile_id, condition=condition,
                                 reason=str(exc))
                     rejected += 1
                     if rejected >= 3:

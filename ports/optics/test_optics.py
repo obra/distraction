@@ -1,7 +1,11 @@
 """Desktop tests only. No attached device or camera required."""
 import io
+import argparse
+import json
 import os
+from pathlib import Path
 import subprocess
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -9,7 +13,7 @@ import cv2 as cv
 import numpy as np
 
 from glass import Unusable, register, residuals, score, target
-from run import BUILD, Link, transport
+from run import BUILD, Link, Session, transport
 from motion import contrast_masks, contrasts, motion
 from simulate import Pigment, photograph
 
@@ -112,6 +116,33 @@ class Registration(unittest.TestCase):
 
 
 class Protocol(unittest.TestCase):
+    def test_timed_staging_with_simulated_camera(self):
+        with tempfile.TemporaryDirectory() as out, transport(None) as streams:
+            options = argparse.Namespace(port=None, camera=None, version='simulator')
+            session = Session(streams, options, Path(out))
+            session.profile(1, 20, 80)
+            new, old = [photograph(p, 8) for p in session.pages[:2]]
+            sent = {}
+            def record(**event):
+                if event['type']=='ack':
+                    sent[event['command']] = session.link.sent
+                session.log(**event)
+            session.link.log = record
+            def snapshots():
+                yield [(0, old)]*5
+                yield [(0, old)]*5
+                start = sent['turn 0']
+                yield [(start+t, old if t<180 else new) for t in range(-90, 1050, 30)]
+                yield [(0, new)]*5
+                yield [(0, new)]*5
+            session.frames = snapshots().__next__
+            session.timed('staged')
+            session.link.send('finish')
+            records = [json.loads(s) for s in (Path(out)/'events.jsonl').read_text().splitlines()]
+            result = next(e for e in records if e['type']=='optical')
+            self.assertEqual(result['read_ms'], 180)
+            self.assertLess(abs(result['black_to_white']), .005)
+
     def test_prefetch_never_turns_the_page(self):
         with transport(None) as streams:
             link = Link(streams, 'simulator', lambda **kw: None)

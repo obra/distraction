@@ -87,7 +87,8 @@ def register(image, expected):
         white = np.median(pixels[~ink & inner])
         agreement = ((pixels < (black+white)/2) == ink)[inner].mean()
         if white-black < 55 or white >= 253 or agreement < .88:
-            raise Unusable("Check exposure, glare and contrast")
+            raise Unusable(f"Marker at ({x},{y}) black={black:g} white={white:g} "
+                           f"agreement={agreement:.2f}")
         samples.append((black, white))
     # The four marker centers delimit the surfaces interpolated below.
     u = np.clip((np.arange(W, dtype=np.float32)-31.5)/(W-64), 0, 1)
