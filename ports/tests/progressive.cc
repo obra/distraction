@@ -125,6 +125,10 @@ struct Simulation {
             } else {
                 if (pixel==Erasing) ++replaced;
                 expected.black=first;
+                if (!pending && reader.solidFrames && !edge) {
+                    expected.black=reader.solidFrames;
+                    expected.white=reader.releaseFrames;
+                }
                 if (pixel==Gray && edge && !pending) expected.black-=reader.trim;
                 bool paperOrigin=pixel==White || pixel==Erasing || (pixel==Gray && reader.redrawGray==2);
                 pixel=first==18 && edge && paperOrigin ? InkFromPaper : Ink;
@@ -329,6 +333,20 @@ int main() {
             sim.send(samples[1],false);
             sim.send(samples[2],false);
             sim.send(samples[2],true);
+        }
+        if (gray) for (unsigned ink:{8,12,16,17}) for (unsigned release:{0,1}) {
+            Simulation sim(true);
+            sim.reader.previewFrames=18;
+            sim.reader.redrawGray=2;
+            sim.reader.paperLift=3;
+            sim.reader.solidFrames=ink;
+            sim.reader.releaseFrames=release;
+            sim.send(samples[0],false);
+            sim.send(samples[0],true);
+            sim.send(samples[1],false);
+            sim.send(samples[2],false);
+            sim.send(samples[2],true);
+            assert(sim.carried && sim.replaced);
         }
         if (gray) for (unsigned trim:{1,2,3,4,5,6,7,8}) {
             Simulation sim(true);

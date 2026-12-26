@@ -323,7 +323,11 @@ class Protocol(unittest.TestCase):
         setup = 'lab 1 waveform 1 8 80\nlab 2 reference 0\n'
         gray = 'lab 1 waveform 1 18 80\n'
         ready = gray+'lab 2 edges 3 2\nlab 3 reference 1\n'
-        for invalid in (gray+'lab 2 border 1', gray+'lab 2 edges 3 2\nlab 3 border 3',
+        ink = gray+'lab 2 edges 3 2\nlab 3 solid '
+        for invalid in (ink+'7 0', ink+'18 1', ink+'12 2', ink+'256 0',
+                        ink+'12 0\nlab 4 trim 1', ink+'12 0\nlab 4 reference 1\nlab 5 probe 0 1',
+                        gray+'lab 2 edges 3 2\nlab 3 trim 2\nlab 4 solid 12 0',
+                        gray+'lab 2 border 1', gray+'lab 2 edges 3 2\nlab 3 border 3',
                         gray+'lab 2 trim 1', gray+'lab 2 edges 3 2\nlab 3 trim 9',
                         ready+'lab 4 probe 0 3', ready+'lab 4 wake',
                         ready+'lab 4 probe 0 1\nlab 5 turn 2',

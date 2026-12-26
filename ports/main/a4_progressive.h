@@ -33,6 +33,10 @@ struct Reading {
     // For middle-to-middle transitions, hold (0), redraw like previous
     // black (1) or redraw like previous white (2).
     uint8_t redrawGray=0;
+#ifdef EEGO_A4_OPTICS
+    uint8_t solidFrames=0;
+    uint8_t releaseFrames=0;
+#endif
 #ifdef EEGO_A4_STAGE
     uint8_t trim=0;
     uint8_t border=0;
@@ -96,6 +100,16 @@ struct Reading {
         uint8_t preview=previewFrames ? previewFrames : gray ? 12 : 8;
         uint8_t rest=(gray ? 24 : monoFrames)-preview;
 #ifdef EEGO_A4_STAGE
+#ifdef EEGO_A4_OPTICS
+        // Test how a stroke's last impulse affects the following erase.
+        // Only an uninterrupted turn has a spare selector for solid ink.
+        if (reg==3 && solidFrames && !pending && !refining) {
+            uint8_t ink=0x40|solidFrames;
+            uint8_t release=releaseFrames ? 0x80|releaseFrames : 0;
+            uint8_t hold=preview-solidFrames-releaseFrames;
+            return {1,ink,release,hold,0,1,1};
+        }
+#endif
         // A probe splits the preview once. Its pulses come out of the
         // subsequent turn, including the erase and repeated gray pixels.
         if (early) preview=loading() ? early : preview-early;
@@ -167,6 +181,9 @@ struct Reading {
         uint32_t shorter=0;
 #ifdef EEGO_A4_STAGE
         if (trim && !pending) shorter=middle;
+#ifdef EEGO_A4_OPTICS
+        if (solidFrames && !pending) shorter=black;
+#endif
 #endif
         return {~(white | held | shorter) | erased,erased | owed | shorter,white,held,erased | fromPaper};
     }

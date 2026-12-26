@@ -130,7 +130,7 @@ struct Trial {
     bool stage(unsigned id,unsigned early=0) {
         if (!gray || current<0 || id>=pages.size() || int(id)==current || staged>=0 ||
             sinceClear>=9 || a4::reading.pending || !a4::reading.confirmed) return false;
-        if (early && (displayed>=399 || a4::reading.previewFrames!=18)) return false;
+        if (early && (displayed>=399 || a4::reading.previewFrames!=18 || a4::reading.solidFrames)) return false;
         a4::reading.early=early;
         if (early) ++displayed;
 #ifdef ESP_PLATFORM
@@ -217,6 +217,8 @@ struct Trial {
             a4::reading.enabled=(b!=0 && b<17) || b==18;
             a4::reading.previewFrames=b;
             a4::reading.delayMs=gap;
+            a4::reading.solidFrames=0;
+            a4::reading.releaseFrames=0;
             a4::reading.paperLift=4;
             a4::reading.redrawGray=0;
             a4::reading.trim=0;
@@ -224,7 +226,7 @@ struct Trial {
             a4::grayFramesOverride=a4::reading.enabled ? 0 : b;
         } else if (line.starts_with("edges ")) {
             line.remove_prefix(6);
-            if (!gray || current!=-1 || a4::reading.previewFrames!=18 ||
+            if (!gray || current!=-1 || a4::reading.previewFrames!=18 || a4::reading.solidFrames ||
                 !number(a) || !number(b) || !line.empty() || (a!=3 && a!=4) || b>2) return false;
             a4::reading.paperLift=a;
             a4::reading.redrawGray=b;
@@ -235,9 +237,15 @@ struct Trial {
             if (current!=-1 || a4::reading.redrawGray!=2 ||
                 !number(a) || !line.empty() || a>2) return false;
             a4::reading.border=a;
+        } else if (line.starts_with("solid ")) {
+            line.remove_prefix(6);
+            if (current!=-1 || a4::reading.redrawGray!=2 || a4::reading.trim ||
+                !number(a) || !number(b) || !line.empty() || a<8 || a>18 || b>1 || a+b>18) return false;
+            a4::reading.solidFrames=a;
+            a4::reading.releaseFrames=b;
         } else if (line.starts_with("trim ")) {
             line.remove_prefix(5);
-            if (current!=-1 || a4::reading.redrawGray!=2 ||
+            if (current!=-1 || a4::reading.redrawGray!=2 || a4::reading.solidFrames ||
                 !number(a) || !line.empty() || a>8) return false;
             a4::reading.trim=a;
         } else if (line.starts_with("probe ")) {
