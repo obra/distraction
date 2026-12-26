@@ -82,21 +82,28 @@ void checkParagraphs(Publication& book) {
     assert(verse->ink == layout.render(book,prose,0)->ink);
 }
 
+void checkImage(const char* path, std::vector<uint8_t> expected) {
+    std::ifstream png(path,std::ios::binary);
+    std::vector<uint8_t> pixels(std::istreambuf_iterator<char>(png), {});
+    int w = expected.size(), h = 1;
+    auto* gray = book_image(pixels.data(),pixels.size(),&w,&h);
+    assert(gray && w == int(expected.size()) && h == 1);
+    assert(std::equal(expected.begin(),expected.end(),gray));
+    free(gray);
+    assert(!book_image(pixels.data(),pixels.size()-8,&w,&h));
+    pixels[20] ^= 1;
+    assert(!book_image(pixels.data(),pixels.size(),&w,&h));
+}
+
 int main(int argc, char** argv) {
     assert(argc >= 2);
     assert(resolve("OPS/Text/ch1.xhtml", "../Parts/two%20words.xhtml#ref") == "OPS/Parts/two words.xhtml#ref");
     assert(resolve("OPS/ch1.xhtml", "#n") == "OPS/ch1.xhtml#n");
     assert(resolve("OPS/ch1.xhtml", "../../escape").empty());
     assert(resolve("OPS/ch1.xhtml", "https://example.org").empty());
-    std::ifstream png("build-host/alpha.png",std::ios::binary);
-    std::vector<uint8_t> pixels(std::istreambuf_iterator<char>(png), {});
-    int w = 2, h = 1;
-    auto* gray = book_image(pixels.data(),pixels.size(),&w,&h);
-    assert(gray && w == 2 && h == 1 && gray[0] == 128 && gray[1] == 166);
-    free(gray);
-    assert(!book_image(pixels.data(),pixels.size()-8,&w,&h));
-    pixels[20] ^= 1;
-    assert(!book_image(pixels.data(),pixels.size(),&w,&h));
+    checkImage("build-host/alpha.png",{128,166});
+    checkImage("build-host/mono.png",{128,191,64,64,191});
+    checkImage("build-host/clear.png",{255,255,255,255,255});
     Publication book;
     assert(book.open(argv[1]));
     assert(book.title == "The Tidal Railway" && !book.author.empty());

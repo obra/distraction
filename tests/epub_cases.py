@@ -17,6 +17,14 @@ row = b"\0" + bytes([0,0,0,0, 0,0,0,255, 255,0,0,255, 255,255,255,255])
 picture = (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR",struct.pack(">IIBBBBB",4,2,8,6,0,0,0))
            + chunk(b"IDAT",zlib.compress(row*2)) + chunk(b"IEND",b""))
 (root / "alpha.png").write_bytes(picture)
+
+# Eleven samples per row leave five padding bits after the last sample.
+header = chunk(b"IHDR",struct.pack(">IIBBBBB",11,2,1,0,0,0,0))
+rows = b"\0\xb1\x5f\0\x9a\x7f"
+for name, transparency in [("mono", b""), ("clear", chunk(b"tRNS", b"\0\0"))]:
+    (root / (name+".png")).write_bytes(b"\x89PNG\r\n\x1a\n" + header + transparency
+                                     + chunk(b"IDAT",zlib.compress(rows)) + chunk(b"IEND",b""))
+
 with ZipFile(root / "poems.epub", "w", ZIP_DEFLATED) as z:
     z.writestr("META-INF/container.xml", '<container><rootfiles><rootfile full-path="poems.opf"/></rootfiles></container>')
     z.writestr("poems.opf", """<package version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/">
