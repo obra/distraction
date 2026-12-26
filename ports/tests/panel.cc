@@ -48,6 +48,7 @@ void Desk::panelCheck() {
         }
         return true;
     };
+#ifdef EEGO_A4_COMPARE_DURATIONS
     // Start each band with the same full-clear text. Repeatedly switch
     // one row at a time between dark marks and a fresh reading sample.
     // The empty right margin reveals any footprint of the previous box.
@@ -79,6 +80,7 @@ void Desk::panelCheck() {
     }
     a4::bandFrames=0;
     if (!comparing || !wait(60000)) return;
+#endif
     const auto savedType=bookType;
     // Hold an ordinary partial turn before comparing it with a clear.
     constexpr unsigned count=59;

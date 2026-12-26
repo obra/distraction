@@ -4,8 +4,10 @@
 #include <cstring>
 
 namespace a4 {
-constexpr uint8_t monoFrames=16;
-#ifdef EEGO_A4_PANEL_CHECK
+// The shortest clean monochrome sample on the test A4. Gray edges
+// require a longer two-polarity pulse, so their timing stays independent.
+constexpr uint8_t monoFrames=12;
+#ifdef EEGO_A4_COMPARE_DURATIONS
 // Each band is exposed separately. Hold the other four rows steady
 // during this comparison, including their unchanged black dots.
 inline uint8_t bandFrames=0;
@@ -70,7 +72,7 @@ public:
 inline void loadTransitions(auto& bus,bool gray) {
     for (unsigned i=0;i<5;++i) {
         auto record=transition(gray,i);
-#ifdef EEGO_A4_PANEL_CHECK
+#ifdef EEGO_A4_COMPARE_DURATIONS
         if (!gray && bandFrames) record=transition(false,i==4 ? 1 : i,bandFrames);
 #endif
         bus.cmdData(0x20+i,record.data(),record.size());
