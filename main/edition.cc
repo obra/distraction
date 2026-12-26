@@ -3,6 +3,9 @@
 #include "edition_sync.h"
 #include <algorithm>
 #include <cmath>
+#if FREEINK_DEVICE_EEGO_A4
+#include <pthread.h>
+#endif
 #ifdef ESP_PLATFORM
 #include "esp_log.h"
 #include "esp_timer.h"
@@ -43,6 +46,55 @@ void failure(Issue& issue, int status) {
     } else issue.error = status == 200 ? "Incomplete reply. Try refreshing." : "Edition unavailable. Try again.";
 }
 }
+
+#if FREEINK_DEVICE_EEGO_A4
+// Only the socket and its response leave the panel task. Card access and
+// applying the result to the selected issue stay serialized in work().
+struct Edition::SectionLoad {
+    const Wire& wire;
+    const Hub& server;
+    std::string path;
+    std::atomic<bool> cancel = false, ready = false;
+    int status = 0;
+    Json data{nullptr,cJSON_Delete};
+    pthread_t thread{};
+    bool started = false;
+
+    SectionLoad(const Wire& wire, const Hub& server, std::string path)
+        : wire(wire), server(server), path(std::move(path)) {
+        auto fetch = [](void* context) -> void* {
+            auto& job = *static_cast<SectionLoad*>(context);
+            job.data = job.wire.edition(job.server,job.path,{},job.status,&job.cancel);
+            job.ready = true;
+            return nullptr;
+        };
+#ifdef ESP_PLATFORM
+        pthread_attr_t attr;
+        if (pthread_attr_init(&attr)==0) {
+            // Allow for the socket's receive buffers and nested JSON parsing.
+            started = pthread_attr_setstacksize(&attr,12288)==0 && pthread_create(&thread,&attr,fetch,this)==0;
+            pthread_attr_destroy(&attr);
+        }
+#else
+        started = pthread_create(&thread,nullptr,fetch,this)==0;
+#endif
+        if (!started) ready = true;
+    }
+    ~SectionLoad() {
+        cancel = true;
+        if (started) pthread_join(thread,nullptr);
+    }
+};
+
+Edition::~Edition() = default;
+
+void Edition::cancelSection() {
+    if (!sectionLoad) return;
+    sectionLoad.reset();
+    std::lock_guard lock(mutex);
+    pending = {};
+}
+#endif
 
 Edition::Edition(const Wire& wire, Hub server, std::string site, bool (*save)(const Hub&))
     : wire(wire), server(std::move(server)), site(std::move(site)), save(save) {
@@ -174,6 +226,9 @@ bool Edition::readPaper(Issue& issue, NewsRequest request, bool online) {
     } else if (request.action==News::Back && issue.front && issue.article) {
         navigate(issue,request,0);
     } else return false;
+#if FREEINK_DEVICE_EEGO_A4
+    if (sectionLoad) return true;
+#endif
 #if !FREEINK_DEVICE_X4
     // Only the worker touches the card. Publish text and art together so a
     // slow or missing image cannot cause a second refresh behind a reader.
@@ -186,6 +241,9 @@ bool Edition::readPaper(Issue& issue, NewsRequest request, bool online) {
 }
 
 void Edition::work(bool online, int64_t now, bool foreground) {
+#if FREEINK_DEVICE_EEGO_A4
+    if (sectionLoad && !sectionLoad->ready) return;
+#endif
     NewsRequest request;
     {
         std::lock_guard lock(mutex);
@@ -213,7 +271,15 @@ void Edition::work(bool online, int64_t now, bool foreground) {
     if (issue.paired && (issue.storage || request.action == News::Storage)) {
         storage(issue,request,online);
     } else if (readPaper(issue,request,online)) {
-        // The panel and catalog worker use the same newspaper transitions.
+        // Keep the row reserved and the displayed issue intact until the
+        // panel can finish this action with the response, or cancel it.
+#if FREEINK_DEVICE_EEGO_A4
+        if (sectionLoad) {
+            std::lock_guard lock(mutex);
+            pending = request;
+            return;
+        }
+#endif
     } else if (request.action == News::Sources && cache && issue.brief()) {
         if (issue.contents==News::Topics) {
             if (request.row>=issue.paper->sections.size() || issue.paper->sections[request.row].kind!="topic") return;
@@ -736,8 +802,24 @@ void Edition::openTopic(Issue& issue, NewsRequest request, bool online) {
     if (ahead && history.empty() && ahead->topicIndex==index && ahead->paper==issue.paper)
         return select(ahead->topic);
     bool stored = cache && history.empty() && index<=Archive::topicSlots;
+#if FREEINK_DEVICE_EEGO_A4
+    auto reply = std::move(sectionLoad);
+    auto page = stored && !reply ? cache->topic(index,brief.topicID) : nullptr;
+#else
     auto page = stored ? cache->topic(index,brief.topicID) : nullptr;
+#endif
     if (!page) {
+        auto path = "/api/offline/topics/"+std::to_string(brief.topicID);
+        if (!history.empty()) path += "?cursor="+history.back();
+#if FREEINK_DEVICE_EEGO_A4
+        if (!reply) {
+            if (online) sectionLoad = std::make_unique<SectionLoad>(wire,server,std::move(path));
+            else issue.error = "Connect to load this topic.";
+            return;
+        }
+        int status = reply->status;
+        auto data = std::move(reply->data);
+#else
         if (!online) {
             issue.error = "Connect to load this topic.";
             return;
@@ -745,10 +827,9 @@ void Edition::openTopic(Issue& issue, NewsRequest request, bool online) {
         issue.busy = true;
         publish(issue);
         issue.busy = false;
-        auto path = "/api/offline/topics/"+std::to_string(brief.topicID);
-        if (!history.empty()) path += "?cursor="+history.back();
         int status = 0;
         auto data = wire.edition(server,path,{},status);
+#endif
         if (status!=200 || !data) return failure(issue,status);
         auto encoded = cJSON_PrintUnformatted(data.get());
         Archive memory;

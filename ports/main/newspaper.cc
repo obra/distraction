@@ -387,12 +387,16 @@ void Newspaper::draw(Canvas screen,const Issue& issue,const books::Format& type,
         context=issue.brief()->topic;
     }
     Bars bars=immersive && !listing ? revealed : Bars{true,true};
+    if (loading) bars.header=true;
     if (!listing) {
         if (layout.fullPage!=immersive) layout.pages.clear();
         layout.fullPage=immersive;
         read(screen,issue,type,online,bars);
     }
-    if (bars.header) {
+    if (loading) {
+        screen.text(Sans(labelSize,true),left,42,"Loading section...",cancel.x-left);
+        screen.button(cancel,false);
+    } else if (bars.header) {
         screen.button({0,0,152,top,"< "+label},false);
         int right=listing ? 476 : 398;
         if (!listing) screen.button({398,0,78,top,"Aa"},false);
@@ -406,8 +410,8 @@ void Newspaper::draw(Canvas screen,const Issue& issue,const books::Format& type,
         }
         screen.text(Sans(labelSize),152,42,issue.error.empty() ? context : issue.error,right-152,true);
         for (int i=0;i<3;++i) screen.fill(496,20+i*11,36,4);
-        screen.fill(left,top-4,width,2);
     }
+    if (bars.header) screen.fill(left,top-4,width,2);
     if (!bars.footer) return;
     if (listing) {
         if (issue.contents==News::Topics) briefs(screen,issue);

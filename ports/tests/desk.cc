@@ -41,7 +41,8 @@ void pocketboard::grayPixels(const uint8_t* mask,int first,int y,int rows) {
 void pocketboard::clear() { std::fill(pixels.begin(),pixels.end(),0); }
 static int brightness, warmth;
 void pocketboard::light(int value,int temperature) { brightness=value; warmth=temperature; }
-void pocketboard::sleep() { assert(false); }
+static bool expectSleep=false;
+void pocketboard::sleep() { assert(expectSleep); expectSleep=false; }
 static bool mounted=true;
 bool pocketboard::card() { return mounted; }
 void pocketlink::begin() {}
@@ -309,11 +310,13 @@ static void exercisePaper(uint16_t port,const std::string& root) {
     selectRow(press,2); // Sections
     auto sections=pixels;
     Input transportRow{Key::Tap,450,590};
-    assert(!desk.input(transportRow));
-    std::string signal;
-    std::cin.ignore(1000,'\n'); // Skip both article ids on the token line.
-    std::cin>>signal;
-    assert(signal=="stalled");
+    auto stall=[&] {
+        assert(!desk.input(transportRow));
+        std::string signal;
+        std::cin>>signal;
+        assert(signal=="stalled");
+    };
+    stall();
     assert(!desk.tick(2050) && desk.tick(2300));
     desk.draw();
     preview("section-loading");
@@ -340,6 +343,13 @@ static void exercisePaper(uint16_t port,const std::string& root) {
     assert(!sameList() && !desk.reading());
     press({Key::Back});
     assert(pixels==sections);
+    stall();
+    assert(!desk.tick(2450) && desk.tick(2700));
+    desk.draw();
+    expectSleep=true;
+    press({Key::Power}); // The board may return if sleep fails.
+    assert(!expectSleep && !desk.tick(2800));
+    assert(pixels==sections);
     press({Key::Back});
     assert(pixels==lead);
     press({Key::Tap,431,30});
@@ -363,7 +373,7 @@ static void exercisePaper(uint16_t port,const std::string& root) {
     assert(records["budget"]=="0");
     press({Key::Tap,55,465});
     assert(records["budget"]=="16");
-    for (int i=0;i<160;++i) desk.tick(2500+500*i);
+    for (int i=0;i<160;++i) desk.tick(3000+500*i);
     desk.draw();
     preview("sync");
     connected=false;

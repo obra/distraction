@@ -112,6 +112,10 @@ void Desk::sleep() {
     if (view==View::Files) return;
     if (view==View::Books) bookmark();
     if (entry==Entry::Message || !draft.text.empty() || !draft.mutation.empty()) return;
+#if FREEINK_DEVICE_EEGO_A4
+    if (edition) edition->cancelSection();
+    newspaper.loading=false;
+#endif
     clear();
     present(true);
     book = {};
@@ -925,6 +929,15 @@ bool Desk::turn(bool forward) {
 
 bool Desk::input(Input input) {
 #if FREEINK_DEVICE_EEGO_A4
+    if (view==View::Edition && edition && edition->loadingSection()) {
+        if (input.key==Key::Power) { sleep(); return true; }
+        bool cancel=newspaper.loading && input.key==Key::Tap && newspaper.cancel.contains(input);
+        if (!cancel && input.key!=Key::Back) return false;
+        edition->cancelSection();
+        bool redraw=newspaper.loading;
+        newspaper.loading=false;
+        return redraw;
+    }
     if (immersive && input.key==Key::Tap && reading() &&
         ((view==View::Books && bookView.mode==books::Mode::Reading) ||
          (view==View::Edition && Newspaper::visible(*edition->view())))) {
@@ -942,6 +955,10 @@ bool Desk::input(Input input) {
         }
     }
     bool changed=dispatch(input);
+    if (view==View::Edition && edition && edition->loadingSection()) {
+        sectionHeaderAt=0;
+        return false;
+    }
     if (changed) revealed={};
     return changed;
 #else
@@ -1094,6 +1111,16 @@ bool Desk::tick(int64_t time) {
     now=time;
 #if FREEINK_DEVICE_EEGO_A4
     if (saveAt && now>=saveAt) bookmark();
+    if (view==View::Edition && edition && edition->loadingSection()) {
+        lastWork=time;
+        edition->work(pocketlink::online(),time);
+        // Time from the first poll after the tap. The previous tick can
+        // predate a long panel refresh, even for an immediate response.
+        if (!sectionHeaderAt) sectionHeaderAt=time+250;
+        if (edition->loadingSection() && (newspaper.loading || time<sectionHeaderAt)) return false;
+        newspaper.loading=edition->loadingSection();
+        return true;
+    }
 #endif
     auto status=pocketlink::status();
     bool dirty=(view==View::Home || view==View::Network || view==View::Settings) && status!=network;

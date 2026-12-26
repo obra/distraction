@@ -178,7 +178,7 @@ Three boats are bringing books to the little libraries along the coast. The last
 	var recentContinuations, batches, warmBatches atomic.Int32
 	var slow atomic.Bool
 	var sections atomic.Int32
-	stalled := make(chan struct{})
+	stalled := make(chan struct{}, 2)
 	if !portable || os.Getenv("BOARD") != "x4" {
 		path := filepath.Join(filepath.Dir(os.Getenv("METALIO_TEST")), "..", "main", "generated", "railway.epub")
 		book, err := zip.OpenReader(path)
@@ -202,8 +202,8 @@ Three boats are bringing books to the little libraries along the coast. The last
 		site = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if portable && strings.HasPrefix(r.URL.Path, "/api/offline/topics/") {
 				switch sections.Add(1) {
-				case 1:
-					close(stalled)
+				case 1, 4:
+					stalled <- struct{}{}
 					select {
 					case <-r.Context().Done():
 					case <-time.After(3 * time.Second):
@@ -269,14 +269,16 @@ Three boats are bringing books to the little libraries along the coast. The last
 		t.Fatal(err)
 	}
 	defer cmd.Process.Kill()
-	fmt.Fprintln(input, raw, first, second)
 	if portable {
+		fmt.Fprintln(input, raw)
 		if os.Getenv("BOARD") != "x4" {
-			select {
-			case <-stalled:
-				fmt.Fprintln(input, "stalled")
-			case <-time.After(10 * time.Second):
-				t.Fatal("expected an uncached section request")
+			for range 2 {
+				select {
+				case <-stalled:
+					fmt.Fprintln(input, "stalled")
+				case <-time.After(10 * time.Second):
+					t.Fatal("expected an uncached section request")
+				}
 			}
 		}
 		input.Close()
@@ -288,6 +290,7 @@ Three boats are bringing books to the little libraries along the coast. The last
 		}
 		return
 	}
+	fmt.Fprintln(input, raw, first, second)
 	reader := bufio.NewScanner(output)
 	expect := func(name string) {
 		t.Helper()

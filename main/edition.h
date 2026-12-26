@@ -93,6 +93,11 @@ struct Issue {
 class Edition {
 public:
     Edition(const Wire& wire, Hub server, std::string site, bool (*save)(const Hub&));
+#if FREEINK_DEVICE_EEGO_A4
+    ~Edition();
+    bool loadingSection() const { return bool(sectionLoad); }
+    void cancelSection();
+#endif
     void submit(NewsRequest request);
     void configure(std::string root, unsigned mib, bool (*write)(unsigned));
     bool restorePaper();
@@ -114,6 +119,10 @@ private:
     std::shared_ptr<const Paper> latest;
     std::unique_ptr<Issue> ahead;
     NewsRequest pending;
+#if FREEINK_DEVICE_EEGO_A4
+    struct SectionLoad;
+    std::unique_ptr<SectionLoad> sectionLoad;
+#endif
     std::string deviceCode, cardRoot, cardError;
     unsigned budget = 0;
     bool (*writeBudget)(unsigned) = nullptr;

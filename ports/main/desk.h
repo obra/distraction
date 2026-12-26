@@ -126,6 +126,7 @@ private:
     void restartPage();
     uint32_t scanVersion=0;
     Newspaper newspaper;
+    int64_t sectionHeaderAt=0;
     bool paperInput(pocketboard::Input input);
 #endif
     void news();

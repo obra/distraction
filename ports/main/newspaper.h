@@ -12,6 +12,8 @@ struct Newspaper {
     std::vector<std::vector<Brief>> sections;
     std::vector<std::pair<Hit,evener::NewsRequest>> links;
     evener::NewsRequest back, previous, forward;
+    bool loading=false;
+    Hit cancel{398,0,154,66,"Cancel"};
 
     books::Layout layout;
     books::Chapter chapter;
