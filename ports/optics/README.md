@@ -158,6 +158,21 @@ Large changes can indicate camera exposure drift. The correction assumes
 a common linear gain across the display. It cannot repair clipping,
 motion blur or temporal filtering.
 
+## Comparing the glass by eye
+
+For an attended comparison on the same diagnostic, use
+`run.on_boot(port, version, directory, None, None, [], observer=hold)`.
+The callback receives `ordinary`, `corrected` and `cleared` in that
+order for stripes, then in the same order for text. Each callback
+runs after the final idle response. Hold only briefly, for example
+18 seconds, within the USB inactivity limit. The runner skips the
+camera. Leave the input buttons and screen untouched during the test.
+
+The first two stripe presentations start with cleared vertical bars.
+Text uses eight alternating pages, each allowed to settle, before the
+illustration. Only the final corrected text turn uses a prediction hit.
+The cleared presentation is an independent reference in both sequences.
+
 ## Reading a run
 
 The controls cover direct 12-frame monochrome, ordinary 24-frame Gray3,

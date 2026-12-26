@@ -13,7 +13,7 @@ import cv2 as cv
 import numpy as np
 
 from glass import Unusable, follow_marks, register, residuals, score, stripe_line, target
-from run import BUILD, Link, Session, transport
+from run import BUILD, Link, Session, review, transport
 from motion import contrast_masks, contrasts, motion
 from simulate import Pigment, photograph
 
@@ -290,6 +290,19 @@ class Protocol(unittest.TestCase):
                 link.send('stage 1', 0)
                 self.assertEqual(link.send('turn 2', 2)['hit'], '0')
             link.send('finish')
+
+    def test_review_holds_the_result_before_each_clear(self):
+        with transport(None) as streams:
+            replies = []
+            link = Link(streams, 'simulator', lambda **event: replies.append(event))
+            screens = []
+            def inspect(label):
+                screens.append((label, replies[-1]['page'], replies[-1]['pending']))
+            review(link, inspect)
+            link.send('finish')
+            self.assertEqual([page for _, page, _ in screens], ['4','4','4','0','0','0'])
+            self.assertTrue(all(pending=='0' for _, _, pending in screens))
+            self.assertTrue(any(event.get('hit')=='1' for event in replies))
 
     def test_real_desktop_commands(self):
         with patch('run.still', side_effect=AssertionError), transport(None) as streams:

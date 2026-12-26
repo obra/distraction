@@ -326,7 +326,39 @@ class Session:
               metrics['black_to_white'], flush=True)
 
 
-def on_boot(port, version, directory, name, crop, profiles):
+def review(link, inspect):
+    """Hold the ordinary turn, corrected turn and clear for an observer."""
+    for page in (4, 0):
+        for corrected in (False, True):
+            if corrected:
+                link.send('waveform 1 18 80', -1)
+                link.send('edges 3 2', -1)
+                link.send('trim 2', -1)
+                link.send('border 1', -1)
+            else:
+                link.send('waveform 1 0 80', -1)
+            if page==4:
+                link.send('reference 3', 3)
+                link.send('idle', 3)
+            else:
+                link.send('reference 0', 0)
+                for target_id in [2, 1]*4:
+                    link.send(f'turn {target_id}', target_id)
+                    link.send('idle', target_id)
+                if corrected:
+                    link.send('stage 0', 1)
+                    link.send('wake', 1)
+            result = link.send(f'turn {page}', page)
+            if bool(int(result['pending'])) != corrected or bool(int(result['hit'])) != (corrected and not page):
+                raise RuntimeError("Review waveform was not applied")
+            link.send('idle', page)
+            inspect('corrected' if corrected else 'ordinary')
+        link.send(f'reference {page}', page)
+        link.send('idle', page)
+        inspect('cleared')
+
+
+def on_boot(port, version, directory, name, crop, profiles, observer=None):
     """Continue on the installer's open USB stream. Reopening can reset an A4."""
     port.timeout = .25
     deadline = time.monotonic()+13
@@ -344,6 +376,9 @@ def on_boot(port, version, directory, name, crop, profiles):
     options = argparse.Namespace(port='active', camera=name, version=version)
     session = Session((port, port), options, directory)
     try:
+        if observer is not None:
+            review(session.link, observer)
+            return
         with camera(BUILD/'a4-camera', name, crop) as frames:
             session.frames = frames
             session.align()
