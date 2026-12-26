@@ -128,6 +128,9 @@ static bool selectFallback() {
 #if FREEINK_DEVICE_EEGO_A4
 void folio::Desk::reportState() {
 #ifdef EEGO_A4_USB_TOUCH
+    ESP_LOGI("Distraction","state=memory internal=%u largest=%u",
+             unsigned(heap_caps_get_free_size(MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT)),
+             unsigned(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT)));
     if (view==View::Home) ESP_LOGI("Distraction","state=home");
     if (view==View::Library) ESP_LOGI("Distraction","state=library");
 #endif
