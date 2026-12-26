@@ -177,7 +177,7 @@ Three boats are bringing books to the little libraries along the coast. The last
 	publisher := &railwayPublisher{}
 	var recentContinuations, batches, warmBatches atomic.Int32
 	var slow atomic.Bool
-	var sections atomic.Int32
+	var sections, sources atomic.Int32
 	stalled := make(chan struct{}, 2)
 	if !portable || os.Getenv("BOARD") != "x4" {
 		path := filepath.Join(filepath.Dir(os.Getenv("METALIO_TEST")), "..", "main", "generated", "railway.epub")
@@ -200,18 +200,24 @@ Three boats are bringing books to the little libraries along the coast. The last
 			Feeds: service.NewFeedService(s.db, nil, nil, nil), Tokens: s.tokens,
 		})
 		site = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if portable && strings.HasPrefix(r.URL.Path, "/api/offline/topics/") {
-				switch sections.Add(1) {
-				case 1, 4:
+			if portable {
+				hold := strings.HasPrefix(r.URL.Path, "/api/articles/") && sources.Add(1) == 1
+				if strings.HasPrefix(r.URL.Path, "/api/offline/topics/") {
+					switch sections.Add(1) {
+					case 1, 4:
+						hold = true
+					case 2:
+						w.WriteHeader(http.StatusServiceUnavailable)
+						return
+					}
+				}
+				if hold {
 					stalled <- struct{}{}
 					select {
 					case <-r.Context().Done():
 					case <-time.After(3 * time.Second):
 						t.Error("section request was not cancelled")
 					}
-					return
-				case 2:
-					w.WriteHeader(http.StatusServiceUnavailable)
 					return
 				}
 			}
@@ -272,7 +278,7 @@ Three boats are bringing books to the little libraries along the coast. The last
 	if portable {
 		fmt.Fprintln(input, raw)
 		if os.Getenv("BOARD") != "x4" {
-			for range 2 {
+			for range 3 {
 				select {
 				case <-stalled:
 					fmt.Fprintln(input, "stalled")

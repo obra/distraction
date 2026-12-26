@@ -57,6 +57,7 @@ struct Edition::SectionLoad {
     std::atomic<bool> cancel = false, ready = false;
     int status = 0;
     Json data{nullptr,cJSON_Delete};
+    std::unique_ptr<Issue> storyPage;
     pthread_t thread{};
     bool started = false;
 
@@ -711,6 +712,24 @@ bool Edition::polling(Issue& issue, int64_t now) {
 // Full view follows the ranked stream, including unclustered posts. A
 // citation is a detour into a source, never a move to another story.
 void Edition::readStory(Issue& issue, NewsRequest request, bool online) {
+    auto finish = [&] {
+        open(issue,0);
+        issue.busy = false;
+        if (!issue.article && issue.paired) {
+            issue.local = bool(cache);
+            issue.stories.clear();
+        }
+        if (issue.article && request.action!=News::Citation) issue.contents = News::Topic;
+    };
+#if FREEINK_DEVICE_EEGO_A4
+    // A page turn can fetch the section and then its first article. Resume
+    // from the chosen row without reissuing the section request.
+    if (sectionLoad && sectionLoad->storyPage) {
+        issue = std::move(*sectionLoad->storyPage);
+        finish();
+        return;
+    }
+#endif
     if (request.action!=News::Citation) {
         if (issue.article && issue.contents!=News::Topic) return;
         if (request.action==News::Full && (!issue.topic || request.row==issue.topic->sections.size())) {
@@ -753,20 +772,24 @@ void Edition::readStory(Issue& issue, NewsRequest request, bool online) {
         } else {
             // Keep the current layout while fetching. Rendering the snippet
             // here would discard the page saved on a trip to the story list.
+#if FREEINK_DEVICE_EEGO_A4
+            sectionLoad = std::make_unique<SectionLoad>(wire,server,"/api/articles/"+source.id);
+#else
             auto waiting = *view();
             waiting.busy = true;
             publish(waiting);
+#endif
         }
         issue.local = post != nullptr;
         issue.stories = {std::move(source)};
-        open(issue,0);
-        issue.busy = false;
-        if (!issue.article && issue.paired) {
-            issue.local = bool(cache);
-            issue.stories.clear();
+#if FREEINK_DEVICE_EEGO_A4
+        if (sectionLoad) {
+            sectionLoad->storyPage = std::make_unique<Issue>(std::move(issue));
+            return;
         }
+#endif
+        finish();
     } else issue.error = "This source needs a connection.";
-    if (issue.article && request.action!=News::Citation) issue.contents = News::Topic;
 }
 
 void Edition::openTopic(Issue& issue, NewsRequest request, bool online) {
@@ -935,7 +958,17 @@ void Edition::open(Issue& issue, size_t row) {
         return;
     }
     int status;
-    auto data = wire.edition(server, "/api/articles/" + storyRow.id, {}, status);
+    auto fetch = [&] {
+#if FREEINK_DEVICE_EEGO_A4
+        if (sectionLoad && sectionLoad->storyPage) {
+            auto reply = std::move(sectionLoad);
+            status = reply->status;
+            return std::move(reply->data);
+        }
+#endif
+        return wire.edition(server, "/api/articles/" + storyRow.id, {}, status);
+    };
+    auto data = fetch();
     if (status != 200 || identifier(data.get()) != storyRow.id) return failure(issue, status);
     auto article = story(data.get());
     article.text = field(data.get(), "extracted_text");

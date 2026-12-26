@@ -349,27 +349,51 @@ static void exercisePaper(uint16_t port,const std::string& root) {
     press({Key::Tap,480,30}); // Cancel
     desk.pollNetwork();
     assert(networkPolls==polls+1 && pixels==sections);
-    auto retry=[&] {
-        assert(!desk.input(transportRow));
+    auto complete=[&](int now) {
         auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds(2);
-        while (!desk.tick(2400)) {
+        while (!desk.tick(now)) {
             assert(std::chrono::steady_clock::now()<deadline);
             std::this_thread::sleep_for(std::chrono::milliseconds(5));
         }
         desk.draw();
     };
+    auto retry=[&] {
+        assert(!desk.input(transportRow));
+        complete(2400);
+    };
     retry(); // Unavailable
     assert(sameList() && pixels!=waiting && pixels!=sections);
     retry();
     assert(!sameList() && !desk.reading());
+    press({Key::Tap,76,120}); // First ranked cluster
+    assert(desk.reading());
+    auto cluster=pixels;
+    auto citation=[&] {
+        press({Key::Confirm});
+        assert(!desk.input({Key::Tap,52,216}));
+    };
+    citation();
+    std::string signal;
+    std::cin>>signal;
+    assert(signal=="stalled");
+    assert(!desk.tick(2420) && desk.tick(2680));
+    desk.draw();
+    press({Key::Tap,480,30});
+    assert(pixels==cluster);
+    citation();
+    complete(2690);
+    assert(desk.reading() && pixels!=cluster);
+    press({Key::Back});
+    assert(pixels==cluster);
+    press({Key::Back});
     press({Key::Back});
     assert(pixels==sections);
     stall();
-    assert(!desk.tick(2450) && desk.tick(2700));
+    assert(!desk.tick(2700) && desk.tick(2950));
     desk.draw();
     expectSleep=true;
     press({Key::Power}); // The board may return if sleep fails.
-    assert(!expectSleep && !desk.tick(2800));
+    assert(!expectSleep && !desk.tick(3000));
     assert(pixels==sections);
     press({Key::Back});
     assert(pixels==lead);
