@@ -4,7 +4,7 @@
 
 Open **Home → Books**. Read the included *The Tidal Railway* or browse a microSD card. Put DRM-free, reflowable EPUBs in the card root or folders. Insert the card before boot. **Rescan** rereads the current folder on a mounted card. A card is optional. Books works without Wi-Fi, Tailscale, Edition or a Hub.
 
-[Send books and fonts by Taildrop](transfers.md) while the Plus is awake. **Books → Taildrop** shows the name to pick on your Mac or phone. It can receive while you read. Return to the Library or tap **Rescan** to see new books on the root shelf. Up to three recent arrivals can appear ahead of your reading history until opened or restarted.
+[Send books and fonts by Taildrop](transfers.md) while the Plus is awake. **Home → Receive files** shows the name to pick on your Mac or phone. It can receive while you read. Return to the Library or tap **Rescan** to see new books on the root shelf. Up to three recent arrivals can appear ahead of your reading history until opened or restarted.
 
 | Gesture | Action |
 | --- | --- |
@@ -12,11 +12,11 @@ Open **Home → Books**. Read the included *The Tidal Railway* or browse a micro
 | Tap the left or right edge | Turn one page, continuing across chapters |
 | Tap an illustration | Fill the page. Tap anywhere to return to the same passage. |
 | Tap the center of a text page | Open the book menu |
-| Tap the page number at the bottom right | Clear residual ink and redraw this page in place |
-| Tap the top right | Add or remove a bookmark |
-| Tap underlined text | Follow an internal link. Use the top-left arrow to return. |
+| Tap the page count at bottom center | Clear residual ink and redraw this page in place |
+| Tap the bookmark beside **Aa** | Add or remove a bookmark |
+| Tap underlined text | Follow an internal link. Use **‹ Return** at the top left to get back to your passage. |
 | **Contents** | Jump to a chapter or a linked passage |
-| **Reading settings** | Tap **Aa** at the top of the page or use the book menu. Preview the passage you’re reading, then tap **Done** to resume. |
+| **Reading settings** | Tap **Aa** or open **☰ → Reading settings**. Preview the passage you’re reading, then tap **Done** to resume. |
 | **Library** | Return to your shelf |
 | **Home** | Switch apps. Return to Books to resume. |
 
@@ -45,7 +45,7 @@ Put TTF, OTF or TTC files in a folder named `Fonts` at the root of the microSD c
 
 The picker lists up to 59 files with names up to 120 bytes. Each section can load up to eight publisher faces, 2.5 MiB per file and 3.5 MiB combined. Local CSS URLs resolve from their own stylesheet. The reader does not contact font servers. The Japanese fallback includes kana, half-width forms and both JIS X 0208 kanji levels. Coverage beyond those sets depends on the selected face.
 
-Books keeps text locations, bookmarks and reading settings in internal NVS. Each location refers to a spine item, paragraph and byte offset. This lets the reader reflow text without relying on a fixed page number. Replacing a file at the same path can invalidate old locations. The progress bar and page numbers apply to the current chapter. The chapter counter follows the spine, which may include front matter or notes.
+Books keeps text locations, bookmarks and reading settings in internal NVS. Each location refers to a spine item, paragraph and byte offset. This lets the reader reflow text without relying on a fixed page number. Replacing a file at the same path can invalidate old locations. The page count applies to the current chapter. The progress line estimates your place in the whole book by giving each item in the spine equal weight. Front matter and notes can each count as an item. Open **☰** to see the chapter number.
 
 The shelf promotes up to three recent books. The history budget is 2,000 bytes for up to 16 recent books and 32 marks per book. Long paths or many marks reduce the number of older records that fit. The device coalesces rapid page turns for two seconds before requesting a save. Abrupt power loss can lose recent turns. No history is written to the card or sent to a server. Internal storage is shared with the recovery firmware.
 

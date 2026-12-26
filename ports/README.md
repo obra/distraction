@@ -147,7 +147,7 @@ A separate `-DEEGO_A4_GRAY_CHECK=ON` panel check holds a fresh first row and exe
 |---|---|
 | Turn one page in Books or Edition | Swipe left to advance or right to go back. Start in the text area away from the light controls and lift your finger. The side keys also work. |
 | Turn pages in immersive mode | Swipe or use the side keys. A tap reveals the controls. |
-| Clean a ghosted page | Tap the page count at the top right in Books or the progress indicator at the bottom center in an Edition story. In immersive mode, tap once to reveal it first. With anti-aliasing on, the screen flashes white and repaints the same passage. |
+| Clean a ghosted page | Tap the page count or progress indicator at bottom center in Books or an Edition story. In immersive mode, tap once to reveal it first. With anti-aliasing on, the screen flashes white and repaints the same passage. |
 | Page through the library, contents, bookmarks or fonts | Use the side keys for a page at a time. Tap a row to open it. |
 | Find a book sent over Taildrop | Wait for **saved** on **Receive files**, tap **Done**, then open **Books**. The three newest unopened EPUBs appear above Continue on the root shelf until opened or restarted. Files remain on the card. |
 
@@ -211,7 +211,7 @@ done
 
 To include Edition, export `EDITION_NODE` as the Edition machine's Tailscale node name first. Configuration resolves the address and Serve name through the local Tailscale CLI. An empty value leaves Edition unconfigured.
 
-## Try the A4 interface on a Mac
+## Try the A4 and Plus on a Mac
 
 Run `make a4-simulator` with SDL2 and the host dependencies below installed. The window uses the A4’s 552 × 768 layout, firmware menus, gesture recognizer, text renderer and gray edge mask. Choose **Books → The Tidal Railway** or open **Edition** for a sample paper with sections, linked sources and saved articles. The simulated card and settings last for one run.
 
@@ -221,17 +221,20 @@ The default window stays offline. Run `make a4-simulator-check` to test the samp
 
 ### Browse real data in a read-only window
 
-Start Tailscale and the local Evener Hub on the Mac. Replace `my-edition` with the Tailscale machine name of your Edition server.
+Start Tailscale and the local Evener Hub on the Mac. Replace `my-edition` with the Tailscale machine name of your Edition server. Choose either command, or run each in its own terminal to see both windows side by side.
 
 ```sh
 make a4-simulator-live EDITION_NODE=my-edition
+make plus-simulator-live EDITION_NODE=my-edition
 ```
 
 On first use, approve **Distraction Mac Simulator** in your browser. The launcher remembers this separate Edition login in Mac Keychain under the server’s Tailscale DNS name. It uses the existing Mac login for the local Hub. The Hub connection stays on loopback and Edition goes directly to the chosen peer on port 8080. Neither service needs a login from a physical reader.
 
-Look for **Live · Read-only** in the title bar. Open **Edition** to read the paper or **Evener** to browse projects, sessions and conversations. The simulator hides editing controls and only allows browsing requests on its network connections. This restriction belongs to the simulator. The underlying service logins retain their normal permissions. Edition starts with on-demand reads. Choose a storage size under **Sync** to try the temporary card cache, including images. Closing the window removes the card.
+Look for **Live · Read-only** in the title bar. Open **Edition** to read the paper or **Evener** to browse projects, sessions and conversations. The simulator hides editing controls and only allows browsing requests on its network connections. This restriction belongs to the simulator. The underlying service logins retain their normal permissions. Edition loads on demand. Card sync and file transfers require a reader. Use Escape or right-click to go back. Use the arrow keys for page turns. The Plus also accepts Page Up, Page Down and the scroll wheel. Closing a window discards its local preferences.
 
-With a populated paper and Hub, run `make a4-simulator-live-check EDITION_NODE=my-edition` to open a conversation, the paper and a full story without showing a window. The check reports counts and keeps the contents private.
+The A4 shows four sessions or three section stories at a time. The Plus shows six sessions or four section stories. Both keep the preview under each session title. The screens share Home, session lists, transcript paging, section rows, source navigation, book navigation, reading settings and light controls. Network setup, audio, hardware input and panel refresh use the device adapters.
+
+With a populated paper and Hub, run `make a4-simulator-live-check plus-simulator-live-check EDITION_NODE=my-edition` to open a conversation, the paper and a full story on both layouts without showing a window. The checks report counts and keep the contents private.
 
 ## Test on a Mac
 

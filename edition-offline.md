@@ -6,8 +6,8 @@ The Plus uses Edition’s Google Reader adapter for subscriptions and item IDs. 
 
 1. Insert a microSD card before boot, pair with Edition and choose **☰ → Sync** while reading.
 2. Select 16, 32, 64, 128 or 256 MiB. Leave the Plus awake to sync. The paper, its sections and their lead pictures come first.
-3. Choose **Done** to read. The side buttons move from the lead into **Sections** and back. Tap the brief to open its **Story list** or choose **First story** to read in sequence. **☰ → Stories** opens the paper’s selection of overviews. Follow an underlined citation or a source headline to the original.
-4. Use **Mark read** to finish a source within a story or **Read & next** to advance through a list. Opening, paging and going back leave the read state alone. An open article holds its position through reconnect.
+3. Choose **Done** to read. The side buttons move from the lead into **Sections** and back. Tap the brief or its story count to open the list. Choose **Full view** to read in sequence. **☰ → Stories** opens the paper’s selection of overviews. Follow an underlined citation or open **☰ → Sources** and choose an original.
+4. Use **☰ → Mark read** to finish a source within a story or **☰ → Read & next** to advance through a list. Opening, paging and going back leave the read state alone. An open article holds its position through reconnect.
 5. **Sync** shows usage, available posts, queued reads, the last successful sync and **Sync now**. Finish syncing outstanding reads before changing credentials or removing the card.
 
 ## How downloads make progress

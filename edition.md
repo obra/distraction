@@ -10,14 +10,14 @@ When you restart the Plus with a paired, saved paper, the lead is the first scre
 
 Turn the page with the side keys. **Paper** starts with the dated lead, then flows into **Sections**. The front page shows every brief in full. A long brief continues onto the next page. Page back from the first section to return to the end of the lead. Tap **☰** to jump to Sections, switch views or check Sync.
 
-- Tap anywhere in a section brief to open its **Story list**, or tap **First story** to start reading immediately. Both options work on every page of a long brief. A section without a story list shows **Brief sources** when Sync is enabled and the brief cites articles. Otherwise it says **Brief only**.
+- Tap the text or story count on any page of a section brief to open its story list. Tap a headline or choose **Full view** to start reading. A section without a story list shows **Brief sources** when Sync is enabled and the brief cites articles. Otherwise it says **Brief only**.
 - In a story, the forward key turns pages and opens the next story after the last page. Standalone posts appear alongside written overviews. **< Story list** returns to the headlines and excerpts. Choose **Full view** to resume the selected story. If you page away from it, Full view starts at the top of the visible list. **< Sections** returns to the page of briefs you came from.
 - Sync downloads lead pictures for full stories and posts. A picture is optional, so you can read the text while pictures download. Turn to a different story and back to see a newly downloaded image.
 - **Stories** groups the paper’s selection of recent written overviews by section. Each headline has up to three lines from the overview and the names of the outlets. A story can appear in multiple section streams.
-- Tap an underlined citation or a source headline below a story to read the original. **Back** returns to your place in the story. **Mark read** marks just that source and returns.
+- Follow an underlined citation to the original, or open **☰ → Sources** to see the full list. **Back** returns to your place in the story. **☰ → Mark read** marks just that source and returns.
 - **Inbox** combines feeds, newest first. **Unread** narrows the view. **All** includes previously read articles. **Feeds** lists subscriptions with unread counts, grouped by category within unread and caught-up feeds. **Next unread feed** advances to another subscription.
 - Tap a headline to open an article. A grouped story opens its sources. The side buttons turn pages of lists and articles. Article text comes from Edition’s extraction when available, then the feed body.
-- **Save** adds the current article to **Saved**. **Unsave** removes it. Opening, paging and going back leave read status alone. **Read & next** marks just the displayed article read and advances.
+- Choose **☰ → Save** to add an article to **Saved** or **☰ → Unsave** to remove it. **☰ → Read & next** marks just the displayed article read and advances. Opening, paging and going back leave read status alone.
 - **Home** keeps your open article during the current boot. Return to **Evener** for sessions and dictation.
 
 ![Full section briefs and a ranked stream of stories and posts](docs/topics.png)
@@ -38,7 +38,7 @@ Tap **Done** to keep reading. The page number can change with the new line break
 
 ## Sync
 
-Insert a microSD card before boot. Choose **☰ → Sync** while reading or **Sync** at the top of a feed list. Pick a storage limit. **Done** returns to reading. The latest paper arrives first. Articles arrive in batches while you read. The Plus checks for updates when it reconnects and every 15 minutes while awake. Use **Sync now** for an extra check.
+Insert a microSD card before boot. Choose **☰ → Sync** from a reading page or feed list. Pick a storage limit. **Done** returns to reading. The latest paper arrives first. Articles arrive in batches while you read. The Plus checks for updates when it reconnects and every 15 minutes while awake. Use **Sync now** for an extra check.
 
 The paper and downloaded sources are available without a network. Tap **Sync** to check the post count, storage use and queued reads. Reconnecting sends read decisions to Edition and preserves newer unread choices made elsewhere. **Save** and **Unsave** require a connection. The removable card contains unencrypted text. See [Edition sync](edition-offline.md) for the server version, selection limits and reconciliation rules.
 

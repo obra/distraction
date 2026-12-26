@@ -17,7 +17,7 @@ The target is the 4G and camera Plus, using Wi-Fi only. The [one-boot hardware t
 
 ## Device settings
 
-Open **Settings** from Home or the three-line menu in Sessions or a conversation. **Brightness** runs from Off to 100% of the board's frontlight limit. **Light temperature** blends the cool and warm LEDs. Tap the bar for ten-point steps or use minus and plus for finer control. **Touch vibration** toggles key feedback. **Clean screen** requests a full panel refresh.
+Open **Settings** from Home or the three-line menu in Sessions or a conversation. **Brightness** runs from Off to 100% of the board's frontlight limit. **Warmth** blends the cool and warm LEDs. Tap anywhere on a track to set the level. Minus and plus adjust brightness by one point and warmth by five. **Vibration** toggles key feedback. **Clean screen** requests a full panel refresh.
 
 **Night mode** uses light text on a dark background across Home and the apps. Photos, illustrations and QR codes keep their original contrast. The first time you turn it on, brightness drops to one third of your daytime level rounded up, capped at 15%. An unlit screen stays unlit. Warmth starts at 85% or your daytime setting if warmer. Adjust either control while in night mode to save a separate night preference. Switching modes clears the panel and restores that mode’s light levels.
 
@@ -37,8 +37,8 @@ The [Hub pairing contract](https://github.com/prime-radiant-inc/evener/blob/bd14
 2. With Tailscale connected, tap **Listen for chirp** on the Plus. If already paired, open **Settings → Evener Hubs** first. Wait for **Listening for 20 seconds**, then click **Play setup sound** in the Hub. Place the reader near the speakers and play the complete sound in private. Tap **Stop listening** to cancel. If reception times out, start listening again and replay the sound.
 3. Check the destination and **all four lines** of the independent comparison on both screens. Approve only the exact matching claim on the originating client. The reader authenticates the returned envelope before saving. Cancellation or rejection preserves any prior profile.
 4. **Live** shows six sessions at a time. Tap **Needs you**, **Working**, **Waiting** or **Idle** to narrow the list. Tap **Live** to see all four groups again. The Hub supplies Needs you directly. For the other filters the reader scans Live pages until it finds the next match or reaches the end. A sparse group can take several requests.
-5. Tap **Projects** to unfold the project catalog. Open a project and choose **Current**, **Recent** or **Archived**. Tap **< Projects** to return to that catalog page. Tap **Projects** again to collapse it.
-6. The **upper side key** pages back and the **lower side key** pages forward in lists and transcripts. In a conversation, crossing the edge of a window fetches adjacent turns when available. **Latest** returns to the tail. **Sessions** restores the list you came from.
+5. Tap **Projects** to browse the project catalog. Each entry shows the host and folder when available, plus its session count. Open a project and choose **Current**, **Recent** or **Archived**. Tap **< Projects** to return to that catalog page. Tap **Live** to return to all sessions.
+6. The **upper side key** pages back and the **lower side key** pages forward in lists and transcripts. In a conversation, crossing the edge of a window fetches adjacent turns when available. A new conversation opens on the latest exchange. **Latest** returns there after you page back. **Sessions** restores the list you came from.
 
 ### Start a session
 
