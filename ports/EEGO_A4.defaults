@@ -22,3 +22,6 @@ CONFIG_ML_JSON_BUFFER_SIZE_KB=512
 CONFIG_ESP_WIFI_SOFTAP_SUPPORT=n
 CONFIG_ESP_WIFI_ENTERPRISE_SUPPORT=n
 CONFIG_MBEDTLS_TLS_CLIENT_ONLY=y
+# Keep assertion checks and aborts. Decode backtraces against the matching
+# ELF instead of embedding source expressions throughout the IDF libraries.
+CONFIG_COMPILER_OPTIMIZATION_ASSERTIONS_SILENT=y
