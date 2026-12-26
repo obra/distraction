@@ -18,6 +18,11 @@ if(IDF_TARGET STREQUAL "esp32c3")
     target_sources(${app} PRIVATE "${generated}")
     target_include_directories(${app} PRIVATE "${probe}/include")
 elseif(IDF_TARGET STREQUAL "esp32s3")
+    # Both rotation and Gray3 transition encoding visit a full page.
+    set_source_files_properties("${ink}/libs/display/FreeInkDisplay/src/driver/Uc8279cA4Driver.cpp"
+        TARGET_DIRECTORY ${display} PROPERTIES COMPILE_OPTIONS "-O3")
+    set_source_files_properties("${CMAKE_CURRENT_LIST_DIR}/main/board.cc"
+        TARGET_DIRECTORY ${app} PROPERTIES COMPILE_OPTIONS "-O3")
     target_include_directories(${app} PRIVATE
         "${ink}/libs/hardware/InputManager/src"
         "${ink}/libs/hardware/FrontlightManager/src")

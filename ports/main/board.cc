@@ -270,7 +270,16 @@ void pixel(int x, int y, bool black) {
 }
 
 #if FREEINK_DEVICE_EEGO_A4
-void grayPixels(const uint8_t* mask,int first,int y,int rows) {
+void keepGraySession() {
+    // A gray page after a binary menu requires a full monochrome seed.
+    // Empty masks let the controller show black controls without losing
+    // its known transition history between reading pages.
+    if (grayPlanes && panel.canUpdateGrayscaleWindow()) grayPage=true;
+}
+
+void pagePixels(const uint8_t* base,const uint8_t* mask,int first,int y,int rows) {
+    rotateMask(panel.getFrameBuffer(),base,first,y,rows,true);
+    if (!mask) return;
     // The A4 combines the base frame with a single middle tone. Its low
     // plane stays empty, avoiding the second pulse used for four levels.
     if (!grayPlanes)

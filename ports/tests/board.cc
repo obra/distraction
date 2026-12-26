@@ -14,6 +14,18 @@ int main() {
     rotateMask(plane.data(),marks.data(),66,55,2);
     assert(plane[551*96+6]==1 && plane[7]==0x80);
     assert(std::count_if(plane.begin(),plane.end(),[](auto b){return b!=0;})==2);
+    // Compare the block copy with individual portrait pixels, including
+    // clipped and shifted page-preview rows, in both panel polarities.
+    for (bool black:{false,true}) {
+        for (size_t i=0;i<marks.size();++i) marks[i]=uint8_t(i*11+i/31);
+        std::fill(plane.begin(),plane.end(),black ? 255 : 0);
+        auto reference=plane;
+        for (int i=0;i<687;++i)
+            for (int x=0;x<552;++x)
+                if (marks[(i+81)*69+x/8] & (128>>(x%8))) ink(reference.data(),552,768,x,i+53,black);
+        rotateMask(plane.data(),marks.data(),81,53,700,black);
+        assert(plane==reference);
+    }
     UsbTouch usb;
     auto feed=[&](std::string_view bytes) {
         Input result;

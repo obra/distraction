@@ -79,19 +79,7 @@ void Canvas::choice(const Hit& hit, bool selected) {
 }
 
 void Canvas::sheet(const books::Sheet& page, int first, int y, int rows) {
-    if (!page.gray.empty()) grayPixels(page.gray.data(),first,y,rows);
-    // Skip whole runs of white paper, including the margins of an image.
-    for (int i=0;i<rows && first+i<page.height && y+i<height;++i) {
-        auto row=page.ink.data()+(first+i)*page.stride;
-        for (int x=0;x<width;x+=8) {
-            unsigned ink=row[x/8];
-            while (ink) {
-                int bit=__builtin_ctz(ink);
-                pixel(x+7-bit,y+i,true);
-                ink&=ink-1;
-            }
-        }
-    }
+    pagePixels(page.ink.data(),page.gray.empty() ? nullptr : page.gray.data(),first,y,rows);
 }
 #endif
 

@@ -15,7 +15,8 @@ Input poll();
 void clear();
 void pixel(int x, int y, bool black);
 #if FREEINK_DEVICE_EEGO_A4
-void grayPixels(const uint8_t* mask,int first,int y,int rows);
+void keepGraySession();
+void pagePixels(const uint8_t* base,const uint8_t* mask,int first,int y,int rows);
 #endif
 void present(bool full,int interval=10,void (*prepare)(void*)=nullptr,void* context=nullptr);
 void light(int percent, int warmth=50);

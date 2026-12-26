@@ -14,17 +14,22 @@ inline void ink(uint8_t* frame, int width, int height, int x, int y, bool black)
     else cell |= mask;
 }
 
-// The A4 controller takes a positive overlay mask in landscape order.
-// Clip source and destination separately for previews and immersive pages.
-inline void rotateMask(uint8_t* plane,const uint8_t* mask,int first,int y,int rows) {
+// Portrait book pages become landscape controller rows. Both masks have
+// the same geometry, but ink clears a bit and the gray overlay sets it.
+inline void rotateMask(uint8_t* plane,const uint8_t* mask,int first,int y,int rows,bool black=false) {
     constexpr int width=552,height=768;
-    for (int i=0;i<rows && first+i<height && y+i<height;++i) {
+    rows=std::min({rows,height-first,height-y});
+    for (int i=0;i<rows;++i) {
         auto row=mask+(first+i)*(width/8);
+        auto out=plane+(y+i)/8;
+        uint8_t dot=128>>((y+i)%8);
         for (int x=0;x<width;x+=8) {
             unsigned bits=row[x/8];
             while (bits) {
-                int column=x+7-__builtin_ctz(bits);
-                ink(plane,width,height,column,y+i,false);
+                int nativeRow=width-8-x+__builtin_ctz(bits);
+                auto& cell=out[nativeRow*(height/8)];
+                if (black) cell&=~dot;
+                else cell|=dot;
                 bits&=bits-1;
             }
         }

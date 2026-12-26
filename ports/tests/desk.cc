@@ -33,9 +33,16 @@ void pocketboard::pixel(int x,int y,bool black) {
 }
 void pocketboard::present(bool,int,void (*)(void*),void*) {}
 #if FREEINK_DEVICE_EEGO_A4
-void pocketboard::grayPixels(const uint8_t* mask,int first,int y,int rows) {
+static std::vector<uint8_t> overlay;
+void pocketboard::pagePixels(const uint8_t* base,const uint8_t* mask,int first,int y,int rows) {
     assert(first>=0 && y>=0 && rows>0);
-    assert(mask && first+rows<=768 && y+rows<=768);
+    overlay.clear();
+    rows=std::min({rows,768-first,768-y});
+    for (int i=0;i<rows*69;++i) pixels[y*69+i]|=base[first*69+i];
+    if (mask) {
+        overlay.resize(pixels.size());
+        std::copy_n(mask+first*69,rows*69,overlay.begin()+y*69);
+    }
 }
 #endif
 void pocketboard::clear() { std::fill(pixels.begin(),pixels.end(),0); }
@@ -858,6 +865,7 @@ int main(int argc,char** argv) {
         assert(savedStyle("bookType").heavier && !savedStyle("bookType").smooth);
         press({Key::Tap,454,640}); // Anti-aliasing
         assert(savedStyle("bookType").smooth);
+        assert(std::any_of(overlay.begin(),overlay.end(),[](uint8_t b){return b!=0;}));
         press({Key::Tap,459,720}); // Open line spacing
         auto enlarged=savedStyle("bookType");
         assert(enlarged.pixels()==39 && enlarged.heavier && enlarged.leading==2);
