@@ -108,6 +108,7 @@ private:
     bool bookMore(bool forward);
     void bookMenu();
     void bookPage();
+    void bookControl(books::Request request);
     bool bookHit(pocketboard::Input tap, bool activate=true);
 #endif
     void bookmark();
@@ -127,7 +128,7 @@ private:
     void restoreDisplay();
     bool adjustLight(pocketboard::Input input);
     bool pageOptions=false;
-    std::vector<std::pair<Hit,books::Request>> styleChoices;
+    std::vector<std::pair<Hit,books::Request>> readingTargets;
     bool styleInput(pocketboard::Input input);
     void home();
     evener::Home::RecentBook recentBook;

@@ -11,6 +11,15 @@ std::string pocket::WifiSsidLabel(const std::string& raw) { return raw; }
 using namespace books;
 namespace fs = std::filesystem;
 
+static void enterBooks(evener::Screen& screen) {
+    evener::Profile profile;
+    for (auto& b : screen.controls()) if (b.action == evener::Action::Books) {
+        assert(screen.touch(b.x+b.width/2,b.y+b.height/2,profile) == evener::Action::Books);
+        return;
+    }
+    assert(false);
+}
+
 static void receiveControls(View shelf) {
     using namespace evener;
     Screen screen;
@@ -33,7 +42,7 @@ static void receiveControls(View shelf) {
         assert(screen.book().op == op);
     };
     draw(nullptr);
-    tap(270,550,Action::Books,Op::None);
+    enterBooks(screen);
     draw(nullptr);
     tap(510,1060,Action::None,Op::None);
     shelf.canReceive = true;
@@ -72,7 +81,7 @@ static void panelTurns(const View& first, const View& next, const View& marked) 
     state.books = std::make_shared<View>(first);
     screen.draw(font,pixels.data(),state);
     Profile profile;
-    assert(screen.touch(270,550,profile) == Action::Books);
+    enterBooks(screen);
 
     auto check = [&](const View& view) {
         state.books = std::make_shared<View>(view);
@@ -276,7 +285,7 @@ int main() {
             if (leaf.sheet && leaf.mode == Mode::Reading && leaf.section == 0 && leaf.page == 0) {
                 display.draw(font,pixels.data(),snapshot);
                 evener::Profile profile;
-                assert(display.touch(508,1182,profile) == evener::Action::CleanScreen);
+                assert(display.touch(342,1182,profile) == evener::Action::CleanScreen);
                 assert(display.booksVisible());
                 std::ofstream file("build-host/book.pbm",std::ios::binary);
                 file << "P4\n684 1216\n";

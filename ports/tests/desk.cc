@@ -822,8 +822,26 @@ static void exerciseBooks() {
     assert(!page.sheet->pictures.empty());
     auto first=pixels;
     auto white=whiteClears;
-    press({Key::Tap,490,34});
+    press({Key::Tap,276,720});
     assert(reader.takeClear() && !reader.takeClear() && pixels==first && whiteClears==white);
+    assert(!reader.input({Key::Tap,72,720}));
+    press({Key::Tap,480,720});
+    assert(reader.paging() && pixels!=first);
+    press({Key::Tap,72,720});
+    assert(pixels==first);
+    press({Key::Tap,365,32});
+    assert(reader.reading() && pixels!=first);
+    press({Key::Tap,365,32});
+    assert(pixels==first);
+    press({Key::Tap,510,32});
+    assert(!reader.reading());
+    snapshot("552book-menu");
+    press({Key::Back});
+    assert(pixels==first);
+    press({Key::Tap,68,32});
+    assert(!reader.reading());
+    row(0);
+    assert(pixels==first);
     auto burst=[](Key direction,unsigned count) {
         PageKeys keys;
         for (unsigned t=0;t<60*count;t+=5)
@@ -871,6 +889,10 @@ static void exerciseBooks() {
     page=source.act({Op::Follow});
     assert(page.section==2 && page.canReturn);
     samePage();
+    press({Key::Tap,68,32});
+    page=source.act({Op::Return});
+    assert(reader.reading() && pixels==linked);
+    touch(page.sheet->links.front());
     press({Key::Confirm});
     row(4);
     assert(reader.reading() && pixels==linked);
@@ -1119,7 +1141,7 @@ int main(int argc,char** argv) {
         read({Key::Tap,499,32});
         assert(!quiet.takeClear());
         auto bars=pixels;
-        read({Key::Tap,499,32});
+        read({Key::Tap,276,720});
         assert(quiet.takeClear() && pixels==bars);
         assert(pixels!=content && !blank(0,62) && !blank(686,768));
         assert(std::equal(pixels.begin()+66*width/8,pixels.begin()+686*width/8,content.begin()+66*width/8));
@@ -1140,7 +1162,8 @@ int main(int argc,char** argv) {
         render("book");
         auto first = pixels;
 #if FREEINK_DEVICE_EEGO_A4
-        tap({Key::Tap,276,720});
+        tap({Key::Tap,431,32});
+        assert(!desk.reading());
         render("book-opening-type");
         tap({Key::Tap,480,32});
         assert(desk.reading() && pixels==first);
@@ -1172,7 +1195,7 @@ int main(int argc,char** argv) {
         assert(next.reading() && pixels==second);
         auto press=[&](Input key){assert(next.input(key));next.draw();};
 #if FREEINK_DEVICE_EEGO_A4
-        press({Key::Tap,276,720}); // Aa
+        press({Key::Tap,431,32}); // Aa
         press({Key::Tap,422,420}); // All typefaces
         selectRow(press,2);
         assert(!next.reading() && savedStyle("bookType").font=="Literata");
@@ -1187,10 +1210,10 @@ int main(int argc,char** argv) {
         press({Key::Tap,480,32});
         auto grayPage=pixels, edges=overlay;
         int before=whiteClears;
-        press({Key::Tap,470,29});
+        press({Key::Tap,276,720});
         assert(whiteClears==before+1 && next.takeClear() && !next.takeClear());
         assert(grayPage==pixels && edges==overlay);
-        press({Key::Tap,276,720});
+        press({Key::Tap,431,32});
         assert(std::any_of(overlay.begin(),overlay.end(),[](uint8_t b){return b!=0;}));
         press({Key::Tap,459,720}); // Open line spacing
         auto enlarged=savedStyle("bookType");
