@@ -152,11 +152,15 @@ void Edition::service(bool online, int64_t now) {
             if (connected && !sync->running() && now<syncAt) return;
         } else if (!current->front || current->storage || current->paper || !current->error.empty()) return;
     }
-    job.reset(new Job{*this,current,pending,online,now});
-    pending = {};
-    interrupted = false;
+    // Keep an early tap in the slot served between catalog reads, even
+    // when that tap itself starts the scan.
+    bool opening = mountNeeded && cache && !cache->limit && server.valid();
+    job.reset(new Job{*this,current,opening ? NewsRequest{} : pending,online,now});
+    if (!opening) pending = {};
+    interrupted = pending.action!=News::None;
     if (!launch(job->thread,Job::run,job.get(),16384)) {
         job.reset();
+        pending = {};
         sectionLoad.reset();
         auto page = *current;
         page.error = "Not enough memory for Edition.";
@@ -164,8 +168,26 @@ void Edition::service(bool online, int64_t now) {
     }
 }
 
-void Edition::cancelSection() {
-    if (!sectionLoad) return;
+bool Edition::canCancelLoad() const {
+    if (!job) return bool(sectionLoad);
+    if (job->shown->local) return false;
+    // Only abandon a read. A Save or Read & next may already be committed.
+    switch (job->request.action) {
+    case News::Inbox: case News::Saved: case News::Feeds: case News::NextFeed:
+    case News::Open: case News::Unread: case News::All: case News::Refresh:
+    case News::Next: case News::Previous: case News::Back: case News::Paper:
+        return true;
+    default: return false;
+    }
+}
+
+void Edition::cancelLoad() {
+    if (!canCancelLoad()) return;
+    if (job) {
+        auto shown = job->shown;
+        finishWork();
+        if (current->paired) current = std::move(shown);
+    }
     sectionLoad.reset();
     std::lock_guard lock(mutex);
     pending = {};
@@ -993,7 +1015,7 @@ bool Edition::stream(Issue& issue) {
     if (!issue.feed.empty()) path += "&id=" + issue.feed;
     if (!issue.pages.empty()) path += "&cursor=" + issue.pages.back();
     int status;
-    auto data = wire.edition(server, path, {}, status);
+    auto data = wire.edition(server, path, {}, status, &interrupted);
     auto items = get(data.get(), "items");
     auto cursor = field(data.get(), "next_cursor");
     if (status != 200 || !cJSON_IsArray(items) || cJSON_GetArraySize(items) > int(Issue::pageSize) ||
@@ -1067,7 +1089,7 @@ void Edition::open(Issue& issue, size_t row) {
             return std::move(reply->data);
         }
 #endif
-        return wire.edition(server, "/api/articles/" + storyRow.id, {}, status);
+        return wire.edition(server, "/api/articles/" + storyRow.id, {}, status, &interrupted);
     };
     auto data = fetch();
     if (!issue.error.empty()) return;
@@ -1186,7 +1208,7 @@ void Edition::navigate(Issue& issue, NewsRequest request, int64_t now) {
             issue.offset = feedOffset < directory.size() ? feedOffset : 0;
             return;
         }
-        auto data = wire.edition(server, "/api/sidebar", {}, status);
+        auto data = wire.edition(server, "/api/sidebar", {}, status, &interrupted);
         auto feeds = get(data.get(), "feeds");
         if (status != 200 || !cJSON_IsArray(feeds)) return failure(issue, status);
         issue = {};

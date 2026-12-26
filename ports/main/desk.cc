@@ -123,8 +123,8 @@ void Desk::sleep() {
     if (entry==Entry::Message || !draft.text.empty() || !draft.mutation.empty()) return;
 #if FREEINK_DEVICE_EEGO_A4
     if (edition) {
+        edition->cancelLoad();
         edition->finishWork();
-        edition->cancelSection();
     }
     newspaper.loading=false;
 #endif
@@ -861,6 +861,12 @@ void Desk::draw() {
     }
 #endif
     if (reading()) { page(); return; }
+#if FREEINK_DEVICE_EEGO_A4
+    if (view==View::Edition && newspaper.loading) {
+        screen.heading("Loading...");
+        screen.button(newspaper.cancel,false);
+    } else
+#endif
     screen.heading(title);
     if (!url.empty()) {
         screen.qr(url);
@@ -975,10 +981,10 @@ bool Desk::input(Input input) {
     }
     if (view==View::Edition && edition && edition->navigating()) {
         if (input.key==Key::Power) { sleep(); return true; }
-        if (!edition->loadingSection()) return false;
+        if (!edition->canCancelLoad()) return false;
         bool cancel=newspaper.loading && input.key==Key::Tap && newspaper.cancel.contains(input);
         if (!cancel && input.key!=Key::Back) return false;
-        edition->cancelSection();
+        edition->cancelLoad();
         newspaper.loading=false;
         return true;
     }
@@ -1017,7 +1023,7 @@ bool Desk::input(Input input) {
     bool changed=dispatch(input);
     if (changed) revealed={};
     if (view==View::Edition && edition && edition->navigating()) {
-        sectionHeaderAt=0;
+        loadHeaderAt=0;
         return false;
     }
     return changed;
@@ -1172,7 +1178,7 @@ void Desk::pollNetwork() {
 #if FREEINK_DEVICE_EEGO_A4
     // Edition borrows the live tunnel. Poll the route only between
     // steps, after the socket is closed and the worker has joined.
-    if (edition && (edition->working() || edition->loadingSection())) return;
+    if (edition && (edition->working() || edition->canCancelLoad())) return;
 #endif
     pocketlink::tick();
 }
@@ -1187,8 +1193,8 @@ bool Desk::tick(int64_t time) {
         edition->service(pocketlink::online(),time);
         if (view!=View::Edition) return false;
         if (edition->navigating()) {
-            if (!sectionHeaderAt) sectionHeaderAt=time+250;
-            if (!edition->loadingSection() || newspaper.loading || time<sectionHeaderAt) return false;
+            if (!loadHeaderAt) loadHeaderAt=time+250;
+            if (!edition->canCancelLoad() || newspaper.loading || time<loadHeaderAt) return false;
             newspaper.loading=true;
             return true;
         }

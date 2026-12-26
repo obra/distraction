@@ -440,7 +440,7 @@ void Newspaper::draw(Canvas screen,const Issue& issue,const books::Format& type,
         read(screen,issue,type,online,bars);
     }
     if (loading) {
-        screen.text(Sans(labelSize,true),left,42,"Loading section...",cancel.x-left);
+        screen.text(Sans(labelSize,true),left,42,"Loading...",cancel.x-left);
         screen.button(cancel,false);
     } else if (bars.header) {
         screen.button({0,0,152,top,"< "+label},false);

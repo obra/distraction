@@ -95,12 +95,12 @@ public:
     Edition(const Wire& wire, Hub server, std::string site, bool (*save)(const Hub&));
 #if FREEINK_DEVICE_EEGO_A4
     ~Edition();
-    bool loadingSection() const { return !job && bool(sectionLoad); }
+    bool canCancelLoad() const;
     bool working() const { return bool(job); }
     bool navigating();
     void service(bool online, int64_t now);
     void finishWork();
-    void cancelSection();
+    void cancelLoad();
 #endif
     void submit(NewsRequest request);
     void configure(std::string root, unsigned mib, bool (*write)(unsigned));
