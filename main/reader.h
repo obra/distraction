@@ -38,6 +38,7 @@ struct Session {
     std::string ref, title, project, state;
     std::string preview{}, reason{};
     Operation group = Operation::Idle;
+    std::string host{};
     bool operator==(const Session&) const = default;
 };
 

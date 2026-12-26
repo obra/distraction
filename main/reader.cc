@@ -91,6 +91,7 @@ bool navigationRows(const cJSON* result, Operation section, size_t pageSize, int
         }
         Session row{field(value,"ref"), field(value,"title"), field(value,"project"), field(value,"state")};
         if (row.ref.empty()) return false;
+        row.host = field(value,"host_id");
         if (row.title.empty()) row.title = row.ref;
         if (cJSON_IsTrue(get(value, "approval_pending"))) {
             row.reason = "Approval";

@@ -168,6 +168,7 @@ static void exerciseHub(uint16_t port) {
     assert(pairing.view()->paired);
     auto first=pairing.view()->sessions;
     assert(first.size()==(FREEINK_DEVICE_X4 ? 6 : 4) && pairing.view()->more);
+    assert(first.front().host=="local");
     pairing.submit({Operation::Next});
     pairing.work(true,1700);
     auto second=pairing.view();
@@ -217,7 +218,7 @@ static void exerciseHub(uint16_t port) {
     connected=false;
     press({Key::Up}); // An error must not displace the controls for the loaded page.
     connected=true;
-    press({Key::Tap,62,724});
+    press({Key::Tap,205,724}); // Previous
     assert(pixels==sessions);
     press({Key::Tap,76,170});
 #else
