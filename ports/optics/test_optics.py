@@ -12,7 +12,7 @@ from unittest.mock import patch
 import cv2 as cv
 import numpy as np
 
-from glass import Unusable, follow_marks, register, residuals, score, stripe_line, target
+from glass import CORNERS, Unusable, follow_marks, register, residuals, score, stripe_line, target
 from run import BUILD, Link, Session, review, transport
 from motion import contrast_masks, contrasts, motion
 from simulate import Pigment, photograph
@@ -50,9 +50,19 @@ class Registration(unittest.TestCase):
         image = photograph(clipped)
         result, quality = register(image, page)
         self.assertGreater(quality['match'], .9)
-        clipped[:64, :64] = 0
+        left, top = CORNERS[0]
+        clipped[top:top+64, left:left+64] = 0
         with self.assertRaises(Unusable):
             register(photograph(clipped), page)
+
+    def test_markers_avoid_corner_reflections(self):
+        page = self.pages[0]
+        bright = page.copy()
+        for rows in (slice(0, 64), slice(-64, None)):
+            for columns in (slice(0, 64), slice(-64, None)):
+                bright[rows, columns] = 0
+        _, quality = register(photograph(bright), page)
+        self.assertGreater(quality['match'], .9)
 
     def test_low_contrast_requires_confident_marker_cells(self):
         page = self.pages[0]

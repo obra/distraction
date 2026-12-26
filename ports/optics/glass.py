@@ -3,7 +3,8 @@ import cv2 as cv
 import numpy as np
 
 W, H = 552, 768
-CORNERS = [(0, 0), (W - 64, 0), (W - 64, H - 64), (0, H - 64)]
+INSET = 64
+CORNERS = [(INSET, 0), (W - 64 - INSET, 0), (W - 64 - INSET, H - 64), (INSET, H - 64)]
 DICT = cv.aruco.getPredefinedDictionary(cv.aruco.DICT_4X4_50)
 params = cv.aruco.DetectorParameters()
 params.cornerRefinementMethod = cv.aruco.CORNER_REFINE_SUBPIX
@@ -116,7 +117,7 @@ def register(image, expected, pose=None):
         pixels = panel[ix].astype(np.float32)
         ink = expected[ix] > .9
         yy, xx = np.mgrid[:8, :8]
-        inner = (xx if not x else 7-xx)+(yy if not y else 7-yy) >= 6
+        inner = (xx if x < W//2 else 7-xx)+(yy if not y else 7-yy) >= 6
         black = np.median(pixels[ink & inner])
         white = np.median(pixels[~ink & inner])
         agreement = ((pixels < (black+white)/2) == ink)[inner].mean()
@@ -127,7 +128,7 @@ def register(image, expected, pose=None):
                            f"agreement={agreement:.2f}")
         samples.append((black, white))
     # The four marker centers delimit the surfaces interpolated below.
-    u = np.clip((np.arange(W, dtype=np.float32)-31.5)/(W-64), 0, 1)
+    u = np.clip((np.arange(W, dtype=np.float32)-31.5-INSET)/(W-64-2*INSET), 0, 1)
     v = np.clip((np.arange(H, dtype=np.float32)[:, None]-31.5)/(H-64), 0, 1)
     levels = np.float32(samples)
     black, white = [(1-v)*((1-u)*a + u*b) + v*((1-u)*d + u*c)

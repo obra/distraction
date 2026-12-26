@@ -60,7 +60,7 @@ def contrast_masks(old, new):
     center = (x%8 >= 3) & (x%8 <= 4) & (y%8 >= 3) & (y%8 <= 4)
     for left, top in CORNERS:
         region = np.s_[top:top+64, left:left+64]
-        inner = (x//8 if not left else 7-x//8)+(y//8 if not top else 7-y//8) >= 6
+        inner = (x//8 if left < W//2 else 7-x//8)+(y//8 if not top else 7-y//8) >= 6
         ink = center & inner & (old[region] > .9)
         paper = center & inner & (old[region] == 0)
         if not ink.any() or not paper.any():

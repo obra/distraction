@@ -62,7 +62,9 @@ bool prepare(Pages& pages,bool gray) {
         // ArUco DICT_4X4_50 markers 0..3, clockwise. Include a quiet zone.
         constexpr unsigned code[]={0xb532,0x0f9a,0x332d,0x9946};
         for (int corner=0;corner<4;++corner) {
-            int left=corner==1 || corner==2 ? width-64 : 0;
+            // The rounded bezel catches reflections at the outer corners.
+            constexpr int inset=64;
+            int left=corner==1 || corner==2 ? width-64-inset : inset;
             int top=corner>=2 ? height-64 : 0;
             for (int y=0;y<64;++y)
                 for (int x=0;x<64;++x) {
