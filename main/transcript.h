@@ -1,0 +1,34 @@
+#pragma once
+#include "reader.h"
+#include <algorithm>
+
+namespace evener {
+
+// A Hub window spans several display pages. Step within the window before
+// requesting another one, entering an adjacent window at its near edge.
+struct TranscriptPages {
+    size_t page = 0, count = 1;
+    bool older = false, newer = false;
+
+    void open(size_t pages, Operation action, const Reading& state) {
+        count = std::max<size_t>(1, pages);
+        page = action == Operation::Newer ? 0 : count-1;
+        older = !state.conversation->older.empty();
+        newer = state.history;
+    }
+
+    bool previous() const { return page || older; }
+    bool next() const { return page+1 < count || newer; }
+
+    Operation turn(int steps) {
+        if (steps > 0) {
+            if (!page && older) return Operation::Older;
+            page -= std::min(page, size_t(steps));
+        } else if (steps < 0) {
+            if (page+1 == count && newer) return Operation::Newer;
+            page += std::min(count-page-1, size_t(-int64_t(steps)));
+        }
+        return Operation::None;
+    }
+};
+}

@@ -13,6 +13,9 @@ using namespace pocketboard;
 
 #if FREEINK_DEVICE_EEGO_A4
 static const Hit doneReceiving{194,685,164,79,"Done"};
+static const Hit toSessions{0,0,154,66,"< Sessions"}, latest{425,0,127,66,"Latest"};
+static const Hit earlierMessages{0,686,184,82,"< Earlier"}, reply{184,686,184,82,"Reply"};
+static const Hit nextMessages{368,686,184,82,"Next >"};
 #endif
 
 static std::string invitation() {
@@ -476,13 +479,98 @@ void Desk::news() {
     std::rotate(items.begin(),items.begin()+nav,items.end());
 }
 
+#if FREEINK_DEVICE_EEGO_A4
+void Desk::openTranscript(const Reading& state,Operation op) {
+    messages={};
+    if (!state.conversation || state.conversation->starting()) {
+        transcriptLayout={};
+        return;
+    }
+    auto& chat=*state.conversation;
+    if (chat.partial) messages.blocks.emplace_back().text="[Some messages omitted by Hub]";
+    for (auto& message:chat.messages) {
+        auto& speaker=messages.blocks.emplace_back();
+        speaker.text=message.user ? "You" : "Agent";
+        speaker.style=books::Style::Subheading;
+        auto body=prose(message.text);
+        for (size_t start=0;start<body.size();) {
+            auto end=std::min(body.size(),body.find('\n',start));
+            if (end>start) {
+                auto& block=messages.blocks.emplace_back();
+                block.text=body.substr(start,end-start);
+                if (message.user) block.style=books::Style::Quote;
+            }
+            start=end+1;
+        }
+    }
+    if (messages.blocks.empty())
+        messages.blocks.emplace_back().text=chat.older.empty() ? "No messages yet." : "No messages on this page.";
+    auto format=newsType;
+    format.smooth=false;
+    transcriptLayout.compose(messages,format);
+    transcript.open(transcriptLayout.pages.size(),op,state);
+}
+
+void Desk::conversationPage() {
+    books::Publication book;
+    screen.sheet(*transcriptLayout.render(book,messages,transcript.page));
+    screen.button(toSessions,false);
+    screen.button(latest,false);
+    screen.text(Sans(labelSize,!note.empty()),154,41,note.empty() ? title : note,271,true);
+    screen.fill(18,63,516,1);
+    screen.fill(18,685,516,1);
+    if (transcript.previous()) screen.button(earlierMessages,false);
+    if (wire.readOnly()) {
+        auto counter=std::to_string(transcript.page+1)+" / "+std::to_string(transcript.count);
+        screen.text(Sans(labelSize),reply.x,735,counter,reply.w,true);
+    } else screen.button(reply,false);
+    if (transcript.next()) screen.button(nextMessages,false);
+    else screen.button({nextMessages.x,nextMessages.y,nextMessages.w,nextMessages.h,"Menu"},false);
+}
+
+bool Desk::conversationInput(Input input) {
+    auto k=input.key;
+    if (k==Key::Tap) {
+        if (toSessions.contains(input)) { back(); return true; }
+        if (latest.contains(input)) { session(Operation::Refresh); return true; }
+        if (reply.contains(input)) {
+            if (wire.readOnly()) return false;
+            edit(Entry::Message);
+            return true;
+        }
+        if (input.y<66) return false;
+        if (input.x<184) k=Key::Up;
+        else if (input.x>=368 && (!nextMessages.contains(input) || transcript.next())) k=Key::Down;
+    }
+    bool previous=k==Key::Up || k==Key::Left || k==Key::SwipeRight;
+    if (previous || k==Key::Down || k==Key::Right || k==Key::SwipeLeft) {
+        auto before=transcript.page;
+        auto action=transcript.turn(previous ? 1 : -1);
+        if (action==Operation::None) return before!=transcript.page;
+        session(action);
+        return true;
+    }
+    menu=true;
+    focus=0;
+    return true;
+}
+#endif
+
 void Desk::session(Operation op,std::string ref) {
     if (!draft.text.empty() || !draft.mutation.empty()) {
         checkDraft();
         return;
     }
+#if FREEINK_DEVICE_EEGO_A4
+    auto previous=reader.view()->conversation;
+#endif
     reader.submit({op,std::move(ref)});
     reader.work(pocketlink::online(),now);
+#if FREEINK_DEVICE_EEGO_A4
+    // Failed reads keep the same immutable window and its local page.
+    auto state=reader.view();
+    if (state->conversation!=previous) openTranscript(*state,op);
+#endif
     pocketlink::prioritizeHub(reader.peerHost());
     offset=focus=0;
     menu=false;
@@ -545,6 +633,7 @@ void Desk::sessions() {
         const auto& chat=*state->conversation;
         title=chat.session.title;
         if (!chat.starting() && !menu) {
+#if FREEINK_DEVICE_X4
             if (passage.empty()) {
                 for (const auto& message:chat.messages) {
                     passage += message.user ? "YOU\n" : "AGENT\n";
@@ -552,6 +641,7 @@ void Desk::sessions() {
                 }
             }
             total=passage.size();
+#endif
             return;
         }
         if (!wire.readOnly())
@@ -781,6 +871,9 @@ bool Desk::reading() {
 }
 
 void Desk::page() {
+#if FREEINK_DEVICE_EEGO_A4
+    if (view==View::Evener) { conversationPage(); return; }
+#endif
     if (view==View::Books) {
 #if FREEINK_DEVICE_X4
         auto buffer=book.read(offset,4096);
@@ -811,8 +904,7 @@ void Desk::page() {
         return;
     }
     screen.button({0,y,w,78,"Menu"},false);
-    if (view!=View::Evener || !wire.readOnly())
-        screen.button({w,y,w,78,view==View::Evener ? "Reply" : "Aa"},false);
+    screen.button({w,y,w,78,"Aa"},false);
     bool more=view==View::Books ? bookView.next : next<total;
     screen.button({2*w,y,w,78,more ? "Next" : "Options"},false);
 #endif
@@ -967,6 +1059,7 @@ bool Desk::paging() {
 bool Desk::input(Input input) {
 #if FREEINK_DEVICE_EEGO_A4
     if (input.key==Key::SwipeLeft || input.key==Key::SwipeRight) {
+        if (view==View::Evener && reading()) return conversationInput(input);
         if (!paging()) return false;
         input.key=input.key==Key::SwipeLeft ? Key::Down : Key::Up;
     }
@@ -1107,6 +1200,7 @@ bool Desk::dispatch(Input input) {
     if (k==Key::Back) { back(); return true; }
     if (reading()) {
 #if FREEINK_DEVICE_EEGO_A4
+        if (view==View::Evener) return conversationInput(input);
         if (view==View::Books && (bookView.mode==books::Mode::Illustration ||
             !bars().covers(input.y)) && bookHit(input)) return true;
 #endif
@@ -1130,9 +1224,11 @@ bool Desk::dispatch(Input input) {
                     if (next<total) return turn(true);
 #endif
                 } else if (input.x>=screen.width/3) {
-                    if (view==View::Evener && wire.readOnly()) return false;
+#if FREEINK_DEVICE_X4
                     if (view==View::Evener) edit(Entry::Message);
-                    else {origin=view; show(View::Type);}
+                    else
+#endif
+                    {origin=view; show(View::Type);}
                     return true;
                 }
             } else if (input.x<screen.width/3) return turn(false);

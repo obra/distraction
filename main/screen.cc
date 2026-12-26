@@ -1797,7 +1797,6 @@ void Screen::compose(const plus_font::Font& font, uint8_t* pixels, const Snapsho
                       view->busy ? "Loading..." : "";
         if (auto chat = view->conversation) {
             if (displayed != chat) {
-                const bool forward = selected.op == Operation::Newer;
                 displayed = chat;
                 lines.clear();
                 if (chat->partial) lines.push_back({"[Some messages omitted by Hub]"});
@@ -1810,12 +1809,12 @@ void Screen::compose(const plus_font::Font& font, uint8_t* pixels, const Snapsho
                                        view->active ? "Waiting for a reply." : "No messages yet.");
                     if (!chat->older.empty()) lines.emplace_back("Press up for earlier messages.");
                 }
-                leaves = std::max(size_t(1), (lines.size() + linesPerPage - 1) / linesPerPage);
-                leaf = forward ? 0 : leaves-1;
+                transcript.open((lines.size() + linesPerPage - 1) / linesPerPage, selected.op, *view);
                 auto mark = bookmarks.find(chat->instance.empty() ? chat->session.ref : chat->instance);
                 if (selected.op == Operation::Open && mark != bookmarks.end())
-                    leaf = std::min(mark->second, leaves-1);
+                    transcript.page = std::min(mark->second, transcript.count-1);
             }
+            const size_t leaf = transcript.page, leaves = transcript.count;
             panel.heading(chat->session);
             if (chat->starting()) {
                 panel.fill(36, 214, 612, 2);
@@ -1884,7 +1883,6 @@ void Screen::compose(const plus_font::Font& font, uint8_t* pixels, const Snapsho
                 return;
             }
             paging = !view->busy && !chat->starting();
-            history = view->history;
             if (state.readOnly) panel.type(Label(), 36, 1084, notice.empty() ? "Read-only" : notice);
             else if (ui && notice.empty()) {
                 panel.button(Action::Compose, "Write", 36, 1046, 195, 72);
@@ -2118,16 +2116,11 @@ Action Screen::scroll(int steps) {
         }
     }
     if (!paging || !steps) return Action::None;
-    if (steps > 0 && earlierPage()) {
-        leaf -= std::min(leaf, size_t(steps));
-        return Action::PageBack;
-    }
-    if (steps < 0 && laterPage()) {
-        leaf += std::min(leaves-leaf-1, size_t(-int64_t(steps)));
-        return Action::PageNext;
-    }
-    if (steps > 0 ? displayed->older.empty() : !history) return Action::None;
-    selected = {steps > 0 ? Operation::Older : Operation::Newer};
+    auto before = transcript.page;
+    auto op = transcript.turn(steps);
+    if (transcript.page != before) return steps > 0 ? Action::PageBack : Action::PageNext;
+    if (op == Operation::None) return Action::None;
+    selected = {op};
     paging = false;
     return Action::Reader;
 }
@@ -2139,7 +2132,7 @@ Action Screen::touch(int x, int y, Profile& request) {
             case Action::Reader:
                 if (b.op == Operation::Back && displayed && !displayed->starting()) {
                     if (bookmarks.size() >= 32) bookmarks.erase(bookmarks.begin());
-                    bookmarks[displayed->instance.empty() ? displayed->session.ref : displayed->instance] = leaf;
+                    bookmarks[displayed->instance.empty() ? displayed->session.ref : displayed->instance] = transcript.page;
                 }
                 selected = {b.op, b.value};
                 break;

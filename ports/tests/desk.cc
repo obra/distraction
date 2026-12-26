@@ -198,6 +198,28 @@ static void exerciseHub(uint16_t port) {
     press({Key::Tap,75,38}); // Live
     assert(!desk.reading() && pixels==sessions);
     press({Key::Tap,76,170}); // First actual session, never New.
+    assert(desk.reading() && !desk.input({Key::Down}));
+    auto latestPage=pixels;
+    snapshot("a4-conversation");
+    press({Key::Up});
+    assert(pixels!=latestPage);
+    auto previous=pixels;
+    connected=false;
+    press({Key::Tap,482,36}); // Latest
+    assert(std::equal(pixels.begin()+100*69,pixels.begin()+620*69,previous.begin()+100*69));
+    connected=true;
+    press({Key::Tap,482,36});
+    assert(pixels==latestPage);
+    press({Key::Tap,60,36}); // Sessions
+    assert(!desk.reading() && pixels==sessions);
+    press({Key::Down});
+    assert(!desk.reading() && pixels!=sessions);
+    connected=false;
+    press({Key::Up}); // An error must not displace the controls for the loaded page.
+    connected=true;
+    press({Key::Tap,62,724});
+    assert(pixels==sessions);
+    press({Key::Tap,76,170});
 #else
     selectRow(press,1);
 #endif

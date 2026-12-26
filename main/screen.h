@@ -2,7 +2,7 @@
 
 #include "device_settings.h"
 #include "network.h"
-#include "reader.h"
+#include "transcript.h"
 #include "edition.h"
 #include "books/library.h"
 #include "plus_font.h"
@@ -142,8 +142,8 @@ public:
     }
     Action touch(int x, int y, Profile& request);
     Action scroll(int steps);
-    bool earlierPage() const { return paging && leaf > 0; }
-    bool laterPage() const { return paging && leaf+1 < leaves; }
+    bool earlierPage() const { return paging && transcript.page > 0; }
+    bool laterPage() const { return paging && transcript.page+1 < transcript.count; }
     size_t replacement() const { return selectedWord; }
     NewsRequest news() const { return newsRequest; }
     books::Request book() const { return bookRequest; }
@@ -174,8 +174,8 @@ private:
     std::shared_ptr<const Conversation> displayed;
     std::vector<Line> lines;
     std::map<std::string, size_t> bookmarks;
-    size_t leaf = 0, leaves = 0;
-    bool browsing = false, paging = false, history = false, showingConversation = false;
+    TranscriptPages transcript;
+    bool browsing = false, paging = false, showingConversation = false;
     size_t draftPage = 0, selectedWord = std::string::npos;
     std::weak_ptr<const DraftView> edited;
     enum class Page { Home, Edition, Books, Status, Networks, Password, Network, Settings, Hubs, RemoveHub, CrossPoint };
