@@ -8,7 +8,7 @@ import time
 import cv2 as cv
 import numpy as np
 
-from glass import H, W, follow_marks, Unusable
+from glass import CORNERS, H, W, follow_marks, Unusable
 
 
 @contextmanager
@@ -53,7 +53,20 @@ def contrast_masks(old, new):
             raise Unusable("Need distinct text on both pages")
         weights = ink.astype(np.float32) / ink.sum()
         return weights - cv.GaussianBlur(weights, (21, 21), 3)
-    return np.stack([mask(old, new), mask(new, old)]).astype(np.float32)
+    # The printed marks stay fixed throughout a turn. Compare ink to
+    # paper within each one, excluding the rounded bezel and blurred edges.
+    marks = np.zeros_like(old, dtype=np.float32)
+    y, x = np.indices((64, 64))
+    center = (x%8 >= 3) & (x%8 <= 4) & (y%8 >= 3) & (y%8 <= 4)
+    for left, top in CORNERS:
+        region = np.s_[top:top+64, left:left+64]
+        inner = (x//8 if not left else 7-x//8)+(y//8 if not top else 7-y//8) >= 6
+        ink = center & inner & (old[region] > .9)
+        paper = center & inner & (old[region] == 0)
+        if not ink.any() or not paper.any():
+            raise Unusable("Missing marker contrast")
+        marks[region] = (ink/ink.sum() - paper/paper.sum())/4
+    return np.stack([mask(old, new), mask(new, old), marks]).astype(np.float32)
 
 
 def contrasts(image, transform, masks):
@@ -76,13 +89,27 @@ def motion(frames, start, transform, masks, previous, clean, anchor=None):
     scale = np.array([previous[0]-clean[0], clean[1]-previous[1]])
     if scale.min() < 5:
         raise Unusable("Insufficient reference text contrast")
-    normalized = (values-[clean[0], previous[1]])/scale
+    normalized = (values[:, :2]-[clean[0], previous[1]])/scale
     if np.max(np.abs(np.median(normalized[times < 0], axis=0)-[1, 0])) > .3:
         raise Unusable("Incorrect start page or lighting change")
     old, new = normalized.T
     def first(mask):
         indices = np.flatnonzero(mask[:-1] & mask[1:] & (times[:-1] >= 0))
         return float(times[indices[0]]) if len(indices) else None
+    # Preserve the original endpoint. A separate sensitivity measurement
+    # divides out per-frame camera gain using the constant corner targets.
+    if min(previous[2], clean[2], values[:, 2].min()) < 20:
+        raise Unusable("Marker contrast lost during turn")
+    start_ink = previous[:2]/previous[2]
+    end_ink = clean[:2]/clean[2]
+    span = (start_ink-end_ink)*[1, -1]
+    if span.min() <= 0:
+        raise Unusable("Inconsistent marker and text references")
+    corrected = (values[:, :2]/values[:, 2:] - [end_ink[0], start_ink[1]])/span
+    prior, current = corrected.T
     return dict(read_ms=first((abs(old) <= .10) & (new >= .85)),
+                marker_gain=(values[:, 2]/clean[2]).round(4).tolist(),
+                calibrated_trace=np.column_stack([times, corrected]).round(4).tolist(),
+                calibrated_ms=first((abs(prior) <= .10) & (current >= .85)),
                 ink_ms=first(new >= .85), clear_ms=first(abs(old) <= .10),
                 trace=np.column_stack([times, normalized]).round(4).tolist())

@@ -127,6 +127,19 @@ class Registration(unittest.TestCase):
         with self.assertRaises(Unusable):
             motion(frames[:8]+frames[11:], 0, matrix, masks, *refs)
 
+    def test_static_marks_detect_camera_gain_step(self):
+        page, old = self.pages[:2]
+        masks = contrast_masks(old, page)
+        previous, clean = [np.uint8(200-140*p) for p in (old, page)]
+        matrix = np.eye(3)
+        refs = [contrasts(p, matrix, masks) for p in (previous, clean)]
+        frames = [(t, previous if t<120 else 40+clean//2 if t<510 else clean)
+                  for t in range(-90, 1050, 30)]
+        result = motion(frames, 0, matrix, masks, *refs)
+        self.assertEqual(result['read_ms'], 510)
+        self.assertEqual(result['calibrated_ms'], 120)
+        self.assertAlmostEqual(min(result['marker_gain']), .5, delta=.01)
+
     def test_interruption_history(self):
         panel = Pigment()
         old, page = self.pages[3:]
