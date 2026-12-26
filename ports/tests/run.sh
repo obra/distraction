@@ -40,6 +40,10 @@ case "${BOARD:-a4}" in
             ports/tests/glyphs.cc $layout main/generated/railway.cc "$font/plus_font.cc" build-host/codec.o \
             "$sodium/lib/libsodium.a" -o build-host/glyphs-test
         build-host/glyphs-test
+        c++ $flags -O2 $target -I ports/main -I "$sodium/include" -I main -I main/books -I "$font/include" \
+            ports/tests/progressive.cc $layout main/generated/railway.cc "$font/plus_font.cc" build-host/codec.o \
+            "$sodium/lib/libsodium.a" -o build-host/a4-simulator
+        build-host/a4-simulator
         books="$layout ports/main/home.cc ports/main/settings.cc ports/main/newspaper.cc ports/main/books.cc main/books/library.cc" ;;
     x4) target="-DFREEINK_DEVICE_X4=1"; books="ports/main/volume.cc main/generated/reading.cc" ;;
     *) echo "Set BOARD to a4 or x4" >&2; exit 1 ;;

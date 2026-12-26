@@ -1,0 +1,116 @@
+#pragma once
+
+#include "a4_refresh.h"
+
+namespace a4 {
+constexpr unsigned bytes=552*96;
+
+// Each completed preview is a usable page. New edges start black. The
+// second pass only lifts edges that have not already reached middle gray.
+// The first erase and its remainder share the normal white pulse budget.
+struct History {
+    uint8_t *white,*middle,*erasing;
+};
+
+struct Target {
+    const uint8_t *base,*edge;
+};
+
+struct Reading {
+    bool pending=false;
+    bool refining=false;
+    bool confirmed=true;
+    uint32_t since=0;
+
+    bool due(uint32_t now) const {
+        // Give a fresh gesture a chance to preempt refinement, including
+        // its debounce. Keep the two passes inside the 500 ms idle window.
+        return pending && now-since>=80;
+    }
+
+    // Gray3 selector order is hold, gray, black, erase. During a replacement
+    // preview the gray slot finishes a previous erase on still-white paper.
+    std::array<uint8_t,49> waveform(bool gray,unsigned reg) const {
+        uint8_t preview=gray ? 12 : 8;
+        uint8_t rest=gray ? 12 : 4;
+        uint8_t span=refining ? rest : preview;
+        uint8_t first=span,second=0,last=0;
+        if (reg==4) first=0x80|span;
+        if (reg==3 || (reg==2 && refining)) {
+            uint8_t ink=refining && gray ? 6 : span;
+            first=0x40|ink;
+            second=span-ink;
+            if (reg==2 && gray) {
+                second=0x80|5;
+                last=1;
+            }
+        } else if (reg==2) {
+            first=0x80|rest;
+            second=span-rest;
+        }
+        return {1,first,second,last,0,1,1};
+    }
+
+    // White includes partially cleared pixels. The scratch plane distinguishes
+    // them until the rest of their erase runs or new ink covers them.
+    struct Plan {
+        uint32_t high,low,white,middle,erasing;
+    };
+    Plan plan(Target page,History history,unsigned at) const {
+        uint32_t base=word(page.base+at);
+        uint32_t edge=page.edge ? word(page.edge+at) : 0;
+        uint32_t white=base & ~edge;
+        uint32_t held=page.edge ? edge & word(history.middle+at) : 0;
+        uint32_t owed=pending ? white & word(history.erasing+at) : 0;
+        uint32_t black=~(white | edge);
+        if (refining) return {black | owed,(edge & ~held) | owed,white,edge,0};
+        uint32_t erased=white & ~word(history.white+at);
+        return {~(white | held) | erased,erased | owed,white,held,erased};
+    }
+
+    // Send the same selectors in two planes. Recompute the prediction after
+    // BUSY so a failed operation cannot publish a page that never arrived.
+    void drive(auto& bus,Target page,History history,auto refresh) {
+        for (bool low:{false,true}) {
+            bus.cmd(low ? 0x13 : 0x10);
+            auto&& txn=bus.beginTxn();
+            Rows rows;
+            uint8_t line[96];
+            for (int y=551;y>=0;--y) {
+                for (unsigned x=0;x<96;x+=4) {
+                    auto bits=plan(page,history,96*y+x);
+                    std::memcpy(line+x,low ? &bits.low : &bits.high,4);
+                }
+                rows.write(txn,line,96);
+            }
+            std::memset(line,0,96);
+            for (unsigned i=0;i<48;++i) rows.write(txn,line,96);
+            rows.finish(txn);
+        }
+        const uint8_t interval=0;
+        bus.cmdData(0x50,&interval,1);
+        for (unsigned i=0;i<5;++i) {
+            auto record=waveform(page.edge!=nullptr,i);
+            bus.cmdData(0x20+i,record.data(),record.size());
+        }
+        refresh();
+        if (!confirmed) {
+            pending=false;
+            return;
+        }
+        uint32_t remaining=0;
+        for (unsigned at=0;at<bytes;at+=4) {
+            auto bits=plan(page,history,at);
+            remaining|=bits.erasing | (~bits.white & ~bits.middle);
+            std::memcpy(history.white+at,&bits.white,4);
+            if (page.edge) std::memcpy(history.middle+at,&bits.middle,4);
+            std::memcpy(history.erasing+at,&bits.erasing,4);
+        }
+        pending=!refining && remaining;
+    }
+};
+
+// The board owns one panel. Only the foreground display call and its
+// synchronous driver use this state. Key sampling never touches it.
+inline Reading reading;
+}

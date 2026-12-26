@@ -1,0 +1,187 @@
+#include "a4_progressive.h"
+#include "board_input.h"
+#include "layout.h"
+#include <cassert>
+#include <cstdio>
+#include <vector>
+
+namespace {
+using Plane=std::array<uint8_t,a4::bytes>;
+struct Page {
+    Plane base,edge{};
+    Page() { base.fill(255); }
+};
+
+// Record the actual UC8279C transfer. Decode the two data planes in scan
+// order and apply the pulses independently of the firmware's history masks.
+struct Panel {
+    Plane high{},low{};
+    std::array<std::array<uint8_t,49>,5> lut{};
+    uint8_t command=0;
+    unsigned offset=0;
+    void cmd(uint8_t c) {
+        assert(c==0x10 || c==0x13);
+        if (command) assert(offset==600*96);
+        command=c;
+        offset=0;
+    }
+    void cmdData(uint8_t c,const uint8_t* data,size_t n) {
+        if (c==0x50) { assert(n==1 && !data[0]); return; }
+        assert(c>=0x20 && c<=0x24 && n==49);
+        std::copy_n(data,n,lut[c-0x20].begin());
+    }
+    Panel& beginTxn() { return *this; }
+    void writeBytes(const uint8_t* data,size_t n) {
+        assert(n<=4092 && offset+n<=600*96);
+        for (size_t i=0;i<n;++i,++offset) {
+            if (offset>=a4::bytes) assert(data[i]==0);
+            else (command==0x10 ? high : low)[(551-offset/96)*96+offset%96]=data[i];
+        }
+    }
+};
+
+struct Pulse {
+    unsigned black=0,white=0;
+    bool operator==(const Pulse&) const = default;
+};
+
+struct Simulation {
+    Panel bus;
+    Plane white,middle{},owed{};
+    a4::Reading reader;
+    enum Pixel { White, Erasing, Ink, Gray };
+    std::vector<Pixel> glass=std::vector<Pixel>(8*a4::bytes,White);
+    unsigned previews=0,finished=0,carried=0,replaced=0,held=0;
+    bool gray;
+    explicit Simulation(bool smooth):gray(smooth) { white.fill(255); }
+
+    void send(const Page& target,bool finish,bool success=true) {
+        if (finish) assert(reader.pending);
+        reader.refining=finish;
+        auto before=white,edges=middle,debt=owed;
+        reader.drive(bus,{target.base.data(),gray ? target.edge.data() : nullptr},
+                     {white.data(),gray ? middle.data() : nullptr,owed.data()},[&] {
+            assert(bus.offset==600*96);
+            assert(white==before && middle==edges && owed==debt);
+            reader.confirmed=success;
+        });
+        reader.refining=false;
+        if (!success) {
+            assert(!reader.pending && white==before && middle==edges && owed==debt);
+            return;
+        }
+        finish ? ++finished : ++previews;
+        unsigned first=gray ? 12 : 8;
+        unsigned rest=gray ? 12 : 4;
+        Pulse action[4]{};
+        for (int i=0;i<5;++i) {
+            auto& lut=bus.lut[i];
+            assert(lut[0]==1 && lut[5]==1 && lut[6]==1);
+            for (unsigned n=7;n<lut.size();++n) assert(lut[n]==0);
+            unsigned frames=0;
+            for (int n=1;n<=4;++n) {
+                unsigned tone=lut[n]>>6,count=lut[n]&63;
+                frames+=count;
+                assert(tone<3 && (i || !tone));
+                if (tone==1) {
+                    assert(!action[i-1].white);
+                    action[i-1].black+=count;
+                }
+                if (tone==2) action[i-1].white+=count;
+            }
+            assert(frames==(finish ? rest : first));
+        }
+        bool unfinished=false;
+        for (unsigned i=0;i<glass.size();++i) {
+            unsigned pos=i/8,bit=1<<(i%8);
+            unsigned selector=2*bool(bus.high[pos]&bit)+bool(bus.low[pos]&bit);
+            auto& pixel=glass[i];
+            bool edge=gray && (target.edge[pos]&bit);
+            bool paper=!edge && (target.base[pos]&bit);
+            Pulse expected;
+            if (paper) {
+                if (pixel==Erasing) {
+                    expected.white=rest;
+                    pixel=White;
+                    if (!finish) ++carried;
+                } else if (pixel!=White) {
+                    assert(!finish);
+                    expected.white=first;
+                    pixel=Erasing;
+                }
+            } else if (edge && pixel==Gray) {
+                ++held;
+            } else if (finish) {
+                assert(pixel==Ink);
+                expected.black=gray ? 6 : rest;
+                if (edge) {
+                    expected.white=5;
+                    pixel=Gray;
+                }
+            } else {
+                if (pixel==Erasing) ++replaced;
+                expected.black=first;
+                pixel=Ink;
+            }
+            assert(action[selector]==expected);
+            assert(bool(white[pos]&bit)==(pixel==Erasing || pixel==White));
+            assert(bool(owed[pos]&bit)==(pixel==Erasing));
+            assert(bool(middle[pos]&bit)==(pixel==Gray));
+            if (finish) assert(pixel==(paper ? White : edge ? Gray : Ink));
+            if (pixel==Erasing || pixel==Ink) unfinished=true;
+        }
+        assert(reader.pending==(!finish && unfinished));
+    }
+};
+
+std::vector<Page> pages(bool gray) {
+    books::Publication book;
+    assert(book.open(":railway"));
+    std::vector<Page> samples;
+    books::Layout layout;
+    for (unsigned i=0;i<book.spine.size() && samples.size()<10;++i) {
+        auto chapter=book.chapter(i);
+        layout.compose(chapter,books::Format{.smooth=gray},i,&book);
+        for (unsigned j=0;j<layout.pages.size();++j) {
+            auto sheet=layout.render(book,chapter,j);
+            assert(sheet && sheet->ink.size()==a4::bytes);
+            auto& page=samples.emplace_back();
+            pocketboard::rotateMask(page.base.data(),sheet->ink.data(),0,0,768,true);
+            if (gray && !sheet->gray.empty())
+                pocketboard::rotateMask(page.edge.data(),sheet->gray.data(),0,0,768);
+        }
+    }
+    assert(samples.size()>=4);
+    return samples;
+}
+}
+
+int main() {
+    for (bool gray:{false,true}) {
+        auto samples=pages(gray);
+        Simulation sim(gray);
+        for (unsigned i=0;i<360;++i) {
+            auto at=i%(2*samples.size());
+            auto& page=samples[at<samples.size() ? at : 2*samples.size()-1-at];
+            sim.send(page,false);
+            sim.reader.since=UINT32_MAX-39;
+            assert(!sim.reader.due(39) && sim.reader.due(40));
+            if (i<120 || (i>=240 && i%3==2)) {
+                sim.send(page,true);
+                assert(!sim.reader.due(999));
+            }
+        }
+        assert(sim.carried && sim.replaced && (!gray || sim.held));
+        // An all-white turn can owe a final erase even without foreground ink.
+        Page blank;
+        sim.send(blank,false);
+        assert(sim.reader.pending);
+        sim.send(blank,false);
+        assert(!sim.reader.pending);
+        sim.send(samples[1],false);
+        sim.send(samples[1],true,false);
+        sim.send(samples[0],false,false);
+        printf("%s: %zu source pages, %u previews, %u refinements, %u carried erases, %u overwritten erases, %u retained edges\n",
+               gray ? "Gray3" : "Mono",samples.size(),sim.previews,sim.finished,sim.carried,sim.replaced,sim.held);
+    }
+}
