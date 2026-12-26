@@ -194,3 +194,69 @@ Averaging across entire stripes missed narrow ghosts. The two columns
 at old paper-to-gray boundaries were 3.13 points darker than the nearby
 interiors in the initial 16-frame test, and 2.42 and 3.56 points darker
 on its repeats. These values use the saved display-only photographs.
+
+## Giving one extra white pulse to an old boundary
+
+Diagnostic `c1fd61024786` compared two ways to remove the narrow line.
+When the new gray covers a previous boundary between white and gray,
+select one side for four frames of white during refinement. The other
+side still gets three. Keep the 16 black frames on repeated gray,
+18 on new ink, and four frames of white for gray over black. A preview
+with an outstanding erase needs the spare selector to finish the erase.
+
+The first boot tested no border correction, gray side and paper side in
+that order, then reversed the order. Values are percentage points of
+the black-to-white range, using the measurements before PNG clipping.
+
+| Side receiving extra white | Gray spread | Dark line above adjacent interiors |
+| --- | --- | --- |
+| Neither | 0.64 and 1.50 | 1.91 and 1.23 |
+| Gray | 0.67 and 0.74 | 0.05 and 0.25 |
+| Paper | 1.99 and 1.60 | 0.53 and 0.43 |
+| Ordinary Gray3 | 15.35 | 2.01 |
+
+Gray-side correction also gave the smaller absolute tone errors. The
+three gray targets were 2.05 to 2.72 points light in one run and 0.17
+to 0.91 points light in the other. In the interrupted test the spread
+was 2.33, the line was 1.34 and the gray targets were 3.54 to 5.87
+points dark. The physical response to an interrupted preview differs
+from that of a settled gray. Keep the interruption result separate.
+
+## Repeat measurements with the gray-side correction
+
+Across both boots of `c1fd61024786`, the ordinary gray spread on a
+settled source was 16.64 points (median of three). With gray-side
+correction it was 0.74 points (four). The extra density of the narrow
+line fell from 2.01 to 0.17 points. In the three interrupted tests,
+median spread was 1.69 and narrow-line density 1.01. Faint variations
+remain. These tests use a single panel and one orientation of the bars.
+
+| Condition | n | First ink | Readable | Readable using marks |
+| --- | --- | --- | --- | --- |
+| Warm ordinary | 6 | 173 ms | 269 ms | 273 ms |
+| Warm prepared | 5 | 48 ms | 126 ms | 126 ms |
+| Idle ordinary | 5 | 222 ms | 323 ms | 342 ms |
+| Idle prepared and woken | 6 | 61 ms | 165 ms | 182 ms |
+| Ninth ordinary | 2 | 225 ms | 292 ms | 309 ms |
+| Ninth prepared and woken | 1 | 60 ms | 127 ms | 127 ms |
+
+These are medians of all retained samples on the two boots. One of
+the six prepared idle turns never reached the original reading threshold
+in the recording. It ranks later than the five completed turns for the
+median. Its mark-referenced crossing was 338 ms. The ninth-turn result
+has too few repetitions to establish a gain. The camera rejected five
+additional comparisons across these boots.
+
+Warm readable latency fell about 53%. The fastest warm trial reached
+new ink contrast at 68 ms, but the previous lettering took 102 ms to
+clear. For each warm prepared trial, take the first camera sample at
+or after 67 ms, a quarter of ordinary time. Across those five samples,
+median time was 81 ms, with 20% old and 76% new lettering. Both miss the
+10% and 85% criteria. At idle the gain was about 49% from the final
+command with wake already complete. Preparation cost 136 ms before a
+prediction hit, and wake took 51 ms plus 100 ms of simulated contact.
+
+The test drove the panel at normal power and clock settings throughout.
+Splitting off a visible early pulse would start the perceived turn before
+the request. The measurements do not support the 75% readability goal.
+The normal reader and the scheduled full refresh have not been changed.
