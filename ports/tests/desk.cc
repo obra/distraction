@@ -261,9 +261,16 @@ static void checkLongPaper() {
     assert(newspaper.page==0);
     auto first=pixels;
     auto standardPages=newspaper.layout.pages.size();
+    newspaper.prepare();
+    auto adjacent=newspaper.prepared;
+    assert(adjacent && newspaper.turn(true));
+    assert(newspaper.sheet(books::editionDefaults())==adjacent);
+    assert(newspaper.turn(false));
+    newspaper.prepare();
+    assert(newspaper.prepared);
     clear();
     newspaper.draw({552,768},issue,books::editionDefaults(),false,true);
-    assert(newspaper.layout.pages.size()<standardPages);
+    assert(newspaper.layout.pages.size()<standardPages && !newspaper.prepared);
     auto& lines=newspaper.layout.pages.front().lines;
     assert(lines.front().y<66 && lines.back().y>686);
     draw();

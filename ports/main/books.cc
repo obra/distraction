@@ -10,6 +10,8 @@ using books::Op;
 void Desk::prepareTurn(bool textOnly) {
     if (view==View::Books && !menu && bookView.mode==Mode::Reading && dragging==Edge::Off)
         book.prepare(textOnly);
+    if (view==View::Edition && reading() && dragging==Edge::Off)
+        newspaper.prepare();
 }
 
 void Desk::bookmark() {

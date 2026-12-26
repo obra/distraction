@@ -283,14 +283,30 @@ bool Newspaper::turn(bool next) {
     return true;
 }
 
+void Newspaper::prepare() {
+    // Only typeset within the current block. Never start a network or
+    // card request from the panel's refresh hook.
+    if (page+1>=layout.pages.size() || (prepared && preparedPage==page+1)) return;
+    prepared.reset();
+    try {
+        books::Publication book;
+        preparedPage=page+1;
+        prepared=layout.render(book,chapter,preparedPage);
+    } catch (const std::bad_alloc&) {
+        // Lookahead is optional. The current page remains usable.
+    }
+}
+
 std::shared_ptr<books::Sheet> Newspaper::sheet(const books::Format& type) {
     if (layout.pages.empty() || format!=type) {
+        prepared.reset();
         format=type;
         layout.compose(chapter,format,anchor.section,nullptr,{},anchor.section ? 0 : imageHeight);
         if (layout.pages.empty()) return {};
         page=layout.pageAt(anchor);
         if (anchor.block==SIZE_MAX) anchor=layout.pages[page].start;
     }
+    if (prepared && preparedPage==page) return std::move(prepared);
     books::Publication book;
     return layout.render(book,chapter,page);
 }

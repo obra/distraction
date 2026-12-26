@@ -24,6 +24,9 @@ struct Newspaper {
     size_t section = 0, page = 0;
     int imageHeight = 0;
     std::vector<size_t> parts;
+    std::shared_ptr<books::Sheet> prepared;
+    size_t preparedPage = 0;
+    void prepare();
     bool turn(bool next);
     std::shared_ptr<books::Sheet> sheet(const books::Format& type);
 
