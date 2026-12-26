@@ -32,6 +32,7 @@ struct Home {
     const Reading* reading;
     std::string status;
     std::string notice{};
+    bool readOnly=false;
 
     // The target is emitted with its row so an unavailable app never leaves
     // an active area behind, even when the remaining rows fill a taller panel.
@@ -90,7 +91,11 @@ struct Home {
             target(to,end ? w/2 : 0,last,w/2,h-last);
         };
         utility(Destination::Settings,"Settings",false);
-        if (book) utility(Destination::Receive,"Receive files",true);
+        if (readOnly) {
+            const std::string name="Read-only";
+            int size=plus_font::MeasureText(label,name.data(),name.size()).width;
+            text(label,w-g-size,h-3*g/2,name,size);
+        } else if (book) utility(Destination::Receive,"Receive files",true);
         else utility(Destination::Sleep,"Sleep now",true);
     }
 };

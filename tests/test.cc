@@ -239,6 +239,11 @@ static void setupOnThePanel() {
     assert(atHome(98,1152)==Action::Settings);
     assert(atHome(510,1152)==Action::Book);
     assert(atHome(160,33)==Action::None);
+    state.readOnly=true;
+    draw();
+    assert(atHome(510,1152)==Action::None);
+    state.readOnly=false;
+    draw();
     assert(screen.touch(510,1152,request)==Action::Book);
     shelf->mode=books::Mode::Receive;
     draw();

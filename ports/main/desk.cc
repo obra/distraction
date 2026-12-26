@@ -261,13 +261,7 @@ void Desk::type() {
         if (op==Op::Read) screen.button(hit,true);
         else if (op==Op::Page) screen.text(Serif(textSize,true),b.x,b.y+b.h/2+10,name,b.w,true);
         else if (op==Op::Weight || op==Op::Smooth) {
-            int x=b.x+9,y=b.y+b.h/2-10;
-            screen.fill(x,y,21,2);
-            screen.fill(x,y+19,21,2);
-            screen.fill(x,y,2,21);
-            screen.fill(x+19,y,2,21);
-            if (selected) screen.fill(x+5,y+5,11,11);
-            screen.text(Sans(labelSize,true),x+36,y+19,name,b.w-50);
+            nav::toggle(screen,b.x+9,b.y+b.h/2,b.w-18,name,selected);
         } else {
             int width=op==Op::Fonts ? hit.w-26 : hit.w;
             screen.choice({hit.x,hit.y,width,hit.h,name},selected);

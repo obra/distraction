@@ -19,7 +19,7 @@ std::string connection(Stage stage) {
 void Desk::home() {
     auto issue=edition ? edition->view() : nullptr;
     auto state=reader.view();
-    Home page{&recentBook,issue.get(),state.get(),connection(network.stage),note};
+    Home page{&recentBook,issue.get(),state.get(),connection(network.stage),note,wire.readOnly()};
     homeHits.clear();
     page.render([&](auto& face,int x,int y,const auto& label,int w){ screen.text(face,x,y,label,w); },
                 screen,

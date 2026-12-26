@@ -54,6 +54,19 @@ inline void choice(auto& panel, int x, int y, int w, int h, const std::string& l
     panel.fill(x+(w-span)/2,y+h-(compact ? 9 : 12),span,compact ? 4 : 5);
 }
 
+// A check box is a single on/off setting. Underlines mark one selection
+// within a group of alternatives. Tapping the label toggles the box too.
+inline void toggle(auto& panel, int x, int center, int width, const std::string& name, bool on) {
+    constexpr int size = books::sizes[3];
+    int top = center-size/2;
+    panel.fill(x,top,size,2);
+    panel.fill(x,top+size-2,size,2);
+    panel.fill(x,top,2,size);
+    panel.fill(x+size-2,top,2,size);
+    if (on) panel.fill(x+5,top+5,size-10,size-10);
+    panel.text(Sans(size,true),x+size+15,center+size/3+1,name,width-size-15);
+}
+
 inline void menu(auto& panel) {
     for (int i=-1;i<=1;++i) panel.fill((menuLeft+width)/2-18,bar/2-2+i*11,36,4);
 }

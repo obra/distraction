@@ -140,6 +140,9 @@ void deviceSettings(const plus_font::Font& font) {
     draw();
     for (const auto& button:screen.controls())
         assert(button.action!=Action::Hubs && button.action!=Action::Network && button.action!=Action::Taildrop);
+    for (const auto& button:screen.controls())
+        assert(button.action!=Action::Standby && button.action!=Action::CleanScreen &&
+               button.action!=Action::CrossPoint && button.action!=Action::Feedback);
     state.readOnly=false;
     auto adjust = [&](Action channel, int x) {
         draw();
@@ -159,8 +162,10 @@ void deviceSettings(const plus_font::Font& font) {
     adjust(Action::Warmth,402);
     adjust(Action::Warmth,600);
     tap(Action::Timeout, "10");
-    tap(Action::Feedback);
-    tap(Action::Taildrop);
+    draw();
+    assert(screen.touch(95,735,profile)==Action::Feedback);
+    draw();
+    assert(screen.touch(404,735,profile)==Action::Taildrop);
     auto on = pixels;
     state.taildrop = false;
     draw();

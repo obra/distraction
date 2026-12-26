@@ -482,7 +482,7 @@ void home(Panel& p, const Snapshot& state) {
         book.title = "Received   /   "+state.incoming->file;
     std::string status = state.tailnet.stage == Stage::Online ? "Online" : "Offline";
     if (state.battery >= 0) status += "   "+std::to_string(state.battery)+"%";
-    Home page{state.books ? &book : nullptr,state.issue.get(),state.reading.get(),status};
+    Home page{state.books ? &book : nullptr,state.issue.get(),state.reading.get(),status,{},state.readOnly};
     page.render([&](auto& face,int x,int y,const auto& text,int w){ p.type(face,x,y,text,w); },
                 p,
                 [&](Destination to,int x,int y,int w,int h) {
@@ -1208,14 +1208,12 @@ void lightControl(Panel& panel, Action action, const char* title, int value, int
 
 void settingsPage(Panel& panel, const Snapshot& state, DeviceSettings settings, DisplaySettings display, bool failed) {
     panel.type(Bold(),180,53,"Settings",324,true);
-    auto toggle = [&](int x, const char* name, bool enabled, Action action) {
-        panel.type(Book(),x,134,name,209);
-        setting(panel,action,enabled ? "On" : "Off",x+207,82,92,{},enabled);
-        panel.controls.back().x = x;
-        panel.controls.back().width = 299;
+    auto toggle = [&](int x, int y, const char* name, bool enabled, Action action) {
+        nav::toggle(panel,x,y+39,299,name,enabled);
+        panel.controls.push_back({x,y,299,78,action,{}});
     };
-    toggle(36,"Immersive",state.immersive,Action::Immersive);
-    toggle(349,"Night mode",display.night,Action::NightMode);
+    toggle(36,82,"Immersive",state.immersive,Action::Immersive);
+    toggle(349,82,"Night mode",display.night,Action::NightMode);
     panel.fill(36, 162, 612, 2);
     lightControl(panel, Action::Brightness, "Brightness", settings.brightness, 202);
     lightControl(panel, Action::Warmth, "Warmth", settings.warmth, 333);
@@ -1237,11 +1235,14 @@ void settingsPage(Panel& panel, const Snapshot& state, DeviceSettings settings, 
         x += 123;
     }
     panel.fill(36, 688, 612, 1);
-    panel.type(Book(), 36, 748, "Vibration", 175);
-    setting(panel, Action::Feedback, settings.feedback ? "On" : "Off", 212, 697, 98, {}, settings.feedback);
-    panel.type(Book(), 359, 748, "Taildrop", 175);
-    if (state.readOnly) panel.type(Label(),533,748,"Device",115,true);
-    else setting(panel, Action::Taildrop, state.taildrop ? "On" : "Off", 550, 697, 98, {}, state.taildrop);
+    if (state.readOnly) {
+        panel.type(Bold(),36,771,"Mac connection");
+        panel.type(Label(),36,833,"Edition and Evener are read-only.");
+        panel.type(Label(),36,884,"Settings last until you close this window.");
+        return;
+    }
+    toggle(36,697,"Vibration",settings.feedback,Action::Feedback);
+    toggle(349,697,"Taildrop",state.taildrop,Action::Taildrop);
     auto row = [&](Action what, int y, const char* title, const std::string& detail) {
         panel.fill(36, y, 612, 1);
         panel.type(Book(), 36, y+58, title, 264);
@@ -1249,15 +1250,8 @@ void settingsPage(Panel& panel, const Snapshot& state, DeviceSettings settings, 
         nav::chevron(panel,627,y+47,true);
         panel.controls.push_back({24,y,636,94,what,{}});
     };
-    if (state.readOnly) {
-        panel.fill(36,787,612,1);
-        panel.type(Book(),36,845,"Mac connection");
-        panel.type(Label(),36,899,"Edition and Evener are read-only.");
-        panel.type(Label(),36,943,"Settings last until you close this window.");
-    } else {
-        row(Action::Network, 787, "Network", state.wifi.connected ? pocket::WifiSsidLabel(state.wifi.ssid) : "Offline");
-        row(Action::Hubs, 881, "Evener Hubs", state.reading && state.reading->paired ? state.reading->address : "Pair a Hub");
-    }
+    row(Action::Network, 787, "Network", state.wifi.connected ? pocket::WifiSsidLabel(state.wifi.ssid) : "Offline");
+    row(Action::Hubs, 881, "Evener Hubs", state.reading && state.reading->paired ? state.reading->address : "Pair a Hub");
     panel.fill(36, 975, 612, 1);
     if (failed || state.storageError)
         panel.type(Label(), 36, 1030, "Could not apply or save settings.", 612, true);

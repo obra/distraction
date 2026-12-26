@@ -81,13 +81,14 @@ bool Desk::checkLive() {
     };
     draw();
     press({Key::Tap,100,719}); // Settings
+    press({Key::Tap,120,614}); // Restart and Sleep need hardware.
+    if (view!=View::Settings || input({Key::Tap,440,715})) return false;
     press({Key::Tap,122,507}); // Mac connection
     if (view!=View::Network || items.size()!=1) return false;
     press({Key::Tap,88,31});
     press({Key::Back});
     press({Key::Tap,408,719}); // Receive files
-    if (view!=View::Files || receiverRequested) return false;
-    press({Key::Back});
+    if (receiverRequested) return false;
     if (view!=View::Home) return false;
     press({Key::Tap,140,510});
     if (!wait([&]{return !reader.view()->sessions.empty() || !reader.view()->problem.empty();}) ||

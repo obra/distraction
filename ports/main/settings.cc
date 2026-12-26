@@ -78,21 +78,19 @@ void Desk::settings() {
         nav::chevron(screen,505,y+49,true);
     };
     row(367,"Reading controls",immersive ? "Immersive" : "Standard");
-    row(466,"Network",connection(network.stage));
+    row(466,wire.readOnly() ? "Mac connection" : "Network",connection(network.stage));
 #ifdef EEGO_A4_TRIAL
-    row(565,"Open CrossPoint","");
+    if (!wire.readOnly()) row(565,"Open CrossPoint","");
 #endif
     screen.fill(18,663,516,2);
     if (!note.empty()) screen.text(Sans(labelSize),18,730,note,516,true);
-    else {
-        screen.button({374,673,166,84,"Sleep"},false);
-    }
+    else if (wire.readOnly()) screen.text(Sans(labelSize),18,730,"Changes last until you close this window.",516,true);
+    else screen.button({374,673,166,84,"Sleep"},false);
 }
 
 void Desk::readingControls() {
     nav::heading(screen,"Settings","Reading controls");
-    screen.text(Serif(textSize),28,139,"Immersive reading",350);
-    screen.choice({391,91,134,69,immersive ? "On" : "Off"},immersive);
+    nav::toggle(screen,28,128,496,"Immersive reading",immersive);
     screen.text(Sans(labelSize),28,184,"Tap the page to show controls.",496);
     screen.fill(20,218,512,1);
     for (int i=0;i<2;++i) {
@@ -108,9 +106,7 @@ void Desk::readingControls() {
         screen.choice({18+i*103,576,103,70,std::to_string(intervals[i])},intervals[i]==interval);
     screen.fill(18,674,516,2);
     if (!note.empty()) screen.text(Sans(labelSize),18,730,note,516,true);
-    else {
-        screen.button({285,681,250,84,"Clear screen"},false);
-    }
+    else if (!wire.readOnly()) screen.button({285,681,250,84,"Clear screen"},false);
 }
 
 bool Desk::settingInput(Input tap) {
@@ -132,7 +128,7 @@ bool Desk::settingInput(Input tap) {
         } else if (y>=570 && y<655) {
             int value=intervals[std::clamp((x-18)/103,0,4)];
             if (store("refresh",value)) interval=value;
-        } else if (y>=674 && x>=285) clean=true;
+        } else if (!wire.readOnly() && y>=674 && x>=285) clean=true;
         else return false;
         return true;
     }
@@ -148,9 +144,9 @@ bool Desk::settingInput(Input tap) {
     } else if (y>=367 && y<466) show(View::Reading);
     else if (y>=466 && y<565) show(View::Network);
 #ifdef EEGO_A4_TRIAL
-    else if (y>=565 && y<663) show(View::Restart);
+    else if (!wire.readOnly() && y>=565 && y<663) show(View::Restart);
 #endif
-    else if (y>=663 && x>=360) sleep();
+    else if (!wire.readOnly() && y>=663 && x>=360) sleep();
     else return false;
     return true;
 }
