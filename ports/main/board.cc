@@ -391,8 +391,8 @@ void present(bool full,int interval,void (*prepare)(void*),void* context,[[maybe
 #if FREEINK_DEVICE_EEGO_A4
     // Only consecutive reading pages with the same plane encoding can
     // share the short transition. Keep every cleanup and menu on the SDK path.
-    static bool lastReading=false, lastGray=false;
-    bool turn=reading && lastReading && lastGray==grayPage && !full;
+    static bool lastReading=false;
+    bool turn=reading && lastReading && !full && grayPage==panel.canUpdateGrayscaleWindow();
     panel.setReaderRefresh(turn);
     if (grayPage && panel.displayGrayscaleBase(freeink::GrayscaleMode::Overlay,mode,false)) {
         panel.copyGrayscaleBuffers(grayPlanes,grayPlanes+frameSize);
@@ -405,7 +405,6 @@ void present(bool full,int interval,void (*prepare)(void*),void* context,[[maybe
     }
     panel.setReaderRefresh(false);
     lastReading=reading;
-    lastGray=grayPage;
 #else
     panel.displayBuffer(mode,true);
 #endif
