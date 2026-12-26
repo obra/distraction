@@ -49,7 +49,12 @@ void pocketboard::pagePixels(const uint8_t* base,const uint8_t* mask,int first,i
     }
 }
 #endif
-void pocketboard::clear() { std::fill(pixels.begin(),pixels.end(),0); }
+void pocketboard::clear() {
+    std::fill(pixels.begin(),pixels.end(),0);
+#if FREEINK_DEVICE_EEGO_A4
+    overlay.clear();
+#endif
+}
 static int brightness, warmth;
 void pocketboard::light(int value,int temperature) { brightness=value; warmth=temperature; }
 static bool expectSleep=false;
@@ -896,6 +901,15 @@ static void exerciseBooks() {
 int main(int argc,char** argv) {
     renderFolder=std::filesystem::absolute(argv[0]).parent_path();
     assert(sodium_init()>=0);
+#ifdef A4_SIMULATOR
+    if (argc==2 && (std::string(argv[1])=="--window" || std::string(argv[1])=="--check")) {
+        extern int simulateA4(bool,const std::vector<uint8_t>&,const std::vector<uint8_t>&,const bool&,const int&);
+        width=552;
+        pixels.assign(width*768/8,0);
+        expectSleep=true;
+        return simulateA4(std::string(argv[1])=="--check",pixels,overlay,expectSleep,restarts);
+    }
+#endif
     if (argc==3) { exercisePaper(std::stoi(argv[1]),argv[2]); return 0; }
     if (argc==2) { exerciseHub(std::stoi(argv[1])); return 0; }
 #if FREEINK_DEVICE_EEGO_A4

@@ -44,10 +44,18 @@ case "${BOARD:-a4}" in
     x4) target="-DFREEINK_DEVICE_X4=1"; books="ports/main/volume.cc main/generated/reading.cc" ;;
     *) echo "Set BOARD to a4 or x4" >&2; exit 1 ;;
 esac
+program=build-host/desk-test
+if [ "${1:-}" = simulator ]; then
+    [ "${BOARD:-a4}" = a4 ] || exit 1
+    program=build-host/a4-simulator
+    flags="$flags -DA4_SIMULATOR $(sdl2-config --cflags)"
+    set -- ports/tests/interactive.cc $(sdl2-config --libs)
+fi
 c++ $flags $target "-DPOCKETLINK_DEVICE_NAME=\"distraction-${BOARD:-a4}\"" -DEDITION_HOST='"100.64.0.8"' -DEDITION_SITE='"edition.example"' -I main -I main/books -I ports/main -I tools -I vendor/qr/c -I "$font/include" -I "$wifi" -I "$json" -I "$sodium/include" -I vendor/md4c/src \
   ports/tests/desk.cc ports/main/folio.cc ports/main/desk.cc main/generated/railway.cc $books \
   "$font/plus_font.cc" main/reader.cc main/pairing.cc main/wire.cc main/edition.cc main/archive.cc main/edition_sync.cc main/markdown.cc tools/draft.cc \
-  build-host/folio-json.o build-host/folio-md.o build-host/folio-qr.o build-host/codec.o "$sodium/lib/libsodium.a" -o build-host/desk-test
+  build-host/folio-json.o build-host/folio-md.o build-host/folio-qr.o build-host/codec.o "$sodium/lib/libsodium.a" "$@" -o "$program"
+if [ "$program" = build-host/a4-simulator ]; then exit 0; fi
 build-host/desk-test
 if [ -n "${EDITION_SOURCE:-}" ]; then sh tests/edition.sh "$EDITION_SOURCE" Portable; fi
 if [ -n "${EVENER_SOURCE:-}" ]; then bash tests/disposable.sh desk-test; fi

@@ -1,0 +1,175 @@
+#include "archive.h"
+#include "board_input.h"
+#include "desk.h"
+#include <SDL.h>
+#include <cstdlib>
+#include <unistd.h>
+#include <filesystem>
+#include <iostream>
+
+using namespace folio;
+using namespace pocketboard;
+
+namespace {
+constexpr int w=552,h=768;
+
+bool seed(const std::string& root);
+int run(Desk& app,bool check,const std::vector<uint8_t>& ink,const std::vector<uint8_t>& gray,
+        const bool& awake,const int& restarts);
+
+bool checkWindow(Desk& app,auto& step,const std::vector<uint8_t>& ink) {
+    auto tap=[&](int x,int y) {
+        SDL_Event event{};
+        event.button.button=SDL_BUTTON_LEFT;
+        event.button.x=x;
+        event.button.y=y;
+        event.type=SDL_MOUSEBUTTONDOWN;
+        step(event);
+        event.type=SDL_MOUSEBUTTONUP;
+        step(event);
+    };
+    auto wait=[&](auto ready) {
+        auto end=SDL_GetTicks64()+4000;
+        while (!ready() && SDL_GetTicks64()<end) {
+            step(SDL_Event{});
+            SDL_Delay(1);
+        }
+        return ready();
+    };
+    auto home=ink;
+    tap(140,340);
+    if (!wait([&]{return app.reading() && home!=ink;})) return false;
+    auto paper=ink;
+    SDL_Event event{};
+    event.type=SDL_KEYDOWN;
+    event.key.keysym.sym=SDLK_DOWN;
+    step(event);
+    if (!wait([&]{return ink!=paper;})) return false;
+    event.key.keysym.sym=SDLK_UP;
+    step(event);
+    if (!wait([&]{return ink==paper;})) return false;
+    event.key.keysym.sym=SDLK_ESCAPE;
+    step(event);
+    if (!wait([&]{return ink==home;})) return false;
+    tap(140,170);
+    tap(120,120);
+    if (!app.reading()) return false;
+    auto first=ink;
+    tap(475,400);
+    return app.reading() && first!=ink;
+}
+}
+
+int simulateA4(bool check,const std::vector<uint8_t>& ink,const std::vector<uint8_t>& gray,
+               const bool& awake,const int& restarts) {
+    char root[]="/tmp/distraction-a4.XXXXXX";
+    if (!mkdtemp(root)) return 1;
+    int result=1;
+    if (seed(root)) {
+        Desk app({w,h},root);
+        result=run(app,check,ink,gray,awake,restarts);
+    }
+    std::filesystem::remove_all(root);
+    return result;
+}
+
+namespace {
+// Keep the sample entirely on the simulated card. The reader can mark
+// stories read without a server, a real credential or a network route.
+bool seed(const std::string& root) {
+    evener::Archive archive;
+    evener::Hub server{EDITION_HOST,8080,"offline-demo"};
+    if (!archive.mount(root,server,16) || !archive.identify("harbor","morning")) return false;
+    const char* titles[]={"The first ferry returns","A new path along the marsh","The lighthouse log goes online"};
+    const char* articles[]={
+        "The deck was still wet from the fog when the first bicycle rolled aboard. At the rail, a dozen commuters watched the old station clock climb toward seven.\n\nThe harbor has waited six months for this crossing. The replacement pier can rise with the tide, so wheelchairs and bicycles can board at either end of the day.",
+        "The boardwalk begins at the end of the old freight line. Look down through the gaps and you can see small crabs at the roots of the reeds.\n\nAt high tide, walkers share the last hundred yards with the herons. The final stretch is open from dawn until dusk.",
+        "A keeper recorded the color of the water every morning for thirty years. Now the island library has put the handwritten ledgers online.\n\nTwo volunteers spent a winter photographing each page beside a ruler and a color chart. The original volumes remain available by appointment."};
+    archive.feeds.push_back({"1","The Harbor Light","Local",3});
+    for (int i=0;i<3;++i) {
+        evener::Post post;
+        post.id=std::to_string(i+1);
+        post.feed="1";
+        post.version="local-"+post.id;
+        post.title=titles[i];
+        post.saved=i==2;
+        std::string text=articles[i];
+        post.bytes=text.size();
+        if (!archive.append(post,0,text)) return false;
+    }
+    if (!archive.commit() || !archive.updatePaper(R"({
+        "library_id":"harbor","generation":"morning","date":"Morning edition","sections":[
+        {"kind":"lead","title":"Back across the bay","text":"The first ferry left at seven this morning. For the first time in six months, the shortest route to the island is over water.\n\nOn the mainland, a new boardwalk follows the old freight line into the marsh. And at the library, a keeper’s notebooks reveal a changing coast."},
+        {"kind":"topic","topic_id":8,"title":"Along the coast","count":3,"unread_count":3,"text":"The crossing is back, the marsh trail is open, and three decades of lighthouse records are available to readers."},
+        {"kind":"story","title":"The first ferry returns","topic":"Along the coast","text":"The island ferry now runs every half hour.","sources":[1],"credits":[{"outlet":"The Harbor Light","title":"The first ferry returns"}]}]})")) return false;
+    if (!archive.topic(1,8,R"({"library_id":"harbor","generation":"morning","topic_id":8,"sections":[
+        {"kind":"story","title":"New ways to reach the water","text":"Two projects opened this week. The island ferry has a new floating pier, and the old freight line has become a walking trail.","sources":[1,2],"credits":[{"outlet":"The Harbor Light","title":"The first ferry returns"},{"outlet":"The Harbor Light","title":"A new path along the marsh"}]},
+        {"kind":"article","title":"The lighthouse log goes online","text":"A keeper’s notes on the color of the sea.","sources":[3],"credits":[{"outlet":"The Harbor Light","title":"The lighthouse log goes online"}]}]})")) return false;
+    return save("edition",server.stored()) && save("budget","16");
+}
+
+Input key(SDL_Keycode code) {
+    switch (code) {
+    case SDLK_UP: case SDLK_PAGEUP: return {Key::Up};
+    case SDLK_DOWN: case SDLK_PAGEDOWN: return {Key::Down};
+    case SDLK_LEFT: return {Key::Left};
+    case SDLK_RIGHT: return {Key::Right};
+    case SDLK_SPACE: case SDLK_RETURN: return {Key::Confirm};
+    case SDLK_ESCAPE: case SDLK_BACKSPACE: return {Key::Back};
+    default: return {};
+    }
+}
+
+Input eventInput(Contact& touch,const SDL_Event& e) {
+    if (e.type==SDL_KEYDOWN) return key(e.key.keysym.sym);
+    if (e.type==SDL_MOUSEBUTTONDOWN && e.button.button==SDL_BUTTON_RIGHT) return {Key::Back};
+    if (e.type==SDL_MOUSEBUTTONDOWN && e.button.button==SDL_BUTTON_LEFT)
+        return touch.update(1,{Key::Tap,e.button.x,e.button.y});
+    if (e.type==SDL_MOUSEMOTION && (e.motion.state & SDL_BUTTON_LMASK))
+        return touch.update(1,{Key::Tap,e.motion.x,e.motion.y});
+    if (e.type==SDL_MOUSEBUTTONUP && e.button.button==SDL_BUTTON_LEFT)
+        return touch.update(0,{});
+    return {};
+}
+
+int run(Desk& app,bool check,const std::vector<uint8_t>& ink,const std::vector<uint8_t>& gray,
+        const bool& awake,const int& restarts) {
+    if (SDL_Init(SDL_INIT_VIDEO)) return 1;
+    auto window=SDL_CreateWindow("Distraction  /  EEGO A4  ·  Offline sample",SDL_WINDOWPOS_CENTERED,
+                                 SDL_WINDOWPOS_CENTERED,w,h,check ? SDL_WINDOW_HIDDEN : SDL_WINDOW_SHOWN);
+    if (!window) return 1;
+    auto surface=SDL_GetWindowSurface(window);
+    if (!surface) return 1;
+    auto paint=[&] {
+        app.draw();
+        std::vector<uint32_t> data(w*h);
+        for (int i=0;i<w*h;++i) {
+            uint8_t bit=128>>(i%8);
+            data[i]=(ink[i/8]&bit) ? 0xff000000 : !gray.empty() && (gray[i/8]&bit) ? 0xff909090 : 0xffffffff;
+        }
+        SDL_ConvertPixels(w,h,SDL_PIXELFORMAT_ARGB8888,data.data(),w*4,surface->format->format,surface->pixels,surface->pitch);
+        SDL_UpdateWindowSurface(window);
+    };
+    Contact contact;
+    auto step=[&](const SDL_Event& event) {
+        auto input=eventInput(contact,event);
+        app.pollNetwork();
+        bool changed=input.key!=Key::None && app.input(input);
+        if (app.tick(SDL_GetTicks64()) || changed) paint();
+    };
+    paint();
+    bool ok=true;
+    if (check) ok=checkWindow(app,step,ink);
+    else while (awake && !restarts) {
+        SDL_Event e{};
+        SDL_WaitEventTimeout(&e,16);
+        if (e.type==SDL_QUIT) break;
+        if (e.type==SDL_WINDOWEVENT && e.window.event==SDL_WINDOWEVENT_EXPOSED)
+            SDL_UpdateWindowSurface(window);
+        step(e);
+    }
+    SDL_DestroyWindow(window);
+    SDL_Quit();
+    return ok ? 0 : 1;
+}
+}

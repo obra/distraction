@@ -126,6 +126,18 @@ $(HOST)/simulator: $(SIM_BOOKS) $(BOOK_HEADERS) tools/simulator.cc tools/input.c
 	    -Wl,-sectcreate,__TEXT,__info_plist,tools/Info.plist -o $@
 	codesign --force --sign - --identifier local.evener.metalio.simulator $@
 
+$(HOST)/a4-simulator: Makefile ports/tests/run.sh ports/tests/desk.cc ports/tests/interactive.cc $(wildcard ports/main/*.cc ports/main/*.h main/*.cc main/*.h main/books/*.cc main/books/*.h) tools/draft.cc
+	BOARD=a4 sh ports/tests/run.sh simulator
+
+# Homebrew's SDL2 compatibility library loads SDL3 at runtime on macOS.
+A4_WINDOW = DYLD_FALLBACK_LIBRARY_PATH="$$(sdl2-config --prefix)/lib$${DYLD_FALLBACK_LIBRARY_PATH:+:$$DYLD_FALLBACK_LIBRARY_PATH}" $(HOST)/a4-simulator
+.PHONY: a4-simulator a4-simulator-check
+a4-simulator: $(HOST)/a4-simulator
+	$(A4_WINDOW) --window
+
+a4-simulator-check: $(HOST)/a4-simulator
+	SDL_VIDEODRIVER=dummy $(A4_WINDOW) --check
+
 .PHONY: books-simulator books-simulator-check
 books-simulator: $(HOST)/simulator
 	$(HOST)/simulator --books "$(CARD)"

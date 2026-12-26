@@ -211,6 +211,14 @@ done
 
 To include Edition, export `EDITION_NODE` as the Edition machine's Tailscale node name first. Configuration resolves the address and Serve name through the local Tailscale CLI. An empty value leaves Edition unconfigured.
 
+## Try the A4 interface on a Mac
+
+Run `make a4-simulator` with SDL2 and the host dependencies below installed. The window uses the A4’s 552 × 768 layout, firmware menus, gesture recognizer, text renderer and gray edge mask. Choose **Books → The Tidal Railway** or open **Edition** for a sample paper with sections, linked sources and saved articles. The simulated card and settings last for one run.
+
+Click to tap. Drag sideways for a page swipe or vertically along an edge for a light gesture. Use Up and Down for the page keys, Return for Select and Escape or right-click for Back. Close the window to finish. Sleep and a confirmed restart also close it.
+
+This is an offline UI simulator. It has no real Hub, Wi-Fi, Taildrop or pairing access. Changes to light settings affect the controls only. The window draws complete frames without emulating panel timing or ghosting. For a headless smoke test, run `make a4-simulator-check` to open Edition, page in both directions, return Home and turn a page in Books.
+
 ## Test on a Mac
 
 After configuration, the host tests use the downloaded cJSON and libsodium sources and macOS CommonCrypto. Run the profiles one at a time. Optionally export `EDITION_SOURCE` for a local [Edition checkout](https://github.com/obra/edition/tree/1b8d6baf90ba9bdc468bb191c98d31414a6fbf19) and `EVENER_SOURCE` for an [Evener checkout](https://github.com/prime-radiant-inc/evener/tree/07973926fff9fc911bf9ab8c4ade9d00f760d920) with its Hub frontend dependencies installed. The service tests require Go and the Hub fixture also needs Node and uv. They use disposable data and a fake model provider.
