@@ -629,7 +629,7 @@ static void exerciseBooks() {
     assert(source.cached() && prepared.sheet!=page.sheet);
     auto returned=source.act({Op::Previous});
     assert(source.cached() && returned.sheet==page.sheet);
-    {
+    for (bool textOnly:{false,true}) {
         books::Library reverse;
         reverse.catalog("",{});
         auto start=reverse.act({Op::Sample});
@@ -638,7 +638,7 @@ static void exerciseBooks() {
         while (away.section==start.section && away.next) away=reverse.act({Op::Next});
         assert(away.section!=start.section);
         while (away.previous) {
-            reverse.prepare(true);
+            reverse.prepare(textOnly);
             away=reverse.act({Op::Previous});
         }
         assert(reverse.cached() && away.sheet==start.sheet);

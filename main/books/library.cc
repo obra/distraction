@@ -351,13 +351,10 @@ void Library::display(size_t page) {
         if (it->first+1<page || it->first>page+1) it = cache.erase(it);
         else ++it;
     }
-#if FREEINK_DEVICE_EEGO_A4
-    if (illustrated.sheet && illustrated.section == view.section && illustrated.page == page)
-        cache.try_emplace(page,CachedPage{illustrated.sheet,{}});
-#endif
     hit = cache.count(page);
     auto& cached = pageImage(page);
 #if FREEINK_DEVICE_EEGO_A4
+    if (cached.sheet && cached.sheet == illustrated.sheet) hit = true;
     if (cached.sheet && !cached.sheet->pictures.empty() && view.fontReady)
         illustrated = {view.section,page,cached.sheet};
 #endif
@@ -368,6 +365,13 @@ void Library::display(size_t page) {
 Library::CachedPage& Library::pageImage(size_t page) {
     auto found = cache.find(page);
     if (found != cache.end()) return found->second;
+#if FREEINK_DEVICE_EEGO_A4
+    if (illustrated.sheet && illustrated.section == view.section && illustrated.page == page && view.fontReady) {
+        for (const auto& line : layout.pages[page].lines)
+            if (chapter.blocks[line.block].media == illustrated.sheet->pictures.front().target)
+                return cache.emplace(page,CachedPage{illustrated.sheet,{}}).first->second;
+    }
+#endif
     // A failed render must not leave an empty entry that counts as a hit.
     auto sheet = layout.render(*book,chapter,page);
     return cache.emplace(page,CachedPage{std::move(sheet),{}}).first->second;
