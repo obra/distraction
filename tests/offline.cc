@@ -319,13 +319,21 @@ int main(int argc, char** argv) {
     style(books::Op::Margin,2);
     style(books::Op::Paragraph,2);
     preview("edition-page");
+    assert(std::none_of(screen.controls().begin(),screen.controls().end(),[](const Button& b) {
+        return b.book.op==books::Op::VerticalMargin;
+    }));
+    state.immersive = true;
+    sameControls();
+    style(books::Op::VerticalMargin,1);
+    preview("immersive-page");
     auto savedStyle = books::ReadingSettings(screen.editionStyle);
     books::Format restored;
     assert(savedStyle.restore(restored) && restored == screen.editionStyle);
     assert(restored.size==4 && restored.heavier && restored.margin==2 && restored.justified);
-    assert(restored.font=="Grotesk" && restored.paragraph==2);
+    assert(restored.font=="Grotesk" && restored.paragraph==2 && restored.verticalMargin==1);
     savedStyle.size = 255;
     assert(!savedStyle.restore(restored));
+    state.immersive = false;
     style(books::Op::Read);
     preview("edition-large");
     draw();

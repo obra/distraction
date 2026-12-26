@@ -1,5 +1,6 @@
 #include "desk.h"
 #include "light_control.h"
+#include "navigation.h"
 #include <algorithm>
 #include <cstdlib>
 
@@ -60,7 +61,7 @@ bool Desk::adjustLight(Input input) {
 }
 
 void Desk::settings() {
-    screen.heading("Settings");
+    nav::heading(screen,"Home","Settings");
     auto slider=[&](int y,std::string name,int level,std::string value) {
         screen.text(Serif(textSize),30,y+30,name,326);
         screen.text(Sans(labelSize),507-plus_font::MeasureText(Sans(labelSize),value.data(),value.size()).width,y+29,value,180);
@@ -74,7 +75,7 @@ void Desk::settings() {
         screen.fill(18,y,516,1);
         screen.text(Serif(textSize),30,y+60,label,315);
         screen.text(Sans(labelSize),476-plus_font::MeasureText(Sans(labelSize),value.data(),value.size()).width,y+57,value,212);
-        for (int i=0;i<24;++i) screen.fill(501+std::min(i,23-i),y+36+i,4,2);
+        nav::chevron(screen,505,y+49,true);
     };
     row(367,"Reading controls",immersive ? "Immersive" : "Standard");
     row(466,"Network",connection(network.stage));
@@ -84,13 +85,12 @@ void Desk::settings() {
     screen.fill(18,663,516,2);
     if (!note.empty()) screen.text(Sans(labelSize),18,730,note,516,true);
     else {
-        screen.button({0,673,162,84,"Back"},false);
         screen.button({374,673,166,84,"Sleep"},false);
     }
 }
 
 void Desk::readingControls() {
-    screen.heading("Reading controls");
+    nav::heading(screen,"Settings","Reading controls");
     screen.text(Serif(textSize),28,139,"Immersive reading",350);
     screen.choice({391,91,134,69,immersive ? "On" : "Off"},immersive);
     screen.text(Sans(labelSize),28,184,"Tap the page to show controls.",496);
@@ -109,7 +109,6 @@ void Desk::readingControls() {
     screen.fill(18,674,516,2);
     if (!note.empty()) screen.text(Sans(labelSize),18,730,note,516,true);
     else {
-        screen.button({0,681,162,84,"Back"},false);
         screen.button({285,681,250,84,"Clear screen"},false);
     }
 }
@@ -117,6 +116,7 @@ void Desk::readingControls() {
 bool Desk::settingInput(Input tap) {
     if (!note.empty()) { note.clear(); return true; }
     int x=tap.x,y=tap.y;
+    if (y<nav::bar && x<nav::parentWidth) { back(); return true; }
     auto store=[&](const char* name,int value) {
         if (save(name,std::to_string(value))) return true;
         note="Could not save settings.";
@@ -132,8 +132,7 @@ bool Desk::settingInput(Input tap) {
         } else if (y>=570 && y<655) {
             int value=intervals[std::clamp((x-18)/103,0,4)];
             if (store("refresh",value)) interval=value;
-        } else if (y>=674 && x<182) back();
-        else if (y>=674 && x>=285) clean=true;
+        } else if (y>=674 && x>=285) clean=true;
         else return false;
         return true;
     }
@@ -151,7 +150,6 @@ bool Desk::settingInput(Input tap) {
 #ifdef EEGO_A4_TRIAL
     else if (y>=565 && y<663) show(View::Restart);
 #endif
-    else if (y>=663 && x<185) back();
     else if (y>=663 && x>=360) sleep();
     else return false;
     return true;
@@ -173,16 +171,14 @@ void Desk::restartPage() {
 
 void Desk::networks() {
     if (wire.readOnly()) {
-        screen.heading("Mac connection");
+        nav::heading(screen,"Settings","Mac connection");
         screen.text(Serif(textSize),22,151,"Edition and Evener are read-only.",508);
         screen.text(Sans(labelSize),22,214,"Using the Mac’s network.",508);
-        screen.fill(18,689,516,2);
-        screen.button({0,692,184,76,"Back"},false);
         return;
     }
     auto wifi=pocket::WifiConnectionSnapshot();
-    screen.heading("Network");
-    screen.button({332,3,204,58,wifi.scanning ? "Scanning" : "Scan again"},false);
+    nav::heading(screen,"Settings","Network");
+    screen.button({396,3,156,58,wifi.scanning ? "Scanning" : "Scan again"},false);
     screen.text(Serif(textSize,true),18,122,"Wi-Fi",150);
     screen.text(Sans(labelSize),187,122,wifi.connected ? pocket::WifiSsidLabel(wifi.ssid) :
                 wifi.connecting ? "Connecting" : "Disconnected",343);
@@ -206,30 +202,25 @@ void Desk::networks() {
     if (count>5) screen.button({274,617,254,66,std::to_string(start+1)+"–"+
         std::to_string(std::min(start+5,count))+" of "+std::to_string(count)},false);
     screen.fill(18,689,516,2);
-    screen.button({0,692,184,76,"Back"},false);
-    if (start) screen.button({184,692,184,76,"Earlier"},false);
-    if (start+5<count) screen.button({368,692,184,76,"More"},false);
+    if (start) screen.button({0,692,184,76,"Previous"},false);
+    if (start+5<count) screen.button({368,692,184,76,"Next"},false);
 }
 
 bool Desk::networkInput(Input tap) {
-    if (wire.readOnly()) {
-        if (tap.y<689 || tap.x>=184) return false;
-        back();
-        return true;
-    }
+    if (tap.y<nav::bar && tap.x<nav::parentWidth) { back(); return true; }
+    if (wire.readOnly()) return false;
     auto wifi=pocket::WifiConnectionSnapshot();
     if (wifi.revision!=scanVersion) return true;
     size_t count=items.size()-2;
     size_t start=focus<count ? focus/5*5 : 0;
     size_t index;
-    if (tap.y<79 && tap.x>=322 && !wifi.scanning) index=count+1;
+    if (tap.y<nav::bar && tap.x>=396 && !wifi.scanning) index=count+1;
     else if (tap.y>=249 && tap.y<609) {
         index=start+(tap.y-249)/72;
         if (index>=count) return false;
     } else if (tap.y>=612 && tap.y<689 && tap.x<272) index=count;
     else if (tap.y>=689) {
-        if (tap.x<184) back();
-        else if (tap.x<368 && start) focus=start-5;
+        if (tap.x<184 && start) focus=start-5;
         else if (tap.x>=368 && start+5<count) focus=start+5;
         else return false;
         return true;

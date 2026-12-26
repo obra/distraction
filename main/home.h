@@ -4,6 +4,7 @@
 #include "edition.h"
 #include "reader.h"
 #include "typefaces.h"
+#include "navigation.h"
 
 namespace evener {
 enum class Destination { Books, Edition, Evener, Settings, Receive, Sleep };
@@ -34,7 +35,8 @@ struct Home {
 
     // The target is emitted with its row so an unavailable app never leaves
     // an active area behind, even when the remaining rows fill a taller panel.
-    void render(auto text, auto fill, auto target) const {
+    void render(auto text, auto& panel, auto target) const {
+        auto fill = [&](int x,int y,int w,int h){ panel.fill(x,y,w,h); };
         constexpr int w = books::Sheet::width, h = books::Sheet::height;
         constexpr int g = books::sizes[0], small = books::sizes[3];
         constexpr int first = 4*g, last = h-4*g;
@@ -60,8 +62,7 @@ struct Home {
             text(heading,g,base+g/2,name,width);
             text(label,g,base+2*g,title,width);
             if (more) text(label,g,base+13*g/4,extra,width);
-            for (int i=0;i<small;++i)
-                fill(w-2*g+std::min(i,small-i),center+i-small/2,3,1);
+            nav::chevron(panel,w-2*g,center,true);
             target(to,0,y,w,bottom-y);
         };
         if (book) app(Destination::Books,"LIBRARY","Books",

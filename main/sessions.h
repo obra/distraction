@@ -2,6 +2,7 @@
 #include "books/layout.h"
 #include "reader.h"
 #include "typefaces.h"
+#include "navigation.h"
 #include <algorithm>
 
 namespace evener {
@@ -42,7 +43,7 @@ struct SessionList {
         const int tabs = top+bar, first = tabs+bar;
         const bool catalog = state.section == Op::Projects;
         const bool project = !state.project.key.empty();
-        auto measure = [](const auto& face, const std::string& value) {
+        auto measure = [](const auto& face, const std::string& value) -> int {
             return plus_font::MeasureText(face, value.data(), value.size()).width;
         };
         auto control = [&](int x, int y, int w, const std::string& name, Op op, int align = 0, bool selected = false) {
@@ -56,19 +57,26 @@ struct SessionList {
         };
         constexpr int third = width/3;
         if (project) {
-            control(0, top, third, "< Projects", Op::Projects, -1);
+            nav::parent(surface,"Projects",third,top+bar/2);
+            target(0,top,third,bar,Request{Op::Projects});
             int w = width-2*third;
             text(Serif(title,true), third, top+bar/2+label/3, state.project.name, w);
         } else {
-            control(0, top, third, "Live", Op::Live, -1, !catalog);
-            control(third, top, width-2*third, "Projects", Op::Projects, 0, catalog);
+            const int tab = home ? width/4 : third;
+            if (home) {
+                nav::parent(surface,"Home",tab,top+bar/2);
+                target(0,top,tab,bar,Request{Op::None});
+            }
+            control(width-3*tab, top, tab, "Live", Op::Live, 0, !catalog);
+            control(width-2*tab, top, tab, "Projects", Op::Projects, 0, catalog);
         }
         if (readOnly) {
             auto& face = Sans(label);
             int w = measure(face, "Read-only");
             text(face, right-w, top+bar/2+label/3, "Read-only", w);
         } else if (!project || !state.project.targets.empty()) {
-            control(width-third, top, third, "+ New", Op::NewSession, 1);
+            int size = home && !project ? width/4 : third;
+            control(width-size, top, size, "+ New", Op::NewSession, 1);
         }
         surface.fill(margin, tabs, span, 1);
         if (catalog) {
@@ -104,15 +112,16 @@ struct SessionList {
             int w = std::min(span/2, measure(face, status));
             int baseline = y+h/4;
             text(Sans(label), margin, baseline, detail, span-w-16);
-            text(face, right-w, baseline, status, w);
-            text(Serif(title,true), margin, y+h/2, name, span);
+            if (catalog) nav::chevron(surface,right-16,y+h/2-title/3,true);
+            else text(face, right-w, baseline, status, w);
+            text(Serif(title,true), margin, y+h/2, name, span-(catalog ? 30 : 0));
             text(Sans(label), margin, y+3*h/4, preview, span);
             if (state.busy && request.op == Op::Open && request.ref == opening)
                 surface.fill(8, y+12, 6, h-24);
             target(0, y, width, h, std::move(request));
         };
         for (const auto& item : state.projects)
-            row(projectLocation(item), ">", item.name,
+            row(projectLocation(item), "", item.name,
                 std::to_string(item.count)+(item.count == 1 ? " session" : " sessions"),
                 false, {Op::Project, item.key});
         for (const auto& item : state.sessions) {
@@ -134,11 +143,12 @@ struct SessionList {
         }
         if (!notice.empty()) text(Sans(label), margin, footer-9, notice, span);
         surface.fill(margin, footer, span, 3);
-        const int slot = home && state.offset ? width/4 : third;
-        if (home) control(0, footer, slot, "< Home", Op::None, -1);
-        if (state.offset) control(width-3*slot, footer, slot, "< Prev", Op::Previous, home ? 0 : -1);
+        const bool exit = home && project;
+        const int slot = exit && state.offset ? width/4 : third;
+        if (exit) control(0, footer, slot, "Home", Op::None, -1);
+        if (state.offset) control(width-3*slot, footer, slot, "Previous", Op::Previous, exit ? 0 : -1);
         control(width-2*slot, footer, slot, "Refresh", Op::Refresh);
-        if (state.more) control(width-slot, footer, slot, "Next  >", Op::Next, 1);
+        if (state.more) control(width-slot, footer, slot, "Next", Op::Next, 1);
     }
 };
 }

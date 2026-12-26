@@ -83,7 +83,7 @@ bool Desk::checkLive() {
     press({Key::Tap,100,719}); // Settings
     press({Key::Tap,122,507}); // Mac connection
     if (view!=View::Network || items.size()!=1) return false;
-    press({Key::Tap,88,731});
+    press({Key::Tap,88,31});
     press({Key::Back});
     press({Key::Tap,408,719}); // Receive files
     if (view!=View::Files || receiverRequested) return false;
@@ -97,13 +97,31 @@ bool Desk::checkLive() {
     }
     auto count=reader.view()->sessions.size();
     press({Key::Tap,140,170});
+    if (!wait([&]{return !hubRead.valid();})) return false;
     auto chat=reader.view()->conversation;
     if (!reading() || !chat || chat->messages.empty()) {
         std::cerr<<"Could not open messages in the first session.\n";
         return false;
     }
-    std::cout<<"Evener: "<<count<<" sessions on screen, "<<chat->messages.size()<<" messages in the first conversation window.\n";
+    if (transcript.next()) return false;
+    if (transcript.page) {
+        press({Key::Up});
+        if (!transcript.next()) return false;
+        press({Key::Tap,271,725}); // Latest
+        if (!wait([&]{return !hubRead.valid();}) || transcript.next() || !reader.view()->problem.empty()) return false;
+    }
     press({Key::Back});
+    press({Key::Tap,342,35}); // Projects
+    auto projects=reader.view()->projects.size();
+    if (reader.view()->section!=evener::Operation::Projects) return false;
+    if (projects) {
+        press({Key::Tap,140,170});
+        if (reader.view()->project.key.empty()) return false;
+        press({Key::Back});
+        if (reader.view()->section!=evener::Operation::Projects) return false;
+    }
+    std::cout<<"Evener: "<<count<<" sessions, "<<chat->messages.size()<<" messages, "
+             <<projects<<" projects on screen. Latest and return paths passed.\n";
     press({Key::Back});
     press({Key::Tap,140,340});
     if (!wait([&]{return reading() || !edition->view()->error.empty();}) || !edition->view()->paper) {

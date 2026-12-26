@@ -1,5 +1,6 @@
 #include "screen.h"
 #include "home.h"
+#include "navigation.h"
 #include "light_control.h"
 #include "labels.h"
 #include "sessions.h"
@@ -75,17 +76,20 @@ struct Panel {
                 pixels[row * Screen::stride + col / 8] |= 0x80 >> (col % 8);
     }
 
-    void picture(const InkImage& image, int x, int y) {
+    void picture(const InkImage& image, int width, int height, int y) {
         const int stride = (image.width+7)/8;
-        if (x<0 || y<0 || x+image.width>Screen::width || y+image.height>Screen::height ||
+        int x = (Screen::width-width)/2;
+        if (x<0 || y<0 || y+height>Screen::height ||
             image.bits.size()!=size_t(stride*image.height)) return;
-        for (int row=0; row<image.height; ++row) {
-            auto src = image.bits.data()+row*stride;
+        for (int row=0; row<height; ++row) {
+            auto src = image.bits.data()+(row*image.height/height)*stride;
             auto dst = pixels+(row+y)*Screen::stride;
-            for (int i=0; i<image.width; ++i)
-                if (src[i/8] & (128>>(i%8))) dst[(x+i)/8] |= 128>>((x+i)%8);
+            for (int i=0; i<width; ++i) {
+                int bit = i*image.width/width;
+                if (src[bit/8] & (128>>(bit%8))) dst[(x+i)/8] |= 128>>((x+i)%8);
+            }
         }
-        keepContrast(x,y,image.width,image.height);
+        keepContrast(x,y,width,height);
     }
 
     void type(const plus_font::Font& face, int x, int baseline, std::string value, int width = 612,
@@ -96,6 +100,15 @@ struct Panel {
         if (center) x += (width - measure()) / 2;
         plus_font::Surface1bpp surface{pixels, Screen::bytes, Screen::width, Screen::height, Screen::stride, true};
         plus_font::DrawText(font, surface, value.data(), value.size(), x, baseline, black);
+    }
+
+    void text(const plus_font::Font& face, int x, int y, const std::string& value, int w, bool center=false) {
+        type(face,x,y,value,w,center);
+    }
+
+    void parent(Action action, const std::string& title) {
+        nav::parent(*this,title);
+        controls.push_back({0,0,nav::parentWidth,nav::bar,action,{}});
     }
 
     void text(int x, int baseline, const std::string& value, int width = 612, bool center = false,
@@ -456,8 +469,7 @@ void composer(Panel& panel, const DraftView& ui, const Reading& view, size_t* pa
 
 void setting(Panel& panel, Action action, const std::string& title, int x, int y, int w,
              std::string value = {}, bool selected = false) {
-    if (selected) panel.fill(x, y+4, w, 70);
-    panel.type(Label(), x+3, y+48, title, w-6, true, !selected);
+    nav::choice(panel,x,y,w,78,title,selected);
     panel.controls.push_back({x,y,w,78,action,std::move(value)});
 }
 
@@ -472,7 +484,7 @@ void home(Panel& p, const Snapshot& state) {
     if (state.battery >= 0) status += "   "+std::to_string(state.battery)+"%";
     Home page{state.books ? &book : nullptr,state.issue.get(),state.reading.get(),status};
     page.render([&](auto& face,int x,int y,const auto& text,int w){ p.type(face,x,y,text,w); },
-                [&](int x,int y,int w,int h){ p.fill(x,y,w,h); },
+                p,
                 [&](Destination to,int x,int y,int w,int h) {
         Button hit{x,y,w,h,Action::None,{}};
         switch (to) {
@@ -487,11 +499,10 @@ void home(Panel& p, const Snapshot& state) {
     });
 }
 
-void typography(Panel& p, const books::Format& f, bool edition, bool page, bool fontReady = true) {
+void typography(Panel& p, const books::Format& f, bool edition, bool page, bool immersive, bool fontReady = true) {
     using books::Bounds;
     using books::Op;
     p.type(Serif(42,true),30,67,edition ? "Edition" : "Books",206);
-    p.type(Label(),246,64,"READING",204,true);
     p.fill(30,106,624,3);
     p.fill(30,429,624,2);
     if (!fontReady) p.type(Label(),30,471,"Source Serif is filling in for this section.",624,true);
@@ -500,18 +511,18 @@ void typography(Panel& p, const books::Format& f, bool edition, bool page, bool 
     };
     auto choice = [&](Op op, size_t index, Bounds b, const std::string& title, bool selected) {
         if (op == Op::Page) p.type(Serif(35,true),b.x,b.y+b.h/2+13,title,b.w,true);
-        else {
-            if (selected) p.fill(b.x+3,b.y+5,b.w-6,b.h-10);
-            p.type(Label(),b.x+6,b.y+b.h/2+9,title,b.w-12,true,!selected);
-        }
+        else if (op == Op::Read) {
+            p.fill(b.x+3,b.y+5,b.w-6,b.h-10);
+            p.type(Sans(books::sizes[3],true),b.x+6,b.y+b.h/2+9,title,b.w-12,true,false);
+        } else nav::choice(p,b.x,b.y,b.w-(op==Op::Fonts ? 32 : 0),b.h,title,selected);
         bool local = edition || op == Op::Page;
         p.controls.push_back({b.x,b.y,b.w,b.h,local ? Action::Typography : Action::Book,{}});
         p.controls.back().book = {op,index};
     };
-    books::Typography::draw(p,f,edition,page,label,choice);
+    books::Typography::draw(p,f,edition,page,immersive,label,choice);
 }
 
-void bookPage(Panel& p, const books::View& view, const Snapshot& state, bool pageOptions) {
+void bookPage(Panel& p, const books::View& view, const Snapshot& state, bool pageOptions, bool fromHome, nav::Bars bars) {
     using books::Op;
     using books::Mode;
     auto area = [&](Op op, int x, int y, int w, int h, size_t index = 0) {
@@ -528,12 +539,12 @@ void bookPage(Panel& p, const books::View& view, const Snapshot& state, bool pag
     };
     if (view.mode == Mode::Receive) {
         auto& t = state.incoming;
-        p.type(Label(),36,62,"BOOKS   /   TAILSCALE");
-        p.fill(36,91,612,3);
+        nav::heading(p,fromHome ? "Home" : "Library","Receive files");
+        if (fromHome) p.controls.push_back({0,0,nav::parentWidth,nav::bar,Action::Home,{}});
+        else area(Op::Shelf,0,0,nav::parentWidth,nav::bar);
         p.type(Title(),34,183,"Taildrop");
         if (state.readOnly) {
             p.type(Book(),36,309,"Available on the physical reader");
-            link(Op::Shelf,"Back to library",36,1072,612,true);
             return;
         }
         if (!state.taildrop || !t) {
@@ -558,8 +569,6 @@ void bookPage(Panel& p, const books::View& view, const Snapshot& state, bool pag
         }
         p.type(Book(),36,894,"Keep reading while files arrive.");
         p.type(Label(),36,970,"EPUBs go to Library. Fonts go to Typeface.");
-        p.fill(36,1038,612,2);
-        link(Op::Shelf,"Back to library",36,1072,612,true);
         return;
     }
     if (view.mode == Mode::Illustration && view.sheet) {
@@ -568,14 +577,17 @@ void bookPage(Panel& p, const books::View& view, const Snapshot& state, bool pag
         return;
     }
     if (view.mode == Mode::Reading && view.sheet) {
-        p.sheet(*view.sheet);
+        using Page = books::ReadingPage;
+        int first = bars.first(Page::header);
+        int end = bars.end(Page::footer);
+        p.sheet(*view.sheet,first,first,end-first);
         using books::Bounds;
         auto label = [&](Bounds b, const std::string& name, bool strong) {
             p.type(strong ? SmallBold() : Label(),b.x+4,b.y+b.h/2+10,name,b.w-8,true);
         };
         auto target = [&](Bounds b, Op op, size_t index) { area(op,b.x,b.y,b.w,b.h,index); };
-        using Page = books::ReadingPage;
-        Page::draw(p,view,view.error,Page::header,Page::footer,label,target);
+        Page::draw(p,view,view.error,first,end,label,target);
+        if (!bars.footer) return;
         auto b = Page::number;
         p.controls.push_back({b.x,b.y,b.w,b.h,Action::CleanScreen,{}});
         return;
@@ -585,18 +597,19 @@ void bookPage(Panel& p, const books::View& view, const Snapshot& state, bool pag
         return;
     }
     if (view.mode == Mode::Type) {
-        if (view.sheet) books::Typography::preview(p,*view.sheet,books::Layout::contentTop(false),!view.fontReady);
-        typography(p,view.format,false,pageOptions,view.fontReady);
+        if (view.sheet) books::Typography::preview(p,*view.sheet,books::Layout::contentTop(state.immersive),!view.fontReady);
+        typography(p,view.format,false,pageOptions,state.immersive,view.fontReady);
         return;
     }
     bool shelf = view.mode == Mode::Shelf;
-    if (shelf && !view.folder.empty()) link(Op::Parent,"< Up",12,12,145);
-    else if (shelf || view.mode == Mode::Menu) setting(p,Action::Home,"< Home",12,12,145);
-    else if (view.mode == Mode::Fonts) link(Op::Type,"< Type",12,12,145);
-    else link(Op::Menu,"< Book",12,12,145);
-    p.type(Title(),164,68,"Books",356,true);
+    if ((shelf && view.folder.empty()) || view.mode==Mode::Menu) p.parent(Action::Home,"Home");
+    else {
+        nav::parent(p,shelf ? "Up" : view.mode==Mode::Fonts ? "Type" : "Book");
+        area(shelf ? Op::Parent : view.mode==Mode::Fonts ? Op::Type : Op::Read,0,0,nav::parentWidth,nav::bar);
+    }
+    p.type(Serif(35,true),nav::parentWidth,52,"Books",nav::width-2*nav::parentWidth,true);
     if (shelf) link(Op::Refresh,"Rescan",512,12,155);
-    else link(Op::Read,"Read",512,12,155,true);
+    else if (view.mode==Mode::Menu) link(Op::Read,"Close",512,0,155);
     p.fill(36,102,612,3);
     if (view.mode == Mode::Menu) {
         p.type(Label(),36,166,"NOW READING",260);
@@ -609,7 +622,7 @@ void bookPage(Panel& p, const books::View& view, const Snapshot& state, bool pag
         int y = 424;
         books::menuItems(view,[&](Op op, const char* name) {
             p.type(Bold(),48,y+64,name,545);
-            p.type(Label(),594,y+60,">",54,true);
+            nav::chevron(p,617,y+51,true);
             p.fill(36,y+101,612,1);
             area(op,24,y,636,102);
             y += 102;
@@ -657,7 +670,7 @@ void bookPage(Panel& p, const books::View& view, const Snapshot& state, bool pag
     } else if (shelf) link(Op::Sample,"Read sample",234,1031,216);
     p.fill(36,1087,612,2);
     if (view.previous) link(Op::Previous,"Previous",36,1101,186);
-    if (view.next) link(Op::Next,"More",462,1101,186);
+    if (view.next) link(Op::Next,"Next",462,1101,186);
     if (view.total) p.type(Label(),225,1150,number(view.offset/6,(view.total+5)/6),234,true);
 }
 
@@ -667,6 +680,7 @@ std::string topicName(const Section& story) {
 
 struct EditionPanel {
     Panel& panel;
+    void chevron(int y) { nav::chevron(panel,nav::width-nav::inset-18,y,true); }
     void rule(int y) { panel.fill(20,y,644,1); }
     void text(const plus_font::Font& face, int x, int y, const std::string& label, int width) {
         panel.type(face,x,y,label,width);
@@ -742,7 +756,7 @@ void drawBrief(Panel& p, const Issue& issue, const SectionIndex::Brief& brief, i
     if (!story.topicID) {
         bool sources = issue.local && !story.sources.empty();
         std::string label = story.dimmed ? "Muted   /   " : "";
-        p.type(Label(),20,footer+42,label+(sources ? "Brief sources  >" : "Brief only"));
+        p.type(Label(),20,footer+42,label+(sources ? "Brief sources" : "Brief only"));
         if (sources) {
             p.controls.push_back({0,footer,320,60,Action::News,{}});
             p.controls.back().news = {News::Sources,index};
@@ -753,17 +767,19 @@ void drawBrief(Panel& p, const Issue& issue, const SectionIndex::Brief& brief, i
     EditionPanel{p}.row(y,height,{News::Topic,index});
 }
 
+int articleTop(const EditionLayout& layout) {
+    return layout.immersive ? books::Layout::contentTop(true,layout.format.verticalMargin) : readingTop;
+}
+
 void composeArticle(Panel& p, EditionLayout& layout, const books::Format& f, const std::string& key,
                     const std::string& title, const std::string& text, const Section* section,
-                    size_t& page, ArticlePosition& origin, int imageHeight) {
+                    size_t& page, ArticlePosition& origin, int imageHeight, bool immersive) {
     bool same = layout.key == key;
-    if (same && layout.format == f && layout.imageHeight==imageHeight) {
-        if (page != layout.shown && page < layout.starts.size()) {
-            layout.anchor = layout.positions[layout.starts[page]].offset;
-            layout.shown = page;
-        }
-        return;
+    if (same && page != layout.shown && page < layout.starts.size() && !layout.positions.empty()) {
+        layout.anchor = layout.positions[layout.starts[page]].offset;
+        layout.shown = page;
     }
+    if (same && layout.format == f && layout.imageHeight==imageHeight && layout.immersive==immersive) return;
     // Anchor the first visible byte across repeated size changes and trips
     // through a linked source. A page number has no meaning after reflow.
     size_t anchor = same ? layout.anchor : section && key==origin.key ? origin.offset : 0;
@@ -773,6 +789,7 @@ void composeArticle(Panel& p, EditionLayout& layout, const books::Format& f, con
     layout.format = f;
     layout.anchor = anchor;
     layout.imageHeight = imageHeight;
+    layout.immersive = immersive;
     auto& lines = layout.lines;
     auto& pos = layout.positions;
     wrap(p.font,title,lines,Style::Heading,{},true,false,nullptr,&layout);
@@ -786,6 +803,7 @@ void composeArticle(Panel& p, EditionLayout& layout, const books::Format& f, con
         }
     } else wrap(p.font,text,lines,Style::Body,{},true,false,nullptr,&layout,!section);
     const int bodyAdvance = lineAdvance(f,Style::Body);
+    const int height = immersive ? Screen::height-2*articleTop(layout) : readingHeight;
     int y = imageHeight ? imageHeight+14 : 0;
     page = 0;
     layout.starts.push_back(0);
@@ -794,7 +812,7 @@ void composeArticle(Panel& p, EditionLayout& layout, const books::Format& f, con
         int advance = style==Style::Body ? bodyAdvance : lineAdvance(f,style);
         int gap = y ? pos[i].top : 0;
         int keep = style==Style::Heading && i+1<pos.size() ? bodyAdvance+12 : 0;
-        if (y && y+gap+advance+keep>readingHeight) {
+        if (y && y+gap+advance+keep>height) {
             layout.starts.push_back(i);
             y = gap = 0;
             if (pos[i].offset <= anchor) page = layout.starts.size()-1;
@@ -810,10 +828,11 @@ void drawArticle(Panel& p, const EditionLayout& layout, const Section* section, 
     const auto& f = layout.format;
     size_t first = preview ? layout.sampleStart() : layout.starts[page];
     size_t end = !preview && page+1<layout.starts.size() ? layout.starts[page+1] : layout.positions.size();
-    int sampleY = 119;
+    int top = articleTop(layout);
+    int sampleY = 119 + (layout.immersive ? top-books::Layout::contentTop(true) : 0);
     for (size_t i=first; i<end; ++i) {
         const auto& pos = layout.positions[i];
-        int y = preview ? sampleY : readingTop+pos.top;
+        int y = preview ? sampleY : top+pos.top;
         if (i<layout.lines.size() || source) {
             Line body;
             if (source && i>=layout.lines.size()) {
@@ -839,7 +858,7 @@ void drawArticle(Panel& p, const EditionLayout& layout, const Section* section, 
 
 void editionPage(Panel& p, const Issue& issue, bool online, SectionIndex& index, EditionLayout& layout,
                  size_t& page, size_t& pages, ArticlePosition& origin, const books::Format& f,
-                 bool& editing, bool pageOptions, bool& menu, bool readOnly) {
+                 bool& editing, bool pageOptions, bool& menu, bool readOnly, bool immersive, nav::Bars bars) {
     bool readable = issue.paired && !issue.storage &&
                     (issue.article || (issue.front && issue.contents==News::None && issue.brief()));
     bool sectionList = issue.front && issue.paper && issue.contents!=News::None;
@@ -848,13 +867,15 @@ void editionPage(Panel& p, const Issue& issue, bool online, SectionIndex& index,
     if (photo && ((!issue.front || (issue.article && issue.contents!=News::Topic)) ||
         !photo->width || !photo->height || photo->width>576 || photo->height>288 ||
         photo->bits.size()!=size_t((photo->width+7)/8*photo->height))) photo = nullptr;
-    int imageHeight = photo ? photo->height : 0;
+    int width = immersive ? Screen::width-2*textMargin(f) : Screen::width;
+    int imageWidth = photo ? std::min<int>(photo->width,width) : 0;
+    int imageHeight = photo ? std::max(1,imageWidth*photo->height/photo->width) : 0;
     if (!readable) editing = false;
     if (!issue.paired || issue.storage || issue.busy) menu = false;
     if (menu) {
         pages = 0;
-        setting(p,Action::Home,"< Home",12,8,146);
-        p.type(Title(),168,68,"Edition",348,true);
+        p.parent(Action::Home,"Home");
+        p.type(Serif(35,true),nav::parentWidth,52,"Edition",nav::width-2*nav::parentWidth,true);
         setting(p,Action::EditionMenu,"Close",526,8,146);
         edition_ui::menu(EditionPanel{p},issue,online,readOnly);
         return;
@@ -871,13 +892,13 @@ void editionPage(Panel& p, const Issue& issue, bool online, SectionIndex& index,
                              std::to_string(std::hash<std::string>{}(article.text));
             if (issue.front && issue.contents!=News::Topic && layout.key.starts_with("paper/"))
                 origin = {layout.key,layout.anchor};
-            composeArticle(p,layout,f,key,article.title,article.text,nullptr,page,origin,imageHeight);
+            composeArticle(p,layout,f,key,article.title,article.text,nullptr,page,origin,imageHeight,immersive);
         } else {
             auto key = "paper/"+issue.paper->date+"/"+std::to_string(issue.section)+"/"+section->title+
                        "/"+section->kind+"/"+std::to_string(section->credits.size())+
                        "/"+std::to_string(std::hash<std::string>{}(section->text));
             bool last = issue.endOfLead && layout.key.empty();
-            composeArticle(p,layout,f,key,section->title,section->text,section,page,origin,imageHeight);
+            composeArticle(p,layout,f,key,section->title,section->text,section,page,origin,imageHeight,immersive);
             if (last && !layout.positions.empty()) {
                 page = layout.shown = layout.starts.size()-1;
                 layout.anchor = layout.positions[layout.starts[page]].offset;
@@ -885,16 +906,45 @@ void editionPage(Panel& p, const Issue& issue, bool online, SectionIndex& index,
         }
         if (editing) {
             drawArticle(p,layout,section,page,true,issue.article.get());
-            typography(p,f,true,pageOptions);
+            typography(p,f,true,pageOptions,immersive);
             return;
         }
-        p.type(SmallBold(),504,49,"Aa",80,true);
-        p.controls.push_back({500,0,88,78,Action::Typography,{}});
-        p.controls.back().book = {books::Op::Type};
+        pages = layout.starts.size();
+        if (photo && !page) p.picture(*photo,imageWidth,imageHeight,articleTop(layout));
+        drawArticle(p,layout,section,page,false,issue.article.get());
+        layout.forward = !issue.busy && page+1==pages ? edition_ui::afterStory(issue,online) : NewsRequest{};
+        if (bars.hidden() && !issue.busy) return;
+        if (immersive) {
+            // Revealing the bars masks the page without moving its first word.
+            // Only the uncovered portion of a citation can be tapped.
+            if (issue.busy) bars={true,true};
+            int bottom = bars.end(readingFooter-2);
+            std::memset(p.pixels,0,Screen::stride*bars.first());
+            std::memset(p.pixels+bottom*Screen::stride,0,(Screen::height-bottom)*Screen::stride);
+            for (auto& button : p.controls) {
+                if (button.news.action!=News::Citation) continue;
+                int end = std::min(bottom,button.y+button.height);
+                button.y = std::max(bars.first(),button.y);
+                button.height = end-button.y;
+            }
+            std::erase_if(p.controls,[](const Button& button) { return button.height<=0; });
+        }
+        if (bars.header) {
+            p.type(SmallBold(),504,49,"Aa",80,true);
+            p.controls.push_back({500,0,88,78,Action::Typography,{}});
+            p.controls.back().book = {books::Op::Type};
+        }
     }
     auto link = [&](News action, const std::string& label, int x, int y, int width, bool solid = false, size_t value = 0) {
-        if (solid) p.fill(x, y+4, width, 72);
-        p.type(Label(), x+4, y+49, label, width-8, true, !solid);
+        if (action==News::Back && y<20) {
+            nav::parent(p,label);
+            x=0;
+            y=0;
+            width=nav::parentWidth;
+        } else {
+            if (solid) p.fill(x, y+4, width, 72);
+            p.type(Label(), x+4, y+49, label, width-8, true, !solid);
+        }
         if (issue.busy) return;
         p.controls.push_back({x,y,width,80,Action::News,{}});
         p.controls.back().news = {action,value};
@@ -908,7 +958,7 @@ void editionPage(Panel& p, const Issue& issue, bool online, SectionIndex& index,
     auto notice = issue.busy ? "Loading..." : !issue.error.empty() ? issue.error : "";
     if (issue.storage) {
         const auto& info = issue.offline;
-        link(News::Back, "< Back", 12, 13, 146);
+        link(News::Back,"Back",0,0,nav::parentWidth);
         p.type(Title(), 170, 69, "Edition", 344, true);
         p.fill(36,101,612,4);
         p.type(Label(),36,172,"SYNC");
@@ -943,7 +993,6 @@ void editionPage(Panel& p, const Issue& issue, bool online, SectionIndex& index,
         p.type(Label(),36,695,status,612,true);
         if (!readOnly && online && !info.syncing)
             link(info.budget ? News::Sync : News::Refresh,"Sync now",36,768,612,true);
-        link(News::Back,"Done",36,1077,612);
         pages = 0;
         return;
     }
@@ -953,44 +1002,51 @@ void editionPage(Panel& p, const Issue& issue, bool online, SectionIndex& index,
         bool single = issue.topic && issue.article && issue.contents==News::Topic;
         bool list = !readable && !sources && issue.topic && !issue.topic->sections.empty();
         std::string context;
-        if (issue.article) {
-            link(News::Back,single ? "< Story list" : "< Back",0,0,170);
+        auto parent = [&](News action,const std::string& name) {
+            nav::parent(p,name);
+            p.controls.push_back({0,0,nav::parentWidth,nav::bar,Action::News,{}});
+            p.controls.back().news = {action};
+        };
+        if (readable && !bars.header) {
+            // An exposed citation occupies the header.
+        } else if (issue.article) {
+            parent(News::Back,single ? "Story list" : "Back");
             context = issue.article->source;
         } else if (lead) {
-            setting(p,Action::Home,"< Home",0,1,154);
+            p.parent(Action::Home,"Home");
             context = "Edition   /   "+issue.paper->date;
         } else if (sources) {
-            link(News::Back,"< Story",0,0,152);
+            parent(News::Back,"Story");
             context = "Sources";
         } else if (sectionList && !issue.topic) {
-            link(News::Paper,"< Paper",0,0,152);
+            parent(News::Paper,"Paper");
             context = issue.contents==News::Topics ? "Sections" : "Stories";
         } else if (sectionList) {
-            link(News::Topics,"< Sections",0,0,170);
+            parent(News::Topics,"Sections");
             context = issue.paper->sections[issue.topicIndex].title;
         } else {
-            link(issue.topic ? News::TopicBack : News::Stories,issue.topic ? "< Story list" : "< Stories",0,0,170);
+            parent(issue.topic ? News::TopicBack : News::Stories,issue.topic ? "Story list" : "Stories");
             context = topicName(*section);
         }
         if (!notice.empty()) context = notice;
         if (list) {
             link(News::Full,"Full view",438,0,150,false,edition_ui::resume(issue));
         }
-        p.type(Label(),172,48,context,list ? 262 : readable ? 324 : 410,true);
-        for (int k=0;k<3;++k) p.fill(613,26+11*k,36,4);
-        p.controls.push_back({588,0,96,80,Action::EditionMenu,{}});
-        p.fill(20,78,644,2);
-        pages = 0;
+        if (!readable || bars.header) {
+            p.type(Label(),180,48,context,list ? 254 : readable ? 316 : 404,true);
+            nav::menu(p);
+            p.controls.push_back({588,0,96,80,Action::EditionMenu,{}});
+            p.fill(20,78,644,2);
+        }
+        if (readable && !bars.footer) return;
+        if (!readable) pages = 0;
         if (readable) {
-            pages = layout.starts.size();
-            if (photo && !page) p.picture(*photo,(Screen::width-photo->width)/2,readingTop);
-            drawArticle(p,layout,section,page,false,issue.article.get());
             p.fill(20,readingFooter,644,1);
             p.fill(20,readingFooter-2,int(644*(page+1)/pages),4);
             p.type(Label(),247,readingFooter+49,std::to_string(page+1)+"  /  "+std::to_string(pages),190,true);
             bool more = page+1 < pages;
             auto nextPage = [&] {
-                p.type(Label(),464,readingFooter+49,"Next  >",204,true);
+                p.type(Label(),464,readingFooter+49,"Next",204,true);
                 p.controls.push_back({444,readingFooter,240,80,Action::PageNext,{}});
             };
             if (page) {
@@ -1001,10 +1057,9 @@ void editionPage(Panel& p, const Issue& issue, bool online, SectionIndex& index,
                 if (page==0 && single) {
                     if (issue.article->read) p.type(Label(),20,readingFooter+49,"Read",190);
                 } else if (!page) p.type(Label(),20,readingFooter+49,coverage(*section),218);
-                auto next = issue.section+1;
                 if (more) nextPage();
-                else if (next<issue.topic->sections.size() || (online && !issue.topic->next.empty()))
-                    link(News::Full,"Next story  >",444,readingFooter,240,false,next);
+                else if (layout.forward.action==News::Full)
+                    link(News::Full,"Next story",444,readingFooter,240,false,layout.forward.row);
                 else if (!issue.topic->next.empty()) p.type(Label(),444,readingFooter+49,"More online",240,true);
                 else link(single ? News::Back : News::TopicBack,"End  /  List",444,readingFooter,240);
             } else if (issue.article) {
@@ -1013,8 +1068,6 @@ void editionPage(Panel& p, const Issue& issue, bool online, SectionIndex& index,
                 if (more) nextPage();
                 else link(News::Back,issue.front ? "Back to story" : "Back to list",438,readingFooter,246);
             } else {
-                const auto& paper = *issue.publication();
-                const auto next = issue.section+1;
                 if (!page) {
                     if (lead && more) link(News::Topics,"Sections",0,readingFooter,220);
                     else if (issue.local && section->credits.empty() && !section->sources.empty())
@@ -1022,23 +1075,21 @@ void editionPage(Panel& p, const Issue& issue, bool online, SectionIndex& index,
                     else if (section->count) p.type(Label(),20,readingFooter+49,coverage(*section),218);
                 }
                 if (more) nextPage();
-                else if (next<paper.sections.size() && paper.sections[next].kind=="topic") {
-                    link(News::Topics,"Sections  >",444,readingFooter,240);
-                } else if (next<paper.sections.size()) {
-                    bool post = paper.sections[next].kind=="article";
-                    link(post ? News::Single : News::Section,post ? "Next post  >" : "Next story  >",
-                         444,readingFooter,240,false,next);
+                else if (layout.forward.action!=News::None) {
+                    auto action=layout.forward.action;
+                    link(action,action==News::Topics ? "Sections" : action==News::Single ? "Next post" : "Next story",
+                         444,readingFooter,240,false,layout.forward.row);
                 }
             }
             if (issue.busy) p.controls.clear();
             return;
         }
     } else {
-        if (issue.grouped() || issue.scope == "sources") link(News::Back, "< Back", 12, 13, 146);
-        else if (!issue.busy && issue.code.empty()) setting(p, Action::Home, "< Home", 12, 13, 146);
+        if (issue.grouped() || issue.scope == "sources") link(News::Back,"Back",0,0,nav::parentWidth);
+        else if (!issue.busy && issue.code.empty()) p.parent(Action::Home,"Home");
         p.type(Title(), 173, 69, "Edition", 338, true);
         if (issue.paired && !issue.busy) {
-            for (int k=0;k<3;++k) p.fill(613,41+11*k,36,4);
+            nav::menu(p);
             p.controls.push_back({588,0,96,100,Action::EditionMenu,{}});
         }
         p.fill(36, 101, 612, 4);
@@ -1093,11 +1144,11 @@ void editionPage(Panel& p, const Issue& issue, bool online, SectionIndex& index,
                     y += part.height();
                 }
                 p.type(Label(),218,readingFooter+49,std::to_string(current+1)+"  /  "+std::to_string(count),248,true);
-                if (current+1<count) link(News::Next,"Next  >",464,readingFooter,220,false,current+1);
+                if (current+1<count) link(News::Next,"Next",464,readingFooter,220,false,current+1);
             }
             p.fill(20,readingFooter,644,2);
             if (issue.offset) link(News::Previous,"Previous",0,readingFooter,220,false,issue.offset-1);
-            else link(News::Lead,"< Lead",0,readingFooter,220);
+            else link(News::Lead,"Lead",0,readingFooter,220);
             if (issue.busy) p.controls.clear();
             return;
         }
@@ -1116,7 +1167,7 @@ void editionPage(Panel& p, const Issue& issue, bool online, SectionIndex& index,
             link(pager.previous.action,"Previous",0,readingFooter,220,false,pager.previous.row);
         p.type(Label(),218,readingFooter+49,pager.range,248,true);
         if (pager.next.action!=News::None)
-            link(pager.next.action,"Next  >",464,readingFooter,220,false,pager.next.row);
+            link(pager.next.action,"Next",464,readingFooter,220,false,pager.next.row);
         else if (pager.needsConnection) p.type(Label(),464,readingFooter+49,"More online",220,true);
         return;
     }
@@ -1164,7 +1215,7 @@ void editionPage(Panel& p, const Issue& issue, bool online, SectionIndex& index,
     }
     p.fill(36, 1060, 612, 2);
     if (issue.earlier()) link(News::Previous, "Previous", 36, 1090, 192);
-    if (issue.later()) link(News::Next, "More", 456, 1090, 192);
+    if (issue.later()) link(News::Next, "Next", 456, 1090, 192);
     if (notice.empty()) {
         auto number = issue.directory ? issue.offset/Issue::feedRows :
                       issue.grouped() ? issue.offset/Issue::pageSize : issue.pages.size();
@@ -1186,11 +1237,15 @@ void lightControl(Panel& panel, Action action, const char* title, int value, int
 }
 
 void settingsPage(Panel& panel, const Snapshot& state, DeviceSettings settings, DisplaySettings display, bool failed) {
-    panel.type(Title(), 34, 134, "Settings");
-    panel.type(Book(), 297, 134, "Night mode", 232);
-    panel.button(Action::NightMode, display.night ? "On" : "Off", 538, 82, 110, 72, display.night);
-    panel.controls.back().x = 285;
-    panel.controls.back().width = 363;
+    panel.type(Bold(),180,53,"Settings",324,true);
+    auto toggle = [&](int x, const char* name, bool enabled, Action action) {
+        panel.type(Book(),x,134,name,209);
+        setting(panel,action,enabled ? "On" : "Off",x+207,82,92,{},enabled);
+        panel.controls.back().x = x;
+        panel.controls.back().width = 299;
+    };
+    toggle(36,"Immersive",state.immersive,Action::Immersive);
+    toggle(349,"Night mode",display.night,Action::NightMode);
     panel.fill(36, 162, 612, 2);
     lightControl(panel, Action::Brightness, "Brightness", settings.brightness, 202);
     lightControl(panel, Action::Warmth, "Warmth", settings.warmth, 333);
@@ -1221,10 +1276,7 @@ void settingsPage(Panel& panel, const Snapshot& state, DeviceSettings settings, 
         panel.fill(36, y, 612, 1);
         panel.type(Book(), 36, y+58, title, 264);
         panel.type(Label(), 308, y+55, detail, 280);
-        for (int i = 0; i < 12; ++i) {
-            panel.fill(627+i, y+35+i, 4, 4);
-            panel.fill(627+i, y+57-i, 4, 4);
-        }
+        nav::chevron(panel,627,y+47,true);
         panel.controls.push_back({24,y,636,94,what,{}});
     };
     if (state.readOnly) {
@@ -1307,7 +1359,8 @@ void launchPicker(Panel& panel, const Reading& view) {
     bool models = menu.kind == Operation::Models;
     bool folders = menu.kind == Operation::Folders;
     bool projects = menu.kind == Operation::LaunchProjects;
-    panel.link(Operation::Back, "< Back", 16, 4, 146);
+    panel.parent(Action::Reader,"Back");
+    panel.controls.back().op=Operation::Back;
     panel.type(Label(), 173, 53, projects ? "All hosts" : menu.source, 475, true);
     panel.type(Title(), 34, 142, providers ? "Choose a provider" : models ? "Choose a model" : "Choose a folder");
     if (models || providers) {
@@ -1323,7 +1376,7 @@ void launchPicker(Panel& panel, const Reading& view) {
     int y = 251;
     if (folders) {
         if (menu.folder != "/") {
-            panel.link(Operation::Folders, "< Up", 24, 243, 117);
+            panel.link(Operation::Folders,"Up",24,243,117);
             auto slash = menu.folder.rfind('/');
             panel.controls.back().value = menu.folder.substr(0, std::max(size_t(1), slash));
         }
@@ -1352,7 +1405,7 @@ void launchPicker(Panel& panel, const Reading& view) {
         panel.type(Bold(), 36, y+48, title, 550);
         panel.type(Label(), 36, y+91, detail, 590);
         if (chosen) panel.fill(621, y+28, 22, 22);
-        else panel.type(Bold(), 605, y+54, ">", 43, true);
+        else nav::chevron(panel,618,y+46,true);
         panel.fill(36, y+height-1, 612, 1);
         panel.controls.push_back({24,y,636,height,Action::Reader,target.key(),false,Operation::Choose});
         y += height;
@@ -1366,7 +1419,7 @@ void launchPicker(Panel& panel, const Reading& view) {
     if (folders) panel.link(Operation::UseFolder, "Use folder", 213, 1100, 258, true);
     else if ((models || providers) && !menu.choices.empty()) panel.type(Label(), 206, 1150, std::to_string(menu.page / LaunchMenu::rows + 1) +
         " / " + std::to_string((menu.choices.size()+LaunchMenu::rows-1) / LaunchMenu::rows), 272, true);
-    if (menu.later()) panel.link(Operation::Next, "More", 480, 1100, 169);
+    if (menu.later()) panel.link(Operation::Next, "Next", 480, 1100, 169);
     if (view.busy) panel.controls.clear();
 }
 
@@ -1384,7 +1437,7 @@ const char* wifiProblem(pocket::WifiFailure problem) {
 }
 
 bool Snapshot::needsRefresh(const Snapshot& displayed) const {
-    if (readOnly != displayed.readOnly) return true;
+    if (immersive != displayed.immersive || readOnly != displayed.readOnly) return true;
     if (books != displayed.books) return true;
     if (issue != displayed.issue) return true;
     if (sound != displayed.sound) return true;
@@ -1421,6 +1474,7 @@ void Screen::compose(const plus_font::Font& font, uint8_t* pixels, const Snapsho
     Panel panel{font, pixels, buttons, bool(display.night)};
     const auto& wifi = state.wifi;
     if (!state.review) selectedWord = std::string::npos;
+    fullPage = false;
     auto view = state.reading.get();
     auto ui = state.desktop;
     const bool online = state.tailnet.stage == Stage::Online && wifi.connected;
@@ -1446,12 +1500,15 @@ void Screen::compose(const plus_font::Font& font, uint8_t* pixels, const Snapsho
         return;
     }
     if (booksVisible() && state.books) {
-        bookPage(panel, *state.books, state, pageOptions);
+        fullPage = state.immersive && state.books->mode==books::Mode::Reading && state.books->sheet;
+        bookPage(panel, *state.books, state, pageOptions, receiveFromHome, fullPage ? revealed : nav::Bars{true,true});
         return;
     }
     if (page == Page::Edition && state.issue) {
         editionPage(panel, *state.issue, online, sections, article, articlePage, articlePages, sourceOrigin,
-                    editionStyle, editingEdition, pageOptions, editionMenu, state.readOnly);
+                    editionStyle, editingEdition, pageOptions, editionMenu, state.readOnly,
+                    state.immersive, state.immersive ? revealed : nav::Bars{true,true});
+        fullPage = state.immersive && articlePages && !editingEdition && !editionMenu && !state.issue->busy;
         return;
     }
     if (paired && view->loadingModels) {
@@ -1470,7 +1527,7 @@ void Screen::compose(const plus_font::Font& font, uint8_t* pixels, const Snapsho
     }
 #ifdef EVENER_TRIAL
     if (page == Page::CrossPoint) {
-        setting(panel, Action::Settings, "< Settings", 14, 5, 177);
+        panel.parent(Action::Settings,"Settings");
         panel.type(Title(), 34, 160, "Return to CrossPoint?");
         panel.fill(36, 195, 612, 2);
         panel.type(Book(), 36, 278, "Restarting closes all apps.");
@@ -1488,8 +1545,8 @@ void Screen::compose(const plus_font::Font& font, uint8_t* pixels, const Snapsho
     if ((page == Page::Settings || page == Page::Hubs || page == Page::RemoveHub) &&
         (!view || view->comparison.empty()) && state.sound != Sound::Starting && state.sound != Sound::Listening) {
         const bool settingsPageOpen = page == Page::Settings;
-        setting(panel, settingsPageOpen ? Action::Sessions : Action::Settings,
-                settingsPageOpen ? "< Back" : "< Settings", 14, 5, 177);
+        panel.parent(settingsPageOpen ? Action::Sessions : Action::Settings,
+                     settingsPageOpen ? (settingsReturn==Page::Home ? "Home" : "Evener") : "Settings");
         if (state.battery >= 0) panel.type(Label(), 536, 55, std::to_string(state.battery)+"%", 112, true);
         if (settingsPageOpen) settingsPage(panel, state, display.active(settings), display, settingsError);
         else hubsPage(panel, state, online, page == Page::RemoveHub ? removingHub : "");
@@ -1501,28 +1558,23 @@ void Screen::compose(const plus_font::Font& font, uint8_t* pixels, const Snapsho
             bookmarkHub = view->address;
         }
         if (view->conversation && (state.readOnly || (!state.review && !(ui && ui->composing)))) {
-            for (int i = 0; i < 12; ++i) {
-                panel.fill(37+i, 45-i, 4, 4);
-                panel.fill(37+i, 45+i, 4, 4);
-            }
-            panel.type(Label(), 68, 55, "Sessions", 250);
+            nav::parent(panel,"Sessions",240);
             buttons.push_back({16,5,240,80,Action::Reader,{},false,Operation::Back});
         } else if (!state.readOnly) panel.type(Label(), 36, 55, !view->conversation ? "Evener" :
                                                view->conversation->starting() ? "First prompt" : "Reply to", 288);
         if ((state.issue || state.books) && view->conversation && !view->busy && !state.review && !(ui && ui->composing))
             setting(panel, Action::Home, "Home", 258, 5, 145);
         if (state.battery >= 0 && (!state.readOnly || view->conversation)) {
-            panel.type(Label(), 431, 55, std::to_string(state.battery)+"%", 86, true);
-            panel.fill(526, 34, 39, 2);
-            panel.fill(526, 56, 39, 2);
-            panel.fill(526, 34, 2, 24);
-            panel.fill(563, 34, 2, 24);
-            panel.fill(565, 41, 4, 10);
-            panel.fill(531, 39, std::clamp(state.battery, 0, 100)*29/100, 14);
+            panel.type(Label(), 401, 55, std::to_string(state.battery)+"%", 80, true);
+            panel.fill(484, 34, 39, 2);
+            panel.fill(484, 56, 39, 2);
+            panel.fill(484, 34, 2, 24);
+            panel.fill(521, 34, 2, 24);
+            panel.fill(523, 41, 4, 10);
+            panel.fill(489, 39, std::clamp(state.battery, 0, 100)*29/100, 14);
         }
         if (!state.readOnly && (!view->conversation || (!state.review && !(ui && ui->composing)))) {
-            for (int i = 0; i < 3; ++i) panel.fill(608, 34+10*i, i == 1 ? 27 : 38, 4);
-            buttons.push_back({586,4,88,78,ui ? Action::Network : Action::Settings,{}});
+            setting(panel,ui ? Action::Network : Action::Settings,ui ? "Network" : "Settings",542,4,140);
         }
     } else {
         panel.fill(36, 42, 33, 6);
@@ -1674,13 +1726,9 @@ void Screen::compose(const plus_font::Font& font, uint8_t* pixels, const Snapsho
                 return;
             }
             paging = !view->busy && !chat->starting();
+            auto counter=std::to_string(leaf+1)+" / "+std::to_string(leaves);
             if (state.readOnly) {
-                auto counter=std::to_string(leaf+1)+" / "+std::to_string(leaves);
                 panel.type(Label(),36,1084,notice.empty() ? counter : notice,612,true);
-                if (paging && transcript.previous()) setting(panel,Action::PageBack,"Earlier",12,1122,210);
-                panel.link(Operation::Refresh,view->updates ? "New reply" : "Latest",232,1122,220,view->updates);
-                if (paging && transcript.next()) setting(panel,Action::PageNext,"Next  >",462,1122,210);
-                return;
             } else if (ui && notice.empty()) {
                 panel.button(Action::Compose, "Write", 36, 1046, 195, 72);
                 panel.button(Action::Talk, "Hold to talk", 242, 1046, 243, 72);
@@ -1693,16 +1741,16 @@ void Screen::compose(const plus_font::Font& font, uint8_t* pixels, const Snapsho
                 buttons.push_back({424,1042,224,76,Action::ResumeDraft,{}});
             } else if (chat->starting() && view->canTranscribe) {
                 panel.type(Label(), 36, 1084, "Release AI to review. Nothing sent yet.");
-            } else panel.type(Label(), 36, 1084, view->canTranscribe ? "Hold AI to dictate" : "Dictation unavailable on this Hub");
-            if (chat->starting()) return;
-            panel.type(Label(), 36, 1170, std::to_string(leaf+1) + " / " + std::to_string(leaves), 163);
-            constexpr size_t ticks = 12;
-            size_t steps = std::min(leaves, ticks);
-            for (size_t i = 0; i < steps; ++i) {
-                bool here = i == leaf*steps/leaves;
-                panel.fill(204+i*17, here ? 1142 : 1152, 10, here ? 28 : 8);
+            } else {
+                panel.type(Label(),36,1084,view->canTranscribe ? "Hold AI to dictate" : "Dictation unavailable on this Hub",464);
+                if (!chat->starting()) panel.type(Label(),500,1084,counter,148,true);
             }
-            panel.link(Operation::Refresh, view->updates ? "New reply" : "Latest", 430, 1122, 218, view->updates);
+            if (chat->starting()) return;
+            panel.fill(36,1122,612,1);
+            panel.fill(36,1120,int(612*(leaf+1)/leaves),4);
+            if (paging && transcript.previous()) setting(panel,Action::PageBack,"Previous",12,1122,210);
+            panel.link(Operation::Refresh,view->updates ? "New reply" : "Latest",232,1122,220,view->updates);
+            if (paging && transcript.next()) setting(panel,Action::PageNext,"Next",462,1122,210);
             return;
         }
         displayed.reset();
@@ -1853,7 +1901,7 @@ void Screen::compose(const plus_font::Font& font, uint8_t* pixels, const Snapsho
         panel.button(Action::Listen, "Listen for chirp", 36, 834, 352, 82, true);
         panel.command(Operation::Pair, "Use card", 414, 834, 234);
     }
-    if ((state.issue || state.books) && !showsLogin(state)) setting(panel, Action::Home, "< Home", 360, 950, 268);
+    if ((state.issue || state.books) && !showsLogin(state)) setting(panel, Action::Home, "Home", 360, 950, 268);
     if (view && view->paired) panel.button(Action::Sessions, "Sessions", 318, 16, 196, 74);
     if (view && view->paired) panel.button(Action::Settings, "Settings", 36, 945, 292, 76);
     else panel.button(Action::Settings, "Settings", 318, 16, 196, 74);
@@ -1864,6 +1912,7 @@ void Screen::compose(const plus_font::Font& font, uint8_t* pixels, const Snapsho
 }
 
 Action Screen::scroll(int steps) {
+    if (steps) revealed={};
     if (booksVisible() && steps) {
         auto op = steps > 0 ? books::Op::Previous : books::Op::Next;
         for (auto& b : buttons) if (b.book.op == op) {
@@ -1884,15 +1933,9 @@ Action Screen::scroll(int steps) {
                 return Action::PageNext;
             }
         }
-        if (articlePages && steps < 0) {
-            for (auto& b : buttons) if (b.news.action == News::Full || b.news.action == News::Section || b.news.action == News::Single) {
-                newsRequest = b.news;
-                return Action::News;
-            }
-            for (auto& b : buttons) if (b.news.action == News::Topics) {
-                newsRequest = b.news;
-                return Action::News;
-            }
+        if (articlePages && steps < 0 && article.forward.action!=News::None) {
+            newsRequest = article.forward;
+            return Action::News;
         }
         const auto action = steps > 0 ? News::Previous : News::Next;
         for (const auto& b : buttons) {
@@ -1923,8 +1966,18 @@ Action Screen::scroll(int steps) {
 }
 
 Action Screen::touch(int x, int y, Profile& request) {
+    if (fullPage) {
+        bool link=std::any_of(buttons.begin(),buttons.end(),[&](const Button& b) {
+            if (x<b.x || y<b.y || x>=b.x+b.width || y>=b.y+b.height) return false;
+            return b.news.action==News::Citation || b.book.op==books::Op::Follow || b.book.op==books::Op::Illustration;
+        });
+        using Page = books::ReadingPage;
+        if (revealed.tap(x,y,link,booksVisible() ? Page::header : nav::bar,booksVisible() ? Page::footer : readingFooter))
+            return Action::Reveal;
+    }
     for (const auto& b : buttons) {
         if (x < b.x || y < b.y || x >= b.x + b.width || y >= b.y + b.height) continue;
+        if (fullPage && b.action!=Action::CleanScreen) revealed={};
         switch (b.action) {
             case Action::Reader:
                 if (b.op == Operation::Back && displayed && !displayed->starting()) {
@@ -1938,7 +1991,10 @@ Action Screen::touch(int x, int y, Profile& request) {
             case Action::Evener: page = Page::Status; break;
             case Action::Books: page = Page::Books; break;
             case Action::Book:
-                if (b.book.op == books::Op::Receive) page = Page::Books;
+                if (b.book.op == books::Op::Receive) {
+                    receiveFromHome = page == Page::Home;
+                    page = Page::Books;
+                }
                 if (b.book.op == books::Op::Type) pageOptions = false;
                 bookRequest = b.book;
                 break;
@@ -2029,6 +2085,16 @@ Action Screen::touch(int x, int y, Profile& request) {
             default: break;
         }
         return b.action;
+    }
+    // Links and explicit controls take precedence over the reading zones.
+    if (editionVisible() && articlePages && !buttons.empty() && !editingEdition && !editionMenu && y>=readingTop) {
+        if (y>=readingFooter) {
+            if (x>=220 && x<444) return Action::CleanScreen;
+        } else if (x<width/3 || x>=2*width/3) return scroll(x<width/3 ? 1 : -1);
+        else {
+            editionMenu=true;
+            return Action::EditionMenu;
+        }
     }
     return Action::None;
 }

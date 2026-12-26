@@ -13,6 +13,9 @@
 #endif
 #include "draft.h"
 #include <functional>
+#ifdef A4_SIMULATOR
+#include <future>
+#endif
 
 namespace folio {
 std::string load(const char* name);
@@ -88,6 +91,10 @@ private:
     books::Format bookType, newsType;
     evener::Wire wire;
     evener::Reader reader;
+#ifdef A4_SIMULATOR
+    std::future<bool> hubRead;
+    evener::Operation opening = evener::Operation::None;
+#endif
     std::unique_ptr<evener::Edition> edition;
     evener::Draft draft;
     evener::Status network{};

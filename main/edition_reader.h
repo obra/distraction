@@ -95,7 +95,24 @@ inline std::string outlets(const Section& story,const plus_font::Font& face) {
 inline std::string briefLink(const Section& story) {
     auto label=std::to_string(story.unread)+(story.unread==1 ? " story" : " stories");
     if (story.dimmed) label+="  ·  Muted";
-    return label+"  >";
+    return label;
+}
+
+// The side keys and the visible footer advance through the same sequence.
+// Preserve the distinction between a single article and a cluster.
+inline NewsRequest afterStory(const Issue& issue,bool online) {
+    auto next=issue.section+1;
+    if (issue.topic && (!issue.article || issue.contents==News::Topic)) {
+        if (next<issue.topic->sections.size() || (online && !issue.topic->next.empty()))
+            return {News::Full,next};
+        if (!issue.topic->next.empty()) return {};
+        return {issue.article ? News::Back : News::TopicBack};
+    }
+    const auto& paper=issue.publication();
+    if (issue.article || !paper || next>=paper->sections.size()) return {};
+    const auto& kind=paper->sections[next].kind;
+    if (kind=="topic") return {News::Topics};
+    return {kind=="article" ? News::Single : News::Section,next};
 }
 
 inline size_t resume(const Issue& issue) {
@@ -111,7 +128,7 @@ inline void menu(auto view,const Issue& issue,bool online,bool readOnly) {
         view.rule(y);
         int baseline=y+menuRow/2+heading/3;
         view.text(Serif(heading,true),margin,baseline,label,column-40);
-        view.text(Sans(small,true),width-margin-24,baseline,">",24);
+        view.chevron(y+menuRow/2);
         view.row(y,menuRow,{action});
         y+=menuRow;
     };

@@ -72,7 +72,7 @@ static void receiveControls(View shelf) {
     incoming->saved = 2;
     draw("taildrop-saved");
     assert(!state.holdAwake());
-    tap(340,1110,Action::Book,Op::Shelf);
+    tap(68,39,Action::Book,Op::Shelf);
 }
 
 static void panelTurns(const View& first, const View& next, const View& marked) {
@@ -139,7 +139,28 @@ static void panelTurns(const View& first, const View& next, const View& marked) 
     }
 }
 
+static void savedMargins() {
+    for (size_t side=0; side<3; ++side) for (size_t vertical=0; vertical<3; ++vertical) {
+        auto f = adjusted({},{Op::Margin,side},false);
+        f = adjusted(f,{Op::VerticalMargin,vertical},false);
+        assert(f.margin==int(side) && f.verticalMargin==int(vertical));
+        assert(adjusted(f,{Op::VerticalMargin,3},false)==f);
+        Format restored;
+        assert(ReadingSettings(f).restore(restored) && restored==f);
+        Library reader, resumed;
+        reader.catalog("","",f,true);
+        assert(resumed.catalog("",reader.progress()).format==f);
+    }
+    Format invalid, restored;
+    invalid.verticalMargin = 3;
+    assert(!ReadingSettings(invalid).restore(restored));
+    Library reader, resumed;
+    reader.catalog("","",invalid);
+    assert(!resumed.catalog("",reader.progress()).error.empty());
+}
+
 int main() {
+    savedMargins();
     const auto root = fs::path("build-host/card");
     fs::create_directories(root/"Fiction");
     fs::copy_file("main/generated/railway.epub",root/"Fiction"/"Railway.EPUB", fs::copy_options::overwrite_existing);
@@ -181,6 +202,11 @@ int main() {
     auto last = reopened.catalog(root.string(), saved);
     assert(last.rows.at(0).recent);
     auto resumed = reopened.act({Op::Select,0});
+    reopened.immersive(true);
+    auto full = reopened.act({Op::Read});
+    assert(full.sheet && full.sheet->ink!=resumed.sheet->ink);
+    reopened.immersive(false);
+    resumed = reopened.act({Op::Read});
     assert(resumed.marked && resumed.page == page.page && resumed.sheet->ink == page.sheet->ink);
     reopened.prepare();
     auto earlier = reopened.act({Op::Previous});
@@ -209,10 +235,12 @@ int main() {
     reopened.act({Op::Size,4});
     reopened.act({Op::Paragraph,2});
     reopened.act({Op::Indent,0});
+    reopened.act({Op::VerticalMargin,2});
     reopened.act({Op::Weight,1});
     auto styled = reopened.act({Op::Hyphens,0});
     assert(styled.format.size == 4 && styled.format.paragraph == 2 && styled.format.indent == 0);
     assert(styled.format.heavier && !styled.format.hyphens && styled.marked);
+    assert(styled.format.verticalMargin==2);
     assert(reopened.act({Op::Size,5}).format == styled.format);
     assert(reopened.act({Op::Margin,3}).format == styled.format);
     Library truncated;

@@ -123,6 +123,7 @@ constexpr auto browseTitle = "Distraction  /  Metalio Plus  ·  Live  ·  Read-o
 
 Action backAction(Screen& screen, const Snapshot& state, Profile& unused) {
     if (screen.homeVisible()) return Action::None;
+    if (screen.controlsHidden()) return screen.touch(Screen::width/2,Screen::height/2,unused);
     auto parent = [&](const Button& b) {
         if (screen.editionVisible()) {
             if (screen.editionMenuVisible()) return b.action==Action::EditionMenu;
@@ -138,7 +139,7 @@ Action backAction(Screen& screen, const Snapshot& state, Profile& unused) {
             switch (state.books->mode) {
             case Mode::Shelf: return b.book.op==Op::Parent || b.action==Action::Home;
             case Mode::Reading: return b.book.op==Op::Shelf || b.book.op==Op::Return;
-            case Mode::Receive: return b.book.op==Op::Shelf;
+            case Mode::Receive: return b.book.op==Op::Shelf || b.action==Action::Home;
             case Mode::Fonts: return b.book.op==Op::Type;
             default: return b.book.op==Op::Read;
             }
@@ -186,7 +187,12 @@ int browse(SDL_Window* window, SDL_Renderer* renderer, SDL_Texture* texture, boo
         paint();
     };
     auto step = [&](Action action) {
-        if (action == Action::Book) {
+        if (action == Action::Immersive) {
+            state.immersive=!state.immersive;
+            library.immersive(state.immersive);
+        } else if (action == Action::Books && state.books->sheet) {
+            state.books=std::make_shared<books::View>(library.act({books::Op::Read}));
+        } else if (action == Action::Book) {
             auto op = screen.book();
             if (op.op == books::Op::Receive) {
                 auto files = std::make_shared<books::View>();
@@ -194,6 +200,8 @@ int browse(SDL_Window* window, SDL_Renderer* renderer, SDL_Texture* texture, boo
                 state.books = files;
             } else state.books = std::make_shared<books::View>(library.act(op));
         } else if (action == Action::Home) {
+            if (state.books->mode==books::Mode::Receive)
+                state.books=std::make_shared<books::View>(library.act({books::Op::Shelf}));
             paper.interrupt();
         } else if (action == Action::Evener || action == Action::Reader) {
             if (action == Action::Reader) reader.submit(screen.command());
@@ -230,8 +238,18 @@ int browse(SDL_Window* window, SDL_Renderer* renderer, SDL_Texture* texture, boo
         for (const auto& b : screen.controls()) if (b.op==Operation::NewSession) return 1;
         if (!choose(Action::Reader,Operation::Open) || !state.reading->conversation ||
             state.reading->conversation->messages.empty()) return 1;
-        std::cout<<"Plus: "<<state.reading->conversation->messages.size()<<" messages rendered.\n";
-        if (!back(Action::Reader) || state.reading->conversation || !back(Action::Home) ||
+        auto messages=state.reading->conversation->messages.size();
+        if (screen.laterPage()) return 1;
+        if (screen.earlierPage() && (!choose(Action::PageBack) || !screen.laterPage() ||
+            !choose(Action::Reader,Operation::Refresh) || screen.laterPage() || !state.reading->problem.empty()))
+            return 1;
+        if (!back(Action::Reader) || state.reading->conversation ||
+            !choose(Action::Reader,Operation::Projects) || state.reading->section!=Operation::Projects) return 1;
+        auto projects=state.reading->projects.size();
+        if (projects && (!choose(Action::Reader,Operation::Project) || state.reading->project.key.empty() ||
+            !back(Action::Reader) || state.reading->section!=Operation::Projects)) return 1;
+        std::cout<<"Plus: "<<messages<<" messages, "<<projects<<" projects on screen. Latest and return paths passed.\n";
+        if (!back(Action::Home) ||
             !choose(Action::Edition) || !state.issue->paper ||
             !choose(Action::EditionMenu) || !back(Action::EditionMenu) || screen.editionMenuVisible() ||
             !choose(Action::Typography) || !back(Action::Typography) ||
@@ -264,7 +282,7 @@ int browse(SDL_Window* window, SDL_Renderer* renderer, SDL_Texture* texture, boo
             if (back) {
                 if (loading==Action::News || loading==Action::Edition) paper.interrupt();
                 if (loading==Action::Edition || loading==Action::Evener) screen.openHome();
-                if (loading==Action::Reader) backAfterLoad=true;
+                if (loading==Action::Reader) backAfterLoad=!reader.cancelRead();
                 SDL_SetWindowTitle(window,"Returning…  /  Metalio Plus  ·  Read-only");
                 paint();
             } else {
@@ -289,6 +307,7 @@ int browse(SDL_Window* window, SDL_Renderer* renderer, SDL_Texture* texture, boo
         if (action!=Action::None) step(action);
         else if (event.type==SDL_WINDOWEVENT) paint();
     }
+    reader.cancelRead();
     paper.interrupt();
     return 0;
 }

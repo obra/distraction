@@ -58,6 +58,7 @@ std::shared_ptr<const books::View> bookView;
 std::string progress;
 int64_t saveAt = 0;
 bool loadingBook = false;
+std::atomic<bool> immersive{false}, saveImmersive{false};
 std::atomic<bool> dropEnabled{false}, dropRunning{false}, saveDrop{false};
 bool dropAvailable = false;
 std::atomic<uint32_t> dropConnection{0};
@@ -658,8 +659,9 @@ void libraryWorker([[maybe_unused]] void* input) {
             loadingBook = false;
             continue;
         }
+        if (initialized) library.immersive(immersive);
         auto page = initialized ? library.act(request) :
-            library.catalog(plus_hal::TfMounted() ? "/sdcard" : "", saved);
+            library.catalog(plus_hal::TfMounted() ? "/sdcard" : "", saved,{},immersive);
         page.canReceive = page.card;
         auto record = library.progress();
         auto result = std::make_shared<const books::View>(std::move(page));
@@ -737,6 +739,13 @@ void networkWorker(void*) {
         // Wi-Fi, pairing, Tailscale startup and preferences share the same
         // non-recursive hardware lease. Acquire it only from this worker.
         saveProgress(shuttingDown);
+        if (saveImmersive.exchange(false)) {
+            char value = immersive ? '1' : '0';
+            if (!writeSettings("immersive",&value,1)) {
+                std::lock_guard lock(guard);
+                storageError = true;
+            }
+        }
         if (saveDrop.exchange(false)) {
             char value = dropEnabled ? '1' : '0';
             if (!writeSettings("taildrop",&value,1)) {
@@ -879,6 +888,7 @@ bool homeReady() {
 
 bool prepareRadio([[maybe_unused]] Snapshot& initial) {
     storageError = !loadProfile();
+    initial.immersive = immersive = readSettings("immersive")=="1";
     if (sodium_init() < 0) {
         ESP_LOGE("Evener", "Cannot initialize pairing library");
         return false;
@@ -980,6 +990,7 @@ Snapshot snapshot() {
     std::lock_guard lock(guard);
     state.books = bookView;
     state.taildrop = dropEnabled;
+    state.immersive = immersive;
     state.incoming = dropState;
     state.review = review;
     state.kept = kept;
@@ -1025,6 +1036,11 @@ void handleAction(Action action, const Profile& request, Request command,
                   const std::shared_ptr<const DraftView>& displayed) {
     if (sleepRequested) return;
     if (edition) edition->interrupt();
+    if (action == Action::Immersive) {
+        immersive = !immersive;
+        saveImmersive = true;
+        return;
+    }
     if (action == Action::Taildrop) {
         dropEnabled = !dropEnabled;
         ml_taildrop_enable(dropEnabled && dropAvailable);

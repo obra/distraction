@@ -239,6 +239,11 @@ static void setupOnThePanel() {
     assert(atHome(98,1152)==Action::Settings);
     assert(atHome(510,1152)==Action::Book);
     assert(atHome(160,33)==Action::None);
+    assert(screen.touch(510,1152,request)==Action::Book);
+    shelf->mode=books::Mode::Receive;
+    draw();
+    assert(screen.touch(52,34,request)==Action::Home);
+    shelf->mode=books::Mode::Shelf;
     assert(tap(Action::Books) == Action::Books);
     preview("shelf");
     assert(screen.touch(111,300,request) == Action::Book && screen.book().op == books::Op::Select);
@@ -291,6 +296,28 @@ static void setupOnThePanel() {
     assert(screen.touch(342,1182,request) == Action::CleanScreen);
     assert(screen.touch(85,1182,request) == Action::None);
     pageTap(590,1182,books::Op::Next);
+    state.immersive=true;
+    draw();
+    assert(pixels==image->ink);
+    assert(screen.touch(644,36,request)==Action::Reveal);
+    draw();
+    assert(pixels!=image->ink);
+    assert(screen.touch(322,560,request)==Action::Reveal);
+    draw();
+    assert(pixels==image->ink);
+    image->links.push_back({26,18,92,46,"edge"});
+    draw();
+    assert(screen.touch(60,32,request)==Action::Reveal);
+    draw();
+    pageTap(60,32,books::Op::Follow);
+    image->links.pop_back();
+    draw();
+    assert(screen.scroll(-1)==Action::Book && screen.book().op==books::Op::Next);
+    draw();
+    assert(screen.touch(322,560,request)==Action::Reveal);
+    draw();
+    pageTap(539,32,books::Op::Type);
+    state.immersive=false;
     shelf->canReturn = true;
     shelf->previous = true;
     shelf->next = false;
@@ -400,6 +427,23 @@ static void setupOnThePanel() {
         assert(dot(left+x,88)==(x==0 || x==12));
         assert(dot(left+x,89)==(x>0 && x<12));
     }
+    // Both the image and its reserved space follow the article margins.
+    // A temporary toolbar covers the image without repaginating the body.
+    state.immersive = true;
+    for (int vertical : {2,1,0}) {
+        screen.editionStyle.verticalMargin = vertical;
+        draw();
+        int top = books::Layout::contentTop(true,vertical);
+        assert(dot(left,top) && dot(left+1,top+1) && !dot(left,top-1));
+    }
+    auto fullArticle = pixels;
+    assert(screen.touch(332,522,request)==Action::Reveal);
+    draw();
+    assert(!dot(left,books::Layout::contentTop(true)));
+    assert(std::equal(pixels.begin()+80*Screen::stride,pixels.begin()+1134*Screen::stride,
+                      fullArticle.begin()+80*Screen::stride));
+    assert(screen.touch(332,522,request)==Action::Reveal);
+    state.immersive = false;
     screen.display.night = 1;
     draw();
     assert(dot(left-1,88) && dot(left+13,88));
@@ -433,6 +477,10 @@ static void setupOnThePanel() {
         report.sources.push_back(std::to_string(i));
     }
     stream->sections.resize(5,report);
+    state.immersive=true;
+    draw();
+    assert(screen.scroll(-1)==Action::News && screen.news().action==News::Full && screen.news().row==1);
+    state.immersive=false;
     draw();
     assert(screen.scroll(-1)==Action::News && screen.news().action==News::Full && screen.news().row==1);
     assert(std::count_if(screen.controls().begin(),screen.controls().end(),[](const Button& b) {
@@ -490,11 +538,32 @@ static void setupOnThePanel() {
     assert(tap(Action::EditionMenu)==Action::EditionMenu);
     readOnlyControls();
     assert(tap(Action::EditionMenu)==Action::EditionMenu);
+    state.immersive=true;
+    draw();
+    auto hidden=pixels;
+    assert(screen.touch(575,540,request)==Action::Reveal);
+    draw();
+    assert(pixels!=hidden);
+    assert(screen.touch(332,522,request)==Action::Reveal);
+    draw();
+    assert(pixels==hidden);
+    assert(screen.scroll(-1)==Action::PageNext);
+    draw();
+    assert(screen.scroll(1)==Action::PageBack);
+    state.immersive=false;
     state.readOnly = false;
     auto pageArticle = [&] {
         draw();
         for (const auto& b : screen.controls())
             assert(b.news.action != News::ReadNext && b.news.action != News::Save);
+        assert(screen.touch(340,1170,request)==Action::CleanScreen);
+        assert(screen.touch(530,530,request)==Action::PageNext);
+        draw();
+        assert(screen.touch(80,530,request)==Action::PageBack);
+        draw();
+        assert(screen.touch(350,530,request)==Action::EditionMenu);
+        assert(tap(Action::EditionMenu)==Action::EditionMenu);
+        draw();
         assert(screen.touch(552,1170,request)==Action::PageNext);
         draw();
         assert(screen.scroll(1)==Action::PageBack);
@@ -928,6 +997,9 @@ Then compare the stored profile on a cold boot.)"}};
     reading->conversation = conversation;
     preview("conversation");
     auto latest = pixels;
+    assert(screen.touch(90,1160,request)==Action::PageBack);
+    draw();
+    assert(screen.touch(590,1160,request)==Action::PageNext);
     state.readOnly = true;
     state.desktop = &desktop;
     choose(Operation::Refresh);
@@ -1093,8 +1165,10 @@ Then compare the stored profile on a cold boot.)"}};
     assert(tap(Action::CloseDraft) == Action::CloseDraft);
     state.review.reset();
     draw();
+    assert(std::any_of(screen.controls().begin(), screen.controls().end(),
+                       [](const Button& button){ return button.action == Action::PageBack; }));
     for (const auto& button : screen.controls()) {
-        assert(button.action != Action::PageBack && button.action != Action::PageNext);
+        assert(button.action != Action::PageNext);
         assert(button.op != Operation::Older && button.op != Operation::Newer);
     }
     plus_hal_detail::VolumeKeyState keys;

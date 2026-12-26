@@ -1,0 +1,66 @@
+#pragma once
+#include "books/layout.h"
+#include "typefaces.h"
+#include <algorithm>
+
+namespace evener::nav {
+inline constexpr bool compact = books::Sheet::width==552;
+inline constexpr int width = books::Sheet::width, inset = compact ? 18 : 24;
+inline constexpr int bar = compact ? 66 : 80, parentWidth = compact ? 152 : 176;
+inline constexpr int menuLeft = compact ? 476 : 588;
+
+// Reveal a page without hiding a link under the finger. The second
+// tap can then follow the link, or dismiss the controls in the middle.
+struct Bars {
+    bool header=false, footer=false;
+    bool hidden() const { return !header && !footer; }
+    int first(int bottom=bar) const { return header ? bottom : 0; }
+    int end(int top=compact ? 686 : 1136) const { return footer ? top : books::Sheet::height; }
+    bool covers(int y) const { return y<first() || y>=end(); }
+
+    bool tap(int x, int y, bool link, int top=bar, int bottom=compact ? 686 : 1136) {
+        if (hidden()) {
+            header = !(link && y<top);
+            footer = !(link && y>=bottom);
+        } else if (!link && y>=first(top) && y<end(bottom) && x>=width/3 && x<2*width/3) {
+            *this = {};
+        } else return false;
+        return true;
+    }
+};
+
+// Draw navigational marks at panel resolution so the text face, its fallback
+// and the shape of its mathematical comparison signs never affect them.
+inline void chevron(auto& panel, int x, int center, bool forward) {
+    constexpr int half = compact ? 10 : 12;
+    for (int i=0;i<half;++i) {
+        int column = x+(forward ? half-1-i : i);
+        panel.fill(column,center-i-1,4,3);
+        panel.fill(column,center+i-1,4,3);
+    }
+}
+
+inline void parent(auto& panel, const std::string& name, int right=parentWidth, int center=bar/2) {
+    chevron(panel,inset,center,false);
+    constexpr int left = inset+(compact ? 23 : 27);
+    panel.text(Sans(books::sizes[3],true),left,center+books::sizes[3]/3,name,right-left-2);
+}
+
+inline void choice(auto& panel, int x, int y, int w, int h, const std::string& label, bool selected) {
+    const auto& face = Sans(books::sizes[3],true);
+    panel.text(face,x+5,y+h/2+books::sizes[3]/3+1,label,w-10,true);
+    if (!selected) return;
+    int span = std::min<int>(w-16,12+plus_font::MeasureText(face,label.data(),label.size()).width);
+    panel.fill(x+(w-span)/2,y+h-(compact ? 9 : 12),span,compact ? 4 : 5);
+}
+
+inline void menu(auto& panel) {
+    for (int i=-1;i<=1;++i) panel.fill((menuLeft+width)/2-18,bar/2-2+i*11,36,4);
+}
+
+inline void heading(auto& panel, const std::string& from, const std::string& title) {
+    parent(panel,from);
+    panel.text(Serif(books::sizes[0],true),parentWidth,bar/2+books::sizes[0]/3,title,width-2*parentWidth,true);
+    panel.fill(inset,bar-4,width-inset*2,2);
+}
+}

@@ -25,7 +25,7 @@ struct Typography {
         panel.sheet(page,first,compact ? 66 : 121,rows);
     }
 
-    static void draw(auto& panel, const Format& f, bool edition, bool page, auto label, auto choice) {
+    static void draw(auto& panel, const Format& f, bool edition, bool page, bool immersive, auto label, auto choice) {
         constexpr Bounds done = compact ? Bounds{410,2,126,60} : Bounds{504,14,154,80};
         choice(Op::Read,0,done,"Done",true);
         constexpr int preset = compact ? 258 : 482;
@@ -52,8 +52,13 @@ struct Typography {
             }
         };
         if (page) {
-            constexpr int top = compact ? 406 : 692, gap = compact ? 70 : 103;
-            row(Op::Margin,"Margins",top,f.margin,{"Slim","Normal","Wide"});
+            int top = immersive ? (compact ? 393 : 676) : (compact ? 406 : 692);
+            int gap = immersive ? (compact ? 62 : 90) : (compact ? 70 : 103);
+            row(Op::Margin,immersive ? "Left/right" : "Margins",top,f.margin,{"Slim","Normal","Wide"});
+            if (immersive) {
+                top += gap;
+                row(Op::VerticalMargin,"Top/bottom",top,f.verticalMargin,{"Slim","Normal","Wide"});
+            }
             row(Op::Justify,"Alignment",top+gap,f.justified,{"Left","Justified"});
             row(Op::Paragraph,"Paragraph",top+2*gap,f.paragraph,{"None","Small","Open"});
             row(Op::Indent,"First line",top+3*gap,f.indent,{"Flush","Indent","Deep"});
@@ -66,7 +71,8 @@ struct Typography {
         if (!edition) {
             bool builtIn = f.font==readingFaces[faceIndex(f.font)];
             choice(Op::Fonts,0,{valuesLeft,picker,available,faces-picker},
-                   builtIn ? "Publisher & card fonts  >" : f.font+"  >",false);
+                   builtIn ? "Publisher & card fonts" : f.font,false);
+            evener::nav::chevron(panel,left+width-18,(picker+faces)/2,true);
         }
         constexpr int faceWidth = width/readingFaces.size();
         for (size_t i=0; i<readingFaces.size(); ++i)

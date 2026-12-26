@@ -1,5 +1,6 @@
 #pragma once
 #include "library.h"
+#include "../navigation.h"
 #include <algorithm>
 
 namespace books {
@@ -31,8 +32,8 @@ struct ReadingPage {
     static void draw(auto& panel, const View& view, const std::string& notice, int first, int end,
                      auto label, auto target) {
         if (first) {
-            constexpr int left = compact ? 152 : 184;
-            constexpr int menu = compact ? 476 : 588;
+            constexpr int left = evener::nav::parentWidth;
+            constexpr int menu = evener::nav::menuLeft;
             constexpr int type = compact ? 398 : 500;
             constexpr int mark = type-(compact ? 60 : 72);
             auto button = [&](Op op, int x, int right, const char* name) {
@@ -40,7 +41,8 @@ struct ReadingPage {
                 if (*name) label(bounds,name,true);
                 target(bounds,op,0);
             };
-            button(view.canReturn ? Op::Return : Op::Shelf,0,left,view.canReturn ? "< Return" : "< Library");
+            evener::nav::parent(panel,view.canReturn ? "Return" : "Library",left,header/2);
+            button(view.canReturn ? Op::Return : Op::Shelf,0,left,"");
             label({left,0,mark-left,header},notice.empty() ? (view.page || view.section ? view.chapter : view.title) : notice,false);
             button(Op::ToggleMark,mark,type,"");
             int x = (mark+type)/2-12;
@@ -58,7 +60,7 @@ struct ReadingPage {
             }
             button(Op::Type,type,menu,"Aa");
             button(Op::Menu,menu,width,"");
-            for (int i=0; i<3; ++i) panel.fill((width+menu)/2-18,20+i*11,36,4);
+            evener::nav::menu(panel);
             panel.fill(18,header-4,width-36,2);
         }
         if (end<height) {
@@ -68,7 +70,7 @@ struct ReadingPage {
                 target(bounds,op,0);
             };
             if (view.previous) turn(Op::Previous,0,"Previous");
-            if (view.next) turn(Op::Next,width-edge,"Next >");
+            if (view.next) turn(Op::Next,width-edge,"Next");
             label(number,std::to_string(view.page+1)+" / "+std::to_string(view.pages),false);
             panel.fill(18,footer+2,width-36,1);
             // Chapters reflow independently. Weight spine items equally so a

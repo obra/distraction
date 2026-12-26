@@ -43,6 +43,7 @@ struct Newspaper {
     void draw(Canvas screen, const evener::Issue& issue, const books::Format& type, bool online, bool immersive=false, Bars revealed={});
     void sync(Canvas screen, const evener::Issue& issue, bool readOnly);
     void menu(Canvas screen, const evener::Issue& issue, bool online, bool readOnly);
+    void feeds(Canvas screen, const evener::Issue& issue);
     void briefs(Canvas screen, const evener::Issue& issue);
     void stories(Canvas screen, const evener::Issue& issue, bool online);
     void read(Canvas screen, const evener::Issue& issue, const books::Format& type, bool online, Bars bars);

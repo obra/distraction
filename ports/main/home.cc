@@ -22,7 +22,7 @@ void Desk::home() {
     Home page{&recentBook,issue.get(),state.get(),connection(network.stage),note};
     homeHits.clear();
     page.render([&](auto& face,int x,int y,const auto& label,int w){ screen.text(face,x,y,label,w); },
-                [&](int x,int y,int w,int h){ screen.fill(x,y,w,h); },
+                screen,
                 [&](Destination to,int x,int y,int w,int h) {
         if (homeFocus && focus==homeHits.size()) screen.fill(x+5,y+14,5,h-28);
         homeHits.push_back({x,y,w,h,{}});

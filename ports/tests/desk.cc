@@ -194,9 +194,9 @@ static void exerciseHub(uint16_t port) {
 #if FREEINK_DEVICE_EEGO_A4
     snapshot("a4-sessions");
     auto sessions=pixels;
-    press({Key::Tap,262,39}); // Projects is always visible above the results.
+    press({Key::Tap,346,39}); // Projects is always visible above the results.
     assert(!desk.reading() && pixels!=sessions);
-    press({Key::Tap,75,38}); // Live
+    press({Key::Tap,202,38}); // Live
     assert(!desk.reading() && pixels==sessions);
     press({Key::Tap,76,170}); // First actual session, never New.
     assert(desk.reading() && !desk.input({Key::Down}));
@@ -206,10 +206,10 @@ static void exerciseHub(uint16_t port) {
     assert(pixels!=latestPage);
     auto previous=pixels;
     connected=false;
-    press({Key::Tap,482,36}); // Latest
+    press({Key::Tap,276,723}); // Latest
     assert(std::equal(pixels.begin()+100*69,pixels.begin()+620*69,previous.begin()+100*69));
     connected=true;
-    press({Key::Tap,482,36});
+    press({Key::Tap,276,723});
     assert(pixels==latestPage);
     press({Key::Tap,60,36}); // Sessions
     assert(!desk.reading() && pixels==sessions);
@@ -218,7 +218,7 @@ static void exerciseHub(uint16_t port) {
     connected=false;
     press({Key::Up}); // An error must not displace the controls for the loaded page.
     connected=true;
-    press({Key::Tap,205,724}); // Previous
+    press({Key::Tap,74,724}); // Previous
     assert(pixels==sessions);
     press({Key::Tap,76,170});
 #else
@@ -233,7 +233,7 @@ static void exerciseHub(uint16_t port) {
         press({Key::Left});
         press({Key::Confirm});
     } else {
-        press({Key::Tap,width/2,height-40});
+        press({Key::Tap,421,34});
         for (int i=0;i<165;++i) press({Key::Tap,32,height-390});
         press({Key::Tap,width-52,height-52});
     }
@@ -295,6 +295,23 @@ static void checkLongPaper() {
     issue.paired=issue.front=true;
     issue.contents=News::Topics;
     Newspaper newspaper;
+    Issue directory;
+    directory.paired=directory.directory=true;
+    for (int i=0;i<20;++i)
+        directory.feeds.push_back({std::to_string(i),"Harbor report "+std::to_string(i),"Coast",i});
+    for (size_t first=0;first<directory.feeds.size();first+=Issue::feedRows) {
+        directory.offset=first;
+        clear();
+        newspaper.feeds({552,768},directory);
+        size_t expected=first;
+        for (const auto& [hit,request]:newspaper.links) {
+            assert(request.action==News::Open && request.row==expected++);
+            assert(hit.y>=66 && hit.y+hit.h<=686);
+        }
+        assert(expected==std::min(first+Issue::feedRows,directory.feeds.size()));
+        assert((newspaper.previous.action==News::Previous)==(first>0));
+        assert((newspaper.forward.action==News::Next)==(expected<directory.feeds.size()));
+    }
     auto draw=[&] {
         clear();
         newspaper.draw({552,768},issue,books::editionDefaults(),false);
@@ -617,6 +634,15 @@ static void exercisePaper(uint16_t port,const std::string& root) {
         assert(std::equal(pixels.begin()+66*width/8,pixels.begin()+686*width/8,clean.begin()+66*width/8));
         read({Key::Tap,250,410});
         assert(pixels==clean);
+        read({Key::Tap,250,410}); // Reveal Aa
+        read({Key::Tap,425,28});
+        read({Key::Tap,450,360}); // Page
+        read({Key::Tap,466,424}); // Wide sides
+        read({Key::Tap,350,486}); // Normal top and bottom
+        auto style=savedStyle("paperType");
+        assert(style.margin==2 && style.verticalMargin==1 && !records.contains("bookType"));
+        read({Key::Tap,276,290}); // Classic
+        assert(savedStyle("paperType")==books::editionDefaults());
     }
     records.erase("immersive");
     {
@@ -643,6 +669,20 @@ static void exercisePaper(uint16_t port,const std::string& root) {
     openApp(tap,1);
     assert(pixels==lead);
     tap({Key::Confirm});
+    tap({Key::Tap,52,330}); // Inbox
+    auto firstBatch=pixels;
+    preview("inbox");
+    assert(!offline.input({Key::Up}));
+    tap({Key::Tap,470,725}); // Next goes directly to the second batch.
+    auto secondBatch=pixels;
+    assert(secondBatch!=firstBatch);
+    tap({Key::Up});
+    assert(pixels==firstBatch);
+    tap({Key::Down});
+    assert(pixels==secondBatch);
+    tap({Key::Tap,70,725});
+    assert(pixels==firstBatch);
+    tap({Key::Tap,510,32});
     tap({Key::Tap,52,250}); // Stories
     assert(!offline.reading());
     preview("stories");
@@ -1090,7 +1130,7 @@ int main(int argc,char** argv) {
         render("receive");
         assert(!desk.input({Key::Tap,269,313}) && listening);
         assert(!desk.input({Key::Tap,40,724}) && listening);
-        tap({Key::Tap,269,724});
+        tap({Key::Tap,74,34});
         assert(!listening && !desk.tick(1500));
         connected=false;
         auto home=pixels;
@@ -1185,6 +1225,18 @@ int main(int argc,char** argv) {
         assert(pixels!=content && !blank(0,62) && !blank(686,768));
         read({Key::Up});
         assert(pixels==content);
+        read({Key::Tap,250,410}); // Reveal Aa
+        read({Key::Tap,431,32});
+        read({Key::Tap,450,360}); // Page
+        read({Key::Tap,220,424}); // Slim sides
+        read({Key::Tap,466,486}); // Wide top and bottom
+        render("immersive-page");
+        auto style=savedStyle("bookType");
+        assert(style.margin==0 && style.verticalMargin==2 && !records.contains("paperType"));
+        books::Library resumed;
+        assert(resumed.catalog("",records.at("books")).format==style);
+        read({Key::Tap,276,290}); // Classic
+        assert(savedStyle("bookType")==books::Format{});
         tap({Key::Tap,488,133});
         tap({Key::Back});
         tap({Key::Back});

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "device_settings.h"
+#include "navigation.h"
 #include "network.h"
 #include "transcript.h"
 #include "edition.h"
@@ -11,7 +12,7 @@
 #include <map>
 
 namespace evener {
-enum class Action { None, Home, Evener, Edition, EditionMenu, News, Books, Book, Typography, Settings, Brightness, Warmth, NightMode, RefreshEvery, Timeout, Feedback, Taildrop, Standby, CleanScreen, Hubs, RemoveHub,
+enum class Action { None, Home, Evener, Edition, EditionMenu, News, Books, Book, Typography, Settings, Brightness, Warmth, NightMode, Immersive, Reveal, RefreshEvery, Timeout, Feedback, Taildrop, Standby, CleanScreen, Hubs, RemoveHub,
                     Scan, Select, Back, Next, Previous, Key, Shift, Symbols, Erase, Join, Retry, Reader, Network, Sessions, PageBack, PageNext,
                     Approve, Chirp, Listen, Play, Compose, CloseDraft, Talk, Send, CancelAudio, UndoWord, DraftEarlier, DraftLater,
                     SelectWord, KeepDraft, ResumeDraft, RetryAudio, DropAudio, SwitchHub, ForgetHub, CrossPoint, RestartCrossPoint };
@@ -54,6 +55,7 @@ struct Snapshot {
     Status tailnet;
     int battery = -1;
     bool readOnly = false;
+    bool immersive = false;
     bool storageError = false;
     bool taildrop = true;
     std::shared_ptr<const books::Transfer> incoming;
@@ -110,7 +112,9 @@ struct EditionLayout {
     // avoids allocating a string, marks and citations for each short line.
     std::string bodyMarks;
     size_t bodyStart = 0;
+    NewsRequest forward{};
     int imageHeight = 0;
+    bool immersive = false;
     std::vector<Position> positions;
     std::vector<size_t> starts;
     size_t anchor = 0, shown = 0;
@@ -156,6 +160,7 @@ public:
     void openEdition() { hasHome = true; page = Page::Edition; }
     void openHome() { editionMenu = false; page = Page::Home; }
     bool homeVisible() const { return page == Page::Home; }
+    bool controlsHidden() const { return fullPage && revealed.hidden(); }
     bool editionMenuVisible() const { return editionMenu; }
     bool editionVisible() const { return page == Page::Edition; }
     Request command() const { return selected; }
@@ -172,7 +177,9 @@ private:
     bool pageOptions = false, editingEdition = false, editionMenu = false;
     NewsRequest newsRequest;
     books::Request bookRequest;
-    bool hasHome = false;
+    bool hasHome = false, receiveFromHome = false;
+    bool fullPage = false;
+    nav::Bars revealed;
     EditionLayout article;
     SectionIndex sections;
     size_t articlePage = 0, articlePages = 0;
