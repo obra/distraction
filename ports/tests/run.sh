@@ -49,6 +49,8 @@ if [ "${1:-}" = simulator ]; then
     [ "${BOARD:-a4}" = a4 ] || exit 1
     program=build-host/a4-simulator
     flags="$flags -DA4_SIMULATOR $(sdl2-config --cflags)"
+    c++ $flags -I main -I "$json" ports/tests/live.cc -o build-host/a4-live-test
+    build-host/a4-live-test
     set -- ports/tests/interactive.cc $(sdl2-config --libs)
 fi
 c++ $flags $target "-DPOCKETLINK_DEVICE_NAME=\"distraction-${BOARD:-a4}\"" -DEDITION_HOST='"100.64.0.8"' -DEDITION_SITE='"edition.example"' -I main -I main/books -I ports/main -I tools -I vendor/qr/c -I "$font/include" -I "$wifi" -I "$json" -I "$sodium/include" -I vendor/md4c/src \

@@ -21,12 +21,34 @@ struct Wire {
 #else
     static constexpr size_t sectionReplyBytes = 256 * 1024;
 #endif
+#ifdef A4_SIMULATOR
+    Hub liveHub{}, liveEdition{};
+    bool readOnly() const { return !liveHub.host.empty() || !liveEdition.host.empty(); }
+    bool browse(std::string_view method) const {
+        return method == "evener/navigation/read" || method == "thread/read" || method == "thread/turns/list";
+    }
+    bool fetch(const Hub& server, std::string_view path, std::string_view body) const {
+        if (server.authority() != liveEdition.authority() || server.token != liveEdition.token) return false;
+        // Only the two batch lookups need a POST body. No read receipts or edits.
+        if (!body.empty()) return path == "/api/offline/topics" || path == "/api/offline/revalidate";
+        return path == "/api/offline/paper" || path == "/api/sidebar" || path.starts_with("/api/stream?") ||
+               path.starts_with("/api/articles/") || path.starts_with("/api/offline/topics/") ||
+               path.starts_with("/api/offline/articles/") || path.starts_with("/api/offline/images/") ||
+               path.starts_with("/api/greader.php/reader/api/0/subscription/list?") ||
+               path.starts_with("/api/greader.php/reader/api/0/stream/items/ids?");
+    }
+#else
+    static constexpr bool readOnly() { return false; }
+#endif
 #ifndef ESP_PLATFORM
-    // The desktop transport always connects to loopback. For a live Hub,
+    // The desktop Hub transport always connects to loopback. For a live Hub,
     // also require the invitation to identify this Mac's advertised endpoint.
     uint16_t loopbackPort = 0;
     std::string expectedAuthority{};
     bool accepts(const Hub& hub) const {
+#ifdef A4_SIMULATOR
+        if (readOnly()) return hub.authority() == liveHub.authority() && hub.token == liveHub.token;
+#endif
         return expectedAuthority.empty() || hub.authority() == expectedAuthority;
     }
     Json dictate(const Hub& hub, const std::string& pcm, bool final) const;
