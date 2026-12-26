@@ -172,6 +172,26 @@ The second measures the remaining work after the wait. Check the final
 stationary pages against the automatic references for old lettering, edge
 weight and paper brightness. Check for a visible second change while reading.
 
+### Illustrated books and predictive turns on A4
+
+Books keeps the current page, one previous page and up to three following pages, even when each picture occupies its own linear EPUB section. The existing last-illustration shortcut can retain one extra sheet. A change of layout drops the prepared window. After a pause the reader prepares one page at a time. While working two or three pages ahead it checks for input during PNG and baseline JPEG decoding and dithering. ZIP extraction, card I/O and some decoder operations can still delay a turn.
+
+The reader stores centered, dithered image rows in `/.distraction/pictures/` on the microSD. These files contain book artwork. Removing that directory with the card unmounted from the reader discards the cache without affecting the EPUB, bookmarks or position. The key includes the book and member paths, ZIP size and CRC, target dimensions, enlargement mode and renderer version. Text, menus, panel history and waveforms stay out of the files. Up to 128 buckets hold 16 entries each, with a maximum total payload and index size of about 104 MiB. Full buckets recycle as a unit. Writes pause below 8 MiB free. A missing card, failed write or damaged record leaves ordinary rendering available.
+
+For the one-boot reader use `-DEEGO_A4_TRIAL=ON -DEEGO_A4_PREDICT=ON -DEEGO_A4_PICTURE_CHECK=OFF` with the panel, optics and USB input diagnostics off. The reader starts with anti-aliasing enabled. Only the immediate next page goes to controller RAM. Both image planes must match before a fast turn can use it.
+
+To repeat the isolated test, enable `EEGO_A4_PICTURE_CHECK` in that trial configuration and build the app. This diagnostic substitutes a generated seven-section illustrated EPUB for the sample. It runs before networking and autosave, displays its medians for 35 seconds and restarts into the fallback. It uses the SD cache for the reopen check. The two turn sequences both use the embedded book with no SD cache so they isolate page preparation and controller staging. The interrupt test abandons a partial PNG before retrying it. Use the regular build for reading.
+
+On one physical A4, build `601775620e4f` produced the following times in milliseconds. The three matching sections skipped a non-linear insert. All three direct turns missed and all three prepared turns hit both the page cache and controller. The rendered pixels matched for every comparison.
+
+| Section index | Decode and render | Reopen SD mask | Prepared draw | Cold turn through preview | Prepared turn through preview |
+|---|---:|---:|---:|---:|---:|
+| 2 | 698.0 | 55.8 | 29.9 | 1252.2 | 448.4 |
+| 3 | 701.4 | 55.6 | 29.9 | 1252.2 | 448.4 |
+| 4 | 697.5 | 55.6 | 29.9 | 1252.2 | 448.4 |
+
+The first two columns measure rendering after layout. Turn times start at simulated key dispatch and end when the first panel drive returns. They exclude idle preparation and later gray refinement. These full-page PNGs use dithered black and white in the grayscale reading mode. The results leave first readability, visual ghosting and performance on other books unmeasured.
+
 ## Controls and reading
 
 ### A4 reading shortcuts
