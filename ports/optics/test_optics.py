@@ -167,7 +167,7 @@ class Protocol(unittest.TestCase):
     def test_prefetch_never_turns_the_page(self):
         with transport(None) as streams:
             link = Link(streams, 'simulator', lambda **kw: None)
-            for first in (0, 8, 17, 20, 24):
+            for first in (0, 8, 17, 18, 20, 24):
                 link.send(f'waveform 1 {first} 80', -1)
                 baseline = link.send('reference 1', 1)
                 staged = link.send('stage 0', 1)

@@ -54,6 +54,12 @@ struct Reading {
         // Pad the other records with hold so the erase still finishes.
         uint8_t span=refining ? rest : pending && rest>preview ? rest : preview;
         uint8_t first=span,second=0,last=0;
+        // A complete black preview frees both ink selectors for the lift.
+        // Ink over paper needs less white than a stroke over earlier ink.
+        if (gray && preview==18 && refining && (reg==2 || reg==3)) {
+            uint8_t lift=reg==2 ? 4 : 5;
+            return {1,uint8_t(0x80|lift),uint8_t(rest-lift),0,0,1,1};
+        }
         if (reg==4 || (reg==3 && !refining)) {
             uint8_t erase=reg==3 || refining ? rest : preview;
             if (reg!=3 || pending) {
@@ -88,11 +94,21 @@ struct Reading {
 #endif
         uint32_t white=base & ~edge;
         uint32_t held=page.edge ? edge & word(history.middle+at) : 0;
-        uint32_t owed=pending ? white & word(history.erasing+at) : 0;
+        uint32_t wasWhite=word(history.white+at);
+        uint32_t scratch=pending ? word(history.erasing+at) : 0;
+        uint32_t owed=white & wasWhite & scratch;
         uint32_t black=~(white | edge);
+        if (refining && previewFrames==18) {
+            uint32_t lift=edge & ~held;
+            return {(lift & scratch) | owed,(lift & ~scratch) | owed,white,edge,0};
+        }
         if (refining) return {black | owed,(edge & ~held) | owed,white,edge,0};
-        uint32_t erased=white & ~word(history.white+at);
-        return {~(white | held) | erased,erased | owed,white,held,erased};
+        uint32_t erased=white & ~wasWhite;
+        // The scratch bit describes erase debt on paper and origin on
+        // a new gray edge. A replacement uses the confirmed white mask
+        // to prevent an origin bit from shortening a fresh erase.
+        uint32_t fromPaper=previewFrames==18 ? edge & wasWhite : 0;
+        return {~(white | held) | erased,erased | owed,white,held,erased | fromPaper};
     }
 
     void upload(auto& bus,Target page,History history) {

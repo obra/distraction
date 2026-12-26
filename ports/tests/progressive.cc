@@ -50,7 +50,7 @@ struct Simulation {
     Panel bus;
     Plane white,middle{},owed{};
     a4::Reading reader;
-    enum Pixel { White, Erasing, Ink, Gray };
+    enum Pixel { White, Erasing, Ink, InkFromPaper, Gray };
     std::vector<Pixel> glass=std::vector<Pixel>(8*a4::bytes,White);
     unsigned previews=0,finished=0,carried=0,replaced=0,held=0;
     bool gray;
@@ -116,23 +116,24 @@ struct Simulation {
             } else if (edge && pixel==Gray) {
                 ++held;
             } else if (finish) {
-                assert(pixel==Ink);
+                assert(pixel==Ink || pixel==InkFromPaper);
                 expected.black=gray ? 18-first : rest;
                 if (edge) {
-                    expected.white=5;
+                    expected.white=pixel==InkFromPaper ? 4 : 5;
                     pixel=Gray;
                 }
             } else {
                 if (pixel==Erasing) ++replaced;
                 expected.black=first;
-                pixel=Ink;
+                bool paperOrigin=pixel==White || pixel==Erasing;
+                pixel=first==18 && edge && paperOrigin ? InkFromPaper : Ink;
             }
             assert(action[selector]==expected);
             assert(bool(white[pos]&bit)==(pixel==Erasing || pixel==White));
-            assert(bool(owed[pos]&bit)==(pixel==Erasing));
+            assert(bool(owed[pos]&bit)==(pixel==Erasing || pixel==InkFromPaper));
             assert(bool(middle[pos]&bit)==(pixel==Gray));
             if (finish) assert(pixel==(paper ? White : edge ? Gray : Ink));
-            if (pixel==Erasing || pixel==Ink) unfinished=true;
+            if (pixel==Erasing || pixel==Ink || pixel==InkFromPaper) unfinished=true;
         }
         assert(reader.pending==(!finish && unfinished));
     }
@@ -231,7 +232,7 @@ int main() {
     checkGrayPulses();
     for (bool gray:{false,true}) {
         auto samples=pages(gray);
-        for (auto frames:gray ? std::vector{8,10,12,14} : std::vector{6,8,10}) {
+        for (auto frames:gray ? std::vector{8,10,12,14,18} : std::vector{6,8,10}) {
             Simulation split(gray);
             split.reader.previewFrames=frames;
             for (unsigned i=0;i<15;++i) {

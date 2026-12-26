@@ -18,7 +18,8 @@ from motion import camera, contrast_masks, contrasts, motion
 
 ROOT = Path(__file__).resolve().parents[2]
 BUILD = ROOT / 'build-host'
-# Mode, frame choice (0 and 17 or more are direct drives), idle delay in ms.
+# Mode, frame choice (0, 17, 20 and 24 are direct drives), idle delay in ms.
+DIRECT = (0, 17, 20, 24)
 CONTROL = [(1, 0, 80), (1, 12, 80), (1, 17, 80), (0, 0, 80), (0, 8, 80)]
 SWEEP = [(1, i, 80) for i in (8, 10, 12, 14)] + [(1, 12, 40), (1, 12, 160),
                                                  (0, 6, 80), (0, 10, 80)]
@@ -214,7 +215,7 @@ class Session:
         start = self.link.sent
         if bool(int(last['hit'])) != staged:
             raise RuntimeError("Unexpected staged page selection")
-        if bool(int(last['pending'])) != (0 < first < 17):
+        if bool(int(last['pending'])) != (first not in DIRECT):
             raise RuntimeError("Wrong display profile")
         self.link.send('idle', 0)
         while time.monotonic()*1000-start < 1170:
@@ -250,7 +251,7 @@ class Session:
         else:
             self.link.send('burst 2 1 8 40', 1)
         last = self.link.send(f'turn {page}', page)
-        if bool(int(last['pending'])) != (0 < first < 17):
+        if bool(int(last['pending'])) != (first not in DIRECT):
             raise RuntimeError("Requested waveform did not run")
         self.link.send('idle', page)
         simulated = None
