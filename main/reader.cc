@@ -237,6 +237,14 @@ std::string turnPage(const std::string& ref, const std::string& window) {
 std::shared_ptr<Conversation> latestPage(const Wire& wire, const Hub& hub, const Session& session,
                                          Reading& next, std::shared_ptr<Subscription>* watch, int limit,
                                          const std::atomic<bool>* cancel = nullptr) {
+    auto request = turnPage(session.ref, R"({"latest":)" + std::to_string(limit) + "}");
+    // A read-only preview needs no subscription or writable instance identity.
+    // Fetching the thread header would add a second trip to the remote host.
+    if (wire.readOnly() && !watch) {
+        auto turns = wire.call(hub, "thread/turns/list", request, nullptr, nullptr, nullptr, cancel);
+        next.active = session.state == "active";
+        return transcript(turns.get(), session);
+    }
     std::shared_ptr<Subscription> connection;
     auto params = threadHeader(session.ref);
     if (watch) params += R"(,"subscribe":true,"replaceSubscription":true)";
@@ -244,8 +252,7 @@ std::shared_ptr<Conversation> latestPage(const Wire& wire, const Hub& hub, const
     auto thread = get(header.get(), "thread");
     auto meta = get(thread, "evener");
     if (!connection || field(meta, "ref") != session.ref) return {};
-    auto window = R"({"latest":)" + std::to_string(limit) + "}";
-    auto turns = latestTurns(*connection, session.ref, turnPage(session.ref, window));
+    auto turns = latestTurns(*connection, session.ref, request);
     for (auto key : {"bootGeneration", "epoch"}) {
         auto start = get(header.get(), key);
         auto end = get(turns.get(), key);

@@ -40,14 +40,20 @@ Json Wire::call(const Hub&, const std::string& method, const std::string& params
         "entities":[{"key":"session","value":{"ref":"test","host_id":"studio"}},
                     {"key":"local","value":{"ref":"desk","host_id":"local"}}]}})");
     if (method == "thread/read") {
+        assert(!readOnly());
         *watch = std::make_shared<Subscription>(Subscription{cancel});
         if (cancel && cancel->load()) return {nullptr, cJSON_Delete};
         auto ref = field(parse(params).get(), "ref");
         return parse(R"({"thread":{"evener":{"ref":)" + quote(ref) + R"(,"instanceId":"instance"}}})");
     }
     assert(method == "thread/turns/list");
-    if (interrupt) interrupt(cancel);
     auto request = parse(params);
+    if (get(get(request.get(), "turnWindow"), "latest")) {
+        assert(readOnly());
+        Subscription subscription{cancel};
+        return latestTurns(subscription, field(request.get(), "ref"), params);
+    }
+    if (interrupt) interrupt(cancel);
     auto before = get(get(request.get(), "turnWindow"), "before");
     auto limit = get(before, "limit");
     assert(limit && limit->valueint == 2);
@@ -116,4 +122,14 @@ int main() {
     reader.work(true,4);
     auto local = reader.view()->conversation;
     assert(local && local->messages.size() == 4 && local->older.empty());
+    assert(local->instance.empty() && !reader.view()->canDictate());
+
+    Wire paired;
+    Reader device(paired,nullptr,nullptr);
+    device.start(wire.liveHub);
+    device.work(true,0);
+    device.submit({Operation::Open,"test"});
+    device.work(true,1);
+    auto chat=device.view()->conversation;
+    assert(chat && chat->instance=="instance" && chat->messages.size()==2);
 }
