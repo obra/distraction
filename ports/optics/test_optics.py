@@ -188,6 +188,39 @@ class Protocol(unittest.TestCase):
             self.assertLess(result['tracking_error'], .5)
             self.assertLess(abs(result['black_to_white']), .005)
 
+    def test_ninth_settled_turn_uses_no_intermediate_clear(self):
+        with tempfile.TemporaryDirectory() as out, transport(None) as streams:
+            options = argparse.Namespace(port=None, camera=None, version='simulator')
+            session = Session(streams, options, Path(out))
+            session.profile(1, 18, 80, 3, 2, 4)
+            new, old = [photograph(p, 8) for p in session.pages[:2]]
+            sent = {}
+            def record(**event):
+                if event.get('command')=='turn 0':
+                    sent['turn'] = session.link.sent
+                session.log(**event)
+            session.link.log = record
+            def snapshots():
+                yield [(0, old)]*5
+                yield [(0, old)]*5
+                yield [(0, old)]*5
+                start = sent['turn']
+                yield [(start+t, old if t<150 else new) for t in range(-90, 1050, 30)]
+                yield [(0, new)]*5
+                yield [(0, new)]*5
+            session.frames = snapshots().__next__
+            session.timed('series-wake')
+            session.link.send('finish')
+            records = [json.loads(s) for s in (Path(out)/'events.jsonl').read_text().splitlines()]
+            turns = [e for e in records if e['type']=='ack' and e['command'].startswith('turn ')]
+            self.assertEqual([int(t['page']) for t in turns], [2, 1]*4+[0])
+            self.assertEqual(int(turns[-1]['drives']), 11)
+            self.assertEqual(turns[-1]['hit'], '1')
+            timing = next(e for e in records if e['type']=='optical')
+            self.assertEqual(timing['read_ms'], 150)
+            self.assertEqual(len(timing['prior_turns']), 8)
+            self.assertTrue(all(t['pending']=='1' for t in timing['prior_turns']))
+
     def test_visible_precharge_is_excluded(self):
         with tempfile.TemporaryDirectory() as out, transport(None) as streams:
             options = argparse.Namespace(port=None, camera=None, version='simulator')

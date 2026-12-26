@@ -190,8 +190,9 @@ class Session:
 
     def timed(self, condition):
         gray, first, delay = self.profile_id
-        probe = {'wake': 0, 'probe1': 1, 'probe2': 2}.get(condition)
-        if probe is None and condition not in ('rested','staged','miss','warm','warm-staged','burst','burst-staged'):
+        series = condition in ('series', 'series-staged', 'series-wake')
+        probe = {'wake': 0, 'series-wake': 0, 'probe1': 1, 'probe2': 2}.get(condition)
+        if not series and probe is None and condition not in ('rested','staged','miss','warm','warm-staged','burst','burst-staged'):
             raise ValueError(condition)
         rapid = condition.startswith('burst')
         staged = condition.endswith('staged') or probe is not None
@@ -205,6 +206,21 @@ class Session:
         if rapid:
             self.link.send('reference 0', 0)
             self.link.send('burst 2 1 8 40', 1)
+        prior_turns = []
+        if series:
+            # Let every correction finish. The ninth turn is the last one
+            # before the regular ten-page cleanup, including prediction hits.
+            self.link.send('reference 0', 0)
+            for target_id in [2, 1]*4:
+                reply = self.link.send(f'turn {target_id}', target_id)
+                if bool(int(reply['pending'])) != (first not in DIRECT):
+                    raise RuntimeError("Unexpected clear during reading sequence")
+                prior_turns.append(reply)
+                self.link.send('idle', target_id)
+            original = self.capture('settled', old)
+            transform = self.quality['transform']
+            anchor = self.frame
+            corners = np.asarray(self.quality['corners'])
         if condition.startswith('warm'):
             # Allow identical time for the glass to settle, within the stock
             # half-second power hold. Never extend the panel's power policy.
@@ -216,7 +232,7 @@ class Session:
             if probe:
                 command = f'probe 0 {probe}'
             preparation = int(self.link.send(command, 1)['ms'])
-            if condition in ('staged','miss') or probe is not None:
+            if condition in ('staged','miss','series-staged') or probe is not None:
                 self.link.send('idle', 1)
                 unchanged = self.capture('loaded', old)
                 check = score(unchanged, original, page, old)
@@ -261,6 +277,7 @@ class Session:
                         contrasts(self.frame, self.quality['transform'], masks), anchor)
         self.log(type='optical', profile=self.profile_id, edges=self.edges,
                  condition=condition, stage_ms=preparation, wake_ms=wake,
+                 prior_turns=prior_turns,
                  shift=float(shift), tracking_error=float(error), rapid=rapid,
                  history_fit=history, turn_ms=int(last['ms']), **metrics, **timing)
         print('profile', self.profile_id, condition, 'optical', timing['read_ms'],
