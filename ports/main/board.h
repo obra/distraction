@@ -2,7 +2,7 @@
 #include <cstdint>
 
 namespace pocketboard {
-enum class Key { None, Up, Down, Left, Right, Confirm, Back, Power, Tap, Slide, Release };
+enum class Key { None, Up, Down, Left, Right, Confirm, Back, Power, Tap, Slide, Release, Both };
 
 #if !FREEINK_DEVICE_X4
 struct PageTurns {

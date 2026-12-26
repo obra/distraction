@@ -63,6 +63,9 @@ public:
             pending = current;
             since = now;
         }
+        // Two depressed keys never constitute a release. Suppress either
+        // remaining key until the reader has let go of both.
+        if (current==Key::Both) held=true;
         if (now-since<20) return Key::None;
         if (current==Key::None) held = false;
         if (held || current==Key::None) return Key::None;

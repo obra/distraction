@@ -201,7 +201,8 @@ bool beginKeys() {
 
 Key buttons() {
     bool up=!digitalRead(profile.input.up), down=!digitalRead(profile.input.down);
-    return up==down ? Key::None : up ? Key::Up : Key::Down;
+    if (up && down) return Key::Both;
+    return up ? Key::Up : down ? Key::Down : Key::None;
 }
 #endif
 
