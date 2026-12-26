@@ -1,4 +1,9 @@
 #include "desk.h"
+#ifdef EEGO_A4_USB_TOUCH
+#include "usb_touch.h"
+#include <fcntl.h>
+#include <unistd.h>
+#endif
 #include "microlink/taildrop.h"
 #include "esp_log.h"
 #include "esp_system.h"
@@ -123,6 +128,10 @@ static bool selectFallback() {
 
 #if FREEINK_DEVICE_EEGO_A4
 void folio::Desk::reportState() {
+#ifdef EEGO_A4_USB_TOUCH
+    if (view==View::Home) ESP_LOGI("Distraction","state=home");
+    if (view==View::Library) ESP_LOGI("Distraction","state=library");
+#endif
     if (view==View::Evener) {
         auto state=reader.view();
         ESP_LOGI("Distraction","state=evener paired=%d pending=%d rows=%u error=%d",
@@ -172,6 +181,11 @@ extern "C" void app_main() {
 #if FREEINK_DEVICE_EEGO_A4
     int64_t prepareAt=0;
 #endif
+#ifdef EEGO_A4_USB_TOUCH
+    UsbTouch usb;
+    unsigned frame=0;
+    bool accepting=fcntl(STDIN_FILENO,F_SETFL,O_NONBLOCK)==0;
+#endif
     bool first=true;
     bool dirty=true;
     while (true) {
@@ -187,6 +201,23 @@ extern "C" void app_main() {
         }
 #endif
         auto input=poll();
+#ifdef EEGO_A4_USB_TOUCH
+        // A physical gesture returns control to the person holding the reader.
+        if (accepting && input.key!=Key::None) {
+            accepting=false;
+            ESP_LOGI("Distraction","USB taps stopped");
+        }
+        if (accepting) {
+            char c;
+            for (int i=0;i<64 && read(STDIN_FILENO,&c,1)==1;++i) {
+                input=usb.take(c,frame);
+                if (input.key==Key::Tap) {
+                    dirty=true;
+                    break;
+                }
+            }
+        }
+#endif
 #if FREEINK_DEVICE_EEGO_A4
         auto start=esp_timer_get_time();
 #endif
@@ -202,6 +233,9 @@ extern "C" void app_main() {
             // image decoding. Rapid turns and fresh input get the first chance.
             prepareAt=finished+550000;
             desk.reportState();
+#ifdef EEGO_A4_USB_TOUCH
+            if (accepting) ESP_LOGI("Distraction","frame=%u",++frame);
+#endif
             if (desk.reading() && input.key!=Key::None)
                 ESP_LOGI("Distraction","state=turn draw=%lld total=%lld",drawn-start,finished-start);
 #else

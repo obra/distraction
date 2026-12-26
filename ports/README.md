@@ -20,6 +20,12 @@ A matching local CrossPoint build adds **Settings → System → Open Distractio
 
 The launcher expects the specific two-slot map above, the first selector on sequence 1, the second retired on sequence 2 and an intact Distraction image identified by `a4-once-<12 hex digits>`. These checks do not authenticate the publisher. For this configuration use `-DEEGO_A4_TRIAL=ON -DEEGO_A4_PANEL_CHECK=OFF` and build only the app. The diagnostic image has a different identifier and runs page turns at startup. Never write the combined development image on a prepared reader.
 
+### Driving an A4 test over USB
+
+For a supervised one-boot test, add `-DEEGO_A4_USB_TOUCH=ON` with the panel check off. This produces an `a4-usb-` diagnostic image that the normal CrossPoint launcher refuses. Anyone on the USB console can operate the touchscreen during this test. Use a trusted computer. A physical input stops remote taps until reboot. Leave the option off for ordinary use.
+
+Wait for the panel to finish and report `frame=N`. Send `tap N X Y` followed by a newline, using the current frame number and portrait coordinates from (0,0) to (551,767). Wait for a fresh frame before sending another tap. A background update invalidates the previous number. The diagnostic also reports a SHA-256 digest of the outgoing Evener claim body followed by the displayed comparison, so the operator can match the Hub's one pending claim without printing the invitation or code. Approval remains a separate Hub operation.
+
 ### A4 display measurements
 
 A diagnostic build at `50e2b89` exercised the sample book forward and backward on hardware for 209 turns. Timing starts when the reader accepts a simulated page key and ends when the blocking display call returns. It excludes key debounce and does not measure the first visible change. Every tenth change requested a full clear.

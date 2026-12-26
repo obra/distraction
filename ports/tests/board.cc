@@ -1,4 +1,5 @@
 #include "board_input.h"
+#include "usb_touch.h"
 #include <algorithm>
 #include <cassert>
 #include <vector>
@@ -6,6 +7,19 @@
 using namespace pocketboard;
 
 int main() {
+    UsbTouch usb;
+    auto feed=[&](std::string_view bytes) {
+        Input result;
+        for (char c:bytes) result=usb.take(c,27);
+        return result;
+    };
+    assert(feed("tap 27 55").key==Key::None);
+    Input corner=feed("1 767\n");
+    assert(corner.key==Key::Tap && corner.x==551 && corner.y==767);
+    for (auto line:{"tap 26 1 2\n","tap 27 552 1\n","tap 27 1 768\n","tap 27 -1 0\n",
+                    "tap 27 3 4x\n","tap 27 0\n","tap 27 9999999999999999999999999999999tap 27 3 4\n"})
+        assert(feed(line).key==Key::None);
+    assert(feed("tap 27 0 0\n").key==Key::Tap);
     for (auto [w,h] : {std::pair{552,768},std::pair{480,800}}) {
         std::vector<unsigned char> bits(w*h/8,0xff);
         ink(bits.data(),w,h,-1,0,true);

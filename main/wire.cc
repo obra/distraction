@@ -11,6 +11,9 @@
 #include <unistd.h>
 #ifdef ESP_PLATFORM
 #include "network.h"
+#ifdef EEGO_A4_USB_TOUCH
+#include "esp_log.h"
+#endif
 #include "lwip/netif.h"
 #include "lwip/tcpip.h"
 #include "psa/crypto.h"
@@ -389,7 +392,19 @@ std::string Wire::claim(const Pairing& pair) const {
     Socket socket;
     if (pair.code().empty() || !socket.open(*this, pair.destination(), 5)) return {};
     const auto& hub = pair.destination();
-    auto body = pair.request();
+    const auto body = pair.request();
+#ifdef EEGO_A4_USB_TOUCH
+    // Bind the USB observation to this invitation, client, public key and
+    // displayed comparison without disclosing any of those fields.
+    unsigned char digest[crypto_hash_sha256_BYTES];
+    char proof[2*sizeof(digest)+1];
+    crypto_hash_sha256_state hash;
+    crypto_hash_sha256_init(&hash);
+    for (const auto* part : {&body, &pair.code()})
+        crypto_hash_sha256_update(&hash,reinterpret_cast<const unsigned char*>(part->data()),part->size());
+    crypto_hash_sha256_final(&hash,digest);
+    ESP_LOGI("Distraction","claim=%s",sodium_bin2hex(proof,sizeof(proof),digest,sizeof(digest)));
+#endif
     auto request = "POST /api/device-pairing HTTP/1.0\r\nHost: " + hub.authority() +
             "\r\nContent-Type: application/json\r\nContent-Length: " + std::to_string(body.size()) +
             "\r\nConnection: close\r\n\r\n" + body;
