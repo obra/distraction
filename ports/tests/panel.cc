@@ -19,6 +19,10 @@ void Desk::panelCheck() {
         return true;
     };
     const auto savedType=bookType;
+    // Hold an ordinary partial turn before comparing it with a clear.
+    constexpr unsigned count=59;
+    const int savedInterval=interval;
+    interval=10;
     unsigned turns=0;
     for (bool gray:{false,true}) {
         book={};
@@ -36,7 +40,6 @@ void Desk::panelCheck() {
         refresh(true);
         bool forward=true;
         ESP_LOGI("Panel","sample gray=%d pages=%u",int(gray),unsigned(bookView.pages));
-        constexpr unsigned count=60;
         unsigned completed=0;
         for (unsigned i=1;i<=count;++i) {
             bool rested=i<=20;
@@ -60,11 +63,12 @@ void Desk::panelCheck() {
         if (completed!=count) break;
     }
     ESP_LOGI("Panel","hold=%u",turns);
-    if (turns==120 && wait(30000)) {
+    if (turns==2*count && wait(30000)) {
         refresh(true);
         ESP_LOGI("Panel","reference=%u",turns);
         wait(30000);
     }
+    interval=savedInterval;
     bookType=savedType;
     saveAt=0;
     view=View::Home;
