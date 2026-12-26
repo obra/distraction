@@ -95,7 +95,7 @@ public:
     void prepare(bool textOnly = false);
 #if FREEINK_DEVICE_EEGO_A4
     View prediction() const;
-    bool prepareAhead(size_t distance);
+    bool prepareAhead(size_t distance,bool (*stop)() = nullptr);
     static constexpr size_t lookahead=3;
     bool flushPicture() { return book && book->pictures.flushOne(); }
 #endif

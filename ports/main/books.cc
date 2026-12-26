@@ -14,8 +14,8 @@ void Desk::prepareTurn(bool textOnly) {
         newspaper.prepare();
 }
 
-bool Desk::prepareAhead(size_t distance) {
-    return view==View::Books && paging() && dragging==Edge::Off && book.prepareAhead(distance);
+bool Desk::prepareAhead(size_t distance,bool (*stop)()) {
+    return view==View::Books && paging() && dragging==Edge::Off && book.prepareAhead(distance,stop);
 }
 
 bool Desk::drawPrediction() {

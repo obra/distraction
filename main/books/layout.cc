@@ -112,7 +112,7 @@ void dot(Sheet& page, int x, int y) {
 }
 
 bool illustrate(Sheet& page, Publication& book, const std::string& path, int y, int width, int height,
-                bool enlarge = false) {
+                bool enlarge = false, bool (*stop)() = nullptr) {
 #if FREEINK_DEVICE_EEGO_A4
     Picture picture;
     try {
@@ -133,7 +133,7 @@ bool illustrate(Sheet& page, Publication& book, const std::string& path, int y, 
     auto data = book.member(path);
     int w = width, h = height;
     std::unique_ptr<uint8_t,decltype(&free)> image(
-        book_image(reinterpret_cast<const uint8_t*>(data.data()), data.size(), &w, &h),free);
+        book_image(reinterpret_cast<const uint8_t*>(data.data()), data.size(), &w, &h, stop),free);
     if (!image) return false;
     const int sourceWidth = w, sourceHeight = h;
     if (enlarge && w < width && h < height) {
@@ -159,6 +159,7 @@ bool illustrate(Sheet& page, Publication& book, const std::string& path, int y, 
     // a periodic screen pattern. Keep all error inside the illustration.
     std::vector<int> row(w+2), next(w+2);
     for (int j=0; j<h; ++j) {
+        if (stop && stop()) return false;
         int step = j%2 ? -1 : 1;
         auto* scan = image.get() + (j*sourceHeight/h)*sourceWidth;
         for (int i=step == 1 ? 1 : w; i>=1 && i<=w; i+=step) {
@@ -377,7 +378,8 @@ size_t Layout::pageAt(Location location) const {
     return found == pages.begin() ? 0 : size_t(found-pages.begin()-1);
 }
 
-std::shared_ptr<Sheet> Layout::render(Publication& book, const Chapter& chapter, size_t page) const {
+std::shared_ptr<Sheet> Layout::render(Publication& book, const Chapter& chapter, size_t page,
+                                      bool (*stop)()) const {
     auto sheet = std::make_shared<Sheet>();
     if (page >= pages.size()) return sheet;
     const int em = style.pixels();
@@ -472,7 +474,10 @@ std::shared_ptr<Sheet> Layout::render(Publication& book, const Chapter& chapter,
     for (auto& line : pages[page].lines) {
         auto& b = chapter.blocks[line.block];
         if (b.media.empty()) continue;
-        if (!illustrate(*sheet, book, b.media, line.y, Sheet::width-2*line.x, line.extra)) {
+        if (stop && stop()) return {};
+        if (!illustrate(*sheet, book, b.media, line.y, Sheet::width-2*line.x, line.extra,false,stop)) {
+            // An incomplete speculative picture cannot become a cached alt label.
+            if (stop) return {};
             std::string alt = b.text.empty() ? "Illustration unavailable" : b.text;
             DrawText(Label(), surface, alt.data(), alt.size(), line.x, line.y+line.extra/2);
         }

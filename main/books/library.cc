@@ -407,7 +407,7 @@ void Library::trimWindow(size_t page) {
     }
 }
 
-bool Library::prepareAhead(size_t distance) {
+bool Library::prepareAhead(size_t distance,bool (*stop)()) {
     if (!distance || distance>lookahead || view.mode!=Mode::Reading || !view.sheet) return false;
 #ifdef ESP_PLATFORM
     // Leave room for a demand render, the network and decoder scratch space.
@@ -415,7 +415,16 @@ bool Library::prepareAhead(size_t distance) {
 #endif
     try {
         size_t page=view.page+distance;
-        if (page<layout.pages.size()) return bool(pageImage(page).sheet);
+        auto render=[&](Layout& target,Chapter& text,auto& sheets) {
+            if (sheets.count(page)) return true;
+            if (stop && stop()) return false;
+            auto sheet=target.render(*book,text,page,stop);
+            if (!sheet) return false;
+            sheets.emplace(page,CachedPage{std::move(sheet),{}});
+            return true;
+        };
+        if (page<layout.pages.size())
+            return distance==1 ? bool(pageImage(page).sheet) : render(layout,chapter,cache);
         page-=layout.pages.size();
         auto section=adjacent(true);
         while (section<view.sections) {
@@ -433,14 +442,7 @@ bool Library::prepareAhead(size_t distance) {
                 found=nearby.emplace(section,std::move(ahead)).first;
             }
             auto& pages=found->second;
-            if (page<pages.layout.pages.size()) {
-                if (!pages.cache.count(page)) {
-                    auto sheet=pages.layout.render(*book,pages.chapter,page);
-                    if (!sheet) return false;
-                    pages.cache.emplace(page,CachedPage{std::move(sheet),{}});
-                }
-                return true;
-            }
+            if (page<pages.layout.pages.size()) return render(pages.layout,pages.chapter,pages.cache);
             page-=pages.layout.pages.size();
             section=adjacent(section,true);
         }

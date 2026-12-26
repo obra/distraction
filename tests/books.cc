@@ -86,13 +86,13 @@ void checkImage(const char* path, std::vector<uint8_t> expected) {
     std::ifstream png(path,std::ios::binary);
     std::vector<uint8_t> pixels(std::istreambuf_iterator<char>(png), {});
     int w = expected.size(), h = 1;
-    auto* gray = book_image(pixels.data(),pixels.size(),&w,&h);
+    auto* gray = book_image(pixels.data(),pixels.size(),&w,&h,nullptr);
     assert(gray && w == int(expected.size()) && h == 1);
     assert(std::equal(expected.begin(),expected.end(),gray));
     free(gray);
-    assert(!book_image(pixels.data(),pixels.size()-8,&w,&h));
+    assert(!book_image(pixels.data(),pixels.size()-8,&w,&h,nullptr));
     pixels[20] ^= 1;
-    assert(!book_image(pixels.data(),pixels.size(),&w,&h));
+    assert(!book_image(pixels.data(),pixels.size(),&w,&h,nullptr));
 }
 
 int main(int argc, char** argv) {

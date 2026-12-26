@@ -18,3 +18,8 @@
 +		pngle->drawing_x += count;
 +		return 0;
 +	}
+@@ -463 +470,3 @@
+-		if (pngle->filter_type < 0) {
++		if (pngle->filter_type < 0) {
++			Picture* picture = pngle->user_data;
++			if (picture->stop && picture->stop()) return -1;

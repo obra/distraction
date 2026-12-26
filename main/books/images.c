@@ -26,6 +26,7 @@ typedef struct {
     uint32_t* bins;
     size_t samples;
     int done;
+    bool (*stop)(void);
 } Picture;
 
 // Block decoders and interlaced PNGs can deliver samples out of order.
@@ -74,6 +75,8 @@ static size_t jpeg_read(JDEC* jpeg, uint8_t* buffer, size_t count) {
     return count;
 }
 static int jpeg_block(JDEC* jpeg, void* pixels, JRECT* box) {
+    Picture* p = jpeg->device;
+    if (!box->left && p->stop && p->stop()) return 0;
     uint8_t* gray = pixels;
     for (int y=box->top; y<=box->bottom; ++y)
         for (int x=box->left; x<=box->right; ++x)
@@ -114,16 +117,21 @@ static void decode(Picture* p) {
     int w, h, channels;
     uint8_t* gray = stbi_load_from_memory(p->cursor,p->remaining,&w,&h,&channels,2);
     if (!gray) return;
-    for (int y=0; y<h; ++y)
+    for (int y=0; y<h; ++y) {
+        if (p->stop && p->stop()) {
+            stbi_image_free(gray);
+            return;
+        }
         for (int x=0; x<w; ++x) {
             uint8_t* value = gray+2*(y*w+x);
             sample(p,x,y,255-(255-value[0])*value[1]/255);
         }
+    }
     p->done = 1;
     stbi_image_free(gray);
 }
 
-uint8_t* book_image(const uint8_t* bytes, size_t length, int* width, int* height) {
+uint8_t* book_image(const uint8_t* bytes, size_t length, int* width, int* height, bool (*stop)(void)) {
     int w, h, channels;
     if (!length || length > 2*1024*1024 || *width < 1 || *height < 1 ||
         !stbi_info_from_memory(bytes,length,&w,&h,&channels) ||
@@ -133,7 +141,7 @@ uint8_t* book_image(const uint8_t* bytes, size_t length, int* width, int* height
     if (!dw) dw = 1;
     if (!dh) dh = 1;
     if (((w+dw-1)/dw)*((h+dh-1)/dh) >= 4096) return NULL;
-    Picture p = {.cursor=bytes,.remaining=length,.w=w,.h=h,.dw=dw,.dh=dh};
+    Picture p = {.cursor=bytes,.remaining=length,.w=w,.h=h,.dw=dw,.dh=dh,.stop=stop};
     p.bins = calloc(dw*dh,sizeof(uint32_t));
     if (!p.bins) return NULL;
     decode(&p);
@@ -141,6 +149,7 @@ uint8_t* book_image(const uint8_t* bytes, size_t length, int* width, int* height
     uint8_t* gray = (uint8_t*)p.bins;
     if (p.done && p.samples == (size_t)p.w*p.h) {
         for (int i=0; i<dw*dh; ++i) {
+            if (!(i%4096) && stop && stop()) { free(gray); return NULL; }
             unsigned count = p.bins[i] >> 20;
             if (!count) { free(gray); return NULL; }
             gray[i] = ((p.bins[i]&0xfffff)+count/2)/count;

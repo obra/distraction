@@ -415,6 +415,17 @@ static void displayPage(Display::RefreshMode mode,bool turn,void (*prepare)(void
 #endif
 
 #if FREEINK_DEVICE_EEGO_A4
+bool interruptLookahead() {
+    // Probe the finger count without consuming the gesture or queued keys.
+    // The normal poll loop still owns debouncing and gesture recognition.
+    static uint32_t checked=0;
+    auto now=millis();
+    if (now-checked<10) return false;
+    checked=now;
+    uint8_t fingers=0;
+    return !idleForBooks() || (readReg(touch,0x80,&fingers,1) && fingers);
+}
+
 bool idleForBooks() {
 #ifdef EEGO_A4_PROGRESSIVE
     if (a4::reading.pending || (a4::reading.since && millis()-a4::reading.since<500)) return false;

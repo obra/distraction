@@ -700,6 +700,7 @@ static void checkInk() {
 static void checkRollingPages() {
     using namespace books;
     const std::string root="build-host/illustrations/window";
+    std::filesystem::remove_all(root+"/.distraction");
     std::filesystem::create_directories(root);
     std::filesystem::copy_file("build-host/illustrations/plates0.epub",root+"/plates.epub",
                                std::filesystem::copy_options::overwrite_existing);
@@ -715,6 +716,14 @@ static void checkRollingPages() {
     reader.prepare(true);
     assert(!reader.prediction().sheet);
     reader.prepare();
+    auto ready=reader.prediction();
+    assert(ready.sheet && ready.section==2);
+    while (reader.flushPicture()) {}
+    static unsigned rows;
+    rows=0;
+    auto interrupt=[] { return ++rows>=80; };
+    assert(!reader.prepareAhead(2,interrupt) && rows>=80);
+    assert(!reader.flushPicture() && reader.prediction().sheet==ready.sheet && reader.progress()==saved);
     assert(reader.prepareAhead(2) && reader.prepareAhead(3));
     assert(!reader.prepareAhead(4) && reader.progress()==saved);
     for (size_t section:{2,3,4}) {

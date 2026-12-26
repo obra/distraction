@@ -321,7 +321,7 @@ extern "C" void app_main() {
                     ESP_LOGI("Panel","prediction staged=%d",int(staged));
                 }
 #endif
-            } else prepared=desk.prepareAhead(distance);
+            } else prepared=desk.prepareAhead(distance,interruptLookahead);
             savingPictures=true;
             // Keep the immediate prediction on the controller. Build one
             // further sheet per idle pass and poll input before the next.

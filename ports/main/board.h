@@ -29,6 +29,7 @@ void pixel(int x, int y, bool black);
 #if FREEINK_DEVICE_EEGO_A4
 void capturePages(bool enabled);
 bool idleForBooks();
+bool interruptLookahead();
 #ifdef EEGO_A4_PICTURE_CHECK
 unsigned stagedTurns();
 #endif

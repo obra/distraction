@@ -72,7 +72,8 @@ public:
     std::shared_ptr<Sheet> specimen(Publication& book) const;
     std::shared_ptr<Sheet> illustration(Publication& book, const std::string& path) const;
     size_t pageAt(Location at) const;
-    std::shared_ptr<Sheet> render(Publication& book, const Chapter& chapter, size_t page) const;
+    std::shared_ptr<Sheet> render(Publication& book, const Chapter& chapter, size_t page,
+                                  bool (*stop)() = nullptr) const;
 private:
     Format style;
     std::shared_ptr<Fonts> fonts;
