@@ -130,6 +130,20 @@ A separate `-DEEGO_A4_GRAY_CHECK=ON` panel check holds a fresh first row and exe
 
 ## Controls and reading
 
+### A4 reading shortcuts
+
+| To do this | Use this control |
+|---|---|
+| Turn one page in Books or Edition | Swipe left to advance or right to go back. Start in the text area away from the light controls and lift your finger. The side keys also work. |
+| Turn pages in immersive mode | Swipe or use the side keys. A tap reveals the controls. |
+| Clean a ghosted page | Tap the page count at the top right in Books or the progress indicator at the bottom center in an Edition story. In immersive mode, tap once to reveal it first. With anti-aliasing on, the screen flashes white and repaints the same passage. |
+| Page through the library, contents, bookmarks or fonts | Use the side keys for a page at a time. Tap a row to open it. |
+| Find a book sent over Taildrop | Wait for **saved** on **Receive files**, tap **Done**, then open **Books**. The three newest unopened EPUBs appear above Continue on the root shelf until opened or restarted. Files remain on the card. |
+
+Horizontal swipes leave links and pictures alone. To follow a link or enlarge an illustration, tap it. If a gray page repeatedly shows old lettering, use **Aa → Type** to turn off **Anti-aliasing** in that app. **Darker fonts** works independently.
+
+### Display and navigation
+
 - On the **A4**, open **Settings** at the foot of Home. Tap either light track or use the minus and plus buttons. On lit models, swipe vertically within 44 pixels of the right edge to change brightness or the left edge to change warmth. Up increases the value. **Reading controls** lets you reassign each edge or turn it off, request a full clear and set the interval in changed frames. Identical frames do not advance the counter.
 - **Fast paging on A4** works while reading a book or an Edition story. Press the side keys again during a refresh. The reader follows up to 32 queued presses in order, including reversals, and draws the destination once. Books can cross chapters. Edition stops at the story boundary. A held key counts once. Release both keys after pressing them together. Taps and menu actions stay out of the queue.
 - **Immersive reading** gives Books and Edition the full page with 12-pixel top and bottom margins. Controls temporarily cover the page. If you tap a link or image near an edge, that edge stays clear so you can tap it again. The page keys still work. The first tap anywhere reveals controls without activating a link. Tap the center away from a link or picture to hide them again. Page turns hide them too. Text stays in place.
