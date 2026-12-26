@@ -28,10 +28,12 @@ case "${BOARD:-a4}" in
         build-host/a4-refresh
         python3 -B ports/tests/bitmap_fonts.py
         sh ports/tests/card_fonts.sh
-        make build-host/type/libbook_type.a build-host/images.o build-host/xml.o
+        make build-host/images.o build-host/xml.o
+        cmake -S main/books/fonts -B build-host/a4-type -DCMAKE_BUILD_TYPE=Release -DBOOK_OUTLINES_ONLY=ON
+        cmake --build build-host/a4-type --parallel 4
         layout="-I vendor/freetype/include -I vendor/pugixml/src main/books/type.cc main/books/epub.cc
             main/books/layout.cc main/generated/a4.cc main/packed.cc
-            build-host/images.o build-host/xml.o build-host/type/libbook_type.a"
+            build-host/images.o build-host/xml.o build-host/a4-type/libbook_type.a"
         c++ $flags $target -DEEGO_A4_CARD_FONTS=1 -I "$sodium/include" -I main -I main/books -I "$font/include" \
             ports/tests/glyphs.cc $layout main/generated/railway.cc "$font/plus_font.cc" build-host/codec.o \
             "$sodium/lib/libsodium.a" -o build-host/glyphs-test

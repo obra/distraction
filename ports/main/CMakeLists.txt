@@ -20,6 +20,7 @@ idf_component_register(
              esp_adc esp_timer esp_hw_support nvs_flash plus_font esp_wifi esp_event esp_netif
              lwip mbedtls camm2325__microlink espressif__cjson espressif__libsodium)
 if(IDF_TARGET STREQUAL "esp32s3")
+    set(BOOK_OUTLINES_ONLY ON)
     add_subdirectory("${shared}/books/fonts" book_type)
     target_link_libraries(${COMPONENT_LIB} PRIVATE book_type)
     target_include_directories(${COMPONENT_LIB} PRIVATE "${root}/vendor/pugixml/src")
