@@ -10,9 +10,6 @@
 #include "../../vendor/stb/stb_image.h"
 
 #include "images.h"
-// pngle and the ZIP reader must share the same inflater on the S31.
-#define PNGLE_NO_GAMMA_CORRECTION
-#include "../generated/pngle.inc"
 
 // Namespace the decoder separately from the S31 ROM's JDEC layout.
 #define jd_prepare book_jpeg_prepare
@@ -40,6 +37,22 @@ static void sample(Picture* p, unsigned x, unsigned y, unsigned gray) {
     p->bins[pos] += (1u<<20) + gray;
     ++p->samples;
 }
+
+// An opaque grayscale byte contains one to eight samples, most significant first.
+// The allowed depths divide eight, so each level maps exactly to a paper value.
+static void png_gray(Picture* p, unsigned x, unsigned y, unsigned depth, unsigned count, uint8_t pixels) {
+    unsigned mask = (1u<<depth)-1;
+    unsigned scale = 255/mask;
+    for (unsigned i=0; i<count; ++i) {
+        unsigned value = (pixels >> (8-depth)) & mask;
+        sample(p,x+i,y,value*scale);
+        pixels <<= depth;
+    }
+}
+
+// pngle and the ZIP reader must share the same inflater on the S31.
+#define PNGLE_NO_GAMMA_CORRECTION
+#include "../generated/pngle.inc"
 
 static void png_sample(pngle_t* png, uint32_t x, uint32_t y, uint32_t w, uint32_t h, const uint8_t rgba[4]) {
     (void)w;

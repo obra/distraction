@@ -8,3 +8,13 @@
 @@ -144 +144 @@
 -	return (p[0] << 24)
 +	return ((uint32_t)p[0] << 24)
+@@ -352 +352,8 @@
+-	int n_pixels = pngle->hdr.depth == 16 ? 1 : (8 / pngle->hdr.depth);
++	int n_pixels = pngle->hdr.depth == 16 ? 1 : (8 / pngle->hdr.depth);
++	if (pngle->hdr.color_type == 0 && !pngle->trans_palette && !pngle->interlace_pass && pngle->hdr.depth <= 8) {
++		uint32_t count = MIN((uint32_t)n_pixels, pngle->hdr.width - pngle->drawing_x);
++		png_gray(pngle->user_data, pngle->drawing_x, pngle->drawing_y,
++		         pngle->hdr.depth, count, pngle->scanline_ringbuf[scanline_ringbuf_xidx]);
++		pngle->drawing_x += count;
++		return 0;
++	}
