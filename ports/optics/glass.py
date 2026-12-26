@@ -74,19 +74,22 @@ def follow_marks(before, image, pose):
         if x<30 or y<30 or x+30>image.shape[1] or y+30>image.shape[0]:
             raise Unusable("Insufficient margin to track markers")
         tile = before[y-17:y+17, x-17:x+17]
-        window = image[y-30:y+30, x-30:x+30]
+        left, top = max(0,x-55), max(0,y-55)
+        window = image[top:y+55, left:x+55]
         response = cv.matchTemplate(window, tile, cv.TM_CCOEFF_NORMED)
         _, peak, _, (i, j) = cv.minMaxLoc(response)
-        if peak < .85 or max(abs(i-13), abs(j-13)) > 11:
-            raise Unusable("Lost stripe chart marker")
+        dx, dy = i+left+17-x, j+top+17-y
+        if (peak < .85 or max(abs(dx), abs(dy)) > 36 or
+                not 0 < i < response.shape[1]-1 or not 0 < j < response.shape[0]-1):
+            raise Unusable("Lost display marker")
         # Fit the correlation peak between samples. Rounding to whole
         # camera pixels biases the contrast of thin strokes in motion.
         def offset(left, right):
             curvature = 2*peak-left-right
             return .5*(right-left)/curvature if curvature > .001 else 0
-        dx = offset(response[j,i-1], response[j,i+1])
-        dy = offset(response[j-1,i], response[j+1,i])
-        moved.append([px+i-13+dx, py+j-13+dy])
+        dx += offset(response[j,i-1], response[j,i+1])
+        dy += offset(response[j-1,i], response[j+1,i])
+        moved.append([px+dx, py+dy])
     return cv.getPerspectiveTransform(centers, np.float32(moved))
 
 
