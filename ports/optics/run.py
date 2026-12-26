@@ -127,6 +127,7 @@ class Session:
         self.directory = directory
         self.index = 0
         self.frames = None
+        self.pose = None
         self.link = Link(stream, options.version, self.log)
 
     def log(self, **record):
@@ -142,7 +143,7 @@ class Session:
             frame = still(self.camera)
         else:
             frame = photograph(expected if synthetic is None else synthetic, self.index)
-        normalized, quality = register(frame, expected)
+        normalized, quality = register(frame, expected, self.pose)
         self.frame = frame
         self.quality = quality
         name = f'{self.index:03d}-{label}.png'
@@ -150,12 +151,12 @@ class Session:
         if not cv.imwrite(str(self.directory/name), pixels):
             raise OSError(name)
         self.log(type='capture', image=name, **quality)
-        print(name, 'match %.3f, corner error %.2f px' % (
-            quality['match'], quality['corner_error']), flush=True)
+        print(name, 'match %.3f' % quality['match'], flush=True)
         return normalized
 
     def profile(self, gray, first, delay):
         self.link.send(f'waveform {gray} {first} {delay}', -1)
+        self.pose = None
         self.pages = [target(BUILD/'targets', gray, i) for i in range(5)]
         self.profile_id = (gray, first, delay)
 
@@ -240,6 +241,9 @@ class Session:
         gray, first, delay = self.profile_id
         page = 4 if pattern else 0
         history = [3] if pattern else [1, 2]
+        if pattern and self.live:
+            self.reference(0)
+            self.pose = self.quality['transform']
         self.link.send(f'reference {page}', page)
         if pattern:
             self.link.send('turn 3', 3)
@@ -292,7 +296,10 @@ def on_boot(port, version, directory, name, crop, profiles):
             for first, condition in profiles:
                 session.profile(1, first, 80)
                 try:
-                    session.timed(condition)
+                    if condition=='bars':
+                        session.measure(pattern=True)
+                    else:
+                        session.timed(condition)
                     rejected = 0
                 except Unusable as exc:
                     session.log(type='rejected', profile=session.profile_id, condition=condition,

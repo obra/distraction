@@ -83,6 +83,17 @@ class Registration(unittest.TestCase):
         self.assertGreater(m['gray_to_white'], .02)
         self.assertLess(abs(m['white_to_white']), .004)
 
+    def test_stripes_require_a_valid_pose_and_all_markers(self):
+        text, stripes = self.pages[0], self.pages[4].copy()
+        _, pose = register(photograph(text, 4), text)
+        y, x = np.indices(stripes.shape)
+        stripes[np.minimum(y, 767-y)+np.minimum(x, 551-x)<41] = 1
+        image = photograph(stripes, 4)
+        _, quality = register(image, self.pages[4], pose['transform'])
+        self.assertGreater(quality['match'], .95)
+        with self.assertRaises(Unusable):
+            register(np.roll(image, 18, axis=1), self.pages[4], pose['transform'])
+
     def test_read_time_requires_sustained_ink_and_clearance(self):
         page, old = self.pages[:2]
         masks = contrast_masks(old, page)

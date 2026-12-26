@@ -64,12 +64,17 @@ def geometry(image, expected):
     return transform, error
 
 
-def register(image, expected):
+def register(image, expected, pose=None):
     """Return calibrated darkness (paper zero, solid ink one) and quality checks."""
-    transform, error = geometry(image, expected)
+    if pose is None:
+        transform, error = geometry(image, expected)
+    else:
+        # Periodic bars do not uniquely locate the display. Reuse the last
+        # printed sheet's plane and recheck all four marks and the target.
+        transform, error = np.asarray(pose), None
     bounds = np.float32([[0, 0], [W-1, 0], [W-1, H-1], [0, H-1]])
     box = cv.perspectiveTransform(bounds[None], transform)[0]
-    if (error > 2.5 or not cv.isContourConvex(box) or np.any(box < 0)
+    if ((error is not None and error > 2.5) or not cv.isContourConvex(box) or np.any(box < 0)
             or np.any(box >= image.shape[::-1]) or cv.contourArea(box) < W*H*.55):
         raise Unusable("Move closer and include the whole flat display")
     panel = cv.warpPerspective(image, transform, (W, H), flags=cv.INTER_LINEAR | cv.WARP_INVERSE_MAP)
@@ -106,7 +111,7 @@ def register(image, expected):
     match = np.corrcoef(darkness[inside], expected[inside])[0, 1]
     if not np.isfinite(match) or match < .70:
         raise Unusable("Wrong page, poor focus or glare on the text")
-    return darkness, dict(match=float(match), corner_error=float(error),
+    return darkness, dict(match=float(match), corner_error=None if error is None else float(error),
                           contrast=float((white-black).min()), corners=box.tolist(),
                           transform=transform.tolist())
 

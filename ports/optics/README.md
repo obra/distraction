@@ -76,6 +76,9 @@ conditions allow 250 ms after a reference within the normal power hold.
 Use burst staging only with direct drives. It takes place after the last
 turn of the burst, so include `stage_ms` if measuring sustained throughput.
 The trial refuses to stage while an erase is pending or a full clear is due.
+Use `bars` for a four-presentation stationary tone check. This fits the plane
+from a fresh sheet of text, checks all four marks on the repeating stripes
+and measures each combination of old and new black, gray and white.
 
 The sampler passes only that rectangle and host-clock capture timestamps
 to a two-second memory buffer. Rounded corners can obscure marker borders.
