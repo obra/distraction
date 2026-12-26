@@ -128,6 +128,9 @@ std::string Library::filename(const std::string& path) const {
 }
 
 View Library::catalog(std::string directory, const std::string& saved, Format format, bool fullPage) {
+#if FREEINK_DEVICE_EEGO_A4
+    illustrated = {};
+#endif
     layout.fullPage = fullPage;
     root = std::move(directory);
     view.format = std::move(format);
@@ -273,6 +276,9 @@ void Library::open(const std::string& path) {
         return;
     }
     std::erase(arrivals,path);
+#if FREEINK_DEVICE_EEGO_A4
+    illustrated = {};
+#endif
     book = std::move(candidate);
     view.title = book->title;
     view.author = book->author;
@@ -345,8 +351,16 @@ void Library::display(size_t page) {
         if (it->first+1<page || it->first>page+1) it = cache.erase(it);
         else ++it;
     }
+#if FREEINK_DEVICE_EEGO_A4
+    if (illustrated.sheet && illustrated.section == view.section && illustrated.page == page)
+        cache.try_emplace(page,CachedPage{illustrated.sheet,{}});
+#endif
     hit = cache.count(page);
     auto& cached = pageImage(page);
+#if FREEINK_DEVICE_EEGO_A4
+    if (cached.sheet && !cached.sheet->pictures.empty() && view.fontReady)
+        illustrated = {view.section,page,cached.sheet};
+#endif
     view.sheet = cached.sheet;
     view.panel = cached.panel;
 }
@@ -414,6 +428,9 @@ void Library::reflow(Format format) {
     if (format == view.format) return;
     bool picker = view.mode == Mode::Type || view.mode == Mode::Fonts;
     view.format = std::move(format);
+#if FREEINK_DEVICE_EEGO_A4
+    illustrated = {};
+#endif
     cache.clear();
     layout.compose(chapter,view.format,view.section,book.get(),root);
     view.fontReady = layout.fontReady();

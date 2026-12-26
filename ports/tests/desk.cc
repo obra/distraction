@@ -632,13 +632,21 @@ static void exerciseBooks() {
     {
         books::Library reverse;
         reverse.catalog("",{});
-        reverse.act({Op::Sample});
-        reverse.act({Op::Next});
-        reverse.act({Op::Next});
-        reverse.act({Op::Previous});
-        reverse.prepare(true);
-        auto cover=reverse.act({Op::Previous});
-        assert(!reverse.cached() && !cover.sheet->pictures.empty());
+        auto start=reverse.act({Op::Sample});
+        assert(!start.sheet->pictures.empty());
+        auto away=reverse.act({Op::Next});
+        while (away.section==start.section && away.next) away=reverse.act({Op::Next});
+        assert(away.section!=start.section);
+        while (away.previous) {
+            reverse.prepare(true);
+            away=reverse.act({Op::Previous});
+        }
+        assert(reverse.cached() && away.sheet==start.sheet);
+        reverse.act({Op::Type});
+        auto gray=reverse.act({Op::Smooth,1});
+        assert(gray.sheet!=start.sheet && !gray.sheet->gray.empty());
+        auto reopened=reverse.act({Op::Sample});
+        assert(reopened.sheet!=gray.sheet);
     }
     auto samePage=[&] {
         auto start=66*width/8, end=(height-90)*width/8;

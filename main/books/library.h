@@ -112,6 +112,13 @@ private:
         std::shared_ptr<const PanelPage> panel;
     };
     std::map<size_t, CachedPage> cache;
+#if FREEINK_DEVICE_EEGO_A4
+    // Keep one expensive illustrated page across chapter boundaries.
+    struct {
+        size_t section=0, page=0;
+        std::shared_ptr<const Sheet> sheet;
+    } illustrated;
+#endif
     std::unique_ptr<Publication> book;
     View view;
     Layout layout;
