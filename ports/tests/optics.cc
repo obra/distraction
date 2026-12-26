@@ -224,6 +224,14 @@ struct Trial {
             a4::reading.trim=0;
             a4::reading.border=0;
             a4::grayFramesOverride=a4::reading.enabled ? 0 : b;
+        } else if (line.starts_with("light ")) {
+            line.remove_prefix(6);
+            if (!number(a) || !line.empty() || a>80 || sinceClear || staged>=0 ||
+                current!=0 || a4::reading.pending) return false;
+#ifdef ESP_PLATFORM
+            // Keep illumination local to the diagnostic. Power-off disables it.
+            light(a);
+#endif
         } else if (line.starts_with("edges ")) {
             line.remove_prefix(6);
             if (!gray || current!=-1 || a4::reading.previewFrames!=18 || a4::reading.solidFrames ||

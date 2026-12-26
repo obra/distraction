@@ -350,6 +350,16 @@ class Protocol(unittest.TestCase):
             self.assertEqual(int(link.send('turn 1')['pending']), 0)
             link.send('finish')
 
+    def test_lamp_preserves_the_reference(self):
+        with transport(None) as streams:
+            link = Link(streams, 'simulator', lambda **event: None)
+            link.send('waveform 1 0 80', -1)
+            link.send('reference 0', 0)
+            for value in (0, 40, 80):
+                reply = link.send(f'light {value}', 0)
+                self.assertEqual(reply['drives'], '1')
+            link.send('finish')
+
     def test_fails_closed(self):
         def run(lines):
             return subprocess.run([BUILD/'a4-optics'], input=lines, text=True,
@@ -358,7 +368,8 @@ class Protocol(unittest.TestCase):
         gray = 'lab 1 waveform 1 18 80\n'
         ready = gray+'lab 2 edges 3 2\nlab 3 reference 1\n'
         ink = gray+'lab 2 edges 3 2\nlab 3 solid '
-        for invalid in (ink+'7 0', ink+'18 1', ink+'12 2', ink+'256 0',
+        for invalid in ('lab 1 light 81', setup+'lab 3 turn 1\nlab 4 light 40',
+                        ink+'7 0', ink+'18 1', ink+'12 2', ink+'256 0',
                         ink+'12 0\nlab 4 trim 1', ink+'12 0\nlab 4 reference 1\nlab 5 probe 0 1',
                         gray+'lab 2 edges 3 2\nlab 3 trim 2\nlab 4 solid 12 0',
                         gray+'lab 2 border 1', gray+'lab 2 edges 3 2\nlab 3 border 3',
