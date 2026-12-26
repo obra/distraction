@@ -28,23 +28,23 @@ struct Reading {
         return pending && now-since>=80;
     }
 
-    // Gray3 selector order is hold, gray, black, erase. During a replacement
-    // preview the gray slot finishes a previous erase on still-white paper.
+    // Interval 0 selects 0x22 for DTM1 alone (black) and 0x23 for
+    // DTM2 alone (gray). In a preview the gray slot can finish an erase.
     std::array<uint8_t,49> waveform(bool gray,unsigned reg) const {
         uint8_t preview=gray ? 12 : 8;
         uint8_t rest=gray ? 12 : 4;
         uint8_t span=refining ? rest : preview;
         uint8_t first=span,second=0,last=0;
         if (reg==4) first=0x80|span;
-        if (reg==3 || (reg==2 && refining)) {
+        if (reg==2 || (reg==3 && refining)) {
             uint8_t ink=refining && gray ? 6 : span;
             first=0x40|ink;
             second=span-ink;
-            if (reg==2 && gray) {
+            if (reg==3 && gray) {
                 second=0x80|5;
                 last=1;
             }
-        } else if (reg==2) {
+        } else if (reg==3) {
             first=0x80|rest;
             second=span-rest;
         }

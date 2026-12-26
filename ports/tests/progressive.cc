@@ -94,7 +94,9 @@ struct Simulation {
         bool unfinished=false;
         for (unsigned i=0;i<glass.size();++i) {
             unsigned pos=i/8,bit=1<<(i%8);
-            unsigned selector=2*bool(bus.high[pos]&bit)+bool(bus.low[pos]&bit);
+            // UC8279C Gray3 codes (DTM1,DTM2) select 21,23,22,24 hex.
+            // The first plane chooses the low bit of the register offset.
+            unsigned selector=bool(bus.high[pos]&bit)+2*bool(bus.low[pos]&bit);
             auto& pixel=glass[i];
             bool edge=gray && (target.edge[pos]&bit);
             bool paper=!edge && (target.base[pos]&bit);
@@ -134,6 +136,24 @@ struct Simulation {
     }
 };
 
+// For an uninterrupted turn, compare the polarity of every frame to
+// the existing Gray3 bank. A new edge starts in the black register.
+void checkGrayPulses() {
+    auto append=[](auto& pulses,auto record) {
+        for (int i=1;i<=4;++i)
+            pulses.insert(pulses.end(),record[i]&63,record[i]>>6);
+    };
+    for (unsigned reg=1;reg<=4;++reg) {
+        a4::Reading reader;
+        std::vector<unsigned> expected,actual;
+        append(expected,a4::transition(true,reg));
+        append(actual,reader.waveform(true,reg==3 ? 2 : reg));
+        reader.refining=true;
+        append(actual,reader.waveform(true,reg));
+        assert(actual==expected);
+    }
+}
+
 std::vector<Page> pages(bool gray) {
     books::Publication book;
     assert(book.open(":railway"));
@@ -157,6 +177,7 @@ std::vector<Page> pages(bool gray) {
 }
 
 int main() {
+    checkGrayPulses();
     for (bool gray:{false,true}) {
         auto samples=pages(gray);
         Simulation sim(gray);
