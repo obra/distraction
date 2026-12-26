@@ -27,7 +27,7 @@ static int median(Times times) {
 // plates as its sample and reboots into the verified fallback after the chart.
 void Desk::pictureCheck() {
     using namespace books;
-    Times cold{},disk{},drawn{},preview{};
+    Times cold{},disk{},drawn{},preview{},direct{};
     Format type{.smooth=true};
     auto exercise=[&]() -> const char* {
         if (!card()) return "Card missing";
@@ -61,28 +61,41 @@ void Desk::pictureCheck() {
         bookType=type;
         immersive=true;
         view=View::Books;
-        book.catalog("",{},type,true);
-        bookView=book.act({Op::Sample});
-        if (!bookView.sheet) return "Sample failed";
-        draw();
-        refresh(true);
-        settle(900);
-        prepareTurn();
-        if (!prepareAhead(2) || !prepareAhead(3)) return "Window miss";
-        for (unsigned i=0;i<3;++i) {
-            if (!canStage() || !drawPrediction() || !stageGrayPage()) return "Stage failed";
-            settle(600);
-            auto start=esp_timer_get_time();
-            if (!input({Key::Down}) || !book.cached()) return "RAM miss";
+        for (bool prepared:{false,true}) {
+            bookView={};
+            book.release();
+            book.catalog("",{},type,true);
+            bookView=book.act({Op::Sample});
+            if (!bookView.sheet) return "Sample failed";
             draw();
-            drawn[i]=esp_timer_get_time()-start;
-            refresh(false);
-            preview[i]=esp_timer_get_time()-start;
-            if (bookView.section!=i+2 || bookView.sheet->ink!=reference[i]->ink ||
-                bookView.sheet->gray!=reference[i]->gray) return "Turn mismatch";
-            if (stagedTurns()!=i+1) return "Prediction miss";
-            ESP_LOGI("Pictures","i=%u cold=%d disk=%d draw=%d preview=%d",i,cold[i],disk[i],drawn[i],preview[i]);
-            settle(1100);
+            refresh(true);
+            settle(900);
+            if (prepared) {
+                prepareTurn();
+                static unsigned rows;
+                if (prepareAhead(2,[] { return ++rows>=80; }) || rows<80) return "Missed interrupt";
+                if (!prepareAhead(2,interruptLookahead) || !prepareAhead(3,interruptLookahead)) return "Window miss";
+            }
+            for (unsigned i=0;i<3;++i) {
+                if (prepared && (!canStage() || !drawPrediction() || !stageGrayPage())) return "Stage failed";
+                settle(600);
+                auto start=esp_timer_get_time();
+                if (!input({Key::Down}) || book.cached()!=prepared) return "Unexpected RAM state";
+                draw();
+                int paint=esp_timer_get_time()-start;
+                refresh(false);
+                int total=esp_timer_get_time()-start;
+                if (bookView.section!=i+2 || bookView.sheet->ink!=reference[i]->ink ||
+                    bookView.sheet->gray!=reference[i]->gray) return "Turn mismatch";
+                if (prepared) {
+                    drawn[i]=paint;
+                    preview[i]=total;
+                    if (stagedTurns()!=i+1) return "Prediction miss";
+                    ESP_LOGI("Pictures","i=%u cold=%d disk=%d draw=%d preview=%d direct=%d",
+                             i,cold[i],disk[i],drawn[i],preview[i],direct[i]);
+                } else direct[i]=total;
+                settle(1100);
+            }
         }
         return "PASS";
     };
@@ -97,10 +110,11 @@ void Desk::pictureCheck() {
     row(168,"Decode",cold);
     row(260,"Card",disk);
     row(352,"Prepared draw",drawn);
-    row(444,"Through preview",preview);
-    screen.text(evener::Sans(28,true),20,555,"Controller hits  "+std::to_string(stagedTurns())+" / 3",510);
+    row(430,"Cold preview",direct);
+    row(505,"Through preview",preview);
+    screen.text(evener::Sans(28,true),20,592,"Controller hits  "+std::to_string(stagedTurns())+" / 3",510);
     screen.text(evener::Sans(24),20,650,"Median of three illustrated sections",510);
     present(true);
-    settle(60000);
+    settle(35000);
 }
 }
