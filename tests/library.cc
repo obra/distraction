@@ -2,6 +2,7 @@
 #include "../trial/reading_check.h"
 #include "generated/body/font.h"
 std::string pocket::WifiSsidLabel(const std::string& raw) { return raw; }
+#include <algorithm>
 #include <cassert>
 #include <chrono>
 #include <filesystem>
@@ -96,6 +97,17 @@ static void panelTurns(const View& first, const View& next, const View& marked) 
         return changed;
     };
     assert(first.panel && next.panel && marked.panel);
+    // An opening illustration should leave a sample of the passage, so
+    // a reader can compare typefaces without first turning the page.
+    auto preview = first;
+    preview.mode = Mode::Type;
+    assert(check(preview));
+    auto sample = pixels.begin()+121*Screen::stride;
+    auto end = sample+165*Screen::stride;
+    assert(std::any_of(sample,end,[](uint8_t byte) { return byte != 0; }));
+    auto text = first.sheet->ink.begin()+first.sheet->pictures.front().bottom*Screen::stride;
+    auto match = std::search(text,first.sheet->ink.end(),sample,end);
+    assert(match != first.sheet->ink.end() && (match-text)%Screen::stride==0);
     for (bool night : {false,true}) {
         screen.display.night = night;
         assert(check(first));

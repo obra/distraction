@@ -1,5 +1,5 @@
 #include "screen.h"
-#include "books/controls.h"
+#include "books/typography.h"
 #include "typefaces.h"
 #include "qrcodegen.h"
 #include <algorithm>
@@ -529,68 +529,27 @@ void home(Panel& p, const Snapshot& state) {
 }
 
 void typography(Panel& p, const books::Format& f, bool edition, bool page, bool fontReady = true) {
+    using books::Bounds;
     using books::Op;
-    auto choice = [&](Op op, size_t index, int x, int y, int w, const std::string& title, bool selected) {
-        bool local = edition || op == Op::Page;
-        if (selected) p.fill(x+3,y+5,w-6,70);
-        p.type(Label(),x+6,y+49,title,w-12,true,!selected);
-        p.controls.push_back({x,y,w,80,local ? Action::Typography : Action::Book,{}});
-        p.controls.back().book = {op,index};
-    };
     p.type(Serif(42,true),30,67,edition ? "Edition" : "Books",206);
     p.type(Label(),246,64,"READING",204,true);
-    choice(Op::Read,0,504,14,154,"Done",true);
     p.fill(30,106,624,3);
     p.fill(30,429,624,2);
     if (!fontReady) p.type(Label(),30,471,"Source Serif is filling in for this section.",624,true);
-    const char* presets[] = {"Compact","Classic","Open"};
-    for (size_t i=0; i<3; ++i) {
-        auto config = books::adjusted(f,{Op::Preset,i},edition);
-        choice(Op::Preset,i,30+208*i,482,208,presets[i],config==f);
-    }
-    p.fill(30,585,624,1);
-    for (int i=0; i<2; ++i) {
-        int x = 30+i*312;
-        p.type(Serif(35,true),x,640,i ? "Page" : "Type",312,true);
-        p.controls.push_back({x,586,312,82,Action::Typography,{}});
-        p.controls.back().book = {Op::Page,size_t(i)};
-    }
-    p.fill(30,663,624,1);
-    p.fill(page ? 342 : 30,658,312,6);
-    auto row = [&](Op op, const char* name, int y, int selected, std::initializer_list<const char*> values) {
-        p.type(SmallBold(),30,y+50,name,186);
-        int i = 0, w = 438/int(values.size());
-        for (auto value : values) {
-            choice(op,i,216+w*i,y,w,value,selected==i);
-            ++i;
-        }
+    auto label = [&](Bounds b, const char* name) {
+        p.type(SmallBold(),b.x,b.y+b.h/2+10,name,b.w);
     };
-    if (!page) {
-        p.type(Label(),30,707,"Typeface",200);
-        if (!edition) {
-            bool builtIn = f.font == books::readingFaces[books::faceIndex(f.font)];
-            p.type(Label(),240,707,builtIn ? "Publisher & card fonts  >" : f.font+"  >",414,true);
-            p.controls.push_back({216,668,438,54,Action::Book,{}});
-            p.controls.back().book = {Op::Fonts};
+    auto choice = [&](Op op, size_t index, Bounds b, const std::string& title, bool selected) {
+        if (op == Op::Page) p.type(Serif(35,true),b.x,b.y+b.h/2+13,title,b.w,true);
+        else {
+            if (selected) p.fill(b.x+3,b.y+5,b.w-6,b.h-10);
+            p.type(Label(),b.x+6,b.y+b.h/2+9,title,b.w-12,true,!selected);
         }
-        for (size_t i=0;i<books::readingFaces.size();++i)
-            choice(Op::Face,i,30+156*i,722,156,i ? books::readingFaces[i] : "Serif",f.font==books::readingFaces[i]);
-        p.type(SmallBold(),30,877,"Size",156);
-        constexpr int sizes[] = {3,0,1,2,4};
-        for (int i=0; i<5; ++i) {
-            books::Format option{sizes[i]};
-            choice(Op::Size,sizes[i],194+92*i,827,92,std::to_string(option.pixels()),f.size==sizes[i]);
-        }
-        row(Op::Weight,"Ink",953,f.heavier,{"Regular","Darker"});
-        row(Op::Leading,"Line space",1079,f.leading,{"Tight","Normal","Open"});
-    } else {
-        constexpr int gap = 103;
-        row(Op::Margin,"Margins",692,f.margin,{"Slim","Normal","Wide"});
-        row(Op::Justify,"Alignment",692+gap,f.justified,{"Left","Justified"});
-        row(Op::Paragraph,"Paragraph",692+2*gap,f.paragraph,{"None","Small","Open"});
-        row(Op::Indent,"First line",692+3*gap,f.indent,{"Flush","Indent","Deep"});
-        if (!edition) row(Op::Hyphens,"Hyphens",692+4*gap,f.hyphens,{"Off","Book"});
-    }
+        bool local = edition || op == Op::Page;
+        p.controls.push_back({b.x,b.y,b.w,b.h,local ? Action::Typography : Action::Book,{}});
+        p.controls.back().book = {op,index};
+    };
+    books::Typography::draw(p,f,edition,page,label,choice);
 }
 
 void bookPage(Panel& p, const books::View& view, const Snapshot& state, bool pageOptions) {
@@ -662,14 +621,7 @@ void bookPage(Panel& p, const books::View& view, const Snapshot& state, bool pag
         return;
     }
     if (view.mode == Mode::Type) {
-        if (view.sheet) {
-            // Cut between lines so descenders and diacritics stay intact.
-            auto start = view.sheet->ink.data()+60*Screen::stride;
-            int h = 294;
-            while (h>218 && std::any_of(start+h*Screen::stride,start+(h+1)*Screen::stride,
-                                         [](uint8_t byte) { return byte != 0; })) --h;
-            p.sheet(*view.sheet,60,121,h==218 ? 294 : h);
-        }
+        if (view.sheet) books::Typography::preview(p,*view.sheet,books::Layout::contentTop(false),!view.fontReady);
         typography(p,view.format,false,pageOptions,view.fontReady);
         return;
     }
@@ -683,7 +635,8 @@ void bookPage(Panel& p, const books::View& view, const Snapshot& state, bool pag
     else link(Op::Read,"Read",512,12,155,true);
     p.fill(36,102,612,3);
     if (view.mode == Mode::Menu) {
-        p.type(Label(),36,166,"NOW READING");
+        p.type(Label(),36,166,"NOW READING",260);
+        p.type(Label(),316,166,"Chapter "+number(view.section,view.sections),332,true);
         p.type(Title(),34,244,view.title);
         p.type(Italic(),36,298,view.author);
         p.type(Book(),36,384,view.chapter,390);
