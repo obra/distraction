@@ -153,6 +153,7 @@ int main(int argc, char** argv) {
         assert(false && "Expected offline control");
     };
     tap(Action::Edition);
+    tap(Action::EditionMenu);
     tap(Action::News,News::Storage);
     preview("edition-opt-in");
     tap(Action::News,News::Budget,16);
@@ -359,13 +360,13 @@ int main(int argc, char** argv) {
             checkTap(36,120,News::Topic,1);
             checkTap(635,160,News::Topic,1);
             auto& controls = screen.controls();
-            auto firstStory = std::find_if(controls.begin(),controls.end(),[](const Button& b) {
-                return b.news.action==News::Full;
+            auto brief = std::find_if(controls.begin(),controls.end(),[](const Button& b) {
+                return b.news.action==News::Topic;
             });
-            assert(firstStory!=controls.end());
-            int footer = firstStory->y+firstStory->height/2;
+            assert(brief!=controls.end());
+            int footer = brief->y+brief->height-30;
             checkTap(36,footer,News::Topic,1);
-            checkTap(560,footer,News::Full,1);
+            checkTap(560,footer,News::Topic,1);
             if (screen.scroll(-1)==Action::None) break;
             assert(screen.news().action==News::Next && screen.news().row>issue->offset);
             issue->offset = screen.news().row;
@@ -396,7 +397,7 @@ int main(int argc, char** argv) {
     // World and Sport have cited sources but no ranked stream.
     assert(rowsFor(News::Section).empty());
     assert(rowsFor(News::Topic)==std::vector<size_t>({2,3,4}));
-    assert(rowsFor(News::Full)==std::vector<size_t>({2,3,4}));
+    assert(rowsFor(News::Full).empty());
     auto uncached = std::make_shared<Issue>(*app.view());
     uncached->local = false;
     state.issue = uncached;
@@ -443,7 +444,8 @@ int main(int argc, char** argv) {
     state.tailnet.stage=Stage::Offline;
     state.wifi.connected=false;
     tap(Action::News,News::Topics);
-    tap(Action::News,News::Full,3);
+    tap(Action::News,News::Topic,3);
+    tap(Action::News,News::Full,0);
     assert(app.view()->topicIndex==3 && app.view()->section==0);
     auto advance = [&] {
         draw();
@@ -482,6 +484,9 @@ int main(int argc, char** argv) {
         } else {
             tap(Action::News,News::Section,i);
             assert(app.view()->brief()->title==item.title);
+            tap(Action::EditionMenu);
+            tap(Action::News,News::Sources);
+            assert(app.view()->contents==News::Sources && app.view()->section==i);
             tap(Action::News,News::Citation,0);
             assert(app.view()->article && app.view()->article->id==item.sources[0]);
             tap(Action::News,News::Back);
@@ -524,6 +529,14 @@ int main(int argc, char** argv) {
     assert(screen.scroll(-1) == Action::PageNext);
     draw();
     auto storyPixels = pixels;
+    tap(Action::EditionMenu);
+    tap(Action::News,News::Sources);
+    preview("story-sources");
+    tap(Action::News,News::Back);
+    draw();
+    assert(pixels==storyPixels);
+    tap(Action::EditionMenu);
+    tap(Action::News,News::Sources);
     tap(Action::News,News::Citation,0);
     assert(app.view()->article);
     tap(Action::News,News::Back);
@@ -543,8 +556,8 @@ int main(int argc, char** argv) {
         assert(b.news.action != News::Sources);
         if (b.news.action == News::Citation) ++citations;
     }
-    // Two source rows and a direct link within the paragraph.
-    assert(citations >= 3);
+    // Only the direct link within the paragraph is present.
+    assert(citations && rowsFor(News::Citation)==std::vector<size_t>({1}));
     // The same overview can be republished with a different source list.
     auto changed = std::make_shared<Issue>(*state.issue);
     auto paper = std::make_shared<Paper>(*changed->paper);
@@ -580,6 +593,8 @@ int main(int argc, char** argv) {
     style(books::Op::Read);
     tap(Action::News,News::Back);
     assert(app.view()->front && app.view()->section==8 && !app.view()->article);
+    tap(Action::EditionMenu);
+    tap(Action::News,News::Sources);
     tap(Action::News,News::Citation,0);
     assert(app.view()->article && app.view()->article->id == second);
     auto selected = app.view();

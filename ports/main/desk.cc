@@ -377,7 +377,7 @@ void Desk::news() {
     }
     if (issue->storage) {
 #if FREEINK_DEVICE_EEGO_A4
-        newspaper.sync(screen,*issue);
+        newspaper.sync(screen,*issue,wire.readOnly());
 #else
         auto& info=issue->offline;
         title="Sync";
@@ -388,28 +388,12 @@ void Desk::news() {
         return;
     }
 #if FREEINK_DEVICE_EEGO_A4
-    if (Newspaper::visible(*issue) && !menu) return;
-    if (issue->article) {
-        auto& article=*issue->article;
-        if (!issue->front) link(article.read ? "Next article" : "Read & next",News::ReadNext);
-        else if (!article.read) link("Mark read",News::ReadNext);
-        if (pocketlink::online()) link(article.saved ? "Unsave" : "Save",News::Save);
-        link("Back",News::Back);
-    } else if (menu && issue->brief() && issue->contents==News::None) {
-        auto& brief=*issue->brief();
-        for (size_t i=0;i<brief.credits.size();++i)
-            link(brief.credits[i].title,News::Citation,i,brief.credits[i].outlet);
-        if (issue->local && brief.credits.empty() && !brief.sources.empty()) link("Sources",News::Sources);
+    if (menu || Newspaper::visible(*issue)) return;
+    if (issue->front) {
+        if (note.empty()) note=issue->paper ? "No edition published yet" :
+            pocketlink::online() ? "Opening the paper..." : "Waiting for connection";
+        return;
     }
-    link("Paper",News::Paper);
-    link("Sections",News::Topics);
-    link("Stories",News::Stories);
-    link("Sync",News::Storage);
-    link("Inbox",News::Inbox);
-    link("Feeds",News::Feeds);
-    link("Saved",News::Saved);
-    add("Home",[this]{show(View::Home);});
-    if (menu) return;
     size_t nav=items.size();
     if (!issue->front) {
         title=issue->directory ? "Feeds" : issue->name;
@@ -861,9 +845,25 @@ void Desk::draw() {
         screen.button({0,691,552,76,"Cancel"},false);
         return;
     }
-    if (view==View::Edition && !menu && edition && Newspaper::visible(*edition->view())) {
-        newspaper.draw(screen,*edition->view(),newsType,pocketlink::online(),immersive,revealed);
-        return;
+    if (view==View::Edition && edition && edition->view()->paired) {
+        auto issue=edition->view();
+        if (menu) {
+            newspaper.menu(screen,*issue,pocketlink::online(),wire.readOnly());
+            return;
+        }
+        if (Newspaper::visible(*issue)) {
+            newspaper.draw(screen,*issue,newsType,pocketlink::online(),immersive,revealed);
+            return;
+        }
+        if (!newspaper.loading) {
+            for (int i=0;i<3;++i) screen.fill(496,20+i*11,36,4);
+            if (issue->front) {
+                screen.heading(title);
+                screen.text(Serif(textSize),18,350,note,516,true);
+                screen.button({0,692,184,76,"Back"},false);
+                return;
+            }
+        }
     }
 #endif
     if (reading()) { page(); return; }
@@ -1101,8 +1101,13 @@ bool Desk::dispatch(Input input) {
         }
         return false;
     }
-    if (view==View::Edition && !menu && edition && Newspaper::visible(*edition->view()))
-        return paperInput(input);
+    if (view==View::Edition && edition && edition->view()->paired) {
+        if (menu || Newspaper::visible(*edition->view())) return paperInput(input);
+        if (k==Key::Tap && input.y<66 && input.x>=476) {
+            menu=true;
+            return true;
+        }
+    }
 #endif
     if (k==Key::Back) { back(); return true; }
     if (reading()) {

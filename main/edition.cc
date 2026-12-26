@@ -237,6 +237,11 @@ void Edition::publish(const Issue& issue) {
 }
 
 static bool paperTurn(const Issue& issue, News action) {
+    if (issue.front && !issue.article) {
+        if (action==News::Sources && issue.contents==News::None && issue.brief() &&
+            !issue.brief()->credits.empty()) return true;
+        if (action==News::Back && issue.contents==News::Sources) return true;
+    }
     return (action == News::TopicBack && issue.topic) || action == News::Lead ||
            action == News::Paper || action == News::Topics || action == News::Stories ||
            action == News::Section || (issue.front && (action == News::Previous || action == News::Next)) ||
@@ -247,6 +252,12 @@ static bool paperTurn(const Issue& issue, News action) {
 // A panel tap can finish immediately while the worker is inside HTTP or FAT.
 static void turnPaper(Issue& issue, NewsRequest request) {
     auto action = request.action;
+    if (action==News::Sources || (action==News::Back && issue.contents==News::Sources)) {
+        issue.contents = action==News::Sources ? News::Sources : News::None;
+        issue.offset = 0;
+        issue.error.clear();
+        return;
+    }
     if (action == News::Previous || action == News::Next) {
         issue.offset = request.row;
         return;
@@ -287,6 +298,8 @@ static void turnPaper(Issue& issue, NewsRequest request) {
 }
 
 void Edition::submit(NewsRequest request) {
+    if (wire.readOnly() && (request.action==News::Pair || request.action==News::Save ||
+                            request.action==News::ReadNext || request.action==News::Budget)) return;
     std::lock_guard lock(mutex);
     if (pending.action == News::None && !current->busy) {
         if (request.action==News::Citation && (current->article || !current->front || !current->brief() ||
@@ -346,6 +359,8 @@ bool Edition::readPaper(Issue& issue, NewsRequest request, bool online) {
     } else if (request.action == News::Citation || request.action == News::Single ||
                request.action == News::Full) {
         readStory(issue,request,online);
+        // Returning from either kind of citation resumes the reading anchor.
+        if (issue.article && issue.contents==News::Sources) issue.contents = News::None;
     } else if (request.action==News::Back && issue.front && issue.article) {
         navigate(issue,request,0);
     } else return false;

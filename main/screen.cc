@@ -1,4 +1,5 @@
 #include "screen.h"
+#include "edition_reader.h"
 #include "typefaces.h"
 #include "qrcodegen.h"
 #include <algorithm>
@@ -774,56 +775,17 @@ std::string topicName(const Section& story) {
     return story.topic.empty() ? "More stories" : story.topic;
 }
 
-void sectionPreview(Panel& p, const Section& story, size_t index, int y, bool heading, int height) {
-    p.fill(20,y,644,heading ? 3 : 1);
-    if (heading) p.type(Label(),20,y+32,topicName(story),644);
-    auto continued = [&](const plus_font::Font& face, int baseline, std::string line) {
-        // Leave the last whole word visible. The panel can still clip an
-        // unbroken string at a UTF-8 boundary when it fills the entire row.
-        int available = 644 - plus_font::MeasureText(face,"...",3).width;
-        while (plus_font::MeasureText(face,line.data(),line.size()).width > available) {
-            auto space = line.rfind(' ');
-            if (space == line.npos || !space) break;
-            line.resize(space);
-        }
-        p.type(face,20,baseline,line+"...",644);
-    };
-    std::vector<Line> title, blocks, teaser;
-    wrap(p.font,story.title,title,Style::Heading,{},true,true);
-    int baseline = y + (heading ? 75 : 50);
-    for (size_t i=0; i<title.size() && i<2; ++i) {
-        if (i == 1 && title.size()>2) continued(SmallBold(),baseline,title[i].text);
-        else p.transcript(20,baseline,title[i],true);
-        baseline += 36;
+struct EditionPanel {
+    Panel& panel;
+    void rule(int y) { panel.fill(20,y,644,1); }
+    void text(const plus_font::Font& face, int x, int y, const std::string& label, int width) {
+        panel.type(face,x,y,label,width);
     }
-    std::string text;
-    if (parseMarkdown(story.text,blocks)) {
-        for (const auto& block : blocks) {
-            if (block.text.empty()) continue;
-            if (!text.empty()) text += " ";
-            text += block.text;
-            if (text.size()>600) break;
-        }
-    } else text = story.text;
-    wrap(p.font,text,teaser,Style::Body,{},true,true);
-    baseline += title.size() > 1 ? 2 : 8;
-    for (size_t i=0; i<teaser.size() && i<3; ++i) {
-        if (i == 2 && teaser.size()>3) continued(SmallBook(),baseline,teaser[i].text);
-        else p.transcript(20,baseline,teaser[i],true);
-        baseline += 37;
+    void row(int y, int height, NewsRequest request) {
+        panel.controls.push_back({0,y,Screen::width,height,Action::News,{}});
+        panel.controls.back().news = request;
     }
-    std::string names;
-    std::vector<std::string> outlets;
-    for (const auto& source : story.credits) {
-        if (source.outlet.empty() || std::find(outlets.begin(),outlets.end(),source.outlet)!=outlets.end()) continue;
-        outlets.push_back(source.outlet);
-        if (!names.empty()) names += "  /  ";
-        names += source.outlet;
-    }
-    p.type(Label(),20,std::min(y+height-16,baseline+9),names,644);
-    p.controls.push_back({12,y,660,height,Action::News,{}});
-    p.controls.back().news = {story.kind=="article" ? News::Single : News::Section,index};
-}
+};
 
 std::string coverage(const Section& section) {
     auto count = std::to_string(section.count);
@@ -897,16 +859,8 @@ void drawBrief(Panel& p, const Issue& issue, const SectionIndex::Brief& brief, i
         }
         return;
     }
-    // Only the First story link is outside the brief's story list target.
-    std::string label = story.dimmed ? "Muted   /   " : "Story list   /   ";
-    p.type(Label(),20,footer+42,label+std::to_string(story.unread)+" unread  >",414);
-    p.type(Label(),444,footer+42,"First story  >",240,true);
-    p.controls.push_back({0,y,Screen::width,footer-y,Action::News,{}});
-    p.controls.back().news = {News::Topic,index};
-    p.controls.push_back({0,footer,444,60,Action::News,{}});
-    p.controls.back().news = {News::Topic,index};
-    p.controls.push_back({444,footer,240,60,Action::News,{}});
-    p.controls.back().news = {News::Full,index};
+    p.type(Label(),20,footer+42,edition_ui::briefLink(story),644);
+    EditionPanel{p}.row(y,height,{News::Topic,index});
 }
 
 void composeArticle(Panel& p, EditionLayout& layout, const books::Format& f, const std::string& key,
@@ -941,18 +895,13 @@ void composeArticle(Panel& p, EditionLayout& layout, const books::Format& f, con
             } else wrap(p.font,block.text,lines,block.style,block.marks,true,false,&block.citations,&layout);
         }
     } else wrap(p.font,text,lines,Style::Body,{},true,false,nullptr,&layout,!section);
-    if (section && section->kind=="story") {
-        size_t at = pos.empty() ? 0 : pos.back().offset+lines.back().text.size()+1;
-        for (size_t i=0; i<section->credits.size(); ++i) pos.push_back({at+i,20,i==0 ? 12 : 0,0});
-    }
     const int bodyAdvance = lineAdvance(f,Style::Body);
     int y = imageHeight ? imageHeight+14 : 0;
     page = 0;
     layout.starts.push_back(0);
     for (size_t i=0; i<pos.size(); ++i) {
-        bool credit = section && i>=lines.size();
         Style style = i<lines.size() ? lines[i].style : Style::Body;
-        int advance = credit ? 80 : style==Style::Body ? bodyAdvance : lineAdvance(f,style);
+        int advance = style==Style::Body ? bodyAdvance : lineAdvance(f,style);
         int gap = y ? pos[i].top : 0;
         int keep = style==Style::Heading && i+1<pos.size() ? bodyAdvance+12 : 0;
         if (y && y+gap+advance+keep>readingHeight) {
@@ -993,18 +942,6 @@ void drawArticle(Panel& p, const EditionLayout& layout, const Section* section, 
             }
             if (line.style == Style::Quote) p.fill(pos.x-24,y+4,3,px+3);
             p.transcript(pos.x,y+px-2,line,false,section,&f,pos.extra);
-        } else if (section) {
-            if (preview && y+80>420) break;
-            sampleY += 80;
-            size_t index = i-layout.lines.size();
-            if (index >= section->credits.size()) break;
-            const auto& credit = section->credits[index];
-            p.fill(20,y,644,1);
-            p.type(Label(),20,y+29,credit.outlet,588);
-            p.type(Label(),618,y+29,">",44,true);
-            p.type(SmallBold(),20,y+65,credit.title,644);
-            p.controls.push_back({12,y,660,80,Action::News,{}});
-            p.controls.back().news = {News::Citation,index};
         }
     }
     if (preview) p.controls.clear();
@@ -1012,42 +949,24 @@ void drawArticle(Panel& p, const EditionLayout& layout, const Section* section, 
 
 void editionPage(Panel& p, const Issue& issue, bool online, SectionIndex& index, EditionLayout& layout,
                  size_t& page, size_t& pages, size_t& returnOffset, const books::Format& f,
-                 bool& editing, bool pageOptions, bool& menu) {
+                 bool& editing, bool pageOptions, bool& menu, bool readOnly) {
     bool readable = issue.paired && !issue.storage &&
                     (issue.article || (issue.front && issue.contents==News::None && issue.brief()));
-    bool sectionList = issue.front && (issue.contents==News::Topics || issue.contents==News::Topic);
+    bool sectionList = issue.front && issue.paper && issue.contents!=News::None;
+    bool sources = issue.front && issue.contents==News::Sources;
     auto photo = issue.image.get();
     if (photo && ((!issue.front || (issue.article && issue.contents!=News::Topic)) ||
         !photo->width || !photo->height || photo->width>576 || photo->height>288 ||
         photo->bits.size()!=size_t((photo->width+7)/8*photo->height))) photo = nullptr;
     int imageHeight = photo ? photo->height : 0;
     if (!readable) editing = false;
-    if ((!readable && !sectionList) || issue.storage) menu = false;
+    if (!issue.paired || issue.storage || issue.busy) menu = false;
     if (menu) {
         pages = 0;
         setting(p,Action::Home,"< Home",12,12,146);
         p.type(Title(),168,68,"Edition",348,true);
         setting(p,Action::EditionMenu,"Close",526,12,146);
-        int y = 112;
-        auto destination = [&](News action, const char* name) {
-            p.fill(30,y,624,1);
-            p.type(Serif(35,true),36,y+74,name,528);
-            p.type(Label(),586,y+70,">",72,true);
-            p.controls.push_back({20,y,644,116,Action::News,{}});
-            p.controls.back().news = {action};
-            y += 116;
-        };
-        destination(News::Paper,"Paper");
-        destination(News::Topics,"Sections");
-        destination(News::Stories,"Stories");
-        destination(News::Inbox,"Inbox");
-        destination(News::Feeds,"Feeds");
-        destination(News::Saved,"Saved");
-        if (issue.topic && issue.article && issue.contents==News::Topic && online)
-            destination(News::Save,issue.article->saved ? "Unsave" : "Save");
-        destination(News::Storage,"Sync");
-        if (readable && !issue.article && issue.local && !issue.brief()->sources.empty() &&
-            issue.brief()->credits.empty()) destination(News::Sources,"Brief sources");
+        edition_ui::menu(EditionPanel{p},issue,online,readOnly);
         return;
     }
     if (!issue.paired) {
@@ -1110,13 +1029,13 @@ void editionPage(Panel& p, const Issue& issue, bool online, SectionIndex& index,
         p.fill(36,344,612,2);
         if (info.budget) p.fill(36,338,std::min(612,int(612*used/info.budget)),12);
         p.type(Label(),36,426,"STORAGE   /   MiB");
-        if (info.card) {
+        if (info.card && !readOnly) {
             int x = 36;
             for (auto mib : {0u,16u,32u,64u,128u,256u}) {
                 link(News::Budget,mib ? std::to_string(mib) : "Off",x,452,102,mib == info.budget,mib);
                 x += 102;
             }
-        } else p.type(Book(),36,507,"Insert a card, then restart.");
+        } else p.type(Book(),36,507,readOnly ? "Read-only preview" : "Insert a card, then restart.");
         p.fill(36,605,612,2);
         std::string status = !issue.error.empty() ? issue.error : info.message;
         if (status.empty() && info.budget) {
@@ -1141,7 +1060,7 @@ void editionPage(Panel& p, const Issue& issue, bool online, SectionIndex& index,
         const Section* section = readable && !issue.article ? issue.brief() : nullptr;
         bool lead = section && section->kind=="lead";
         bool single = issue.topic && issue.article && issue.contents==News::Topic;
-        bool list = !readable && issue.topic && !issue.topic->sections.empty();
+        bool list = !readable && !sources && issue.topic && !issue.topic->sections.empty();
         std::string context;
         if (issue.article) {
             link(News::Back,single ? "< Story list" : "< Back",0,0,170);
@@ -1149,9 +1068,12 @@ void editionPage(Panel& p, const Issue& issue, bool online, SectionIndex& index,
         } else if (lead) {
             setting(p,Action::Home,"< Home",0,1,154);
             context = "Edition   /   "+issue.paper->date;
+        } else if (sources) {
+            link(News::Back,"< Story",0,0,152);
+            context = "Sources";
         } else if (sectionList && !issue.topic) {
             link(News::Paper,"< Paper",0,0,152);
-            context = "Sections";
+            context = issue.contents==News::Topics ? "Sections" : "Stories";
         } else if (sectionList) {
             link(News::Topics,"< Sections",0,0,170);
             context = issue.paper->sections[issue.topicIndex].title;
@@ -1161,9 +1083,7 @@ void editionPage(Panel& p, const Issue& issue, bool online, SectionIndex& index,
         }
         if (!notice.empty()) context = notice;
         if (list) {
-            size_t resume = issue.section>=issue.offset && issue.section<issue.offset+Issue::sectionRows
-                          ? issue.section : issue.offset;
-            link(News::Full,"Full view",438,0,150,false,resume);
+            link(News::Full,"Full view",438,0,150,false,edition_ui::resume(issue));
         }
         p.type(Label(),172,48,context,list ? 262 : readable ? 324 : 410,true);
         for (int k=0;k<3;++k) p.fill(613,26+11*k,36,4);
@@ -1184,8 +1104,8 @@ void editionPage(Panel& p, const Issue& issue, bool online, SectionIndex& index,
             };
             if (single || (issue.topic && !issue.article)) {
                 if (single) {
-                    if (!issue.article->read) link(News::ReadNext,"Mark read",0,readingFooter,220);
-                    else p.type(Label(),20,readingFooter+49,"Read",190);
+                    if (!issue.article->read && !readOnly) link(News::ReadNext,"Mark read",0,readingFooter,220);
+                    else if (issue.article->read) p.type(Label(),20,readingFooter+49,"Read",190);
                 } else p.type(Label(),20,readingFooter+49,coverage(*section),218);
                 auto next = issue.section+1;
                 if (more) nextPage();
@@ -1195,9 +1115,12 @@ void editionPage(Panel& p, const Issue& issue, bool online, SectionIndex& index,
                 else link(single ? News::Back : News::TopicBack,"End  /  List",444,readingFooter,240);
             } else if (issue.article) {
                 const auto& article = *issue.article;
-                if (online) link(News::Save,article.saved ? "Unsave" : "Save",0,readingFooter,210);
+                if (online && !readOnly) link(News::Save,article.saved ? "Unsave" : "Save",0,readingFooter,210);
                 else if (article.saved) p.type(Label(),20,readingFooter+49,"Saved",190);
-                if (issue.front) link(article.read ? News::Back : News::ReadNext,
+                if (readOnly) {
+                    if (more) nextPage();
+                    else link(News::Back,"Back",438,readingFooter,246);
+                } else if (issue.front) link(article.read ? News::Back : News::ReadNext,
                     article.read ? (issue.contents==News::Topic ? "Back to list" : "Back to story") : "Mark read",438,readingFooter,246);
                 else link(News::ReadNext,article.read ? "Next article" : "Read & next",438,readingFooter,246);
             } else {
@@ -1223,9 +1146,10 @@ void editionPage(Panel& p, const Issue& issue, bool online, SectionIndex& index,
         if (issue.grouped() || issue.scope == "sources") link(News::Back, "< Back", 12, 13, 146);
         else if (!issue.busy && issue.code.empty()) setting(p, Action::Home, "< Home", 12, 13, 146);
         p.type(Title(), 173, 69, "Edition", 338, true);
-        if (issue.grouped()) {
-            if (!issue.busy) setting(p, Action::Home, "Home", 514, 13, 149);
-        } else if (issue.paired) link(News::Storage, "Sync", 514, 13, 149);
+        if (issue.paired && !issue.busy) {
+            for (int k=0;k<3;++k) p.fill(613,41+11*k,36,4);
+            p.controls.push_back({588,0,96,100,Action::EditionMenu,{}});
+        }
         p.fill(36, 101, 612, 4);
         p.fill(36, 111, 612, 1);
         pages = 0;
@@ -1237,7 +1161,7 @@ void editionPage(Panel& p, const Issue& issue, bool online, SectionIndex& index,
                 p.type(Book(), 36, 487, "reader in Edition.");
                 p.type(Label(), 36, 876, "Opening an article leaves it unread.");
                 p.type(Label(), 36, 918, "Choose Read & next when you finish.");
-                if (online) link(News::Pair, "Get sign-in code", 36, 1090, 612, true);
+                if (online && !readOnly) link(News::Pair, "Get sign-in code", 36, 1090, 612, true);
                 else notice = "Waiting for Tailscale";
             } else {
                 p.type(Book(), 36, 219, "Scan to approve this reader", 612, true);
@@ -1257,7 +1181,7 @@ void editionPage(Panel& p, const Issue& issue, bool online, SectionIndex& index,
         }
     }
     // Toggling back to the same story reuses its page and byte anchor.
-    if (!issue.topic) layout = {};
+    if (!issue.topic && !sources) layout = {};
     returnOffset = 0;
     if (issue.front) {
         if (!issue.paper || issue.paper->sections.empty()) {
@@ -1286,23 +1210,9 @@ void editionPage(Panel& p, const Issue& issue, bool online, SectionIndex& index,
             if (issue.busy) p.controls.clear();
             return;
         }
-        const bool scoped = bool(issue.topic);
-        std::vector<size_t> items;
-        const auto& sections = issue.publication()->sections;
-        for (size_t i=0; i<sections.size(); ++i)
-            if (scoped || sections[i].kind == "story") items.push_back(i);
-        const size_t count = sectionList ? Issue::sectionRows : Issue::storyRows;
-        int y = sectionList ? readingTop : 224;
-        int footer = sectionList ? readingFooter : 1090;
-        const int height = sectionList ? readingHeight/int(count) : 278;
-        for (size_t i=issue.offset; i<std::min(items.size(),issue.offset+count); ++i) {
-            auto& section = sections[items[i]];
-            bool heading = !scoped && (i==issue.offset || section.topic!=sections[items[i-1]].topic);
-            sectionPreview(p,section,items[i],y,heading,height);
-            y += height;
-        }
-        if (items.empty()) {
-            auto message = !scoped ? "No stories yet" :
+        auto pager = edition_ui::list(EditionPanel{p},issue,online);
+        if (pager.range.empty()) {
+            auto message = !issue.topic ? "No stories yet" :
                 issue.topic->next.empty() ? "All caught up" : "No unread items on this page";
             p.type(Book(),36,550,message,612,true);
         }
@@ -1310,22 +1220,13 @@ void editionPage(Panel& p, const Issue& issue, bool online, SectionIndex& index,
             p.controls.clear();
             return;
         }
-        p.fill(20,sectionList ? footer : 1060,644,2);
-        if (issue.offset) link(News::Previous,"Previous",0,footer,220,false,issue.offset-count);
-        else if (scoped && !issue.pages.empty() && (online || issue.pages.size()==1))
-            link(News::TopicPrevious,"Previous",0,footer,220);
-        if (!sectionList) link(News::Paper,"Front page",228,footer,228);
-        else if (!items.empty()) {
-            auto end = std::min(items.size(),issue.offset+count);
-            auto range = std::to_string(issue.offset+1)+"-"+std::to_string(end)+" of "+
-                         std::to_string(items.size())+(scoped && !issue.topic->next.empty() ? "+" : "");
-            p.type(Label(),218,footer+49,range,248,true);
-        }
-        if (issue.offset+count < items.size()) link(News::Next,"Next  >",464,footer,220,false,issue.offset+count);
-        else if (scoped && !issue.topic->next.empty()) {
-            if (online) link(News::TopicNext,"More",464,footer,220);
-            else p.type(Label(),464,footer+49,"More online",220,true);
-        }
+        p.fill(20,readingFooter,644,2);
+        if (pager.previous.action!=News::None)
+            link(pager.previous.action,"Previous",0,readingFooter,220,false,pager.previous.row);
+        p.type(Label(),218,readingFooter+49,pager.range,248,true);
+        if (pager.next.action!=News::None)
+            link(pager.next.action,"Next  >",464,readingFooter,220,false,pager.next.row);
+        else if (pager.needsConnection) p.type(Label(),464,readingFooter+49,"More online",220,true);
         return;
     }
     if (issue.directory) {
@@ -1658,7 +1559,7 @@ void Screen::compose(const plus_font::Font& font, uint8_t* pixels, const Snapsho
     }
     if (page == Page::Edition && state.issue) {
         editionPage(panel, *state.issue, online, sections, article, articlePage, articlePages, storyOffset,
-                    editionStyle, editingEdition, pageOptions, editionMenu);
+                    editionStyle, editingEdition, pageOptions, editionMenu, state.readOnly);
         return;
     }
     if (paired && view->loadingModels) {

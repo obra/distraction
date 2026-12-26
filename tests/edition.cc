@@ -151,6 +151,7 @@ int main(int argc, char** argv) {
     assert(following->stories.size() == 1 && !following->stories.front().read);
     auto directory = act(News::Feeds);
     assert(directory->feeds[index].unread == 0 && cached->feeds[index].unread > 0);
+    tap(Action::EditionMenu);
     act(News::Storage);
     auto refreshed = act(News::Refresh);
     for (auto& feed : refreshed->feeds)
