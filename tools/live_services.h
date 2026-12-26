@@ -1,5 +1,6 @@
 #pragma once
 #include "wire.h"
+#include "reader.h"
 #include "edition.h"
 #include <iostream>
 #include <algorithm>
@@ -18,6 +19,42 @@ inline bool liveServices(evener::Wire& wire) {
 
 // Inspect actual tap targets in order. Report counts without exposing any
 // titles, identifiers or account data from the read-only services.
+using EvenerTargets = std::vector<std::pair<std::string,int>>;
+inline bool checkEvenerList(evener::Reader& reader,auto visible,auto drive) {
+    using evener::Operation;
+    auto batch=reader.view();
+    bool projects=batch->section==Operation::Projects;
+    auto op=projects ? Operation::Project : Operation::Open;
+    size_t total=projects ? batch->projects.size() : batch->sessions.size();
+    std::vector<EvenerTargets> pages;
+    size_t position=0;
+    while (position<total) {
+        if (position && !drive(Operation::Next)) return false;
+        auto rows=visible(op);
+        if (rows.empty()) return false;
+        for (const auto& [ref,height]:rows) {
+            if (position>=total || height<=0) return false;
+            if (ref!=(projects ? batch->projects[position].key : batch->sessions[position].ref)) return false;
+            ++position;
+        }
+        pages.push_back(rows);
+        // Return to a record beyond the first screen whenever possible.
+        if (pages.size()==2 || (projects && pages.size()==1 && position==total)) {
+            if (!drive(op)) return false;
+            auto state=reader.view();
+            if (projects ? state->project.key!=rows.front().first :
+                !state->conversation || state->conversation->session.ref!=rows.front().first) return false;
+            if (!drive(Operation::Back) || visible(op)!=rows) return false;
+        }
+    }
+    for (size_t i=pages.size();i>1;--i)
+        if (!drive(Operation::Previous) || visible(op)!=pages[i-2]) return false;
+    std::cout<<(projects ? "Projects" : "Live")<<": "<<total<<" records. Screen counts";
+    for (const auto& page:pages) std::cout<<" "<<page.size();
+    std::cout<<"\n";
+    return true;
+}
+
 using InboxTargets = std::vector<std::pair<size_t,int>>;
 inline bool checkInbox(evener::Edition& edition,auto visible,auto drive) {
     using evener::News;

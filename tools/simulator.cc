@@ -258,11 +258,21 @@ int browse(SDL_Window* window, SDL_Renderer* renderer, SDL_Texture* texture, boo
             !back(Action::Sessions) || !screen.homeVisible()) return failed("Reading controls, Mac connection and Home");
         if (!choose(Action::Evener) || state.reading->sessions.empty()) return failed("Live sessions");
         for (const auto& b : screen.controls()) if (b.op==Operation::NewSession) return failed("read-only session controls");
+        auto targets=[&](Operation op) {
+            EvenerTargets rows;
+            for (const auto& b:screen.controls())
+                if (b.op==op) rows.emplace_back(b.value,b.height);
+            return rows;
+        };
+        auto navigate=[&](Operation op) {
+            bool moved=op==Operation::Back ? back(Action::Reader) : choose(Action::Reader,op);
+            return moved && state.reading->problem.empty();
+        };
+        if (!checkEvenerList(reader,targets,navigate)) return failed("Live paging");
         // A live session can be waiting for its first message.
-        auto list=state.reading;
-        for (const auto& session:list->sessions) {
-            if (!choose(Action::Reader,Operation::Open,News::None,session.ref) ||
-                !state.reading->conversation || state.reading->conversation->session.ref!=session.ref ||
+        for (const auto& [ref,height]:targets(Operation::Open)) {
+            if (!choose(Action::Reader,Operation::Open,News::None,ref) ||
+                !state.reading->conversation || state.reading->conversation->session.ref!=ref ||
                 !state.reading->problem.empty()) return failed("open conversation");
             if (!state.reading->conversation->messages.empty()) break;
             std::cout<<"Plus: empty conversation opened. Checking the next row.\n";
@@ -277,13 +287,33 @@ int browse(SDL_Window* window, SDL_Renderer* renderer, SDL_Texture* texture, boo
             return failed("return to latest");
         if (!back(Action::Reader) || state.reading->conversation ||
             !choose(Action::Reader,Operation::Projects) || state.reading->section!=Operation::Projects) return failed("Projects");
-        auto projects=state.reading->projects.size();
-        if (projects && (!choose(Action::Reader,Operation::Project) || state.reading->project.key.empty() ||
-            !back(Action::Reader) || state.reading->section!=Operation::Projects)) return failed("project sessions");
-        std::cout<<"Plus: "<<messages<<(messages==1 ? " message, " : " messages, ")<<projects<<" projects on screen. Latest and return paths passed.\n";
-        if (!back(Action::Home) ||
-            !choose(Action::Edition) || !state.issue->paper ||
-            !choose(Action::EditionMenu) || !back(Action::EditionMenu) || screen.editionMenuVisible() ||
+        if (!checkEvenerList(reader,targets,navigate)) return failed("project paging and return");
+        std::cout<<"Plus: "<<messages<<" messages. Latest and return paths passed.\n";
+        if (!back(Action::Home) || !choose(Action::Edition) || !state.issue->paper) return failed("Edition lead");
+        // Short leads often fit the entire Plus panel at the default size.
+        auto format=screen.editionStyle;
+        screen.editionStyle.size=4;
+        state.immersive=true;
+        paint();
+        auto lead=pixels;
+        auto corner=screen.touch(676,12,unused);
+        if (corner==Action::PageNext) {
+            paint();
+            if (!screen.controlsHidden() || pixels==lead || screen.touch(8,1204,unused)!=Action::PageBack)
+                return failed("immersive lead turn");
+            paint();
+            if (pixels!=lead) return failed("immersive lead return");
+            std::cout<<"Plus: immersive lead turned and returned at the corners.\n";
+        } else if (corner!=Action::News) return failed("end of lead");
+        for (bool hidden:{false,true}) {
+            if (screen.touch(342,610,unused)!=Action::Reveal) return failed("immersive controls");
+            paint();
+            if (screen.controlsHidden()!=hidden) return failed("toggle immersive controls");
+        }
+        state.immersive=false;
+        screen.editionStyle=format;
+        paint();
+        if (!choose(Action::EditionMenu) || !back(Action::EditionMenu) || screen.editionMenuVisible() ||
             !choose(Action::Typography) || !back(Action::Typography) ||
             !choose(Action::EditionMenu) || !choose(Action::News,Operation::None,News::Topics) ||
             !back(Action::News) || state.issue->contents!=News::None ||

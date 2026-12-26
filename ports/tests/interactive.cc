@@ -105,7 +105,27 @@ bool Desk::checkLive() {
         std::cerr<<"Could not load a live Hub session list.\n";
         return false;
     }
-    auto count=reader.view()->sessions.size();
+    using evener::Operation;
+    auto targets=[&](Operation op) {
+        EvenerTargets items;
+        for (const auto& [hit,request]:sessionHits)
+            if (request.op==op) items.emplace_back(request.ref,hit.h);
+        return items;
+    };
+    auto navigate=[&](Operation op) {
+        if (op==Operation::Back) press({Key::Back});
+        else if (op==Operation::Next) press({Key::Down});
+        else if (op==Operation::Previous) press({Key::Up});
+        else {
+            auto found=std::find_if(sessionHits.begin(),sessionHits.end(),
+                                    [&](auto& row){return row.second.op==op;});
+            if (found==sessionHits.end()) return false;
+            auto hit=found->first;
+            press({Key::Tap,hit.x+hit.w/2,hit.y+hit.h/2});
+        }
+        return wait([&]{return !hubRead.valid();}) && reader.view()->problem.empty();
+    };
+    if (!checkEvenerList(reader,targets,navigate)) return false;
     auto rows=sessionHits;
     for (const auto& [hit,request]:rows) {
         if (request.op!=evener::Operation::Open) continue;
@@ -140,24 +160,29 @@ bool Desk::checkLive() {
     press({Key::Back});
     press({Key::Tap,342,35}); // Projects
     if (!wait([&]{return !hubRead.valid();})) return false;
-    auto projects=reader.view()->projects.size();
-    if (reader.view()->section!=evener::Operation::Projects) return false;
-    if (projects) {
-        press({Key::Tap,140,170});
-        if (!wait([&]{return !hubRead.valid();}) || reader.view()->project.key.empty()) return false;
-        press({Key::Back});
-        if (!wait([&]{return !hubRead.valid();})) return false;
-        if (reader.view()->section!=evener::Operation::Projects) return false;
-    }
-    std::cout<<"Evener: "<<count<<" sessions, "<<chat->messages.size()
-             <<(chat->messages.size()==1 ? " message, " : " messages, ")
-             <<projects<<" projects on screen. Latest and return paths passed.\n";
+    if (reader.view()->section!=Operation::Projects || !checkEvenerList(reader,targets,navigate)) return false;
+    std::cout<<"Evener: "<<chat->messages.size()<<" messages. Latest and return paths passed.\n";
     press({Key::Back});
     press({Key::Tap,140,340});
     if (!wait([&]{return reading() || !edition->view()->error.empty();}) || !edition->view()->paper) {
         std::cerr<<"Could not open the live paper.\n";
         return false;
     }
+    immersive=true;
+    draw();
+    if (newspaper.layout.pages.size()>1) {
+        press({Key::Tap,540,12});
+        if (!revealed.hidden() || newspaper.page!=1) return false;
+        press({Key::Tap,12,750});
+        if (!revealed.hidden() || newspaper.page) return false;
+        std::cout<<"A4: immersive lead turned and returned at the corners.\n";
+    }
+    press({Key::Tap,276,380});
+    if (revealed.hidden()) return false;
+    press({Key::Tap,276,380});
+    if (!revealed.hidden()) return false;
+    immersive=saved;
+    draw();
     press({Key::Tap,510,32});
     press({Key::Tap,120,180}); // Sections
     if (edition->view()->contents!=evener::News::Topics) {
