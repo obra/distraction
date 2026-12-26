@@ -224,15 +224,19 @@ void Desk::panelCheck() {
     };
     auto compare=[&]() {
 #ifdef EEGO_A4_INK_CHECK
-        if (!sequence(true,true)) return false;
-        ESP_LOGI("Panel","capture ink_hold=%u",stressCount);
-        if (!wait(90000)) return false;
-        clear();
-        present(true);
-        draw();
-        refresh(true);
-        ESP_LOGI("Panel","capture reference=%u",stressCount);
-        return wait(45000);
+        for (bool whole:{false,true}) {
+            a4::wholePage=whole;
+            if (!sequence(true,true)) return false;
+            ESP_LOGI("Panel","capture ink_hold=%u whole=%u",stressCount,unsigned(whole));
+            if (!wait(75000)) return false;
+            clear();
+            present(true);
+            draw();
+            refresh(true);
+            ESP_LOGI("Panel","capture reference=%u whole=%u",stressCount,unsigned(whole));
+            if (!wait(30000)) return false;
+        }
+        return true;
 #else
         bool measured=sequence(false,false) && sequence(true,false);
         ESP_LOGI("Panel","hold=%u",turns);
@@ -314,6 +318,9 @@ void Desk::panelCheck() {
 #endif
     };
     bool complete=compare();
+#ifdef EEGO_A4_INK_CHECK
+    a4::wholePage=false;
+#endif
     a4::compareGrayBase=false;
     capturePages(false);
     interval=savedInterval;

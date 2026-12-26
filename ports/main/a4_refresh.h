@@ -39,6 +39,25 @@ constexpr std::array<uint8_t,49> transition(bool gray,unsigned index,uint8_t fra
     return {1,first,second,last,0,1,1};
 }
 
+// Use the A4 half-duration clear on ink turning white. An edge
+// keeps its normal black and white phases on a selective turn.
+// The full-page comparison also conditions the background and ink.
+#ifdef EEGO_A4_INK_CHECK
+inline bool wholePage=false;
+#else
+inline constexpr bool wholePage=false;
+#endif
+constexpr std::array<uint8_t,49> grayTurn(unsigned index,bool whole) {
+    constexpr uint8_t black=0x40, white=0x80;
+    if (index==4) return {1,black|12,2,white|12,uint8_t(whole ? 5 : 0),1,1};
+    if (index==2 || index==3) {
+        if (whole) return {1,white|12,2,black|12,uint8_t(index==3 ? white|5 : 5),1,1};
+        if (index==3) return {1,black|18,white|5,3,0,1,1};
+        return {1,black|18,8,0,0,1,1};
+    }
+    return {1,uint8_t(whole ? 31 : 26),0,0,0,1,1};
+}
+
 #ifdef EEGO_A4_GRAY_CHECK
 constexpr uint8_t grayBlack=12, grayLift=5, grayFrames=grayBlack+grayLift;
 // Recondition the entire page in one drive. Charge each pixel in the
@@ -86,8 +105,9 @@ inline bool readingDrive(bool gray,bool full) {
 // Combine 32 Gray3 pixels at a time. History uses independent white
 // and edge masks. A black target gets fresh ink even over old black.
 struct GrayCode { uint32_t high,low,white; };
-constexpr GrayCode grayTransition(uint32_t base,uint32_t edge,uint32_t wasWhite,uint32_t wasGray) {
+constexpr GrayCode grayTransition(uint32_t base,uint32_t edge,uint32_t wasWhite,uint32_t wasGray,bool whole=wholePage) {
     uint32_t white=base & ~edge;
+    if (whole) return {~edge,white | edge,white};
     uint32_t clear=white & ~wasWhite;
     return {clear | ~(white | edge),clear | (edge & ~wasGray),white};
 }
@@ -117,7 +137,7 @@ public:
 
 inline void loadTransitions(auto& bus,bool gray,[[maybe_unused]] bool clean=false) {
     for (unsigned i=0;i<5;++i) {
-        auto record=transition(gray,i);
+        auto record=gray ? grayTurn(i,wholePage) : transition(false,i);
 #ifdef EEGO_A4_GRAY_CHECK
         if (gray && grayBand) record=clean ? cleanGray(i) : graySample(i);
 #endif
