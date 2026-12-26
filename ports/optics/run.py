@@ -360,7 +360,9 @@ class Session:
         print('profile', self.profile_id, condition, 'optical', timing['read_ms'],
               'ms, history', history, flush=True)
 
-    def measure(self, pattern=False, settled=False):
+    def measure(self, pattern=False, settled=False, round_trip=False):
+        if round_trip and (not pattern or settled):
+            raise ValueError("A round trip needs an uncleared intermediate chart")
         gray, first, delay = self.profile_id
         page = 4 if pattern else 0
         history = [3] if pattern else [1, 2]
@@ -373,6 +375,8 @@ class Session:
             self.link.send('idle', source)
         elif pattern:
             self.link.send('turn 3', 3)
+            if round_trip:
+                self.link.send('idle', 3)
         else:
             self.link.send('burst 2 1 8 40', 1)
         last = self.link.send(f'turn {page}', page)
@@ -382,7 +386,7 @@ class Session:
         simulated = None
         if not self.live:
             ids = ([3,4] if settled else [4,3,4]) if pattern else [0]+[2,1]*4+[0]
-            simulated = Pigment().experiment([self.pages[i] for i in ids], gray, first, delay)
+            simulated = Pigment().experiment([self.pages[i] for i in ids], gray, first, 40 if round_trip else delay)
         expected = self.pages[page]
         held = self.capture('held', expected, simulated)
         clean = self.reference(page)
@@ -394,7 +398,7 @@ class Session:
             metrics['stripe_line'] = stripe_line(held, clean, old[0], expected)
         ages = residuals(held, clean, expected, old)
         self.log(type='measurement', profile=self.profile_id, edges=self.edges, page=page, previous=history,
-                 source='cleared' if pattern and settled else 'rapid',
+                 source='cleared' if pattern and settled else 'refined' if round_trip else 'rapid',
                  history_fit=ages, turn_ms=int(last['ms']), **metrics)
         print("profile", self.profile_id, "page", page, "erased black %.4f" %
               metrics['black_to_white'], flush=True)
@@ -462,8 +466,9 @@ def on_boot(port, version, directory, name, crop, profiles, observer=None, level
                 try:
                     if condition.startswith('cycle'):
                         session.cycle(condition)
-                    elif condition in ('bars','settled-bars'):
-                        session.measure(pattern=True, settled=condition=='settled-bars')
+                    elif condition in ('bars','settled-bars','round-trip-bars'):
+                        session.measure(pattern=True, settled=condition=='settled-bars',
+                                        round_trip=condition=='round-trip-bars')
                     else:
                         session.timed(condition)
                     rejected = 0

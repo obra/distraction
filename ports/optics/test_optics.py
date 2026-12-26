@@ -180,6 +180,22 @@ class Protocol(unittest.TestCase):
             self.assertEqual(int(turn['drives']), 2)
             self.assertEqual(int(turn['pending']), 1)
 
+    def test_gray_round_trip_waits_for_correction_without_clearing(self):
+        with tempfile.TemporaryDirectory() as out, transport(None) as streams:
+            options = argparse.Namespace(port=None, camera=None, version='simulator')
+            session = Session(streams, options, Path(out))
+            session.profile(1, 18, 80, 3, 2, 0, 1, 8, 0, [1, 3, 1])
+            session.measure(pattern=True, round_trip=True)
+            session.link.send('finish')
+            events = list(map(json.loads, (Path(out)/'events.jsonl').read_text().splitlines()))
+            result = next(e for e in events if e['type']=='measurement')
+            self.assertEqual(result['source'], 'refined')
+            drives = [e for e in events if e['type']=='ack' and e.get('page')=='3']
+            self.assertEqual([e['command'] for e in drives], ['turn 3', 'idle'])
+            self.assertEqual([e['pending'] for e in drives], ['1', '0'])
+            turn = next(e for e in events if e.get('command')=='turn 4')
+            self.assertEqual(int(turn['drives']), 3)
+
     def test_timed_staging_with_simulated_camera(self):
         with tempfile.TemporaryDirectory() as out, transport(None) as streams:
             options = argparse.Namespace(port=None, camera=None, version='simulator')
