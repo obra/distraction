@@ -7,6 +7,8 @@
 #include FT_FREETYPE_H
 
 namespace books {
+void paintMask(uint8_t* plane, const uint8_t* mask, int left, int top, int width, int height);
+
 struct Glyph {
     int advance = 0, left = 0, top = 0, width = 0, height = 0;
     std::vector<uint8_t> mask;

@@ -95,6 +95,16 @@ public:
     }
 };
 
+int drawGlyph(const Font& font, const Surface1bpp& surface, const char* text, size_t length,
+              int x, int baseline) {
+    plus_font::Glyph glyph;
+    if (length == 1 && *text >= ' ' && *text <= '~' && font.Find(*text,&glyph)) {
+        paintMask(surface.data,glyph.bitmap,x+glyph.x_offset,baseline+glyph.y_offset,glyph.width,glyph.height);
+        return x+glyph.advance;
+    }
+    return DrawText(font,surface,text,length,x,baseline).end_x;
+}
+
 void dot(Sheet& page, int x, int y) {
     if (x<0 || y<0 || x>=Sheet::width || y>=Sheet::height) return;
     page.ink[y*Sheet::stride + x/8] |= 128 >> (x%8);
@@ -348,9 +358,9 @@ std::shared_ptr<Sheet> Layout::render(Publication& book, const Chapter& chapter,
                 auto* run = &font;
                 if (end > start+1 && MeasureText(font, text, end-start).missing_glyphs) run = &fallback();
 #if FREEINK_DEVICE_EEGO_A4
-                if (style.smooth && run==&font) DrawText(face(b,start,em,true),edges,text,end-start,x,baseline);
+                if (style.smooth && run==&font) drawGlyph(face(b,start,em,true),edges,text,end-start,x,baseline);
 #endif
-                x = DrawText(*run, surface, text, end-start, x, baseline).end_x;
+                x = drawGlyph(*run, surface, text, end-start, x, baseline);
             }
             if (*text == ' ' && line.extra) {
                 x += ((spaces+1)*line.extra/line.spaces) - (spaces*line.extra/line.spaces);

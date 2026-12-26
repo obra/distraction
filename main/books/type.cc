@@ -135,19 +135,32 @@ const Glyph* Fonts::lookup(const Block& b, size_t offset, size_t length, int pix
     return &cache.emplace(key,std::move(glyph)).first->second;
 }
 
-void Glyph::paint(Sheet& page, int x, int baseline) const {
-    for (int row=0; row<height; ++row) {
-        int y = baseline-top+row;
-        if (y<0 || y>=Sheet::height) continue;
-        for (int col=0; col<width; ++col) {
-            int dx = x+left+col, bit = row*width+col;
-            if (dx<0 || dx>=Sheet::width) continue;
-            int at = y*Sheet::stride+dx/8;
-            if (mask[bit/8] & (128>>(bit%8))) page.ink[at] |= 128>>(dx%8);
-#if FREEINK_DEVICE_EEGO_A4
-            if (!gray.empty() && (gray[bit/8] & (128>>(bit%8)))) page.gray[at] |= 128>>(dx%8);
-#endif
+void paintMask(uint8_t* plane, const uint8_t* mask, int left, int top, int width, int height) {
+    const int first = std::max(0,left), right = std::min(Sheet::width,left+width);
+    const int bottom = std::min(Sheet::height,top+height);
+    if (first >= right) return;
+    for (int y=std::max(0,top); y<bottom; ++y) {
+        // Glyph rows are packed continuously. Align the next source bits
+        // to each sheet byte without reading past the final partial byte.
+        unsigned bit = unsigned(y-top)*width + (first-left);
+        auto* dst = plane + y*Sheet::stride + first/8;
+        for (int x=first; x<right;) {
+            const int pad = x%8, count = std::min(8-pad,right-x);
+            const auto* src = mask + bit/8;
+            const int shift = bit%8;
+            uint8_t bits = src[0] << shift;
+            if (shift+count > 8) bits |= src[1] >> (8-shift);
+            *dst++ |= (bits & (0xff << (8-count))) >> pad;
+            bit += count;
+            x += count;
         }
     }
+}
+
+void Glyph::paint(Sheet& page, int x, int baseline) const {
+    paintMask(page.ink.data(),mask.data(),x+left,baseline-top,width,height);
+#if FREEINK_DEVICE_EEGO_A4
+    if (!gray.empty()) paintMask(page.gray.data(),gray.data(),x+left,baseline-top,width,height);
+#endif
 }
 }
