@@ -1245,8 +1245,10 @@ void Edition::navigate(Issue& issue, NewsRequest request, int64_t now) {
             issue.offset = feedOffset < directory.size() ? feedOffset : 0;
             return;
         }
-        auto data = wire.edition(server, "/api/sidebar", {}, status, &interrupted);
-        auto feeds = get(data.get(), "feeds");
+        // The Mac only needs subscriptions and their unread counts. The web
+        // sidebar also computes unread clusters across the entire library.
+        auto data = wire.edition(server, wire.readOnly() ? "/api/feeds" : "/api/sidebar", {}, status, &interrupted);
+        auto feeds = wire.readOnly() ? data.get() : get(data.get(), "feeds");
         if (status != 200 || !cJSON_IsArray(feeds)) return failure(issue, status);
         issue = {};
         issue.directory = issue.paired = true;

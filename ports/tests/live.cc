@@ -20,6 +20,9 @@ int main() {
         assert(!wire.browse(method));
     assert(wire.fetch(site,"/api/offline/paper",""));
     assert(wire.fetch(site,"/api/articles/42",""));
+    assert(wire.fetch(site,"/api/feeds",""));
+    assert(!wire.fetch(site,"/api/feeds","{}"));
+    assert(!wire.fetch(site,"/api/sidebar",""));
     assert(wire.fetch(site,"/api/offline/topics","{}"));
     assert(wire.fetch(site,"/api/offline/revalidate","{}"));
     assert(!wire.fetch(hub,"/api/offline/paper",""));

@@ -268,7 +268,9 @@ int browse(SDL_Window* window, SDL_Renderer* renderer, SDL_Texture* texture, boo
             !choose(Action::News,Operation::None,News::Full) || !state.issue->error.empty()) return failed("Edition paper, type and story");
         if (!back(Action::News) || !state.issue->topic || state.issue->contents!=News::Topic ||
             !back(Action::News) || state.issue->contents!=News::Topics) return failed("return to sections");
-        std::cout<<"Plus: paper, type, section, story and return paths rendered.\n";
+        if (!choose(Action::EditionMenu) || !choose(Action::News,Operation::None,News::Feeds) ||
+            !state.issue->directory || !state.issue->error.empty()) return failed("feed directory");
+        std::cout<<"Plus: "<<state.issue->feeds.size()<<" feeds, paper, type, section, story and return paths rendered.\n";
         return 0;
     }
 

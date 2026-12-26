@@ -37,7 +37,7 @@ struct Wire {
         if (server.authority() != liveEdition.authority() || server.token != liveEdition.token) return false;
         // Only the two batch lookups need a POST body. No read receipts or edits.
         if (!body.empty()) return path == "/api/offline/topics" || path == "/api/offline/revalidate";
-        return path == "/api/offline/paper" || path == "/api/sidebar" || path.starts_with("/api/stream?") ||
+        return path == "/api/offline/paper" || path == "/api/feeds" || path.starts_with("/api/stream?") ||
                path.starts_with("/api/articles/") || path.starts_with("/api/offline/topics/") ||
                path.starts_with("/api/offline/articles/") || path.starts_with("/api/offline/images/") ||
                path.starts_with("/api/greader.php/reader/api/0/subscription/list?") ||

@@ -151,7 +151,15 @@ bool Desk::checkLive() {
         std::cerr<<"Could not open a full story.\n";
         return false;
     }
-    std::cout<<"Edition: paper, "<<edition->view()->topic->sections.size()
+    auto stories=edition->view()->topic->sections.size();
+    press({Key::Tap,510,32});
+    press({Key::Tap,120,410}); // Feeds
+    if (!wait([&]{return !edition->navigating();}) || !edition->view()->directory ||
+        !edition->view()->error.empty()) {
+        std::cerr<<"Could not open the feed directory.\n";
+        return false;
+    }
+    std::cout<<"Edition: "<<edition->view()->feeds.size()<<" feeds, paper, "<<stories
              <<" items in the first section window and full story rendered.\n";
     return true;
 }
