@@ -193,7 +193,30 @@ bool Desk::checkLive() {
     if (!wait(loaded) || edition->view()->front || edition->view()->scope!="all" ||
         !edition->view()->error.empty()) return false;
     std::cout<<"A4: "<<stories<<" section stories, "<<(second ? second : stories)
-             <<" on page one, "<<edition->view()->rows().size()<<" Inbox rows.\n";
+             <<" on page one.\n";
+    auto visible=[&] {
+        InboxTargets rows;
+        for (const auto& [hit,request]:newspaper.links)
+            if (request.action==evener::News::Open) rows.emplace_back(request.row,hit.h);
+        return rows;
+    };
+    auto drive=[&](evener::News action) {
+        if (action==evener::News::Next) press({Key::Down});
+        else if (action==evener::News::Previous) press({Key::Up});
+        else if (action==evener::News::Back) press({Key::Back});
+        else {
+            auto link=std::find_if(newspaper.links.begin(),newspaper.links.end(),
+                [&](const auto& row){ return row.second.action==action; });
+            if (link==newspaper.links.end()) return false;
+            auto hit=link->first;
+            press({Key::Tap,hit.x+hit.w/2,hit.y+hit.h/2});
+        }
+        return wait(loaded) && edition->view()->error.empty();
+    };
+    if (!checkInbox(*edition,visible,drive)) {
+        std::cerr<<"Inbox paging or article return failed.\n";
+        return false;
+    }
     press({Key::Tap,510,32});
     press({Key::Tap,120,410}); // Feeds
     if (!wait([&]{return !edition->navigating();}) || !edition->view()->directory ||

@@ -1,5 +1,6 @@
 #pragma once
 #include "wire.h"
+#include "edition.h"
 #include <iostream>
 #include <algorithm>
 #include <SDL.h>
@@ -14,6 +15,61 @@ inline bool liveServices(evener::Wire& wire) {
     return true;
 }
 
+
+// Inspect actual tap targets in order. Report counts without exposing any
+// titles, identifiers or account data from the read-only services.
+using InboxTargets = std::vector<std::pair<size_t,int>>;
+inline bool checkInbox(evener::Edition& edition,auto visible,auto drive) {
+    using evener::News;
+    if (edition.view()->rows().empty() && !drive(News::All)) return false;
+    auto batch=edition.view();
+    if (batch->rows().empty()) return visible().empty();
+    std::vector<InboxTargets> pages;
+    size_t next=0;
+    while (next<batch->rows().size()) {
+        if (next && !drive(News::Next)) return false;
+        auto rows=visible();
+        if (rows.empty() || !edition.view()->pages.empty()) return false;
+        for (auto [index,height]:rows) {
+            if (index!=next || height<=0 || index>=batch->rows().size()) return false;
+            ++next;
+        }
+        pages.push_back(rows);
+        if (pages.size()==2) {
+            auto& first=batch->rows()[rows.front().first];
+            if (!drive(News::Open)) return false;
+            if (!first.sources.empty() && (!edition.view()->grouped() || !drive(News::Open))) return false;
+            auto story=edition.view()->article;
+            if (!story || story->id!=(first.sources.empty() ? first.id : first.sources.front().id)) return false;
+            if (!drive(News::Back) || (!first.sources.empty() && !drive(News::Back)) || visible()!=rows) return false;
+        }
+    }
+    if (!batch->next.empty()) {
+        if (!drive(News::Next) || edition.view()->pages.size()!=1 || edition.view()->offset ||
+            visible().empty() || !drive(News::Previous) || !edition.view()->pages.empty()) return false;
+    }
+    std::cout<<"Inbox: "<<next<<" rows. Screen counts";
+    for (auto& page:pages) std::cout<<" "<<page.size();
+    std::cout<<"\n";
+    auto returned=edition.view();
+    bool sameRows=std::equal(batch->rows().begin(),batch->rows().end(),
+                             returned->rows().begin(),returned->rows().end(),
+                             [](const auto& a,const auto& b){ return a.id==b.id && a.title==b.title; });
+    if (!sameRows) {
+        std::cerr<<"The service returned different Inbox headlines across the cursor.\n";
+        return false;
+    }
+    while (!pages.empty()) {
+        if (visible()!=pages.back()) {
+            std::cerr<<"Unexpected Inbox layout on screen "<<pages.size()
+                     <<" at article "<<edition.view()->offset+1<<".\n";
+            return false;
+        }
+        pages.pop_back();
+        if (!pages.empty() && !drive(News::Previous)) return false;
+    }
+    return true;
+}
 
 // Reserve the left side for A4 and the right for Plus when comparing them.
 inline void positionReader(SDL_Window* window, bool left) {

@@ -238,7 +238,7 @@ The upper-left arrow names the parent. Open the menu from the upper right or tap
 
 The A4 shows four sessions at a time and the Plus shows six. Both keep the preview under each session title. Edition fits as many whole rows as each page can hold, based on the headlines, excerpts and sources. The screens share Home, session lists, transcript paging, section rows, source navigation, book navigation, reading settings and light controls. Network setup, audio, hardware input and panel refresh use the device adapters.
 
-With a populated paper and Hub, run `make a4-simulator-live-check plus-simulator-live-check EDITION_NODE=my-edition` to exercise Reading controls, open a conversation, projects, the paper, a full story and Inbox on both layouts, page through a section when it spans multiple screens, switch a subscription between All and Unread, and return to the directory without showing a window. The checks report counts and keep the contents private.
+With a populated paper and Hub, run `make a4-simulator-live-check plus-simulator-live-check EDITION_NODE=my-edition` to exercise Reading controls, open a conversation, projects, the paper, a full story and Inbox on both layouts, page through a section when it spans multiple screens, check every Inbox row in the first batch in both directions, open an article and return to the same screen, switch a subscription between All and Unread, and return to the directory without showing a window. The checks report counts and keep the contents private.
 
 ## Test on a Mac
 

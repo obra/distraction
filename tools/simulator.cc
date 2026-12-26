@@ -303,7 +303,18 @@ int browse(SDL_Window* window, SDL_Renderer* renderer, SDL_Texture* texture, boo
         if (!choose(Action::EditionMenu) || !choose(Action::News,Operation::None,News::Inbox) ||
             state.issue->front || state.issue->scope!="all" || !state.issue->error.empty()) return failed("Inbox");
         std::cout<<"Plus: "<<stories<<" section stories, "<<(second ? second : stories)
-                 <<" on page one, "<<state.issue->rows().size()<<" Inbox rows.\n";
+                 <<" on page one.\n";
+        auto visible=[&] {
+            InboxTargets rows;
+            for (const auto& button:screen.controls())
+                if (button.news.action==News::Open) rows.emplace_back(button.news.row,button.height);
+            return rows;
+        };
+        auto drive=[&](News action) {
+            bool moved=action==News::Back ? back(Action::News) : choose(Action::News,Operation::None,action);
+            return moved && state.issue->error.empty();
+        };
+        if (!checkInbox(paper,visible,drive)) return failed("Inbox paging and article return");
         if (!choose(Action::EditionMenu) || !choose(Action::News,Operation::None,News::Feeds) ||
             !state.issue->directory || !state.issue->error.empty()) return failed("feed directory");
         if (!state.issue->feeds.empty()) {
