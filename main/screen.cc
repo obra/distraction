@@ -678,6 +678,8 @@ void bookPage(Panel& p, const books::View& view, const Snapshot& state, bool pag
 
 struct EditionPanel {
     Panel& panel;
+    void disclosure(int x,int y) { nav::chevron(panel,x,y,true); }
+    void selection(int y,int height) { panel.fill(5,y+10,5,height-20); }
     void chevron(int y) { nav::chevron(panel,nav::width-nav::inset-18,y,true); }
     void rule(int y) { panel.fill(20,y,644,1); }
     void text(const plus_font::Font& face, int x, int y, const std::string& label, int width) {
@@ -703,67 +705,6 @@ int lineAdvance(const books::Format& f, Style style) {
 // The same space is available to the lead, a brief, an overview or a source.
 // Use one rectangle for pagination and paint so the final line clears the footer.
 constexpr int readingTop = 88, readingHeight = 1040, readingFooter = 1136;
-
-void composeSections(Panel& p, const std::shared_ptr<const Paper>& paper, SectionIndex& index) {
-    if (index.paper.lock()==paper) return;
-    index.paper = paper;
-    index.pages.clear();
-    int remaining = 0;
-    for (size_t i=0; i<paper->sections.size(); ++i) {
-        const auto& story = paper->sections[i];
-        if (story.kind!="topic") continue;
-        std::vector<Line> lines, blocks;
-        wrap(p.font,story.title,lines,Style::Heading,{},true,true);
-        size_t heading = lines.size();
-        if (parseMarkdown(story.text,blocks)) {
-            for (const auto& b : blocks)
-                wrap(p.font,b.text,lines,b.style,b.marks,true,true);
-        } else wrap(p.font,story.text,lines,Style::Body,{},true,true);
-        // Keep a short brief together. For a multi-page brief repeat its
-        // heading when practical, leaving at least two lines on the last page.
-        constexpr size_t capacity = (readingHeight-84)/37;
-        size_t start = 0;
-        do {
-            SectionIndex::Brief brief{i,{}};
-            if (start && heading<=2) brief.lines.assign(lines.begin(),lines.begin()+heading);
-            size_t count = std::min(lines.size()-start,capacity-brief.lines.size());
-            if (lines.size()-start==count+1) --count;
-            brief.lines.insert(brief.lines.end(),lines.begin()+start,lines.begin()+start+count);
-            if (brief.height()>remaining) {
-                index.pages.emplace_back();
-                remaining = readingHeight;
-            }
-            remaining -= brief.height();
-            index.pages.back().push_back(std::move(brief));
-            start += count;
-        } while (start<lines.size());
-    }
-}
-
-void drawBrief(Panel& p, const Issue& issue, const SectionIndex::Brief& brief, int y) {
-    size_t index = brief.index;
-    const auto& story = issue.paper->sections[index];
-    int height = brief.height();
-    p.fill(20,y,644,1);
-    int baseline = y+43;
-    for (const auto& line : brief.lines) {
-        p.transcript(20,baseline,line,true);
-        baseline += 37;
-    }
-    int footer = y+height-60;
-    if (!story.topicID) {
-        bool sources = issue.local && !story.sources.empty();
-        std::string label = story.dimmed ? "Muted   /   " : "";
-        p.type(Label(),20,footer+42,label+(sources ? "Brief sources" : "Brief only"));
-        if (sources) {
-            p.controls.push_back({0,footer,320,60,Action::News,{}});
-            p.controls.back().news = {News::Sources,index};
-        }
-        return;
-    }
-    p.type(Label(),20,footer+42,edition_ui::briefLink(story),644);
-    EditionPanel{p}.row(y,height,{News::Topic,index});
-}
 
 int articleTop(const EditionLayout& layout) {
     return layout.immersive ? books::Layout::contentTop(true,layout.format.verticalMargin) : readingTop;
@@ -937,7 +878,7 @@ void editionPage(Panel& p, const Issue& issue, bool online, SectionIndex& index,
         if (x==0 && y==0) nav::parent(p,label);
         else {
             if (solid) p.fill(x, y+4, width, 72);
-            p.type(Label(), x+4, y+49, label, width-8, true, !solid);
+            p.type(Sans(books::sizes[3],true), x+4, y+49, label, width-8, true, !solid);
         }
         if (issue.busy) return;
         p.controls.push_back({x,y,width,80,Action::News,{}});
@@ -1017,11 +958,11 @@ void editionPage(Panel& p, const Issue& issue, bool online, SectionIndex& index,
             p.type(Label(),247,readingFooter+49,std::to_string(page+1)+"  /  "+std::to_string(pages),190,true);
             bool more = page+1 < pages;
             auto nextPage = [&] {
-                p.type(Label(),464,readingFooter+49,"Next",204,true);
+                p.type(Sans(books::sizes[3],true),464,readingFooter+49,"Next",204,true);
                 p.controls.push_back({444,readingFooter,240,80,Action::PageNext,{}});
             };
             if (page) {
-                p.type(Label(),20,readingFooter+49,"Previous",204,true);
+                p.type(Sans(books::sizes[3],true),20,readingFooter+49,"Previous",204,true);
                 p.controls.push_back({0,readingFooter,220,80,Action::PageBack,{}});
             }
             if (single || (issue.topic && !issue.article)) {
@@ -1105,16 +1046,15 @@ void editionPage(Panel& p, const Issue& issue, bool online, SectionIndex& index,
             return;
         }
         if (issue.contents == News::Topics) {
-            composeSections(p,issue.paper,index);
+            if (index.paper.lock()!=issue.paper) {
+                index.pages=edition_ui::paginate(*issue.paper);
+                index.paper=issue.paper;
+            }
             size_t count = index.pages.size();
-            int y = readingTop;
             if (!count) p.type(Book(),36,550,"No sections yet",612,true);
             else {
                 size_t current = std::min(issue.offset,count-1);
-                for (const auto& part : index.pages[current]) {
-                    drawBrief(p,issue,part,y);
-                    y += part.height();
-                }
+                edition_ui::briefs(EditionPanel{p},issue,index.pages[current]);
                 p.type(Label(),218,readingFooter+49,std::to_string(current+1)+"  /  "+std::to_string(count),248,true);
                 if (current+1<count) link(News::Next,"Next",464,readingFooter,220,false,current+1);
             }

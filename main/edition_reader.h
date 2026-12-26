@@ -16,13 +16,13 @@ inline constexpr size_t sourceRows=9;
 #endif
 inline constexpr int column=width-2*margin;
 
-inline std::string summary(const Section& story) {
+inline std::string summary(const Section& story,char separator=' ') {
     std::vector<Line> blocks;
     if (!parseMarkdown(story.text,blocks)) return story.text;
     std::string result;
     for (const auto& block:blocks) {
         if (block.text.empty()) continue;
-        if (!result.empty()) result+=' ';
+        if (!result.empty()) result+=separator;
         result+=block.text;
     }
     return result;
@@ -96,6 +96,79 @@ inline std::string briefLink(const Section& story) {
     auto label=std::to_string(story.unread)+(story.unread==1 ? " story" : " stories");
     if (story.dimmed) label+="  ·  Muted";
     return label;
+}
+
+struct Brief {
+    static constexpr int actionHeight = width==552 ? 55 : 74;
+    size_t row;
+    std::vector<std::string> lines;
+    size_t part=1, parts=1;
+    int height() const { return int(lines.size()+1)*line+actionHeight; }
+};
+
+using BriefPages = std::vector<std::vector<Brief>>;
+
+inline BriefPages paginate(const Paper& paper) {
+    BriefPages pages;
+    int remaining=0;
+    for (size_t i=0;i<paper.sections.size();++i) {
+        const auto& story=paper.sections[i];
+        if (story.kind!="topic") continue;
+        auto lines=wrap(summary(story,'\n'),Serif(small));
+        size_t start=0, part=0;
+        do {
+            // Leave room for a heading and a real paragraph. A continuation
+            // always begins on a fresh page and never strands a single line.
+            auto fits=[&] { return (remaining-Brief::actionHeight)/line-1; };
+            size_t left=lines.size()-start;
+            if (fits()<int(std::min<size_t>(left,4))) {
+                pages.emplace_back();
+                remaining=footer-top;
+            }
+            size_t n=std::min(left,size_t(fits()));
+            if (left==n+1) --n;
+            auto first=lines.begin()+start;
+            Brief brief{i,{first,first+n},++part};
+            remaining-=brief.height();
+            pages.back().push_back(std::move(brief));
+            start+=n;
+        } while (start<lines.size());
+        for (size_t p=pages.size()-part;p<pages.size();++p) pages[p].back().parts=part;
+    }
+    return pages;
+}
+
+inline void briefs(auto view,const Issue& issue,const std::vector<Brief>& parts) {
+    int y=top;
+    for (const auto& part:parts) {
+        const auto& story=issue.paper->sections[part.row];
+        int start=y;
+        view.rule(y);
+        y+=line;
+        view.text(Serif(heading,true),margin,y,story.title,column);
+        for (const auto& text:part.lines) {
+            y+=line;
+            view.text(Serif(small),margin,y,text,column);
+        }
+        y+=Brief::actionHeight;
+        bool sources=issue.local && !story.sources.empty();
+        bool opens=story.topicID || sources;
+        auto label=story.topicID ? briefLink(story) : sources ? "Brief sources" : "Brief only";
+        int baseline=y-small*2/3;
+        int available=column;
+        if (part.parts>1) {
+            auto count="Part "+std::to_string(part.part)+" of "+std::to_string(part.parts);
+            int length=measure(Sans(small),count);
+            available-=length+margin;
+            view.text(Sans(small),width-margin-length,baseline,count,length);
+        }
+        const auto& face=Sans(small,opens);
+        view.text(face,margin,baseline,label,available-32);
+        if (opens) {
+            view.disclosure(margin+std::min(measure(face,label),available-32)+12,baseline-small/3);
+            view.row(start,y-start,{story.topicID ? News::Topic : News::Sources,part.row});
+        }
+    }
 }
 
 struct Heading {
@@ -213,6 +286,7 @@ inline Pager list(auto view,const Issue& issue,bool online) {
             view.row(y,bottom-y,{News::Citation,i});
             continue;
         }
+        if (scoped && rows[i]==resume(issue)) view.selection(y,bottom-y);
         const auto& story=sections[rows[i]];
         auto title=wrap(story.title,Serif(heading,true),2);
         auto body=wrap(summary(story),Serif(small),title.size()==2 ? 2 : 3);

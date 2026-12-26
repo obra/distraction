@@ -1,15 +1,11 @@
 #pragma once
-#include "edition.h"
+#include "edition_reader.h"
 #include "folio.h"
 
 namespace folio {
 struct Newspaper {
-    struct Brief {
-        size_t row;
-        std::vector<std::string> lines;
-    };
     std::weak_ptr<const evener::Paper> paper;
-    std::vector<std::vector<Brief>> sections;
+    evener::edition_ui::BriefPages sections;
     std::vector<std::pair<Hit,evener::NewsRequest>> links;
     evener::NewsRequest back, previous, forward;
     bool loading=false;

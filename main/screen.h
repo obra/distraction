@@ -4,7 +4,7 @@
 #include "navigation.h"
 #include "network.h"
 #include "transcript.h"
-#include "edition.h"
+#include "edition_reader.h"
 #include "books/library.h"
 #include "plus_font.h"
 #include "markdown.h"
@@ -84,13 +84,8 @@ struct Snapshot {
 };
 
 struct SectionIndex {
-    struct Brief {
-        size_t index;
-        std::vector<Line> lines;
-        int height() const { return 84 + 37*int(lines.size()); }
-    };
     std::weak_ptr<const Paper> paper;
-    std::vector<std::vector<Brief>> pages;
+    edition_ui::BriefPages pages;
 };
 
 struct ArticlePosition {

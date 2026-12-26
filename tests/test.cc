@@ -179,6 +179,27 @@ static void setupOnThePanel() {
     plus_font::Font font;
     assert(font.Open(plus_font_data, plus_font_data_size));
     deviceSettings(font);
+    Paper sections;
+    for (int count : {12,50}) {
+        auto& brief=sections.sections.emplace_back();
+        brief.kind="topic";
+        brief.title="Coast";
+        for (int i=0;i<count;++i) brief.text+="An island crossing in a morning fog. ";
+    }
+    auto pages=edition_ui::paginate(sections);
+    assert(pages.size()>1 && pages[0].size()==2);
+    std::string text[2];
+    for (const auto& page:pages) {
+        int end=edition_ui::top;
+        for (const auto& part:page) {
+            assert((part.row==1)==(part.parts>1));
+            assert(part.part>=1 && part.part<=part.parts);
+            for (const auto& line:part.lines) text[part.row]+=line+" ";
+            end+=part.height();
+        }
+        assert(end<=edition_ui::footer);
+    }
+    for (int i=0;i<2;++i) assert(text[i]==sections.sections[i].text);
     EditionLayout layout;
     for (unsigned row=0;row<20;++row) layout.positions.emplace_back(row*60,20,0,0);
     layout.starts = {0,17};

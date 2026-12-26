@@ -326,8 +326,10 @@ static void checkLongPaper() {
     std::string restored;
     for (;;) {
         draw();
-        for (auto& part:newspaper.sections.at(issue.offset))
+        for (auto& part:newspaper.sections.at(issue.offset)) {
+            assert(part.part==issue.offset+1 && part.parts==newspaper.sections.size());
             for (auto& line:part.lines) restored+=line+" ";
+        }
         assert(newspaper.links.size()==1);
         auto& [hit,request]=newspaper.links.front();
         assert(request.action==News::Topic && request.row==1);
@@ -818,7 +820,15 @@ static void exercisePaper(uint16_t port,const std::string& root) {
     offline.draw();
     assert(pixels==post);
     tap({Key::Down});
-    assert(!offline.reading() && pixels==transport);
+    assert(!offline.reading());
+    // Full view now points at the last article. Only the selection rail moves.
+    auto selected=[&](const auto& page,int y) { return page[y*width/8] & (128>>5); };
+    assert(selected(transport,130) && !selected(pixels,130));
+    assert(!selected(transport,530) && selected(pixels,530));
+    for (int y=0;y<height;++y) {
+        int start=y*width/8;
+        assert(std::equal(pixels.begin()+start+2,pixels.begin()+start+width/8,transport.begin()+start+2));
+    }
     tap({Key::Tap,80,530});
     assert(offline.reading() && pixels==post);
     tap({Key::Tap,431,30}); // Aa

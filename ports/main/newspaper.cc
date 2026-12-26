@@ -7,12 +7,11 @@ namespace folio {
 using namespace evener;
 namespace {
 constexpr int top=66, footer=686, left=18, width=516;
-constexpr int line=32, actionHeight=55;
-constexpr size_t capacity=(footer-top-actionHeight)/line;
-
 struct EditionPanel {
     Canvas screen;
     Newspaper& newspaper;
+    void disclosure(int x,int y) { nav::chevron(screen,x,y,true); }
+    void selection(int y,int height) { screen.fill(5,y+10,5,height-20); }
     void chevron(int y) { nav::chevron(screen,nav::width-nav::inset-18,y,true); }
     void rule(int y) { screen.fill(left,y,width,1); }
     void text(const Face& face,int x,int y,const std::string& label,int w) {
@@ -121,33 +120,14 @@ void Newspaper::feeds(Canvas screen,const Issue& issue) {
     auto counter=issue.directory || issue.grouped() ?
         number(issue.offset/capacity,(count+capacity-1)/capacity) :
         "Page "+std::to_string(issue.pages.size()+1);
-    if (count || issue.earlier() || issue.later()) screen.button({176,footer,200,82,counter},false);
+    if (count || issue.earlier() || issue.later()) screen.text(Sans(labelSize),160,footer+50,counter,232,true);
     if (issue.later()) screen.button({376,footer,176,82,"Next"},false);
 }
 
 void Newspaper::briefs(Canvas screen,const Issue& issue) {
     if (paper.lock()!=issue.paper) {
         paper=issue.paper;
-        sections.clear();
-        int remaining=0;
-        for (size_t i=0;i<issue.paper->sections.size();++i) {
-            auto& story=issue.paper->sections[i];
-            if (story.kind!="topic") continue;
-            auto lines=edition_ui::wrap(edition_ui::summary(story),Serif(labelSize));
-            size_t start=0;
-            do {
-                size_t n=std::min(capacity-1,lines.size()-start);
-                if (start+n+1==lines.size()) --n;
-                int height=int(n+1)*line+actionHeight;
-                if (remaining<height) {
-                    sections.emplace_back();
-                    remaining=footer-top;
-                }
-                sections.back().push_back({i,{lines.begin()+start,lines.begin()+start+n}});
-                start+=n;
-                remaining-=height;
-            } while (start<lines.size());
-        }
+        sections=edition_ui::paginate(*issue.paper);
     }
     previous=issue.offset ? NewsRequest{News::Previous,issue.offset-1} : NewsRequest{News::Lead};
     if (issue.offset+1<sections.size()) forward={News::Next,issue.offset+1};
@@ -155,28 +135,8 @@ void Newspaper::briefs(Canvas screen,const Issue& issue) {
         screen.text(Serif(textSize),left,350,"No sections",width,true);
         return;
     }
-    int y=top;
-    for (const auto& part:sections[issue.offset]) {
-        const auto& story=issue.paper->sections[part.row];
-        int start=y;
-        screen.fill(left,y,width,1);
-        y+=line;
-        screen.text(Serif(textSize,true),left,y,story.title,width);
-        for (auto& text:part.lines) {
-            y+=line;
-            screen.text(Serif(labelSize),left,y,text,width);
-        }
-        y+=actionHeight;
-        if (story.topicID) {
-            screen.text(Sans(labelSize,true),left,y-14,edition_ui::briefLink(story),width);
-            links.push_back({{0,start,552,y-start,{}},{News::Topic,part.row}});
-        } else {
-            bool sources=issue.local && !story.sources.empty();
-            screen.text(Sans(labelSize),left,y-14,sources ? "Brief sources" : "Brief only",width);
-            if (sources) links.push_back({{0,start,552,y-start,{}},{News::Sources,part.row}});
-        }
-    }
-    screen.button({176,footer,200,82,number(issue.offset,sections.size())},false);
+    edition_ui::briefs(EditionPanel{screen,*this},issue,sections[issue.offset]);
+    screen.text(Sans(labelSize),160,footer+50,number(issue.offset,sections.size()),232,true);
 }
 
 void Newspaper::stories(Canvas screen,const Issue& issue,bool online) {
@@ -184,8 +144,8 @@ void Newspaper::stories(Canvas screen,const Issue& issue,bool online) {
     previous=pager.previous;
     forward=pager.next;
     if (pager.range.empty()) screen.text(Serif(textSize),left,350,"No stories",width,true);
-    else screen.button({160,footer,232,82,pager.range},false);
-    if (pager.needsConnection) screen.button({392,footer,160,82,"More online"},false);
+    else screen.text(Sans(labelSize),160,footer+50,pager.range,232,true);
+    if (pager.needsConnection) screen.text(Sans(labelSize),392,footer+50,"More online",160,true);
 }
 
 namespace {
@@ -375,7 +335,7 @@ void Newspaper::read(Canvas screen,const Issue& issue,const books::Format& type,
     size_t count=layout.pages.size();
     auto progress=parts.size()==2 ? number(page,count) :
         std::to_string(100*(anchor.section*count+page+1)/(count*(parts.size()-1)))+"%";
-    if (bars.footer) screen.button({176,footer,200,82,progress},false);
+    if (bars.footer) screen.text(Sans(labelSize),160,footer+50,progress,232,true);
     if (page || anchor.section) {
         if (bars.footer) screen.button({0,footer,176,82,"Previous"},false);
     }
@@ -389,7 +349,7 @@ void Newspaper::read(Canvas screen,const Issue& issue,const books::Format& type,
         }
         forward=edition_ui::afterStory(issue,online);
         if (bars.footer && issue.topic && !issue.topic->next.empty() && forward.action==News::None &&
-            (!item || issue.contents==News::Topic)) screen.button({376,footer,176,82,"More online"},false);
+            (!item || issue.contents==News::Topic)) screen.text(Sans(labelSize),376,footer+50,"More online",176,true);
     }
 }
 

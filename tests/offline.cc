@@ -371,7 +371,7 @@ int main(int argc, char** argv) {
         longPaper->sections[1] = longPaper->sections[2];
         longPaper->sections.resize(2);
         auto& text = longPaper->sections[1].text;
-        for (int i=0;i<18;++i) text += "\n\nFerries leave every hour from the northern shore.";
+        for (int i=0;i<36;++i) text += "\n\nFerries leave every hour from the northern shore.";
         text += "\n\n"+closing;
         auto issue = std::make_shared<Issue>(*app.view());
         issue->paper = longPaper;
