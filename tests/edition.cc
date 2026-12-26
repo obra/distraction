@@ -95,7 +95,12 @@ int main(int argc, char** argv) {
     auto followingBatch=act(News::Next);
     assert(followingBatch->pages.size()==1 && !followingBatch->offset);
     assert(followingBatch->stories.front().id!=first->stories.back().id);
-    act(News::Previous);
+    // The server can publish newer headlines while the reader is on
+    // the next batch. Return to the rows we saw without another request.
+    draw();
+    assert(screen.scroll(1)==Action::News && screen.news().action==News::Previous);
+    app.submit(screen.news());
+    assert(app.view()->pages.empty());
     draw();
     assert(pixels==later);
     assert(act(News::Previous)->offset==0);
@@ -184,9 +189,29 @@ int main(int argc, char** argv) {
     for (size_t i = 2; i < unread->stories.size(); ++i)
         assert(act(News::ReadNext)->article->id == unread->stories[i].id);
     auto refill = act(News::ReadNext);
-    assert(refill->article && refill->stories.size() == 4 && !refill->article->read);
-    for (size_t i = 0; i < 4; ++i) act(News::ReadNext);
+    assert(refill->article && refill->stories.size()==10 && !refill->article->read);
+    for (size_t i=0;i<refill->stories.size();++i) act(News::ReadNext);
     assert(!app.view()->article && app.view()->stories.empty());
+    // At the end of All, Next should leave the last headline in view.
+    act(News::All);
+    size_t shown=0;
+    for (;;) {
+        draw();
+        for (const auto& button:screen.controls()) {
+            if (button.news.action!=News::Open) continue;
+            assert(app.view()->pages.size()*Issue::streamBatch+button.news.row==shown++);
+        }
+        if (screen.scroll(-1)!=Action::News) break;
+        act(News::Next);
+    }
+    assert(shown==29);
+    auto endOfFeed=pixels;
+    auto last=app.view()->rows().size()-1;
+    assert(act(News::Open,last)->article);
+    assert(!act(News::ReadNext)->article);
+    draw();
+    assert(pixels==endOfFeed);
+    act(News::Unread);
     auto following = act(News::NextFeed);
     assert(following->scope == "feed" && following->name == "The Dispatch");
     assert(following->stories.size() == 1 && !following->stories.front().read);

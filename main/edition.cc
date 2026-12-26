@@ -314,14 +314,23 @@ void Edition::submit(NewsRequest request) {
 #endif
         bool streamTurn=false;
 #if !FREEINK_DEVICE_X4
-        streamTurn = (request.action==News::Next || request.action==News::Previous) &&
-                     !current->front && !current->directory && !current->article &&
-                     request.row!=NewsRequest::adjacentBatch && request.row<current->rows().size();
+        if (!current->front && !current->directory && !current->article &&
+            (request.action==News::Next || request.action==News::Previous)) {
+            streamTurn=request.row<current->rows().size() ||
+                       (request.action==News::Previous && request.row==NewsRequest::adjacentBatch &&
+                        current->previousBatch && !current->grouped() && !current->pages.empty());
+        }
 #endif
         if (!current->storage && (streamTurn || (!cardImage && current->paper && paperTurn(*current,request.action)))) {
             auto next = std::make_shared<Issue>(*current);
             if (streamTurn) {
-                next->offset=request.row;
+                if (request.row==NewsRequest::adjacentBatch) {
+                    next->stories=*next->previousBatch;
+                    next->previousBatch.reset();
+                    next->next=next->pages.back();
+                    next->pages.pop_back();
+                    next->showRow(next->stories.size());
+                } else next->offset=request.row;
                 next->error.clear();
             } else {
                 if (request.action == News::Paper && latest) next->paper = latest;
@@ -1151,6 +1160,15 @@ void Edition::open(Issue& issue, size_t row) {
     issue.selected = row;
 }
 
+// A chronological cursor is a position in a changing feed. Keep exactly
+// one previous set of headlines so reversing the turn restores those rows.
+static void advanceStream(Issue& issue) {
+#if !FREEINK_DEVICE_X4
+    issue.previousBatch=std::make_shared<const std::vector<Story>>(std::move(issue.stories));
+#endif
+    issue.pages.push_back(issue.next);
+}
+
 void Edition::change(Issue& issue, bool saveArticle) {
     if (!issue.article) return;
     const bool desired = !saveArticle || !issue.article->saved;
@@ -1214,7 +1232,7 @@ void Edition::change(Issue& issue, bool saveArticle) {
     if (issue.next.empty()) return;
     if (issue.stories.size() == Issue::streamBatch) {
         auto following = issue;
-        following.pages.push_back(issue.next);
+        advanceStream(following);
         if (!stream(following)) {
             if (!following.paired) issue = std::move(following);
             else issue.error = following.error;
@@ -1315,7 +1333,7 @@ void Edition::navigate(Issue& issue, NewsRequest request, int64_t now) {
             if (stream(issue)) issue.showRow(firstUnseen);
             return;
         }
-        if (forward) target.pages.push_back(target.next);
+        if (forward) advanceStream(target);
         else target.pages.pop_back();
     } else if (action == News::Open || action == News::NextFeed) {
         size_t index = action == News::Open ? request.row : issue.nextFeed;
@@ -1333,6 +1351,7 @@ void Edition::navigate(Issue& issue, NewsRequest request, int64_t now) {
         }
     } else if (action == News::All || action == News::Unread) {
         target.pages.clear();
+        target.previousBatch.reset();
         target.all = action == News::All;
     }
     target.paired = true;

@@ -85,6 +85,7 @@ struct Issue {
     std::vector<std::string> pages;
     std::vector<Feed> feeds;
     std::vector<Story> stories;
+    std::shared_ptr<const std::vector<Story>> previousBatch;
     std::shared_ptr<const Story> article;
     std::shared_ptr<const InkImage> image;
     size_t nextFeed = std::string::npos;
