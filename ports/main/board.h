@@ -34,6 +34,7 @@ void refinePage();
 #endif
 #ifdef EEGO_A4_OPTICS
 bool stageGrayPage();
+bool wakeGrayPage();
 #endif
 void pagePixels(const uint8_t* base,const uint8_t* mask,int first,int y,int rows);
 #endif

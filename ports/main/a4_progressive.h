@@ -30,6 +30,9 @@ struct Reading {
     // black (1) or redraw like previous white (2).
     uint8_t redrawGray=0;
 #ifdef EEGO_A4_OPTICS
+    uint8_t trim=0;
+    uint8_t early=0;
+    bool waking=false;
     enum class Transfer { Normal, Loading, Ready };
     Transfer transfer=Transfer::Normal;
     bool loading() const { return transfer==Transfer::Loading; }
@@ -54,6 +57,15 @@ struct Reading {
 #endif
         uint8_t preview=previewFrames ? previewFrames : gray ? 12 : 8;
         uint8_t rest=(gray ? 24 : monoFrames)-preview;
+#ifdef EEGO_A4_OPTICS
+        // A probe splits the preview once. Its pulses come out of the
+        // subsequent turn, including the erase and repeated gray pixels.
+        if (early) preview=loading() ? early : preview-early;
+        // With no outstanding erase the low-only code is free. Use a
+        // shorter black pulse on gray that already has ink underneath.
+        if (reg==3 && !refining && !pending && trim && !(loading() && early))
+            return {1,uint8_t(0x40|(preview-trim)),trim,0,0,1,1};
+#endif
         // A replacement may owe more white frames than its new ink needs.
         // Pad the other records with hold so the erase still finishes.
         uint8_t span=refining ? rest : pending && rest>preview ? rest : preview;
@@ -114,7 +126,11 @@ struct Reading {
         // to prevent an origin bit from shortening a fresh erase.
         uint32_t fromPaper=previewFrames==18 ? edge & wasWhite : 0;
         if (redrawGray==2) fromPaper|=middle;
-        return {~(white | held) | erased,erased | owed,white,held,erased | fromPaper};
+        uint32_t shorter=0;
+#ifdef EEGO_A4_OPTICS
+        if (trim && !pending) shorter=middle;
+#endif
+        return {~(white | held | shorter) | erased,erased | owed | shorter,white,held,erased | fromPaper};
     }
 
     void upload(auto& bus,Target page,History history) {
@@ -148,10 +164,22 @@ struct Reading {
 #ifdef EEGO_A4_OPTICS
         if (!ready()) upload(bus,page,history);
         if (loading()) {
+            if (early) {
+                refresh();
+                if (!confirmed) {
+                    transfer=Transfer::Normal;
+                    early=0;
+                    return;
+                }
+            }
             transfer=Transfer::Ready;
+            // A refresh may change controller RAM. Replay both planes
+            // from the original history with the remaining pulse budget.
+            if (early) upload(bus,page,history);
             return;
         }
         transfer=Transfer::Normal;
+        early=0;
 #else
         upload(bus,page,history);
 #endif

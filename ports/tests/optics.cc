@@ -96,7 +96,7 @@ struct Trial {
     unsigned serial=0,displayed=0,sinceClear=0;
     int current=-1;
     int staged=-1;
-    bool hit=false;
+    bool hit=false,woke=false;
     bool gray=false,stopped=false;
     uint64_t start=now(),last=start;
 
@@ -122,12 +122,17 @@ struct Trial {
 
     void discard() {
         staged=-1;
+        woke=false;
+        a4::reading.early=0;
         a4::reading.transfer=a4::Reading::Transfer::Normal;
     }
 
-    bool stage(unsigned id) {
+    bool stage(unsigned id,unsigned early=0) {
         if (!gray || current<0 || id>=pages.size() || int(id)==current || staged>=0 ||
             sinceClear>=9 || a4::reading.pending || !a4::reading.confirmed) return false;
+        if (early && (displayed>=399 || a4::reading.previewFrames!=18)) return false;
+        a4::reading.early=early;
+        if (early) ++displayed;
 #ifdef ESP_PLATFORM
         auto& page=*pages[id];
         clear();
@@ -144,6 +149,9 @@ struct Trial {
         auto& state=a4::reading;
         if (!service()) return false;
         hit=!reference && int(id)==staged;
+        // A charge probe is a real partial drive. A different target
+        // requires a full reference before any further differential turn.
+        if (state.early && !hit && !reference) return false;
         if (!hit) discard();
 #ifdef ESP_PLATFORM
         auto& page=*pages[id];
@@ -211,6 +219,7 @@ struct Trial {
             a4::reading.delayMs=gap;
             a4::reading.paperLift=4;
             a4::reading.redrawGray=0;
+            a4::reading.trim=0;
             a4::grayFramesOverride=a4::reading.enabled ? 0 : b;
         } else if (line.starts_with("edges ")) {
             line.remove_prefix(6);
@@ -218,6 +227,21 @@ struct Trial {
                 !number(a) || !number(b) || !line.empty() || (a!=3 && a!=4) || b>2) return false;
             a4::reading.paperLift=a;
             a4::reading.redrawGray=b;
+            a4::reading.trim=0;
+        } else if (line.starts_with("trim ")) {
+            line.remove_prefix(5);
+            if (current!=-1 || a4::reading.redrawGray!=2 ||
+                !number(a) || !line.empty() || a>8) return false;
+            a4::reading.trim=a;
+        } else if (line.starts_with("probe ")) {
+            line.remove_prefix(6);
+            if (!number(a) || !number(b) || !line.empty() || b>2 || !stage(a,b)) return false;
+        } else if (line=="wake") {
+            if (staged<0 || woke) return false;
+#ifdef ESP_PLATFORM
+            if (!wakeGrayPage()) return false;
+#endif
+            woke=true;
         } else if (line.starts_with("stage ")) {
             line.remove_prefix(6);
             if (!number(a) || !line.empty() || !stage(a)) return false;

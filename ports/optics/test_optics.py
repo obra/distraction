@@ -188,6 +188,37 @@ class Protocol(unittest.TestCase):
             self.assertLess(result['tracking_error'], .5)
             self.assertLess(abs(result['black_to_white']), .005)
 
+    def test_visible_precharge_is_excluded(self):
+        with tempfile.TemporaryDirectory() as out, transport(None) as streams:
+            options = argparse.Namespace(port=None, camera=None, version='simulator')
+            session = Session(streams, options, Path(out))
+            session.profile(1, 18, 80, 3, 2, 4)
+            new, old = session.pages[:2]
+            leaked = old + .14*new*(old == 0)
+            session.frames = iter([[(0, photograph(p, 3))]*5 for p in (old, leaked)]).__next__
+            with self.assertRaisesRegex(Unusable, "Unstable image"):
+                session.timed('probe1')
+            session.link.send('finish')
+            events = [json.loads(line) for line in (Path(out)/'events.jsonl').read_text().splitlines()]
+            self.assertFalse(any(e['type']=='optical' for e in events))
+            stage = next(e for e in events if e['type']=='staged')
+            self.assertGreater(stage['black_to_white'], .01)
+
+    def test_preparation_is_bounded(self):
+        with transport(None) as streams:
+            link = Link(streams, 'simulator', lambda **kw: None)
+            for early in range(3):
+                link.send('waveform 1 18 80', -1)
+                link.send('edges 3 2', -1)
+                link.send('trim 4', -1)
+                before = link.send('reference 1', 1)
+                loaded = link.send('probe 0 '+str(early), 1)
+                self.assertEqual(int(loaded['drives']), int(before['drives'])+bool(early))
+                link.send('idle', 1)
+                self.assertEqual(link.send('wake', 1)['drives'], loaded['drives'])
+                self.assertEqual(link.send('turn 0', 0)['hit'], '1')
+            link.send('finish')
+
     def test_prefetch_never_turns_the_page(self):
         with transport(None) as streams:
             link = Link(streams, 'simulator', lambda **kw: None)
@@ -223,7 +254,12 @@ class Protocol(unittest.TestCase):
                                   capture_output=True, check=True, timeout=5).stdout
         setup = 'lab 1 waveform 1 8 80\nlab 2 reference 0\n'
         gray = 'lab 1 waveform 1 18 80\n'
-        for invalid in ('lab 1 stage 1', setup+'lab 3 stage 0',
+        ready = gray+'lab 2 edges 3 2\nlab 3 reference 1\n'
+        for invalid in (gray+'lab 2 trim 1', gray+'lab 2 edges 3 2\nlab 3 trim 9',
+                        ready+'lab 4 probe 0 3', ready+'lab 4 wake',
+                        ready+'lab 4 probe 0 1\nlab 5 turn 2',
+                        ready+'lab 4 stage 0\nlab 5 wake\nlab 6 wake',
+                        'lab 1 stage 1', setup+'lab 3 stage 0',
                         gray+'lab 2 edges 4 3', gray+'lab 2 edges 5 0',
                         setup+'lab 3 edges 4 1', gray+'lab 2 reference 0\nlab 3 edges 3 2',
                         setup+'lab 3 turn 1\nlab 4 stage 2',

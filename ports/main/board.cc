@@ -406,6 +406,15 @@ static void displayPage(Display::RefreshMode mode,bool turn,void (*prepare)(void
 #endif
 
 #ifdef EEGO_A4_OPTICS
+bool wakeGrayPage() {
+    auto& state=a4::reading;
+    if (!state.ready() || !state.confirmed) return false;
+    state.waking=true;
+    displayPage(Display::FAST_REFRESH,true,nullptr,nullptr);
+    state.waking=false;
+    return state.confirmed && state.ready();
+}
+
 bool stageGrayPage() {
     auto& state=a4::reading;
     if (!grayPage || !panel.canUpdateGrayscaleWindow() || state.pending || !state.confirmed)

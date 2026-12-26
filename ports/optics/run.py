@@ -162,8 +162,11 @@ class Session:
         self.link.send(f'waveform {gray} {first} {delay}', -1)
         self.edges = edges
         if edges:
-            lift, redraw = edges
+            lift, redraw, *trim = edges
             self.link.send(f'edges {lift} {redraw}', -1)
+            if trim:
+                amount, = trim
+                self.link.send(f'trim {amount}', -1)
         self.pose = None
         self.pages = [target(BUILD/'targets', gray, i) for i in range(5)]
         self.profile_id = (gray, first, delay)
@@ -187,10 +190,11 @@ class Session:
 
     def timed(self, condition):
         gray, first, delay = self.profile_id
-        if condition not in ('rested','staged','miss','warm','warm-staged','burst','burst-staged'):
+        probe = {'wake': 0, 'probe1': 1, 'probe2': 2}.get(condition)
+        if probe is None and condition not in ('rested','staged','miss','warm','warm-staged','burst','burst-staged'):
             raise ValueError(condition)
         rapid = condition.startswith('burst')
-        staged = condition.endswith('staged')
+        staged = condition.endswith('staged') or probe is not None
         page, old, older = self.pages[:3]
         masks = contrast_masks(old, page)
         original = self.reference(1)
@@ -206,17 +210,28 @@ class Session:
             # half-second power hold. Never extend the panel's power policy.
             self.link.send('reference 1', 1)
             warm_until = time.monotonic()+.25
-        preparation = 0
+        preparation = wake = 0
         if staged or condition=='miss':
-            stage = self.link.send('stage 0' if staged else 'stage 2', 1)
-            preparation = int(stage['ms'])
-            if condition in ('staged','miss'):
+            command = 'stage 0' if staged else 'stage 2'
+            if probe:
+                command = f'probe 0 {probe}'
+            preparation = int(self.link.send(command, 1)['ms'])
+            if condition in ('staged','miss') or probe is not None:
                 self.link.send('idle', 1)
                 unchanged = self.capture('loaded', old)
                 check = score(unchanged, original, page, old)
-                self.log(type='staged', **check)
-                if check['noise']>.055 or abs(check['black_to_white'])>.01:
+                self.log(type='staged', condition=condition, **check)
+                # A partial pulse only counts if it leaves both pages'
+                # isolated strokes indistinguishable from the control.
+                if (check['noise']>.055 or abs(check['black_to_white'])>.01 or
+                        (probe and abs(check['white_to_black'])>.01)):
+                    if probe:
+                        self.link.send('turn 0', 0)
+                        self.link.send('idle', 0)
                     raise Unusable("Unstable image before the trigger")
+                if probe is not None:
+                    wake = int(self.link.send('wake', 1)['ms'])
+                    time.sleep(.1)
         if condition.startswith('warm'):
             time.sleep(max(0, warm_until-time.monotonic()))
         last = self.link.send('turn 0', 0)
@@ -245,7 +260,7 @@ class Session:
         timing = motion(frames, start, transform, masks, previous,
                         contrasts(self.frame, self.quality['transform'], masks), anchor)
         self.log(type='optical', profile=self.profile_id, edges=self.edges,
-                 condition=condition, stage_ms=preparation,
+                 condition=condition, stage_ms=preparation, wake_ms=wake,
                  shift=float(shift), tracking_error=float(error), rapid=rapid,
                  history_fit=history, turn_ms=int(last['ms']), **metrics, **timing)
         print('profile', self.profile_id, condition, 'optical', timing['read_ms'],

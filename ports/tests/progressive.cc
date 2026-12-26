@@ -125,6 +125,7 @@ struct Simulation {
             } else {
                 if (pixel==Erasing) ++replaced;
                 expected.black=first;
+                if (pixel==Gray && edge && !pending) expected.black-=reader.trim;
                 bool paperOrigin=pixel==White || pixel==Erasing || (pixel==Gray && reader.redrawGray==2);
                 pixel=first==18 && edge && paperOrigin ? InkFromPaper : Ink;
             }
@@ -227,7 +228,42 @@ static void checkStaging() {
     a4::grayFramesOverride=0;
 }
 
+static void checkPreparation() {
+    for (unsigned early:{0,1,2}) {
+        Simulation sim(true);
+        auto& reader=sim.reader;
+        reader.previewFrames=18;
+        reader.paperLift=3;
+        reader.redrawGray=2;
+        reader.trim=4;
+        Page page;
+        // The first three bits test erased ink, a repeated gray and new ink.
+        page.base[0]=0x9f;
+        page.edge[0]=0x40;
+        sim.white[0]=0x3f;
+        sim.middle[0]=0x40;
+        a4::Target target{page.base.data(),page.edge.data()};
+        a4::History history{sim.white.data(),sim.middle.data(),sim.owed.data()};
+        reader.transfer=a4::Reading::Transfer::Loading;
+        reader.early=early;
+        unsigned triggers=0;
+        reader.drive(sim.bus,target,history,[&] {
+            ++triggers;
+            assert(early && sim.bus.lut[2][1]==0x40+early && sim.bus.lut[4][1]==0x80+early);
+        });
+        assert(triggers==bool(early) && reader.ready() && !reader.pending);
+        assert(sim.white[0]==0x3f && sim.middle[0]==0x40 && !sim.owed[0]);
+        assert(sim.bus.high[0]==0xa0 && sim.bus.low[0]==0xc0);
+        reader.drive(sim.bus,target,history,[&] { ++triggers; });
+        assert(triggers==1+bool(early) && reader.pending);
+        assert(sim.bus.lut[2][1]==0x40+18-early && sim.bus.lut[4][1]==0x80+18-early);
+        assert(sim.bus.lut[3][1]==0x40+14-early && sim.bus.lut[3][2]==4);
+        assert(!reader.early && sim.white[0]==0x9f && sim.owed[0]==0xc0);
+    }
+}
+
 int main() {
+    checkPreparation();
     checkStaging();
     checkGrayPulses();
     for (bool gray:{false,true}) {
@@ -245,6 +281,18 @@ int main() {
             sim.send(samples[1],false);
             sim.send(samples[2],false);
             sim.send(samples[2],true);
+        }
+        if (gray) for (unsigned trim:{1,2,3,4,5,6,7,8}) {
+            Simulation sim(true);
+            sim.reader.previewFrames=18;
+            sim.reader.redrawGray=2;
+            sim.reader.paperLift=3;
+            sim.reader.trim=trim;
+            sim.send(samples[0],false);
+            sim.send(samples[0],true);
+            sim.send(samples[0],false);
+            sim.send(samples[1],false);
+            sim.send(samples[1],true);
         }
         for (auto frames:gray ? std::vector{8,10,12,14,18} : std::vector{6,8,10}) {
             Simulation split(gray);

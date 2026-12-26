@@ -139,7 +139,7 @@
 +#endif
 +  const bool overlay = _overlayPass || staged;
    _overlayPass = true;  // overlay unless the next pass is begun as absolute
-@@ -671,4 +740,19 @@
+@@ -671,4 +740,33 @@
      // pixels leave the gray mask and stay black in the base.
 -    if (!twoGrays)
 +    if (!twoGrays && !staged)
@@ -147,6 +147,20 @@
 +#ifdef EEGO_A4_PROGRESSIVE
 +    if (a4::reading.handlesGray() && _readerRefresh && _gray3HistoryValid && _gray3Session && !_cleanupPage && !_darkBackground &&
 +        !_fullTone && !_gray3Light) {
++#ifdef EEGO_A4_OPTICS
++      if (staged && a4::reading.waking) {
++        // A contact can wake the analog supply without issuing a refresh.
++        // Only a cold start opens a new 500 ms shutdown window.
++        if (!_screenOn) {
++          bus.cmd(CMD_POWER_ON);
++          const auto result = bus.waitActiveLow(" A4 power-on", POWER_GUARD_MS, POWER_TIMEOUT_MS);
++          _screenOn = true;
++          _lastRefreshMs = millis();
++          a4::reading.confirmed = result == EpdBus::WaitResult::Complete;
++        }
++        return;
++      }
++#endif
 +      if (!a4::reading.loading()) ensurePowerOn(bus);
 +      a4::reading.drive(bus, {_grayBase, _grayMsb}, {_gray3White, _gray3Middle, _gray3Code},
 +                        [&] { refresh(bus, nullptr, true); });
@@ -160,7 +174,7 @@
 +    }
 +#endif
      if (!_gray3HistoryValid) {
-@@ -688,3 +772,13 @@
+@@ -688,3 +786,13 @@
      // kept), then the page itself, both as Gray3 transitions.
 +#ifdef EEGO_A4_GRAY_CHECK
 +    const bool readingClear = _cleanupPage && _readerRefresh && !_darkBackground && !_fullTone;
