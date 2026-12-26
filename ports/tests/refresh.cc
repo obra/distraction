@@ -12,7 +12,7 @@ int main() {
             for (unsigned n=1;n<=4;++n)
                 phases.insert(phases.end(),row[n]&63,row[n]>>6);
             for (unsigned n=7;n<row.size();++n) assert(row[n]==0);
-            assert(phases.size()==(gray ? 24 : a4::monoFrames));
+            assert(phases.size()==(gray ? 17 : a4::monoFrames));
             for (size_t n=0;n<phases.size();++n) {
                 unsigned drive=0;
                 if (!gray) {
@@ -21,8 +21,8 @@ int main() {
                 } else {
                     if (reg==4) drive=2;
                     if (reg==2 || reg==3) {
-                        if (n<18) drive=1;
-                        else if (reg==3 && n<23) drive=2;
+                        if (n<12) drive=1;
+                        else if (reg==3) drive=2;
                     }
                 }
                 assert(phases[n]==drive);

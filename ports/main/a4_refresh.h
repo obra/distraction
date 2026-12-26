@@ -15,18 +15,17 @@ inline uint8_t bandFrames=0;
 
 // UC8279C register 0x20 is VCOM. The next four select the transition
 // identified by the two data planes. The high bits select drive polarity.
-// Use one group with a common end time. Gray3 keeps the SDK's 18 black
-// frames followed by five white frames for a new gray pixel. White needs
-// 24 frames. No pulse extends past it, so omit the remaining holds.
+// Drive black for the duration measured on this panel, then lift the
+// edges with the same five white frames. White clearing can run through
+// both phases. Keep the grayscale timing independent of mono experiments.
 constexpr std::array<uint8_t,49> transition(bool gray,unsigned index,uint8_t frames=monoFrames) {
     constexpr uint8_t black=0x40, white=0x80;
-    uint8_t first=24,second=0,last=0;
+    uint8_t first=17,second=0;
     if (gray) {
-        if (index==4) first=white|24;
+        if (index==4) first=white|17;
         if (index==2 || index==3) {
-            first=black|18;
-            second=index==2 ? 6 : white|5;
-            last=index==2 ? 0 : 1;
+            first=black|12;
+            second=index==2 ? 5 : white|5;
         }
     } else {
         // Re-drive held black so retained and fresh dots match in pictures.
@@ -34,7 +33,7 @@ constexpr std::array<uint8_t,49> transition(bool gray,unsigned index,uint8_t fra
         if (index==2) first=white|frames;
         if (index==3 || index==4) first=black|frames;
     }
-    return {1,first,second,last,0,1,1};
+    return {1,first,second,0,0,1,1};
 }
 
 // Combine 32 Gray3 pixels at a time. History uses independent white
