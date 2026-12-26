@@ -54,6 +54,16 @@ class Registration(unittest.TestCase):
         with self.assertRaises(Unusable):
             register(photograph(clipped), page)
 
+    def test_low_contrast_requires_confident_marker_cells(self):
+        page = self.pages[0]
+        image = photograph(page)
+        low = 130 + image//4
+        _, quality = register(low, page)
+        self.assertLess(quality['contrast'], 55)
+        self.assertGreater(quality['match'], .85)
+        with self.assertRaises(Unusable):
+            register(130 + image//6, page)
+
     def test_known_ghosting_and_age(self):
         page, old, older = self.pages[:3]
         def frame(dark, seed):

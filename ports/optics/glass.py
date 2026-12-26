@@ -91,7 +91,9 @@ def register(image, expected, pose=None):
         black = np.median(pixels[ink & inner])
         white = np.median(pixels[~ink & inner])
         agreement = ((pixels < (black+white)/2) == ink)[inner].mean()
-        if white-black < 55 or white >= 253 or agreement < .88:
+        # A dim corner can still be unambiguous. Require every exposed
+        # cell there and a stronger whole-page match below the normal range.
+        if white-black < 40 or white >= 253 or agreement < (1 if white-black < 55 else .88):
             raise Unusable(f"Marker at ({x},{y}) black={black:g} white={white:g} "
                            f"agreement={agreement:.2f}")
         samples.append((black, white))
@@ -109,7 +111,7 @@ def register(image, expected, pose=None):
         return cv.GaussianBlur(data, (0, 0), 32)
     darkness -= smooth(paper*darkness)/np.maximum(smooth(paper), .001)
     match = np.corrcoef(darkness[inside], expected[inside])[0, 1]
-    if not np.isfinite(match) or match < .70:
+    if not np.isfinite(match) or match < (.85 if (white-black).min() < 55 else .70):
         raise Unusable("Wrong page, poor focus or glare on the text")
     return darkness, dict(match=float(match), corner_error=None if error is None else float(error),
                           contrast=float((white-black).min()), corners=box.tolist(),
