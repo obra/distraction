@@ -29,6 +29,21 @@ int main() {
             }
         }
     }
+    // All combinations of previous, target, and edge pixels. Codes
+    // 00, 01, 10 and 11 select hold, gray, black and white respectively.
+    for (int previous=0;previous<3;++previous) {
+        for (int next=0;next<3;++next) {
+            for (int bit=0;bit<32;++bit) {
+                uint32_t mask=1u<<bit;
+                auto code=a4::grayTransition(next==2 ? ~mask : ~0u,next==1 ? mask : 0u,
+                                            previous==0 ? ~0u : ~mask,previous==1 ? mask : 0u);
+                unsigned expected=next==2 ? 2 : next==previous ? 0 : next==1 ? 1 : 3;
+                assert(code.high==(expected&2 ? mask : 0u));
+                assert(code.low==(expected&1 ? mask : 0u));
+                assert(code.white==(next==0 ? ~0u : ~mask));
+            }
+        }
+    }
     struct Wire {
         std::vector<uint8_t> sent;
         int packets=0;

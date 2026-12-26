@@ -41,21 +41,35 @@
    auto txn = bus.beginTxn();
 +  a4::Rows rows;
    size_t out = 0;
-@@ -498,3 +506,3 @@
+@@ -479,3 +487,12 @@
+     if (_gray3Light) memcpy(wasLight, _gray3Light + row, w);
+-    for (uint16_t xb = 0; xb < w; ++xb) {
++    if (_readerRefresh && !twoGrays && !_gray3Light && !inverted && w == MAX_ROW) {
++      for (unsigned x = 0; x < MAX_ROW; x += 4) {
++        auto code = a4::grayTransition(a4::word(base+x), a4::word(gray+x), a4::word(wasWhite+x), a4::word(wasGray+x));
++        memcpy(hi+x, &code.high, 4);
++        memcpy(lo+x, &code.low, 4);
++        memcpy(wasWhite+x, &code.white, 4);
++        anyBlack |= (code.high & ~code.low) != 0;
++        anyWhiteClear |= (code.high & code.low) != 0;
++      }
++    } else for (uint16_t xb = 0; xb < w; ++xb) {
+       const uint8_t g = gray[xb];
+@@ -498,3 +515,3 @@
      }
 -    txn.writeBytes(hi, w);
 +    rows.write(txn, hi, w);
      memcpy(_gray3Code + out, lo, w);
-@@ -506,3 +514,3 @@
+@@ -506,3 +523,3 @@
    memset(hi, 0x00, sizeof(hi));  // padding rows hold
 -  for (uint16_t y = 0; y < PADDING_ROWS; ++y) txn.writeBytes(hi, w);
 +  for (uint16_t y = 0; y < PADDING_ROWS; ++y) rows.write(txn, hi, w);
    use.black = anyBlack != 0;
-@@ -510,2 +518,3 @@
+@@ -510,2 +527,3 @@
    use.lighten = anyLighten != 0;
 +  rows.finish(txn);
  }
-@@ -529,2 +538,6 @@
+@@ -529,2 +547,6 @@
  void Uc8279cA4Driver::loadGray3Lut(EpdBus& bus, const bool anyBlack, const bool anyWhiteClear) {
 +  if (_readerRefresh && !_darkBackground && _gray3HistoryValid && !_cleanupPage && !_fullTone) {
 +    a4::loadTransitions(bus, true);
