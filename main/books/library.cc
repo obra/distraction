@@ -354,11 +354,17 @@ Library::CachedPage& Library::pageImage(size_t page) {
     return cache.emplace(page,CachedPage{std::move(sheet),{}}).first->second;
 }
 
-void Library::prepare() {
+void Library::prepare(bool textOnly) {
     if (view.mode != Mode::Reading || !view.sheet) return;
     // Publish demand renders immediately. Prepare both directions and a
     // return trip in the worker's cache without mutating the visible sheet.
     auto preparePage = [&](size_t page) {
+        if (textOnly) {
+            // The display may finish while we work. Leave unbounded card
+            // reads and illustration decoding for a genuinely idle reader.
+            for (const auto& line : layout.pages[page].lines)
+                if (!chapter.blocks[line.block].media.empty()) return;
+        }
 #if FREEINK_DEVICE_EEGO_A4
         pageImage(page);
 #else

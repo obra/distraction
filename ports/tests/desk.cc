@@ -515,11 +515,22 @@ static void exerciseBooks() {
     source.catalog("",{});
     auto page=source.act({Op::Sample});
     assert(page.pages>1);
-    source.prepare();
+    source.prepare(true);
     auto prepared=source.act({Op::Next});
     assert(source.cached() && prepared.sheet!=page.sheet);
     auto returned=source.act({Op::Previous});
     assert(source.cached() && returned.sheet==page.sheet);
+    {
+        books::Library reverse;
+        reverse.catalog("",{});
+        reverse.act({Op::Sample});
+        reverse.act({Op::Next});
+        reverse.act({Op::Next});
+        reverse.act({Op::Previous});
+        reverse.prepare(true);
+        auto cover=reverse.act({Op::Previous});
+        assert(!reverse.cached() && !cover.sheet->pictures.empty());
+    }
     auto samePage=[&] {
         auto start=66*width/8, end=(height-90)*width/8;
         assert(page.sheet && page.sheet->ink.size()==pixels.size());

@@ -131,7 +131,7 @@ void folio::Desk::refresh(bool full) {
     // The SDK calls this synchronously during the Gray3 drive, after BUSY
     // asserts. Lookahead changes only the library cache, never the display.
     pocketboard::present(full,refreshEvery(),[](void* ctx) {
-        static_cast<Desk*>(ctx)->prepareTurn();
+        static_cast<Desk*>(ctx)->prepareTurn(true);
     },this);
 }
 

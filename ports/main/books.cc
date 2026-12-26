@@ -7,9 +7,9 @@ using namespace pocketboard;
 using books::Mode;
 using books::Op;
 
-void Desk::prepareTurn() {
+void Desk::prepareTurn(bool textOnly) {
     if (view==View::Books && !menu && bookView.mode==Mode::Reading && dragging==Edge::Off)
-        book.prepare();
+        book.prepare(textOnly);
 }
 
 void Desk::bookmark() {

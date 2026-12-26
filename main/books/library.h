@@ -86,7 +86,7 @@ class Library {
 public:
     View catalog(std::string root, const std::string& saved, Format format = {}, bool fullPage = false);
     View act(Request request);
-    void prepare();
+    void prepare(bool textOnly = false);
     void received(const std::string& file);
     bool cached() const { return hit; }
     std::string progress() const;

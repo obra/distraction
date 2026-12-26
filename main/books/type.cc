@@ -87,7 +87,9 @@ const Glyph* Fonts::lookup(const Block& b, size_t offset, size_t length, int pix
     auto it = cache.find(key);
     if (it != cache.end()) return it->second.advance ? &it->second : nullptr;
     if (cache.size() >= 768) cache.clear();
-    auto& glyph = cache[key];
+    // Publish a glyph only when all masks are complete. A failed speculative
+    // render must leave the next page free to retry under less memory pressure.
+    Glyph glyph;
     FT_Face face = index == faces.size() ? nullptr : faces[index].face;
     if (!face || !FT_Get_Char_Index(face,cp)) {
         if (cp < 0x2460) return nullptr;
@@ -130,7 +132,7 @@ const Glyph* Fonts::lookup(const Block& b, size_t offset, size_t length, int pix
             if (smooth && coverage>=48 && coverage<176) glyph.gray[bit/8] |= 128>>(bit%8);
 #endif
         }
-    return &glyph;
+    return &cache.emplace(key,std::move(glyph)).first->second;
 }
 
 void Glyph::paint(Sheet& page, int x, int baseline) const {
