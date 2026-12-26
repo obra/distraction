@@ -546,9 +546,11 @@ static void exercisePaper(uint16_t port,const std::string& root) {
     desk.draw();
     preview("section-loading");
     auto sameList=[&] {
-        return std::equal(pixels.begin()+66*width/8,pixels.end(),sections.begin()+66*width/8);
+        auto footer=pixels.begin()+686*width/8;
+        return std::equal(pixels.begin()+66*width/8,footer,sections.begin()+66*width/8);
     };
     assert(sameList() && pixels!=sections);
+    assert(std::none_of(pixels.begin()+686*width/8,pixels.end(),[](uint8_t b){return b;}));
     auto waiting=pixels;
     assert(!desk.input(transportRow) && !desk.tick(2350));
     press({Key::Tap,480,30}); // Cancel

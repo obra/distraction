@@ -128,6 +128,7 @@ private:
     int64_t reconnectAt = 0;
     void listen(int64_t now);
     void launchOptions(Reading& next, const Request& command);
+    bool finishRead(Reading& next);
     bool browse(Reading& next, const Request& command);
     int nextOffset = 0, catalogOffset = 0;
     std::vector<int> previousOffsets;

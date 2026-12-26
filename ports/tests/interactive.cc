@@ -91,7 +91,7 @@ bool Desk::checkLive() {
     if (receiverRequested) return false;
     if (view!=View::Home) return false;
     press({Key::Tap,140,510});
-    if (!wait([&]{return !reader.view()->sessions.empty() || !reader.view()->problem.empty();}) ||
+    if (!wait([&]{return !hubRead.valid();}) ||
         reader.view()->sessions.empty()) {
         std::cerr<<"Could not load a live Hub session list.\n";
         return false;
@@ -117,12 +117,14 @@ bool Desk::checkLive() {
     }
     press({Key::Back});
     press({Key::Tap,342,35}); // Projects
+    if (!wait([&]{return !hubRead.valid();})) return false;
     auto projects=reader.view()->projects.size();
     if (reader.view()->section!=evener::Operation::Projects) return false;
     if (projects) {
         press({Key::Tap,140,170});
-        if (reader.view()->project.key.empty()) return false;
+        if (!wait([&]{return !hubRead.valid();}) || reader.view()->project.key.empty()) return false;
         press({Key::Back});
+        if (!wait([&]{return !hubRead.valid();})) return false;
         if (reader.view()->section!=evener::Operation::Projects) return false;
     }
     std::cout<<"Evener: "<<count<<" sessions, "<<chat->messages.size()

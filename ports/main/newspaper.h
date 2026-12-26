@@ -9,7 +9,7 @@ struct Newspaper {
     std::vector<std::pair<Hit,evener::NewsRequest>> links;
     evener::NewsRequest back, previous, forward;
     bool loading=false;
-    Hit cancel{398,0,154,66,"Cancel"};
+    evener::News opening=evener::News::None;
 
     books::Layout layout;
     books::Chapter chapter;

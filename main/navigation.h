@@ -9,6 +9,20 @@ inline constexpr int width = books::Sheet::width, inset = compact ? 18 : 24;
 inline constexpr int bar = compact ? 66 : 80, parentWidth = compact ? 152 : 176;
 inline constexpr int menuLeft = compact ? 476 : 588;
 
+// Cancellation occupies the same corner as Close and Done. The whole
+// header cell is active, including the space around the label.
+inline constexpr int cancelLeft = width-parentWidth;
+inline bool cancelAt(int x,int y) {
+    return x>=cancelLeft && x<width && y>=0 && y<bar;
+}
+
+inline void waiting(auto& panel,const std::string& message) {
+    constexpr int y=bar/2+books::sizes[3]/3;
+    panel.text(Sans(books::sizes[3]),inset,y,message,cancelLeft-inset-8);
+    panel.text(Sans(books::sizes[3],true),cancelLeft,y,"Cancel",parentWidth,true);
+    panel.fill(inset,bar-4,width-inset*2,2);
+}
+
 // A toolbar can cross a glyph anywhere on a full-page layout. Keep the
 // underlying sheet fixed and mask the rest of that stroke to the next blank
 // scanline. Restrict the search to one line and never trim through artwork.

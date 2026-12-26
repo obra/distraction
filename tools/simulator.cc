@@ -171,18 +171,24 @@ int browse(SDL_Window* window, SDL_Renderer* renderer, SDL_Texture* texture, boo
     Screen screen;
     std::vector<uint8_t> pixels(Screen::bytes);
     std::vector<uint32_t> surface(Screen::width*Screen::height);
+    bool passage=false;
     auto paint = [&] {
         state.reading = reader.view();
         state.issue = paper.view();
         screen.draw(font,pixels.data(),state);
+        passage=screen.editionVisible() && !screen.editionMenuVisible() &&
+                state.issue->front && !state.issue->storage && state.issue->paper;
         present(renderer,texture,pixels,surface);
     };
     paint();
     std::future<void> pending;
     Action loading = Action::None;
+    uint64_t showWaitAt=0;
+    bool waiting=false;
     auto finish = [&] {
         if (pending.valid()) pending.get();
         loading = Action::None;
+        waiting=false;
         SDL_SetWindowTitle(window,browseTitle);
         paint();
     };
@@ -205,13 +211,17 @@ int browse(SDL_Window* window, SDL_Renderer* renderer, SDL_Texture* texture, boo
             paper.interrupt();
         } else if (action == Action::Evener || action == Action::Reader) {
             if (action == Action::Reader) reader.submit(screen.command());
+            else if (!state.reading->conversation && state.reading->section==Operation::Live &&
+                     state.reading->sessions.empty()) reader.submit({Operation::Refresh});
             pending = std::async(std::launch::async,[&]{ reader.work(true,SDL_GetTicks64()); });
         } else if (action == Action::Edition || action == Action::News) {
             if (action == Action::News) paper.submit(screen.news());
             pending = std::async(std::launch::async,[&]{ paper.work(true,SDL_GetTicks64()); });
         }
-        if (pending.valid()) loading=action;
-        paint();
+        if (pending.valid()) {
+            loading=action;
+            showWaitAt=SDL_GetTicks64()+200;
+        } else paint();
     };
     Profile unused;
     if (check) {
@@ -273,31 +283,34 @@ int browse(SDL_Window* window, SDL_Renderer* renderer, SDL_Texture* texture, boo
         return 0;
     }
 
-    bool backAfterLoad=false;
     while (true) {
         SDL_Event event{};
         SDL_WaitEventTimeout(&event,40);
         if (event.type==SDL_QUIT) break;
         bool back = (event.type==SDL_KEYDOWN && event.key.keysym.sym==SDLK_ESCAPE) ||
                     (event.type==SDL_MOUSEBUTTONDOWN && event.button.button==SDL_BUTTON_RIGHT);
+        bool tapped=event.type==SDL_MOUSEBUTTONDOWN && event.button.button==SDL_BUTTON_LEFT;
         if (pending.valid() && pending.wait_for(std::chrono::milliseconds(0))==std::future_status::ready) {
+            bool wasWaiting=waiting;
             finish();
-            if (backAfterLoad) {
-                backAfterLoad=false;
-                step(backAction(screen,state,unused));
-            }
+            // Never pass a tap on Cancel through to the just-arrived page.
+            if (wasWaiting && (tapped || back)) continue;
         }
         if (pending.valid()) {
-            if (back) {
+            if (back || (waiting && tapped && nav::cancelAt(event.button.x,event.button.y))) {
                 if (loading==Action::News || loading==Action::Edition) paper.interrupt();
                 if (loading==Action::Edition || loading==Action::Evener) screen.openHome();
-                if (loading==Action::Reader) backAfterLoad=!reader.cancelRead();
+                if (loading==Action::Reader || loading==Action::Evener) reader.cancelRead();
                 SDL_SetWindowTitle(window,"Returning…  /  Metalio Plus  ·  Read-only");
-                paint();
-            } else {
-                SDL_SetWindowTitle(window,"Loading…  Esc to go back  /  Metalio Plus  ·  Read-only");
-                if (reader.view()!=state.reading || paper.view()!=state.issue || event.type==SDL_WINDOWEVENT) paint();
-            }
+            } else if (!waiting && SDL_GetTicks64()>=showWaitAt) {
+                auto message=loading==Action::News ? edition_ui::loadingText(screen.news().action) :
+                             loading==Action::Edition ? "Opening paper…" :
+                             loading==Action::Evener || (!reader.view()->conversation &&
+                             screen.command().op!=Operation::Open) ? "Opening sessions…" : "Opening conversation…";
+                screen.waiting(font,pixels.data(),message,loading==Action::News && passage);
+                waiting=true;
+                present(renderer,texture,pixels,surface);
+            } else if (event.type==SDL_WINDOWEVENT) present(renderer,texture,pixels,surface);
             continue;
         }
         Action action=Action::None;

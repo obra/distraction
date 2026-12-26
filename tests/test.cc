@@ -261,6 +261,10 @@ static void setupOnThePanel() {
     assert(atHome(98,1152)==Action::Settings);
     assert(atHome(510,1152)==Action::Book);
     assert(atHome(160,33)==Action::None);
+    screen.waiting(font,pixels.data(),"Opening paper…",false);
+    assert(screen.controls().empty());
+    assert(nav::cancelAt(622,35) && !nav::cancelAt(300,40) && !nav::cancelAt(622,120));
+    assert(std::none_of(pixels.begin()+nav::bar*Screen::stride,pixels.end(),[](uint8_t b){return b;}));
     state.readOnly=true;
     draw();
     assert(atHome(510,1152)==Action::None);

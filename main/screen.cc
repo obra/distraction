@@ -1368,6 +1368,25 @@ bool Snapshot::needsRefresh(const Snapshot& displayed) const {
                        });
 }
 
+void Screen::waiting(const plus_font::Font& font, uint8_t* pixels, const char* message, bool keepPassage) {
+    // Keep the passage stationary. The previous navigation must disappear
+    // while only Cancel is available, including in a night-mode window.
+    buttons.clear();
+    browsing = paging = fullPage = false;
+    int rows = keepPassage ? readingTop : height;
+    std::memset(pixels,0,rows*stride);
+    if (keepPassage) std::memset(pixels+readingFooter*stride,0,(height-readingFooter)*stride);
+    Panel panel{font,pixels,buttons,bool(display.night)};
+    nav::waiting(panel,message);
+    if (display.night) {
+        for (int y=0;y<height;++y) {
+            if (y>=rows && y<readingFooter) continue;
+            for (int x=0;x<stride;++x) pixels[y*stride+x]^=0xff;
+            pixels[(y+1)*stride-1]&=0xf0;
+        }
+    }
+}
+
 void Screen::draw(const plus_font::Font& font, uint8_t* pixels, const Snapshot& state) {
     compose(font,pixels,state);
     if (display.night) {

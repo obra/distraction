@@ -86,7 +86,10 @@ void Desk::show(View target) {
 #if FREEINK_DEVICE_EEGO_A4
     if (target==View::Home && (view==View::Books || view==View::Library))
         resumeBook=view==View::Books && bookView.sheet;
-    if (target==View::Edition && edition) edition->openPaper();
+    if (target==View::Edition && edition) {
+        newspaper.opening=News::None;
+        edition->openPaper();
+    }
     if (view==View::Edition && target!=view && edition) edition->interrupt();
     if (edition && (target==View::Evener || target==View::Files || target==View::Network ||
                     target==View::Restart || target==View::Library)) edition->finishWork();
@@ -99,6 +102,13 @@ void Desk::show(View target) {
     }
 #endif
     view=target;
+#ifdef A4_SIMULATOR
+    if (wire.readOnly() && view==View::Evener && !reader.view()->conversation &&
+        reader.view()->section==Operation::Live && reader.view()->sessions.empty()) {
+        session(Operation::Refresh);
+        opening=Operation::None;
+    }
+#endif
     updateReceiver();
     entry=Entry::None;
     focus=0;
@@ -304,6 +314,7 @@ static std::string prose(const std::string& source) {
 
 void Desk::news(News action,size_t row) {
 #if FREEINK_DEVICE_EEGO_A4
+    newspaper.opening=action;
     if (action==News::Lead || action==News::Paper) newspaper.parts.clear();
 #endif
     auto before=edition->view();
@@ -502,8 +513,7 @@ void Desk::session(Operation op,std::string ref) {
 #endif
     reader.submit({op,std::move(ref)});
 #ifdef A4_SIMULATOR
-    if (wire.readOnly() && (op==Operation::Open || op==Operation::Older || op==Operation::Newer ||
-                           (op==Operation::Refresh && previous))) {
+    if (wire.readOnly() && (op!=Operation::Back || !reader.view()->project.key.empty())) {
         opening=op;
         hubRead=std::async(std::launch::async,[this,previous,time=now,online=pocketlink::online()] {
             reader.work(online,time);
@@ -856,8 +866,8 @@ void Desk::draw() {
     clear();
 #ifdef A4_SIMULATOR
     if (hubRead.valid()) {
-        nav::heading(screen,"Cancel","Evener");
-        screen.text(Serif(textSize),18,350,"Loading conversation…",516,true);
+        bool chat=opening==Operation::Open || (opening!=Operation::Back && reader.view()->conversation);
+        nav::waiting(screen,chat ? "Opening conversation…" : "Opening sessions…");
         return;
     }
 #endif
@@ -912,9 +922,9 @@ void Desk::draw() {
             newspaper.draw(screen,*issue,newsType,pocketlink::online(),immersive,revealed);
             return;
         }
-        if (newspaper.loading) {
-            screen.heading("Loading...");
-            screen.button(newspaper.cancel,false);
+        if (newspaper.loading || (issue->front && !issue->paper && issue->error.empty() && pocketlink::online())) {
+            nav::waiting(screen,edition_ui::loadingText(newspaper.opening));
+            if (issue->front) return;
         } else nav::menu(screen);
         if (!issue->front) newspaper.feeds(screen,*issue);
         else if (!newspaper.loading) {
@@ -1040,7 +1050,10 @@ bool Desk::paging() {
 bool Desk::input(Input input) {
 #ifdef A4_SIMULATOR
     if (hubRead.valid()) {
-        if (input.key==Key::Back || (input.key==Key::Tap && parent.contains(input))) reader.cancelRead();
+        if (input.key==Key::Back || (input.key==Key::Tap && nav::cancelAt(input.x,input.y))) {
+            reader.cancelRead();
+            if (opening==Operation::None) show(View::Home);
+        }
         return false;
     }
 #endif
@@ -1065,6 +1078,14 @@ bool Desk::input(Input input) {
             return changed;
         }
     }
+    bool cancelTap=input.key==Key::Tap && nav::cancelAt(input.x,input.y);
+    if (view==View::Edition && edition && !menu && (cancelTap || input.key==Key::Back)) {
+        auto issue=edition->view();
+        if (issue->front && issue->paired && !issue->storage && !issue->paper && issue->error.empty() && pocketlink::online()) {
+            show(View::Home);
+            return true;
+        }
+    }
     if (view==View::Edition && edition && edition->navigating()) {
         if (input.key==Key::Power) { sleep(); return true; }
         if (input.key==Key::Back && edition->openingPaper()) {
@@ -1072,7 +1093,7 @@ bool Desk::input(Input input) {
             return true;
         }
         if (!edition->canCancelLoad()) return false;
-        bool cancel=newspaper.loading && input.key==Key::Tap && newspaper.cancel.contains(input);
+        bool cancel=newspaper.loading && cancelTap;
         if (!cancel && input.key!=Key::Back) return false;
         edition->cancelLoad();
         newspaper.loading=false;

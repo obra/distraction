@@ -16,6 +16,19 @@ inline constexpr size_t sourceRows=9;
 #endif
 inline constexpr int column=width-2*margin;
 
+inline const char* loadingText(News action) {
+    switch (action) {
+    case News::None: case News::Paper: return "Opening paper…";
+    case News::Feeds: return "Opening feeds…";
+    case News::Topic: case News::TopicNext: case News::TopicPrevious: return "Opening section…";
+    case News::Saved: return "Opening saved articles…";
+    case News::Inbox: return "Opening inbox…";
+    case News::Citation: return "Opening source…";
+    case News::Single: case News::Full: return "Opening story…";
+    default: return "Loading Edition…";
+    }
+}
+
 inline std::string summary(const Section& story,char separator=' ') {
     std::vector<Line> blocks;
     if (!parseMarkdown(story.text,blocks)) return story.text;

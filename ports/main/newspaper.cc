@@ -100,6 +100,7 @@ void Newspaper::feeds(Canvas screen,const Issue& issue) {
         }
         links.push_back({{0,y,screen.width,height,{}},{News::Open,i}});
     }
+    if (loading) { links.clear(); return; }
     if (!count) {
         auto empty=issue.directory ? "No feeds" : issue.scope=="saved" ? "No saved articles" :
                    issue.all ? "No articles" : "No unread articles";
@@ -136,13 +137,14 @@ void Newspaper::briefs(Canvas screen,const Issue& issue) {
         return;
     }
     edition_ui::briefs(EditionPanel{screen,*this},issue,sections[issue.offset]);
-    screen.text(Sans(labelSize),160,footer+50,number(issue.offset,sections.size()),232,true);
+    if (!loading) screen.text(Sans(labelSize),160,footer+50,number(issue.offset,sections.size()),232,true);
 }
 
 void Newspaper::stories(Canvas screen,const Issue& issue,bool online) {
     auto pager=edition_ui::list(EditionPanel{screen,*this},issue,online);
     previous=pager.previous;
     forward=pager.next;
+    if (loading) return;
     if (pager.range.empty()) screen.text(Serif(textSize),left,350,"No stories",width,true);
     else screen.text(Sans(labelSize),160,footer+50,pager.range,232,true);
     if (pager.needsConnection) screen.text(Sans(labelSize),392,footer+50,"More online",160,true);
@@ -362,16 +364,22 @@ void Newspaper::draw(Canvas screen,const Issue& issue,const books::Format& type,
     auto header=edition_ui::headingFor(issue);
     back={header.action};
     Bars bars=immersive && !listing ? revealed : Bars{true,true};
-    if (loading) bars.header=true;
+    if (loading) bars={true,false};
     if (!listing) {
         if (layout.fullPage!=immersive) layout.pages.clear();
         layout.fullPage=immersive;
         read(screen,issue,type,online,bars);
     }
     if (loading) {
-        screen.text(Sans(labelSize,true),left,42,"Loading...",cancel.x-left);
-        screen.button(cancel,false);
-    } else if (bars.header) {
+        if (listing) {
+            if (issue.contents==News::Topics) briefs(screen,issue);
+            else stories(screen,issue,online);
+        }
+        links.clear();
+        nav::waiting(screen,edition_ui::loadingText(opening));
+        return;
+    }
+    if (bars.header) {
         nav::parent(screen,header.parent);
         int right=listing ? 476 : 398;
         if (!listing) screen.button({398,0,78,top,"Aa"},false);

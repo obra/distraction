@@ -34,6 +34,7 @@ Json latestTurns(Subscription& subscription, const std::string& ref, const std::
 
 Json Wire::call(const Hub&, const std::string& method, const std::string& params,
                 std::shared_ptr<Subscription>* watch, Json*, bool*, const std::atomic<bool>* cancel) const {
+    if (method == "evener/navigation/read" && interrupt) interrupt(cancel);
     if (method == "evener/navigation/read" && field(parse(params).get(), "resource") == "catalog")
         return parse(R"({"data":{"metadata":{"offset":0,"remaining":0},
             "containers":[{"owner":{"kind":"resource_root"},"children":["project"]}],
@@ -111,6 +112,8 @@ int main() {
     assert(reader.cancelRead());
     reader.work(true,1);
     assert(!reader.view()->conversation && reader.view()->problem.empty());
+    cancelled(Operation::Projects);
+    cancelled(Operation::Refresh);
     cancelled(Operation::Open);
     turn(Operation::Open,"third","C");
     cancelled(Operation::Older);

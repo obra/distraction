@@ -299,8 +299,7 @@ void Reader::submit(Request command) {
     if (readingWindow) return;
     if (command.op == Operation::Cancel || (request.op == Operation::None && current && !current->busy)) {
         if (wire.readOnly() && follow == Follow::Manual) {
-            readingWindow = command.op == Operation::Open || command.op == Operation::Older ||
-                            command.op == Operation::Newer || (command.op == Operation::Refresh && current->conversation);
+            readingWindow = true;
             stopRead = false;
         }
         request = std::move(command);
@@ -312,6 +311,16 @@ bool Reader::cancelRead() {
     if (!readingWindow) return false;
     stopRead = true;
     return true;
+}
+
+// Commit neither offsets nor transcript history if the last tap cancelled
+// the response while it was on the way back from the Hub.
+bool Reader::finishRead(Reading& next) {
+    std::lock_guard lock(mutex);
+    readingWindow = false;
+    if (!stopRead) return true;
+    next = *current;
+    return false;
 }
 
 std::shared_ptr<const Reading> Reader::view() {
@@ -435,16 +444,7 @@ void Reader::load(Reading& next, const Request& command, std::string before) {
             chat = transcript(result.get(), selected);
             if (chat) chat->instance = next.conversation->instance;
         }
-        if (cancel) {
-            // Close cancellation before changing history, even if a complete
-            // response raced the stop request on its way back from the Hub.
-            std::lock_guard lock(mutex);
-            readingWindow = false;
-            if (stopRead) {
-                next = *current;
-                return;
-            }
-        }
+        if (cancel && !finishRead(next)) return;
         if (!chat || (!before.empty() && chat->older == before)) {
             next.problem = "Could not read this conversation.";
             return;
@@ -670,14 +670,17 @@ bool Reader::browse(Reading& next, const Request& command) {
     std::vector<Session> rows;
     std::vector<Project> projects;
     int offset = start;
+    auto cancel = wire.readOnly() && follow == Follow::Manual ? &stopRead : nullptr;
     bool more;
     do {
         auto params = R"({"representationVersion":3,)" + resource + R"(,"offset":)" + std::to_string(offset) +
                       R"(,"limit":)" + std::to_string(filter ? 2*pageSize : pageSize) + "}";
         auto result = wire.call(hub, "evener/navigation/read", params, follow == Follow::All ? &watch : nullptr,
-                                nullptr, &next.canTranscribe);
-        if (!navigationRows(result.get(), section, pageSize, offset, more, rows, projects)) return false;
-    } while (filter && more && rows.size() <= pageSize);
+                                nullptr, &next.canTranscribe, cancel);
+        if (!navigationRows(result.get(), section, pageSize, offset, more, rows, projects))
+            return cancel && !finishRead(next);
+    } while (filter && more && rows.size() <= pageSize && !(cancel && cancel->load()));
+    if (cancel && !finishRead(next)) return true;
     if (rows.size() > pageSize) rows.pop_back();
     if (section == Operation::Live)
         std::stable_sort(rows.begin(), rows.end(), [](const Session& a, const Session& b){ return a.group < b.group; });
