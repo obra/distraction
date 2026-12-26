@@ -224,6 +224,7 @@ extern "C" void app_main() {
 #if FREEINK_DEVICE_EEGO_A4
     int64_t prepareAt=0;
     bool savingPictures=false;
+    size_t distance=0;
 #endif
 #ifdef EEGO_A4_USB_TOUCH
     UsbTouch usb;
@@ -284,6 +285,8 @@ extern "C" void app_main() {
             // Wait for the controller's idle power-off before doing speculative
             // image decoding. Rapid turns and fresh input get the first chance.
             prepareAt=finished+550000;
+            distance=1;
+            savingPictures=false;
             desk.reportState();
 #ifdef EEGO_A4_USB_TOUCH
             if (accepting) ESP_LOGI("Distraction","frame=%u",++frame);
@@ -303,15 +306,24 @@ extern "C" void app_main() {
 #if FREEINK_DEVICE_EEGO_A4
         if (prepareAt && start>=prepareAt && input.key==Key::None && idleForBooks()) {
             prepareAt=0;
-            desk.prepareTurn();
-            savingPictures=true;
+            bool prepared=true;
+            if (distance==1) {
+                desk.prepareTurn();
 #ifdef EEGO_A4_PREDICT
-            if (canStage() && desk.drawPrediction()) {
-                bool staged=stageGrayPage();
-                ESP_LOGI("Panel","prediction staged=%d",int(staged));
-            }
+                if (canStage() && desk.drawPrediction()) {
+                    bool staged=stageGrayPage();
+                    ESP_LOGI("Panel","prediction staged=%d",int(staged));
+                }
 #endif
-        } else if (!prepareAt && savingPictures && input.key==Key::None && idleForBooks()) {
+            } else prepared=desk.prepareAhead(distance);
+            savingPictures=true;
+            // Keep the immediate prediction on the controller. Build one
+            // further sheet per idle pass and poll input before the next.
+            if (prepared && distance<books::Library::lookahead && desk.paging()) {
+                ++distance;
+                prepareAt=esp_timer_get_time()+60000;
+            }
+        } else if (savingPictures && input.key==Key::None && idleForBooks()) {
             // Check input between SD writes. Turning never waits for a batch.
             savingPictures=desk.flushPicture();
         }

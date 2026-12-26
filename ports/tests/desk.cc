@@ -697,6 +697,66 @@ static void checkInk() {
     }
 }
 
+static void checkRollingPages() {
+    using namespace books;
+    const std::string root="build-host/illustrations/window";
+    std::filesystem::create_directories(root);
+    std::filesystem::copy_file("build-host/illustrations/plates0.epub",root+"/plates.epub",
+                               std::filesystem::copy_options::overwrite_existing);
+    Library reader,reference;
+    auto open=[&](Library& lib) {
+        lib.catalog(root,{},Format{.smooth=true},true);
+        return lib.act({Op::Select,0});
+    };
+    auto start=open(reader);
+    open(reference);
+    assert(start.pages==1 && start.sections==7 && start.section==0 && start.sheet);
+    auto saved=reader.progress();
+    reader.prepare(true);
+    assert(!reader.prediction().sheet);
+    reader.prepare();
+    assert(reader.prepareAhead(2) && reader.prepareAhead(3));
+    assert(!reader.prepareAhead(4) && reader.progress()==saved);
+    for (size_t section:{2,3,4}) {
+        auto next=reader.prediction();
+        auto wanted=reference.act({Op::Next});
+        assert(next.sheet && next.section==section && next.chapter==wanted.chapter);
+        assert(next.sheet->ink==wanted.sheet->ink && next.sheet->gray==wanted.sheet->gray);
+        auto actual=reader.act({Op::Next});
+        assert(reader.cached() && actual.sheet==next.sheet && reader.progress()==reference.progress());
+    }
+    assert(!reader.prediction().sheet);
+    auto back=reader.act({Op::Previous});
+    assert(reader.cached() && back.section==3);
+    reader.prepare();
+    auto hit=reader.prediction();
+    assert(hit.section==4 && hit.sheet);
+    reader.act({Op::Next});
+    reader.act({Op::ToggleMark});
+    reader.act({Op::Previous});
+    reader.prepare();
+    assert(reader.prediction().marked);
+    bool steps[]={true,true,false};
+    auto burst=reader.act({Op::Next},steps);
+    assert(burst.section==4 && burst.marked);
+    reader.prepare();
+    reader.act({Op::Type});
+    reader.act({Op::Smooth,0});
+    reader.act({Op::Read});
+    assert(!reader.prediction().sheet);
+    reader.prepare();
+    auto mono=reader.prediction();
+    assert(mono.sheet && mono.sheet->gray.empty());
+    reader.act({Op::Next});
+    reader.prepare();
+    auto last=reader.prediction();
+    assert(last.section==6 && !last.next);
+    reader.act({Op::Next});
+    assert(!reader.prepareAhead(1) && !reader.prediction().sheet);
+    reader.release();
+    assert(!reader.prediction().sheet);
+}
+
 static void exercisePrediction() {
     width=552;
     pixels.assign(width*768/8,0);
@@ -943,6 +1003,7 @@ int main(int argc,char** argv) {
     if (argc==2) { exerciseHub(std::stoi(argv[1])); return 0; }
 #if FREEINK_DEVICE_EEGO_A4
     checkInk();
+    checkRollingPages();
     exercisePrediction();
     exerciseBooks();
 #endif

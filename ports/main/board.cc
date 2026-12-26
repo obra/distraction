@@ -417,7 +417,7 @@ static void displayPage(Display::RefreshMode mode,bool turn,void (*prepare)(void
 #if FREEINK_DEVICE_EEGO_A4
 bool idleForBooks() {
 #ifdef EEGO_A4_PROGRESSIVE
-    if (a4::reading.pending) return false;
+    if (a4::reading.pending || (a4::reading.since && millis()-a4::reading.since<500)) return false;
 #endif
     if (contact.touching() || powerDown() || buttons()!=Key::None) return false;
     std::lock_guard guard(keyLock);
@@ -473,6 +473,7 @@ void refinePage() {
     displayPage(Display::FAST_REFRESH,true,nullptr,nullptr);
     state.refining=false;
     state.pending=false;
+    state.since=millis();
 #ifdef EEGO_A4_PANEL_CHECK
     ESP_LOGI("Panel","refine gray=%d us=%lld busy=%u confirmed=%d",int(grayPage),
              esp_timer_get_time()-start,pulses ? unsigned(pulse.load()) : 0,int(state.confirmed));

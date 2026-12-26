@@ -4,6 +4,9 @@
 #include <new>
 #include <sys/stat.h>
 #include <strings.h>
+#if FREEINK_DEVICE_EEGO_A4 && defined(ESP_PLATFORM)
+#include "esp_heap_caps.h"
+#endif
 
 namespace books {
 namespace {
@@ -129,6 +132,7 @@ std::string Library::filename(const std::string& path) const {
 
 View Library::catalog(std::string directory, const std::string& saved, Format format, bool fullPage) {
 #if FREEINK_DEVICE_EEGO_A4
+    nearby.clear();
     illustrated = {};
 #endif
     layout.fullPage = fullPage;
@@ -291,6 +295,7 @@ void Library::open(const std::string& path) {
     }
     std::erase(arrivals.files,path);
 #if FREEINK_DEVICE_EEGO_A4
+    nearby.clear();
     illustrated = {};
     candidate->pictures.root = root;
 #endif
@@ -310,8 +315,7 @@ void Library::open(const std::string& path) {
     move(at);
 }
 
-size_t Library::adjacent(bool forward) const {
-    auto idx = view.section;
+size_t Library::adjacent(size_t idx,bool forward) const {
     while (forward ? ++idx < view.sections : idx-- > 0)
         if (book->spine[idx].linear) return idx;
     return view.sections;
@@ -320,6 +324,30 @@ size_t Library::adjacent(bool forward) const {
 bool Library::loadChapter(size_t section) {
     if (section >= view.sections) return false;
     if (view.section != section) {
+#if FREEINK_DEVICE_EEGO_A4
+        auto prepared = nearby.extract(section);
+        if (view.sheet && view.section<view.sections &&
+            (section==adjacent(true) || section==adjacent(false))) {
+            // Preserve the displayed section for a reversal. A batched turn
+            // never retains the intermediate chapters it only counted.
+            auto next = layout.nextSection();
+            auto& prior = nearby[view.section];
+            prior = {std::move(layout),std::move(chapter),std::move(cache)};
+            layout = std::move(next);
+        }
+        if (prepared) {
+            auto& pages = prepared.mapped();
+            layout = std::move(pages.layout);
+            chapter = std::move(pages.chapter);
+            cache = std::move(pages.cache);
+            view.sheet.reset();
+            view.panel.reset();
+            view.chapter = book->spine[section].label;
+            view.section = section;
+            view.fontReady = layout.fontReady();
+            return true;
+        }
+#endif
         cache.clear();
         view.sheet.reset();
         view.panel.reset();
@@ -349,24 +377,101 @@ void Library::move(Location at) {
         recent.front().at = at;
 }
 
-bool Library::marked(size_t page) const {
+bool Library::marked(size_t section,size_t page,const Layout& source) const {
     const auto& marks = recent.front().marks;
     return std::any_of(marks.begin(),marks.end(),[&](Location at) {
-        return at.section == view.section && layout.pageAt(at) == page;
+        return at.section == section && source.pageAt(at) == page;
     });
 }
 
 #if FREEINK_DEVICE_EEGO_A4
+void Library::trimWindow(size_t page) {
+    // Only keep the immediately preceding page and the next three linear
+    // pages, even if every image lives in a separate spine item.
+    size_t next = adjacent(true), previous = page ? view.sections : adjacent(false);
+    size_t count = layout.pages.size()-page-1;
+    for (auto it=nearby.begin();it!=nearby.end();) {
+        auto& pages=it->second;
+        if (it->first==previous) {
+            auto last=pages.layout.pages.size()-1;
+            std::erase_if(pages.cache,[&](const auto& p) { return p.first!=last; });
+        } else if (it->first==next && count<lookahead) {
+            std::erase_if(pages.cache,[&](const auto& p) { return count+p.first>=lookahead; });
+            count+=pages.layout.pages.size();
+            next=adjacent(next,true);
+        } else {
+            it=nearby.erase(it);
+            continue;
+        }
+        ++it;
+    }
+}
+
+bool Library::prepareAhead(size_t distance) {
+    if (!distance || distance>lookahead || view.mode!=Mode::Reading || !view.sheet) return false;
+#ifdef ESP_PLATFORM
+    // Leave room for a demand render, the network and decoder scratch space.
+    if (heap_caps_get_free_size(MALLOC_CAP_SPIRAM)<2*1024*1024) return false;
+#endif
+    try {
+        size_t page=view.page+distance;
+        if (page<layout.pages.size()) return bool(pageImage(page).sheet);
+        page-=layout.pages.size();
+        auto section=adjacent(true);
+        while (section<view.sections) {
+            auto found=nearby.find(section);
+            if (found==nearby.end()) {
+                // Idle passes run in order. Never parse several unseen chapters
+                // at once or turn an optional read error into a visible page.
+                if (page) return false;
+                SectionPages ahead;
+                ahead.chapter=book->chapter(section);
+                if (!ahead.chapter.error.empty() || ahead.chapter.blocks.empty()) return false;
+                ahead.layout=layout.nextSection();
+                ahead.layout.compose(ahead.chapter,view.format,section,book.get(),root);
+                if (ahead.layout.pages.empty() || !ahead.layout.fontReady()) return false;
+                found=nearby.emplace(section,std::move(ahead)).first;
+            }
+            auto& pages=found->second;
+            if (page<pages.layout.pages.size()) {
+                if (!pages.cache.count(page)) {
+                    auto sheet=pages.layout.render(*book,pages.chapter,page);
+                    if (!sheet) return false;
+                    pages.cache.emplace(page,CachedPage{std::move(sheet),{}});
+                }
+                return true;
+            }
+            page-=pages.layout.pages.size();
+            section=adjacent(section,true);
+        }
+    } catch (const std::bad_alloc&) {
+        nearby.clear();
+    }
+    return false;
+}
+
 View Library::prediction() const {
-    if (view.mode != Mode::Reading || view.page+1 >= view.pages) return {};
-    auto found = cache.find(view.page+1);
-    if (found == cache.end()) return {};
-    auto next = view;
-    ++next.page;
-    next.sheet = found->second.sheet;
-    next.previous = true;
-    next.next = next.page+1 < next.pages || adjacent(true)<view.sections;
-    next.marked = marked(next.page);
+    if (view.mode!=Mode::Reading || !view.sheet) return {};
+    auto next=view;
+    auto* source=&layout;
+    auto* images=&cache;
+    if (++next.page>=next.pages) {
+        next.section=adjacent(true);
+        auto it=nearby.find(next.section);
+        if (it==nearby.end()) return {};
+        images=&it->second.cache;
+        source=&it->second.layout;
+        next.page=0;
+        next.pages=source->pages.size();
+        next.chapter=book->spine[next.section].label;
+        next.fontReady=source->fontReady();
+    }
+    auto found=images->find(next.page);
+    if (found==images->end()) return {};
+    next.sheet=found->second.sheet;
+    next.previous=true;
+    next.next=next.page+1<next.pages || adjacent(next.section,true)<view.sections;
+    next.marked=marked(next.section,next.page,*source);
     return next;
 }
 #endif
@@ -381,9 +486,15 @@ void Library::display(size_t page) {
     view.canReturn = !history.empty();
     auto& record = recent.front();
     record.at = layout.pages[page].start;
-    view.marked = marked(page);
+    view.marked = marked(view.section,page,layout);
+#if FREEINK_DEVICE_EEGO_A4
+    trimWindow(page);
+    constexpr size_t forward=lookahead;
+#else
+    constexpr size_t forward=1;
+#endif
     for (auto it=cache.begin(); it!=cache.end();) {
-        if (it->first+1<page || it->first>page+1) it = cache.erase(it);
+        if (it->first+1<page || it->first>page+forward) it = cache.erase(it);
         else ++it;
     }
     hit = cache.count(page);
@@ -414,6 +525,12 @@ Library::CachedPage& Library::pageImage(size_t page) {
 
 void Library::prepare(bool textOnly) {
     if (view.mode != Mode::Reading || !view.sheet) return;
+#if FREEINK_DEVICE_EEGO_A4
+    if (!textOnly) {
+        prepareAhead(1);
+        return;
+    }
+#endif
     // Publish demand renders immediately. Prepare both directions and a
     // return trip in the worker's cache without mutating the visible sheet.
     auto preparePage = [&](size_t page) {
@@ -468,6 +585,7 @@ void Library::reflow(Format format) {
     bool picker = view.mode == Mode::Type || view.mode == Mode::Fonts;
     view.format = std::move(format);
 #if FREEINK_DEVICE_EEGO_A4
+    nearby.clear();
     illustrated = {};
 #endif
     cache.clear();

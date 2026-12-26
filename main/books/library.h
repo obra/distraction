@@ -95,6 +95,8 @@ public:
     void prepare(bool textOnly = false);
 #if FREEINK_DEVICE_EEGO_A4
     View prediction() const;
+    bool prepareAhead(size_t distance);
+    static constexpr size_t lookahead=3;
     bool flushPicture() { return book && book->pictures.flushOne(); }
 #endif
     void received(const std::string& file) { arrivals.add(file); }
@@ -123,6 +125,13 @@ private:
     };
     std::map<size_t, CachedPage> cache;
 #if FREEINK_DEVICE_EEGO_A4
+    struct SectionPages {
+        Layout layout;
+        Chapter chapter;
+        std::map<size_t,CachedPage> cache;
+    };
+    std::map<size_t,SectionPages> nearby;
+    void trimWindow(size_t page);
     // Keep one expensive illustrated page across chapter boundaries.
     struct {
         size_t section=0, page=0;
@@ -145,10 +154,11 @@ private:
     bool loadChapter(size_t section);
     void move(Location at);
     void follow(const std::string& path);
-    bool marked(size_t page) const;
+    bool marked(size_t section,size_t page,const Layout& source) const;
     void display(size_t page);
     CachedPage& pageImage(size_t page);
-    size_t adjacent(bool forward) const;
+    size_t adjacent(size_t section,bool forward) const;
+    size_t adjacent(bool forward) const { return adjacent(view.section,forward); }
     std::string filename(const std::string& path) const;
 };
 }

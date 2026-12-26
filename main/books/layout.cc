@@ -192,6 +192,17 @@ std::shared_ptr<Sheet> Layout::illustration(Publication& book, const std::string
     return image;
 }
 
+#if FREEINK_DEVICE_EEGO_A4
+Layout Layout::nextSection() const {
+    // compose() can reuse the built-in faces, but never chapter geometry.
+    Layout next;
+    next.fullPage=fullPage;
+    next.style=style;
+    next.fonts=fonts;
+    return next;
+}
+#endif
+
 bool Layout::fontReady() const { return fonts && fonts->ready; }
 
 void Layout::compose(const Chapter& chapter, Format format, size_t section,

@@ -41,6 +41,7 @@ public:
 #if FREEINK_DEVICE_EEGO_A4
     bool paging();
     void prepareTurn(bool textOnly=false);
+    bool prepareAhead(size_t distance);
     bool flushPicture() { return book.flushPicture(); }
     bool drawPrediction();
     void refresh(bool full);
