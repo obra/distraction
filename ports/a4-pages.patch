@@ -86,15 +86,17 @@
 +    return;
 +  }
    for (uint8_t r = 0; r < 5; ++r) {
-@@ -688,3 +717,10 @@
+@@ -688,3 +717,13 @@
      // kept), then the page itself, both as Gray3 transitions.
--    const bool cleanup = _cleanupPage;
++#ifdef EEGO_A4_GRAY_CHECK
 +    const bool readingClear = _cleanupPage && _readerRefresh && !_darkBackground && !_fullTone;
 +    if (readingClear) {
-+      // No white or gray target may select hold. The cleanup LUT draws
-+      // all three tones from scratch and writeGray3Page records the result.
++      // The strip test needs an absolute target for every shade.
 +      memset(_gray3White, 0, n);
 +      memset(_gray3Middle, 0, n);
 +    }
 +    const bool cleanup = _cleanupPage && !readingClear;
++#else
+     const bool cleanup = _cleanupPage;
++#endif
      if (cleanup) showGray3(bus, /*inverted=*/true, twoGrays);

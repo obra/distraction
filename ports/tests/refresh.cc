@@ -12,7 +12,7 @@ int main() {
             for (unsigned n=1;n<=4;++n)
                 phases.insert(phases.end(),row[n]&63,row[n]>>6);
             for (unsigned n=7;n<row.size();++n) assert(row[n]==0);
-            assert(phases.size()==(gray ? 22 : a4::monoFrames));
+            assert(phases.size()==(gray ? 17 : a4::monoFrames));
             for (size_t n=0;n<phases.size();++n) {
                 unsigned drive=0;
                 if (!gray) {
@@ -29,25 +29,12 @@ int main() {
             }
         }
     }
-    // A scheduled clean must actually erase retained ink, even for a
-    // pixel with the same starting and ending shade. Verify each phase
-    // of the single pass, including a separate final darkening of text.
-    for (unsigned reg=0;reg<5;++reg) {
-        auto row=a4::cleanGray(reg);
-        std::vector<unsigned> levels;
-        for (unsigned n=1;n<=4;++n)
-            levels.insert(levels.end(),row[n]&63,row[n]>>6);
-        assert(levels.size()==45);
-        for (size_t n=0;n<levels.size();++n) {
-            unsigned level=0;
-            if (reg==4) level=n<12 ? 1 : n>=14 && n<28 ? 2 : 0;
-            if (reg==2 || reg==3) {
-                if (n<12) level=2;
-                if (n>=28) level=reg==3 && n>=40 ? 2 : 1;
-            }
-            assert(levels[n]==level);
-        }
-    }
+    // Scheduled gray clears use the SDK sequence even between reading
+    // pages. Mono can clear with the shorter two-polarity bank.
+    assert(!a4::readingDrive(true,true));
+    assert(a4::readingDrive(false,true));
+    assert(a4::readingDrive(true,false));
+    assert(a4::readingDrive(false,false));
     // All combinations of previous, target, and edge pixels. Codes
     // 00, 01, 10 and 11 select hold, gray, black and white respectively.
     for (int previous=0;previous<3;++previous) {

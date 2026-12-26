@@ -398,10 +398,8 @@ void present(bool full,int interval,void (*prepare)(void*),void* context,[[maybe
     // Only consecutive reading pages with the same plane encoding can
     // use reading timings. Forced clears and menus keep the SDK drive.
     static bool lastReading=false;
-    bool turn=reading && lastReading && !forced && grayPage==panel.canUpdateGrayscaleWindow();
-#ifdef EEGO_A4_GRAY_CHECK
-    if (full && a4::grayBand<4) turn=false;
-#endif
+    bool turn=reading && lastReading && !forced && grayPage==panel.canUpdateGrayscaleWindow() &&
+              a4::readingDrive(grayPage,full);
     panel.setReaderRefresh(turn);
     if (grayPage && panel.displayGrayscaleBase(freeink::GrayscaleMode::Overlay,mode,false)) {
         panel.copyGrayscaleBuffers(grayPlanes,grayPlanes+frameSize);
