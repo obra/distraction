@@ -11,6 +11,10 @@ namespace folio {
 using namespace evener;
 using namespace pocketboard;
 
+#if FREEINK_DEVICE_EEGO_A4
+static const Hit doneReceiving{194,685,164,79,"Done"};
+#endif
+
 static std::string invitation() {
 #if FREEINK_DEVICE_EEGO_A4
     return consumeInvitation("/sdcard");
@@ -99,7 +103,7 @@ void Desk::show(View target) {
     if (view==View::Books && bookView.mode==books::Mode::Type) bookAction(books::Op::Read);
     if (view==View::Home) {
         bookView={};
-        book={};
+        book.release();
     }
 #endif
 }
@@ -732,7 +736,7 @@ void Desk::list() {
                 screen.text(Sans(24),20,365,detail,512,true);
             } else screen.text(Serif(26,true),20,303,detail,512,true);
             screen.fill(20,683,512,1);
-            screen.button({194,685,164,79,"Done"},false);
+            screen.button(doneReceiving,false);
             return;
 #else
             add("Done",[this]{back();},detail);
@@ -1053,7 +1057,7 @@ bool Desk::dispatch(Input input) {
     }
 #if FREEINK_DEVICE_EEGO_A4
     if (view==View::Files) {
-        if (k!=Key::Back && k!=Key::Confirm && !(k==Key::Tap && input.y>=685)) return false;
+        if (k!=Key::Back && k!=Key::Confirm && !(k==Key::Tap && doneReceiving.contains(input))) return false;
         back();
         return true;
     }

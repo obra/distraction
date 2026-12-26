@@ -22,6 +22,9 @@ struct TransferStatus {
     bool operator==(const TransferStatus&) const = default;
 };
 TransferStatus transfer();
+#if FREEINK_DEVICE_EEGO_A4
+books::Arrivals takeArrivals();
+#endif
 std::string connection(evener::Stage stage);
 #ifdef EEGO_A4_TRIAL
 bool restartReader();

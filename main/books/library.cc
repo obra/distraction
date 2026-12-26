@@ -142,11 +142,25 @@ View Library::catalog(std::string directory, const std::string& saved, Format fo
 
 // Incoming books surface on the next visit to the shelf. They enter
 // reading history only when the reader actually opens them.
-void Library::received(const std::string& file) {
-    if (!epub(file)) return;
-    std::erase(arrivals,file);
-    arrivals.insert(arrivals.begin(),file);
-    if (arrivals.size() > 3) arrivals.pop_back();
+bool Arrivals::add(const std::string& file) {
+    if (!epub(file)) return false;
+    std::erase(files,file);
+    files.insert(files.begin(),file);
+    if (files.size()>3) files.pop_back();
+    return true;
+}
+
+bool Arrivals::receive(const Transfer& state) {
+    // The saved count spans multiple uploads. Only the commit of the
+    // current file reports 100 percent without an active upload or error.
+    return state.saved && !state.active && state.error.empty() && state.percent==100 && add(state.file);
+}
+
+void Library::release() {
+    // Unopened deliveries outlive the open publication and its fonts.
+    auto pending=std::move(arrivals);
+    *this=Library{};
+    arrivals=std::move(pending);
 }
 
 void Library::scan() {
@@ -178,7 +192,7 @@ void Library::scan() {
     if (folder.empty()) {
         entries.push_back({sample,false,false});
         size_t front = 0;
-        for (const auto& file : arrivals) {
+        for (const auto& file : arrivals.files) {
             auto it = std::find_if(entries.begin()+front, entries.end(),
                 [&](auto& e) { return !e.folder && e.path == file; });
             if (it != entries.end()) {
@@ -244,7 +258,7 @@ void Library::list(Mode mode, size_t offset) {
                     row.title = preview.title;
                     row.detail = preview.author.empty() ? "EPUB" : preview.author;
                     if (row.recent) row.detail = "Continue   /   "+row.detail;
-                    else if (std::find(arrivals.begin(),arrivals.end(),entry.path) != arrivals.end())
+                    else if (std::find(arrivals.files.begin(),arrivals.files.end(),entry.path) != arrivals.files.end())
                         row.detail = "Taildrop   /   "+row.detail;
                 } else row.detail = "Unable to open";
             }
@@ -275,7 +289,7 @@ void Library::open(const std::string& path) {
         view.error = candidate->error;
         return;
     }
-    std::erase(arrivals,path);
+    std::erase(arrivals.files,path);
 #if FREEINK_DEVICE_EEGO_A4
     illustrated = {};
 #endif

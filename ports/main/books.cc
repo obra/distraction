@@ -26,7 +26,9 @@ void Desk::bookAction(Op action,size_t index,std::span<const bool> turns) {
             // Release the previous chapter, glyph cache and open card file
             // before opening up to six publications for shelf metadata.
             bookView={};
-            book={};
+            book.release();
+            auto batch=takeArrivals();
+            for (auto it=batch.files.rbegin();it!=batch.files.rend();++it) book.received(*it);
             bookView=book.catalog(card() ? root : "",load("books"),bookType,immersive);
         } else bookView=book.act({action,index},turns);
         note=bookView.error;

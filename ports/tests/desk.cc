@@ -78,6 +78,14 @@ std::string folio::load(const char* name) {
     return it==records.end() ? std::string{} : it->second;
 }
 bool folio::save(const char* name,const std::string& data) { records[name]=data; return true; }
+#if FREEINK_DEVICE_EEGO_A4
+static books::Arrivals delivered;
+books::Arrivals folio::takeArrivals() {
+    books::Arrivals batch;
+    std::swap(batch,delivered);
+    return batch;
+}
+#endif
 static bool listening=false;
 bool folio::receive(bool enable) {
     if (enable && connected) assert(!listening);
@@ -766,6 +774,52 @@ static void exerciseBooks() {
     auto shelf=saved.catalog(root.string(),records.at("books"));
     assert(shelf.rows.front().recent && saved.act({Op::Select}).page==1);
     assert(!std::filesystem::exists(root/".distraction"/"volume.txt"));
+
+    // Several uploads may finish between UI polls. Only successfully
+    // committed EPUBs enter the root shelf ahead of Continue.
+    auto incoming=std::filesystem::path("build-host/desk-inbox");
+    std::filesystem::create_directories(incoming);
+    auto send=[&](std::string name) {
+        books::Transfer state;
+        state.file=name;
+        state.saved=1;
+        state.active=true;
+        state.percent=75;
+        assert(!delivered.receive(state));
+        state.active=false;
+        state.percent=100;
+        return delivered.receive(state);
+    };
+    for (auto path:{"a.epub","b.epub","c.epub","z.EPUB"}) {
+        std::filesystem::copy_file("main/generated/railway.epub",incoming/path,
+                                   std::filesystem::copy_options::overwrite_existing);
+        assert(send(path));
+    }
+    assert(!send("Literata.ttf") && !send("evener.invite"));
+    books::Transfer failed;
+    failed.file="a.epub";
+    failed.saved=4;
+    failed.percent=100;
+    failed.error="Interrupted";
+    assert(!delivered.receive(failed));
+    assert((delivered.files==std::vector<std::string>{"z.EPUB","c.epub","b.epub"}));
+    records.clear();
+    Desk inbox({width,height},incoming.string());
+    inbox.draw();
+    auto open=[&](Input input) { assert(inbox.input(input)); inbox.draw(); };
+    openApp(open,0);
+    auto arrivals=pixels;
+    assert(delivered.files.empty() && !records.count("books"));
+    open({Key::Back});
+    openApp(open,0);
+    assert(pixels==arrivals);
+    for (auto path:{"z.EPUB","c.epub","b.epub"}) {
+        selectRow(open,0);
+        assert(inbox.reading());
+        assert(records.at("books").find(path)!=std::string::npos);
+        open({Key::Back});
+    }
+
 }
 #endif
 
@@ -823,6 +877,7 @@ int main(int argc,char** argv) {
         desk.draw();
         render("receive");
         assert(!desk.input({Key::Tap,269,313}) && listening);
+        assert(!desk.input({Key::Tap,40,724}) && listening);
         tap({Key::Tap,269,724});
         assert(!listening && !desk.tick(1500));
         connected=false;

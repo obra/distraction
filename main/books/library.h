@@ -83,12 +83,18 @@ struct View {
     bool opening = false;
     bool previous = false, next = false, marked = false, canReturn = false, card = false;
 };
+struct Arrivals {
+    std::vector<std::string> files;
+    bool add(const std::string& file);
+    bool receive(const Transfer& state);
+};
 class Library {
 public:
     View catalog(std::string root, const std::string& saved, Format format = {}, bool fullPage = false);
     View act(Request request, std::span<const bool> turns = {});
     void prepare(bool textOnly = false);
-    void received(const std::string& file);
+    void received(const std::string& file) { arrivals.add(file); }
+    void release();
     bool cached() const { return hit; }
     std::string progress() const;
 private:
@@ -105,7 +111,7 @@ private:
     std::vector<Entry> entries;
     std::vector<std::string> typefaces;
     std::vector<Record> recent;
-    std::vector<std::string> arrivals;
+    Arrivals arrivals;
     std::vector<Location> history;
     struct CachedPage {
         std::shared_ptr<const Sheet> sheet;

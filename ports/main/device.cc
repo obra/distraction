@@ -23,6 +23,9 @@ namespace folio {
 namespace {
 std::mutex lock;
 TransferStatus files;
+#if FREEINK_DEVICE_EEGO_A4
+books::Arrivals delivered;
+#endif
 bool listening=false;
 std::atomic<bool> requested{false}, receiving{false};
 
@@ -33,6 +36,7 @@ void update(const books::Transfer& t) {
     if (!t.error.empty()) files.text=t.error;
     else if (t.active) files.text=std::to_string(t.percent)+"%  "+t.file;
 #if FREEINK_DEVICE_EEGO_A4
+    else if (delivered.receive(t)) files.text=std::to_string(t.saved)+" saved. Open Books.";
     else if (t.saved && t.file==evener::invitationName) files.text="Invitation saved. Open Evener.";
 #endif
     else if (t.saved) files.text=std::to_string(t.saved)+" saved";
@@ -50,6 +54,15 @@ void server(void*) {
     vTaskDelete(nullptr);
 }
 }
+
+#if FREEINK_DEVICE_EEGO_A4
+books::Arrivals takeArrivals() {
+    std::lock_guard guard(lock);
+    books::Arrivals batch;
+    std::swap(batch,delivered);
+    return batch;
+}
+#endif
 
 TransferStatus transfer() {
     std::lock_guard guard(lock);
