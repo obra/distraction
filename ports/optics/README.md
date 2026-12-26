@@ -98,6 +98,14 @@ absolute old contrast gives `read_ms`. A missing crossing is recorded as null.
 This proxy has roughly one video frame of sampling uncertainty. Inspect the
 settled page and the entire trace separately for residual ink and flicker.
 
+If the unlit page fails the marker checks, pass an optional sequence such
+as \`levels=(0, 15, 25, 35, 45)\` to \`on_boot\` on diagnostics that support
+the \`light\` command. This measures the same clear reference at each level,
+chooses the highest minimum corner contrast among valid samples, then
+rechecks that level and paper stability. The lamp is fixed during timing.
+The diagnostic accepts 0–80 percent on the stationary first reference.
+The reader's saved settings are untouched.
+
 ## Timing and gray boundary experiments
 
 The isolated diagnostic accepts a third and fourth option after the lift
@@ -109,6 +117,22 @@ profiles = [(18, 'settled-bars', 3, 2, 2, side)
             for side in (0, 1, 2, 2, 1, 0)]
 profiles += [(0, 'settled-bars'), (18, 'bars', 3, 2, 2, 1)]
 ```
+
+To measure the carryover from solid text into the following turn, use
+\`cycle\`, \`cycle-staged\` or \`cycle-wake\`. The first uses the rested panel,
+the second also loads the next page, and the third wakes it before the
+command. After two cleared references the camera measures the four returns
+from page 1 to page 0 in eight alternating turns. Each trace includes its
+pair number and the old text's median pre-command contrast relative to its
+cleared reference. Compare this value with the baseline and check both
+pages for loss of contrast before counting a faster erase as an improvement.
+
+For example, \`(18, 'cycle-wake', 3, 2, 0, 1, 12, 1)\` drives solid ink black
+for 12 frames and white for one, then holds for five. The last two values
+select 8–18 black frames and zero or one white within 18 frames total. This
+uses the same spare transition as trim, so set trim to zero. Use 18 and
+zero as the untrimmed control. A pending erase keeps priority over this
+experiment. Precharge probes cannot be combined with it.
 
 With policy 2, trim removes zero to eight black frames from a repeated
 gray pixel. On settled turns there is no prior erase to finish, so the

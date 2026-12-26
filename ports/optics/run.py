@@ -182,9 +182,29 @@ class Session:
         self.link.send('idle', page)
         return self.capture('reference', self.pages[page])
 
-    def align(self):
+    def align(self, levels=()):
         self.profile(1, 0, 80)
-        clean = self.reference(0)
+        self.link.send('reference 0', 0)
+        self.link.send('idle', 0)
+        if levels:
+            # Keep the target unchanged while the camera adjusts. Reject
+            # clipped paper and dim marks just as for an actual measurement.
+            choices = []
+            for level in levels:
+                self.link.send(f'light {level}', 0)
+                time.sleep(1.6)
+                try:
+                    self.capture('illumination', self.pages[0])
+                    choices.append((self.quality['contrast'], level))
+                except Unusable as exc:
+                    self.log(type='illumination', level=level, reason=str(exc))
+            if not choices:
+                raise Unusable("No usable illumination for the reference")
+            contrast, selected = max(choices)
+            self.link.send(f'light {selected}', 0)
+            self.log(type='lamp', level=selected, contrast=contrast)
+            time.sleep(2)
+        clean = self.capture('reference', self.pages[0])
         if self.frames:
             time.sleep(.3)
         repeat = self.capture('repeat', self.pages[0])
@@ -386,7 +406,7 @@ def review(link, inspect):
         inspect('cleared')
 
 
-def on_boot(port, version, directory, name, crop, profiles, observer=None):
+def on_boot(port, version, directory, name, crop, profiles, observer=None, levels=()):
     """Continue on the installer's open USB stream. Reopening can reset an A4."""
     port.timeout = .25
     deadline = time.monotonic()+13
@@ -409,7 +429,7 @@ def on_boot(port, version, directory, name, crop, profiles, observer=None):
             return
         with camera(BUILD/'a4-camera', name, crop) as frames:
             session.frames = frames
-            session.align()
+            session.align(levels)
             rejected = 0
             for first, condition, *edges in profiles:
                 session.profile(1, first, 80, *edges)

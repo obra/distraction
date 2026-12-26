@@ -350,6 +350,21 @@ class Protocol(unittest.TestCase):
             self.assertEqual(int(link.send('turn 1')['pending']), 0)
             link.send('finish')
 
+    def test_calibration_excludes_clipped_and_dim_samples(self):
+        with tempfile.TemporaryDirectory() as out, transport(None) as streams:
+            session = Session(streams, argparse.Namespace(port=None, camera=None, version='simulator'), Path(out))
+            normal = photograph(target(BUILD/'targets', 1, 0), 3)
+            dark = normal//8
+            blown = np.minimum(normal.astype(int)+80, 255).astype(np.uint8)
+            session.frames = iter([[(0, image)]*5 for image in (dark, normal, blown, normal, normal)]).__next__
+            with patch('run.time.sleep'):
+                session.align((0, 25, 50))
+            session.link.send('finish')
+            events = [json.loads(line) for line in (Path(out)/'events.jsonl').read_text().splitlines()]
+            self.assertEqual([e['level'] for e in events if e['type']=='lamp'], [25])
+            self.assertEqual([e['level'] for e in events if e['type']=='illumination'], [0, 50])
+            self.assertEqual(events[-1]['drives'], '1')
+
     def test_lamp_preserves_the_reference(self):
         with transport(None) as streams:
             link = Link(streams, 'simulator', lambda **event: None)
