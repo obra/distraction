@@ -10,6 +10,7 @@ import numpy as np
 
 from glass import Unusable, register, residuals, score, target
 from run import BUILD, Link, transport
+from motion import contrast_masks, contrasts, motion
 from simulate import Pigment, photograph
 
 
@@ -77,6 +78,22 @@ class Registration(unittest.TestCase):
         self.assertGreater(m['black_to_white'], m['gray_to_white'])
         self.assertGreater(m['gray_to_white'], .02)
         self.assertLess(abs(m['white_to_white']), .004)
+
+    def test_read_time_requires_sustained_ink_and_clearance(self):
+        page, old = self.pages[:2]
+        masks = contrast_masks(old, page)
+        previous, clean = [np.uint8(205-140*p) for p in (old, page)]
+        matrix = np.eye(3)
+        both = np.minimum(previous, clean)
+        frames = [(t, previous if t < 90 else clean if t == 120 or t >= 270 else both)
+                  for t in range(-90, 1050, 30)]
+        refs = [contrasts(p, matrix, masks) for p in (previous, clean)]
+        measured = motion(frames, 0, matrix, masks, *refs)
+        self.assertEqual(measured['ink_ms'], 90)
+        self.assertEqual(measured['clear_ms'], 270)
+        self.assertEqual(measured['read_ms'], 270)
+        with self.assertRaises(Unusable):
+            motion(frames[:8]+frames[11:], 0, matrix, masks, *refs)
 
     def test_interruption_history(self):
         panel = Pigment()

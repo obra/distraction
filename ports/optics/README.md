@@ -33,8 +33,9 @@ cannot predict which timing will look best on a physical reader.
 Use one verified diagnostic boot. Support the A4 sideways with all markers
 visible, steady light and the long edge nearly filling the camera view.
 The live runner requires the exact diagnostic version from the image,
-the intended serial port and the camera name. Close the serial monitor
-after it confirms app1 startup and selection of app0 for the next boot.
+the intended serial port and the camera name. Use the standalone command
+only on a transport that does not reset the board when opened. On macOS,
+keep the installer's USB handle open through the entire measurement.
 
 ```sh
 build-host/optics/bin/python -B ports/optics/run.py --job align \
@@ -56,6 +57,31 @@ and output directory to run `controls`, `sweep` or `all`. Every batch repeats
 the alignment check, then finishes the trial. Allow time to restore the
 ordinary app1 image after the experiment. Reboot alone leaves the diagnostic
 stored there.
+
+## Timed grayscale trials
+
+Build the video sampler on macOS with
+`swiftc -O ports/optics/Camera.swift -o build-host/a4-camera`. Use the optical
+Python environment in the installer. Immediately after its verified reset,
+call `run.on_boot(open_port, version, directory, camera_name, crop, profiles)`.
+Supply a fresh output directory, a video rectangle (left, top, width, height)
+within 1920×1080 containing the whole display and a finite list of
+(preview frames, rapid) pairs. Each rested sample costs three presentations
+and a rapid sample costs twelve, plus one presentation for alignment.
+
+The sampler passes only that rectangle and host-clock capture timestamps
+to a two-second memory buffer. Rounded corners can obscure marker borders.
+Here the runner registers the printed page, then checks the exposed cells
+of every marker. It rejects individual optical failures and stops on three
+consecutive failures. A transport or panel error stops immediately.
+
+Each optical trace lists milliseconds from USB dispatch, old text contrast
+and new text contrast. Measure isolated body strokes against nearby paper
+and normalize against separate cleared copies of both pages. The first of
+two consecutive samples with at least 85% new contrast and at most 10%
+absolute old contrast gives `read_ms`. A missing crossing is recorded as null.
+This proxy has roughly one video frame of sampling uncertainty. Inspect the
+settled page and the entire trace separately for residual ink and flicker.
 
 ## Reading a run
 

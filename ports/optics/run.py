@@ -14,6 +14,7 @@ import numpy as np
 
 from glass import register, residuals, score, target, Unusable
 from simulate import photograph, Pigment
+from motion import camera, contrast_masks, contrasts, motion
 
 ROOT = Path(__file__).resolve().parents[2]
 BUILD = ROOT / 'build-host'
@@ -74,6 +75,7 @@ class Link:
 
     def request(self, seq, message):
         packet = f'lab {seq} {message}\n'.encode()
+        self.sent = time.monotonic()*1000
         if self.writer.write(packet) != len(packet):
             raise RuntimeError("Incomplete USB command")
         self.writer.flush()
@@ -124,6 +126,7 @@ class Session:
         self.camera = options.camera
         self.directory = directory
         self.index = 0
+        self.frames = None
         self.link = Link(stream, options.version, self.log)
 
     def log(self, **record):
@@ -132,11 +135,16 @@ class Session:
 
     def capture(self, label, expected, synthetic=None):
         self.index += 1
-        if self.live:
+        if self.frames:
+            frames = self.frames()[-5:]
+            frame = np.mean([f for _, f in frames], axis=0).round().astype(np.uint8)
+        elif self.live:
             frame = still(self.camera)
         else:
             frame = photograph(expected if synthetic is None else synthetic, self.index)
         normalized, quality = register(frame, expected)
+        self.frame = frame
+        self.quality = quality
         name = f'{self.index:03d}-{label}.png'
         pixels = np.clip(255*(1-normalized), 0, 255).astype(np.uint8)
         if not cv.imwrite(str(self.directory/name), pixels):
@@ -159,12 +167,49 @@ class Session:
     def align(self):
         self.profile(1, 0, 80)
         clean = self.reference(0)
+        if self.frames:
+            time.sleep(.3)
         repeat = self.capture('repeat', self.pages[0])
         noise = score(repeat, clean, self.pages[1], self.pages[0])
         self.log(type='repeatability', **noise)
         print("Clean repeat, 95th percentile paper difference %.3f" % noise['noise'])
         if noise['noise']>.055 or abs(noise['black_to_white'])>.01:
             raise Unusable("Unstable control. Check lighting and focus")
+
+    def timed(self, rapid):
+        gray, first, delay = self.profile_id
+        page, old, older = self.pages[:3]
+        masks = contrast_masks(old, page)
+        self.reference(1)
+        transform = self.quality['transform']
+        corners = np.asarray(self.quality['corners'])
+        previous = contrasts(self.frame, transform, masks)
+        if rapid:
+            self.link.send('reference 0', 0)
+            self.link.send('burst 2 1 8 40', 1)
+        last = self.link.send('turn 0', 0)
+        start = self.link.sent
+        if bool(int(last['pending'])) != (first not in (0, 17)):
+            raise RuntimeError("Wrong display profile")
+        self.link.send('idle', 0)
+        while time.monotonic()*1000-start < 1170:
+            time.sleep(.01)
+        frames = self.frames()
+        held = self.capture('held', page)
+        shift = np.linalg.norm(corners-self.quality['corners'], axis=1).max()
+        if shift > 1.5:
+            raise Unusable(f"Display moved {shift:.2f} camera pixels during turn")
+        clean = self.reference(0)
+        metrics = score(held, clean, old, page)
+        if metrics['noise'] > .075 or abs(metrics['paper_shift']) > .08:
+            raise Unusable("Lighting or paper level changed during measurement")
+        history = residuals(held, clean, page, [old, older])
+        timing = motion(frames, start, transform, masks, previous,
+                        contrasts(self.frame, self.quality['transform'], masks))
+        self.log(type='optical', profile=self.profile_id, rapid=rapid,
+                 history_fit=history, turn_ms=int(last['ms']), **metrics, **timing)
+        print('profile', self.profile_id, 'rapid', rapid, 'optical', timing['read_ms'],
+              'ms, history', history, flush=True)
 
     def measure(self, pattern=False):
         gray, first, delay = self.profile_id
@@ -195,6 +240,44 @@ class Session:
                  history_fit=ages, turn_ms=int(last['ms']), **metrics)
         print("profile", self.profile_id, "page", page, "erased black %.4f" %
               metrics['black_to_white'], flush=True)
+
+
+def on_boot(port, version, directory, name, crop, profiles):
+    """Continue on the installer's open USB stream. Reopening can reset an A4."""
+    port.timeout = .25
+    deadline = time.monotonic()+13
+    milestones = [version, 'A4 trial running in app1, next boot app0', 'Distraction: card=0']
+    with (directory/'events.log').open('x', buffering=1) as log:
+        while milestones and time.monotonic() < deadline:
+            line = port.readline().decode(errors='replace')
+            if any(x in line for x in ('assert failed', 'Guru Meditation', 'Startup failed')):
+                raise RuntimeError("Trial failed during boot")
+            if milestones[0] in line:
+                print(milestones.pop(0), file=log)
+    if milestones:
+        raise RuntimeError("Unverified startup or boot selector")
+    time.sleep(.45)
+    options = argparse.Namespace(port='active', camera=name, version=version)
+    session = Session((port, port), options, directory)
+    try:
+        with camera(BUILD/'a4-camera', name, crop) as frames:
+            session.frames = frames
+            session.align()
+            rejected = 0
+            for first, rapid in profiles:
+                session.profile(1, first, 80)
+                try:
+                    session.timed(rapid)
+                    rejected = 0
+                except Unusable as exc:
+                    session.log(type='rejected', profile=session.profile_id, rapid=rapid,
+                                reason=str(exc))
+                    rejected += 1
+                    if rejected >= 3:
+                        raise
+    finally:
+        if session.link.connected:
+            session.link.send('finish')
 
 
 def main():
