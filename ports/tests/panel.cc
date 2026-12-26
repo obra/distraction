@@ -79,6 +79,9 @@ void Desk::panelCheck() {
         int64_t end=esp_timer_get_time()+ms*1000;
         while (esp_timer_get_time()<end) {
             if (poll().key!=Key::None) return false;
+#ifdef EEGO_A4_PROGRESSIVE
+            refinePage();
+#endif
             vTaskDelay(pdMS_TO_TICKS(8));
         }
         return true;

@@ -139,6 +139,39 @@ For a supervised trial with `EEGO_A4_PANEL_CHECK`, leave the reader untouched. A
 
 A separate `-DEEGO_A4_GRAY_CHECK=ON` panel check holds a fresh first row and exercises five combinations of timing and cleanup in isolation. Each row receives 20 updates including two scheduled clears. All looked clean on this A4, even the two that ghosted on full pages. Use this test only to compare short exposures. Keep it off for endurance testing and normal use.
 
+### Progressive A4 reading trial
+
+For the one-boot panel check, configure the ESP32-S3 build with
+`-DEEGO_A4_TRIAL=ON -DEEGO_A4_PANEL_CHECK=ON -DEEGO_A4_PROGRESSIVE=ON`.
+The experiment is off by default. It uses the bundled book and the normal
+scheduled clear interval. The image has an `a4-test-` version and is excluded
+from the normal launcher.
+
+A fast turn previews new text and clears old ink at the same time. Monochrome
+uses eight frames followed by four. Gray3 uses twelve followed by twelve.
+New gray edges start black. During refinement they receive six more black
+frames, five white and one hold. Existing gray edges that stay gray hold
+through both passes. These are the active frame counts of the ordinary Gray3
+drive with a pause and a second transfer in the middle.
+
+Refinement can start 80 ms after the preview completes if input is idle.
+A newer page can replace the pending refinement. A pixel still destined for
+white receives only its remaining erase. New ink cancels the old erase.
+Each individual refresh runs to completion. Leaving a preview for a menu or
+a different display mode forces a clear, as does an unconfirmed refresh on
+the next draw.
+
+Run `BOARD=a4 sh ports/tests/run.sh` after the host prerequisites below.
+The simulator decodes both controller planes and waveform registers for
+pages rendered by the book engine. It checks interrupted turns, frame counts
+and predicted pixel states. It cannot predict optical ghosting or contrast.
+
+On the A4, compare the `turn=` times with the separate `refine` records.
+The first measures time through preview for ordinary progressive turns.
+The second measures the remaining work after the wait. Check the final
+stationary pages against the automatic references for old lettering, edge
+weight and paper brightness. Check for a visible second change while reading.
+
 ## Controls and reading
 
 ### A4 reading shortcuts

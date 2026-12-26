@@ -2,6 +2,9 @@
 #include "board_input.h"
 #if FREEINK_DEVICE_EEGO_A4
 #include "a4_refresh.h"
+#ifdef EEGO_A4_PROGRESSIVE
+#include "a4_progressive.h"
+#endif
 #endif
 #include "esp_rom_crc.h"
 #include "esp_heap_caps.h"
@@ -375,6 +378,43 @@ void clear() {
     panel.clearScreen(0xff);
 }
 
+#if FREEINK_DEVICE_EEGO_A4
+static void displayPage(Display::RefreshMode mode,bool turn,void (*prepare)(void*),void* context) {
+    panel.setReaderRefresh(turn);
+    if (grayPage && panel.displayGrayscaleBase(freeink::GrayscaleMode::Overlay,mode,false)) {
+        panel.copyGrayscaleBuffers(grayPlanes,grayPlanes+frameSize);
+        if (prepare) panel.setRefreshIdleHook(prepare,context);
+        panel.displayGrayBuffer(true);
+        panel.cleanupGrayscaleBuffers(panel.getFrameBuffer());
+    } else {
+        if (turn && prepare) panel.setRefreshIdleHook(prepare,context);
+        panel.displayBuffer(mode,true);
+    }
+    panel.setReaderRefresh(false);
+}
+#endif
+
+#ifdef EEGO_A4_PROGRESSIVE
+void refinePage() {
+    auto& state=a4::reading;
+    if (!state.due(millis()) || contact.touching() || powerDown() || buttons()!=Key::None) return;
+    {
+        std::lock_guard guard(keyLock);
+        if (pageKeys.queued()) return;
+    }
+    // The foreground still owns the last submitted base and edge mask.
+    // Do not charge a refinement against the reader's page-clear interval.
+    auto start=esp_timer_get_time();
+    pulses=0;
+    state.refining=true;
+    displayPage(Display::FAST_REFRESH,true,nullptr,nullptr);
+    state.refining=false;
+    state.pending=false;
+    ESP_LOGI("Panel","refine gray=%d us=%lld busy=%u confirmed=%d",int(grayPage),
+             esp_timer_get_time()-start,pulses ? unsigned(pulse.load()) : 0,int(state.confirmed));
+}
+#endif
+
 void present(bool full,int interval,void (*prepare)(void*),void* context,[[maybe_unused]] bool reading) {
     // Background sync can publish many status snapshots while the visible
     // page stays identical. Count actual panel drives toward the next clear.
@@ -383,6 +423,13 @@ void present(bool full,int interval,void (*prepare)(void*),void* context,[[maybe
     auto current = esp_rom_crc32_le(0,panel.getFrameBuffer(),profile.displayWidth*profile.displayHeight/8);
 #if FREEINK_DEVICE_EEGO_A4
     if (grayPage) current=esp_rom_crc32_le(current,grayPlanes+frameSize,frameSize);
+#endif
+#ifdef EEGO_A4_PROGRESSIVE
+    // A menu or a different plane encoding cannot carry a partial erase.
+    // A missing BUSY confirmation also makes the displayed frame uncertain.
+    bool leaving=a4::reading.pending && (!reading || grayPage!=panel.canUpdateGrayscaleWindow());
+    full=full || leaving || !a4::reading.confirmed;
+    a4::reading.confirmed=true;
 #endif
     if (!full && current==prior) return;
 #if FREEINK_DEVICE_EEGO_A4
@@ -400,17 +447,14 @@ void present(bool full,int interval,void (*prepare)(void*),void* context,[[maybe
     static bool lastReading=false;
     bool turn=reading && lastReading && !forced && grayPage==panel.canUpdateGrayscaleWindow() &&
               a4::readingDrive(grayPage,full);
-    panel.setReaderRefresh(turn);
-    if (grayPage && panel.displayGrayscaleBase(freeink::GrayscaleMode::Overlay,mode,false)) {
-        panel.copyGrayscaleBuffers(grayPlanes,grayPlanes+frameSize);
-        if (prepare) panel.setRefreshIdleHook(prepare,context);
-        panel.displayGrayBuffer(true);
-        panel.cleanupGrayscaleBuffers(panel.getFrameBuffer());
-    } else {
-        if (turn && prepare) panel.setRefreshIdleHook(prepare,context);
-        panel.displayBuffer(mode,true);
-    }
-    panel.setReaderRefresh(false);
+#ifdef EEGO_A4_PROGRESSIVE
+    if (!turn || full) a4::reading.pending=false;
+#endif
+    displayPage(mode,turn,prepare,context);
+#ifdef EEGO_A4_PROGRESSIVE
+    if (a4::reading.pending) a4::reading.since=millis();
+    if (!a4::reading.confirmed) ESP_LOGE("Panel","Refresh unconfirmed, require a full page");
+#endif
     lastReading=reading;
 #else
     panel.displayBuffer(mode,true);
@@ -447,6 +491,9 @@ void light(int percent,int warmth) {
 }
 
 void powerOffDisplay() {
+#ifdef EEGO_A4_PROGRESSIVE
+    a4::reading.pending=false;
+#endif
     light(0);
     panel.deepSleep();
 }

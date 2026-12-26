@@ -261,6 +261,9 @@ extern "C" void app_main() {
 #if FREEINK_DEVICE_EEGO_A4
         if (dirty || input.key!=Key::None) capturePages(desk.paging());
 #endif
+#ifdef EEGO_A4_PROGRESSIVE
+        if (!dirty && input.key==Key::None) refinePage();
+#endif
         if (dirty) {
             desk.draw();
 #if FREEINK_DEVICE_EEGO_A4
