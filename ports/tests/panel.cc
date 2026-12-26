@@ -180,23 +180,36 @@ void Desk::panelCheck() {
                      unsigned(bookView.section),unsigned(bookView.page),esp_timer_get_time()-started);
             if (keysHandled!=8 || poll().key!=Key::None) return false;
         }
-        // Decode and dither the bundled plate at full page size. Exclude
+        // Render the illustrated opening page outside the cache. Exclude
         // publication open, page cache, input polling and display time.
         {
             books::Publication sample;
             books::Layout layout;
             if (!sample.open(":railway")) return false;
+            auto chapter=sample.chapter(0);
+            layout.compose(chapter,{},0,&sample);
+            if (layout.pages.empty()) return false;
             for (int i=0;i<5;++i) {
                 auto start=esp_timer_get_time();
-                auto image=layout.illustration(sample,"Book/railway.png");
+                auto image=layout.render(sample,chapter,0);
                 auto elapsed=esp_timer_get_time()-start;
-                if (!image || poll().key!=Key::None) return false;
+                if (!image || image->pictures.empty() || poll().key!=Key::None) return false;
                 ESP_LOGI("Panel","capture illustration_us=%lld",elapsed);
             }
         }
-        if (!sequence(false,true) || !sequence(true,true)) return false;
+        if (!sequence(false,true)) return false;
+        ESP_LOGI("Panel","capture mono_hold=%u",stressCount);
+        if (!wait(30000)) return false;
+        refresh(true);
+        ESP_LOGI("Panel","capture mono_reference=%u",stressCount);
+        if (!wait(20000) || !sequence(true,true)) return false;
         ESP_LOGI("Panel","capture hold=%u",2*stressCount);
         if (!wait(75000)) return false;
+        // A same-mode cleanup holds unchanged edge pixels. Seed the
+        // reference from white so that all edges use the SDK gray drive.
+        clear();
+        present(true);
+        draw();
         refresh(true);
         ESP_LOGI("Panel","capture reference=%u",2*stressCount);
         return wait(45000);
