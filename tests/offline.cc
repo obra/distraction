@@ -1,4 +1,5 @@
 #include "edition_sync.h"
+#include "edition_reader.h"
 #include "screen.h"
 #include "generated/body/font.h"
 #include "wire.h"
@@ -98,7 +99,8 @@ int main(int argc, char** argv) {
         assert(library.updatePaper(R"({"library_id":"daily","generation":"issue","sections":[
             {"kind":"lead","title":"Today"},{"kind":"topic","topic_id":8,"title":"Local"}]})"));
         assert(library.topic(1,8,R"({"library_id":"daily","generation":"issue","topic_id":8,"sections":[
-            {"kind":"story","title":"Harbor","sources":[27,28],"credits":[{},{}]}]})"));
+            {"kind":"story","title":"Harbor","sources":[19,20,21,22,23,24,25,26,27,28],
+             "credits":[{},{},{},{},{},{},{},{},{},{}]}]})"));
         Edition opening(wire,server,"reader.invalid",owner);
         opening.configure(root,16,storeBudget);
         assert(opening.restorePaper());
@@ -107,12 +109,25 @@ int main(int argc, char** argv) {
         opening.submit({News::Full,1});
         opening.readPending();
         assert(opening.view()->brief()->title=="Harbor" && !opening.view()->article);
-        opening.submit({News::Citation,1});
-        opening.readPending();
-        assert(opening.view()->article && opening.view()->article->text=="tide");
-        opening.submit({News::Back});
-        opening.readPending();
-        assert(!opening.view()->article && opening.view()->brief()->title=="Harbor");
+        auto tidalSource=opening.view()->brief()->sources.size()-1;
+        auto step=[&](News action,size_t row=0) {
+            opening.submit({action,row});
+            opening.readPending();
+            return opening.view();
+        };
+        auto inlineSource=step(News::Citation,tidalSource);
+        assert(inlineSource->article && inlineSource->article->text=="tide");
+        assert(edition_ui::headingFor(*inlineSource).parent=="Story");
+        assert(step(News::Back)->contents==News::None && !opening.view()->article);
+        assert(step(News::Sources)->contents==News::Sources);
+        auto list=step(News::Next,edition_ui::sourceRows);
+        assert(list->offset && list->offset<=tidalSource && tidalSource<list->offset+edition_ui::sourceRows);
+        auto source=step(News::Citation,tidalSource);
+        assert(source->article && source->article->text=="tide");
+        assert(edition_ui::headingFor(*source).parent=="Sources");
+        auto returned=step(News::Back);
+        assert(!returned->article && returned->contents==News::Sources && returned->offset==list->offset);
+        assert(step(News::Back)->contents==News::None && opening.view()->brief()->title=="Harbor");
         std::filesystem::rename(root.parent_path()/"clusters-away",root);
     }
     Edition app(wire,server,"reader.invalid",owner);
@@ -498,6 +513,8 @@ int main(int argc, char** argv) {
             tap(Action::News,News::Citation,0);
             assert(app.view()->article && app.view()->article->id==item.sources[0]);
             tap(Action::News,News::Back);
+            assert(!app.view()->article && app.view()->contents==News::Sources);
+            tap(Action::News,News::Back);
             tap(Action::News,News::TopicBack);
         }
         assert(app.view()->topic==topic && app.view()->contents==News::Topic && !app.view()->article);
@@ -547,6 +564,8 @@ int main(int argc, char** argv) {
     tap(Action::News,News::Sources);
     tap(Action::News,News::Citation,0);
     assert(app.view()->article);
+    tap(Action::News,News::Back);
+    assert(!app.view()->article && app.view()->contents==News::Sources);
     tap(Action::News,News::Back);
     draw();
     assert(pixels==storyPixels);
@@ -600,7 +619,7 @@ int main(int argc, char** argv) {
     style(books::Op::Preset,1);
     style(books::Op::Read);
     tap(Action::News,News::Back);
-    assert(app.view()->front && app.view()->section==8 && !app.view()->article);
+    assert(app.view()->front && app.view()->section==8 && !app.view()->article && app.view()->contents==News::None);
     tap(Action::EditionMenu);
     tap(Action::News,News::Sources);
     tap(Action::News,News::Citation,0);

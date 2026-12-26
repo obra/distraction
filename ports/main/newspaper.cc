@@ -382,6 +382,11 @@ void Newspaper::read(Canvas screen,const Issue& issue,const books::Format& type,
     if (page+1<count || anchor.section+2<parts.size()) {
         if (bars.footer) screen.button({376,footer,176,82,"Next"},false);
     } else {
+        if (bars.footer && item && issue.contents==News::Sources) {
+            Hit sources{376,footer,176,82,"Sources"};
+            screen.button(sources,false);
+            links.push_back({sources,{News::Back}});
+        }
         forward=edition_ui::afterStory(issue,online);
         if (bars.footer && issue.topic && !issue.topic->next.empty() && forward.action==News::None &&
             (!item || issue.contents==News::Topic)) screen.button({376,footer,176,82,"More online"},false);

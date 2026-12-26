@@ -373,6 +373,16 @@ static void checkLongPaper() {
         issue.offset=source;
     }
     assert(source==27 && newspaper.previous.action==News::Previous);
+    auto listed=std::make_shared<Story>();
+    listed->id=issue.brief()->sources.back();
+    listed->title="Harbor report";
+    listed->text="All clear.";
+    issue.article=listed;
+    draw();
+    assert(newspaper.back.action==News::Back);
+    assert(std::any_of(newspaper.links.begin(),newspaper.links.end(),[](const auto& link) {
+        return link.first.contains({Key::Tap,470,725}) && link.second.action==News::Back;
+    }));
     issue.offset=0;
     issue.contents=News::None;
     issue.article=std::make_shared<Story>();
@@ -575,6 +585,8 @@ static void exercisePaper(uint16_t port,const std::string& root) {
     complete(2690);
     assert(desk.reading() && pixels!=cluster);
     press({Key::Back});
+    assert(!desk.reading() && pixels==credits);
+    press({Key::Back});
     assert(pixels==cluster);
     press({Key::Back});
     press({Key::Back});
@@ -720,12 +732,15 @@ static void exercisePaper(uint16_t port,const std::string& root) {
     preview("story-menu");
     tap({Key::Tap,52,635}); // Sources
     assert(!offline.reading());
+    auto sourceList=pixels;
     preview("story-sources");
     tap({Key::Tap,52,120}); // first listed citation
     assert(offline.reading() && pixels!=story);
     preview("source");
     tap({Key::Confirm});
     tap({Key::Tap,52,635}); // mark just this source
+    assert(!offline.reading() && pixels==sourceList);
+    tap({Key::Back});
     assert(pixels==story);
     tap({Key::Back});
     tap({Key::Back});
@@ -784,10 +799,13 @@ static void exercisePaper(uint16_t port,const std::string& root) {
     assert(offline.reading() && pixels==full);
     tap({Key::Tap,510,32});
     tap({Key::Tap,52,635});
+    auto clusterSources=pixels;
     tap({Key::Tap,95,120});
     assert(offline.reading() && pixels!=full);
-    tap({Key::Back});
-    assert(pixels==full);
+    tap({Key::Tap,58,29}); // Sources
+    assert(!offline.reading() && pixels==clusterSources);
+    tap({Key::Tap,58,29}); // Story
+    assert(offline.reading() && pixels==full);
     tap({Key::Down});
     auto nextStory=pixels;
     assert(offline.reading() && pixels!=full);

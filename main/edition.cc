@@ -358,9 +358,9 @@ bool Edition::readPaper(Issue& issue, NewsRequest request, bool online) {
         openTopic(issue,request,online);
     } else if (request.action == News::Citation || request.action == News::Single ||
                request.action == News::Full) {
+        // Opening a citation keeps its parent and list offset. Back closes
+        // the article before leaving Sources or moving the story anchor.
         readStory(issue,request,online);
-        // Returning from either kind of citation resumes the reading anchor.
-        if (issue.article && issue.contents==News::Sources) issue.contents = News::None;
     } else if (request.action==News::Back && issue.front && issue.article) {
         navigate(issue,request,0);
     } else return false;

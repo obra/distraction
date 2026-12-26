@@ -1037,7 +1037,7 @@ void editionPage(Panel& p, const Issue& issue, bool online, SectionIndex& index,
                 const auto& article = *issue.article;
                 if (!page && article.saved) p.type(Label(),20,readingFooter+49,"Saved",190);
                 if (more) nextPage();
-                else link(News::Back,issue.front ? "Back to story" : "Back to list",438,readingFooter,246);
+                else link(News::Back,sources ? "Sources" : issue.front ? "Back to story" : "Back to list",438,readingFooter,246);
             } else {
                 if (!page) {
                     if (lead && more) link(News::Topics,"Sections",0,readingFooter,220);
@@ -1096,7 +1096,7 @@ void editionPage(Panel& p, const Issue& issue, bool online, SectionIndex& index,
     }
     // Toggling back to the same story reuses its page and byte anchor.
     if (!issue.topic && !sources) layout = {};
-    origin = {};
+    if (!sources) origin = {};
     if (issue.front) {
         if (!issue.paper || issue.paper->sections.empty()) {
             p.type(Title(),36,436,"Front page",612,true);

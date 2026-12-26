@@ -104,8 +104,12 @@ struct Heading {
 };
 
 inline Heading headingFor(const Issue& issue) {
-    if (issue.article)
-        return {issue.contents==News::Topic ? "Story list" : "Back",issue.article->source,News::Back};
+    if (issue.article) {
+        auto parent=issue.contents==News::Topic ? "Story list" :
+                    issue.contents==News::Sources || issue.grouped() || issue.scope=="sources" ? "Sources" :
+                    issue.front ? "Story" : "Back";
+        return {parent,issue.article->source,News::Back};
+    }
     if (!issue.front) {
         if (issue.grouped() || issue.scope=="sources") return {"Back","Sources",News::Back};
         if (issue.scope=="feed") return {"Feeds",issue.name,News::Feeds};
