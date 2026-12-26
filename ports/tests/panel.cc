@@ -1,4 +1,5 @@
 #include "desk.h"
+#include "board_input.h"
 #include "packed_font.h"
 #include "esp_log.h"
 #include "esp_timer.h"
@@ -36,6 +37,7 @@ void Desk::panelCheck() {
         bookView={};
         books::Format type;
         type.smooth=gray;
+        bookType=type;
         book.catalog("",{},type);
         bookView=book.act({books::Op::Sample});
         if (!bookView.sheet) {
@@ -74,6 +76,36 @@ void Desk::panelCheck() {
         refresh(true);
         ESP_LOGI("Panel","reference=%u",turns);
         wait(30000);
+    }
+    // Repeat the same trip through two chapters. Compare eight individual
+    // drives with eight page keys already waiting at the end of a refresh.
+    // Timing begins at dispatch, excluding the simulated input interval.
+    if (turns==2*count && wait(100)) {
+        for (bool batch:{false,true}) {
+            book={};
+            bookView={};
+            bookType={};
+            bookType.size=4;
+            bookType.leading=bookType.margin=2;
+            book.catalog("",{},bookType);
+            bookView=book.act({books::Op::Sample});
+            if (!bookView.sheet) break;
+            draw();
+            refresh(true);
+            PageKeys keys;
+            for (unsigned t=0;t<480;t+=5) keys.sample(t%60<30 ? Key::Down : Key::None,t);
+            auto burst=keys.take();
+            if (burst.turns.count!=8) break;
+            auto started=esp_timer_get_time();
+            unsigned keysHandled=0;
+            while (keysHandled<8 && input(batch ? burst : Input{Key::Down}) && bookView.sheet) {
+                draw();
+                refresh(false);
+                keysHandled+=batch ? burst.turns.count : 1;
+            }
+            ESP_LOGI("Panel","burst=%d keys=%u section=%u page=%u total=%lld",int(batch),keysHandled,
+                     unsigned(bookView.section),unsigned(bookView.page),esp_timer_get_time()-started);
+        }
     }
     interval=savedInterval;
     bookType=savedType;
