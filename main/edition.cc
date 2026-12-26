@@ -237,6 +237,11 @@ void Edition::publish(const Issue& issue) {
 }
 
 static bool paperTurn(const Issue& issue, News action) {
+    if (issue.front && !issue.article) {
+        if (action==News::Sources && issue.contents==News::None && issue.brief() &&
+            !issue.brief()->credits.empty()) return true;
+        if (action==News::Back && issue.contents==News::Sources) return true;
+    }
     return (action == News::TopicBack && issue.topic) || action == News::Lead ||
            action == News::Paper || action == News::Topics || action == News::Stories ||
            action == News::Section || (issue.front && (action == News::Previous || action == News::Next)) ||
@@ -247,7 +252,15 @@ static bool paperTurn(const Issue& issue, News action) {
 // A panel tap can finish immediately while the worker is inside HTTP or FAT.
 static void turnPaper(Issue& issue, NewsRequest request) {
     auto action = request.action;
+    if (action==News::Sources || (action==News::Back && issue.contents==News::Sources)) {
+        issue.contents = action==News::Sources ? News::Sources : News::None;
+        issue.offset = 0;
+        issue.error.clear();
+        return;
+    }
     if (action == News::Previous || action == News::Next) {
+        // A story index identifies the passage. Only the display knows
+        // how many headlines and excerpts fit together on this page.
         issue.offset = request.row;
         return;
     }
@@ -255,7 +268,7 @@ static void turnPaper(Issue& issue, NewsRequest request) {
         issue.image.reset();
         if (action == News::TopicBack) {
             issue.contents = News::Topic;
-            issue.offset = issue.section / Issue::sectionRows * Issue::sectionRows;
+            issue.offset = issue.section;
         } else if (request.row < issue.topic->sections.size()) {
             issue.contents = News::None;
             issue.section = request.row;
@@ -271,7 +284,6 @@ static void turnPaper(Issue& issue, NewsRequest request) {
     if (action == News::Stories && issue.front && !issue.topic && issue.brief() && issue.brief()->kind == "story") {
         for (size_t i=0; i<issue.section; ++i)
             if (paper->sections[i].kind == "story") ++offset;
-        offset -= offset%Issue::storyRows;
     }
     auto index = action == News::Back ? issue.section : request.row;
     auto local = issue.local;
@@ -287,6 +299,8 @@ static void turnPaper(Issue& issue, NewsRequest request) {
 }
 
 void Edition::submit(NewsRequest request) {
+    if (wire.readOnly() && (request.action==News::Pair || request.action==News::Save ||
+                            request.action==News::ReadNext || request.action==News::Budget)) return;
     std::lock_guard lock(mutex);
     if (pending.action == News::None && !current->busy) {
         if (request.action==News::Citation && (current->article || !current->front || !current->brief() ||
@@ -298,10 +312,30 @@ void Edition::submit(NewsRequest request) {
             cardImage = request.row<items.size() && !items[request.row].imageVersion.empty();
         }
 #endif
-        if (!cardImage && current->paper && !current->storage && paperTurn(*current,request.action)) {
+        bool streamTurn=false;
+#if !FREEINK_DEVICE_X4
+        if (!current->front && !current->directory && !current->article &&
+            (request.action==News::Next || request.action==News::Previous)) {
+            streamTurn=request.row<current->rows().size() ||
+                       (request.action==News::Previous && request.row==NewsRequest::adjacentBatch &&
+                        current->previousBatch && !current->grouped() && !current->pages.empty());
+        }
+#endif
+        if (!current->storage && (streamTurn || (!cardImage && current->paper && paperTurn(*current,request.action)))) {
             auto next = std::make_shared<Issue>(*current);
-            if (request.action == News::Paper && latest) next->paper = latest;
-            turnPaper(*next,request);
+            if (streamTurn) {
+                if (request.row==NewsRequest::adjacentBatch) {
+                    next->stories=*next->previousBatch;
+                    next->previousBatch.reset();
+                    next->next=next->pages.back();
+                    next->pages.pop_back();
+                    next->showRow(next->stories.size());
+                } else next->offset=request.row;
+                next->error.clear();
+            } else {
+                if (request.action == News::Paper && latest) next->paper = latest;
+                turnPaper(*next,request);
+            }
             current = std::move(next);
 #if FREEINK_DEVICE_EEGO_A4
             if (job) job->shown = current;
@@ -345,6 +379,8 @@ bool Edition::readPaper(Issue& issue, NewsRequest request, bool online) {
         openTopic(issue,request,online);
     } else if (request.action == News::Citation || request.action == News::Single ||
                request.action == News::Full) {
+        // Opening a citation keeps its parent and list offset. Back closes
+        // the article before leaving Sources or moving the story anchor.
         readStory(issue,request,online);
     } else if (request.action==News::Back && issue.front && issue.article) {
         navigate(issue,request,0);
@@ -374,7 +410,14 @@ void Edition::work(bool online, int64_t now, bool foreground) {
         request = pending;
         pending = {};
     }
+    auto previous = wire.readOnly() ? snapshot() : nullptr;
     process(request,online,now,foreground);
+    // A read-only window may dismiss a slow download and keep its passage.
+    // A writable client cannot discard an acknowledgement this way.
+    if (previous && interrupted) {
+        std::lock_guard lock(mutex);
+        if (current->paired) current = std::move(previous);
+    }
 }
 
 void Edition::process(NewsRequest request, bool online, int64_t now, bool foreground) {
@@ -783,12 +826,12 @@ bool Edition::downloaded(Issue& issue) {
     issue.group = std::string::npos;
     issue.next.clear();
     issue.offset = 0;
-    size_t skip = issue.pages.size()*Issue::pageSize;
+    size_t skip = issue.pages.size()*Issue::streamBatch;
     for (auto p : rows) {
         auto group = groups.find(p->second.cluster);
         if (group != groups.end() && group->second.front() != p) continue;
         if (skip) { --skip; continue; }
-        if (issue.stories.size() == Issue::pageSize) {
+        if (issue.stories.size() == Issue::streamBatch) {
             issue.next = std::to_string(p->first);
             break;
         }
@@ -879,7 +922,7 @@ void Edition::readStory(Issue& issue, NewsRequest request, bool online) {
         issue.stories.clear();
         issue.local = bool(cache);
         issue.section = request.row;
-        issue.offset = issue.section / Issue::sectionRows * Issue::sectionRows;
+        issue.offset = issue.section;
         issue.contents = News::None;
         if (issue.brief()->kind!="article") return;
         // A missing body still has a headline and snippet to page past.
@@ -955,7 +998,7 @@ void Edition::openTopic(Issue& issue, NewsRequest request, bool online) {
         issue.pages = std::move(history);
         issue.section = issue.offset = 0;
         if (previous && !issue.topic->sections.empty())
-            issue.offset = (issue.topic->sections.size()-1)/Issue::sectionRows*Issue::sectionRows;
+            issue.offset = issue.topic->sections.size()-1;
     };
     if (ahead && history.empty() && ahead->topicIndex==index && ahead->paper==issue.paper)
         return select(ahead->topic);
@@ -987,7 +1030,7 @@ void Edition::openTopic(Issue& issue, NewsRequest request, bool online) {
         publish(issue);
         issue.busy = false;
         int status = 0;
-        auto data = wire.edition(server,path,{},status);
+        auto data = wire.edition(server,path,{},status,&interrupted);
 #endif
         if (status!=200 || !data) return failure(issue,status);
         auto encoded = cJSON_PrintUnformatted(data.get());
@@ -1025,7 +1068,7 @@ void Edition::fetchPaper(Issue& issue) {
 
 bool Edition::stream(Issue& issue) {
     if (issue.local) return downloaded(issue);
-    auto path = "/api/stream?sort=chrono&limit=" + std::to_string(Issue::pageSize) +
+    auto path = "/api/stream?sort=chrono&limit=" + std::to_string(Issue::streamBatch) +
                 "&scope=" + issue.scope + "&filter=" + (issue.all ? "all" : "unread");
     if (!issue.feed.empty()) path += "&id=" + issue.feed;
     if (!issue.pages.empty()) path += "&cursor=" + issue.pages.back();
@@ -1033,7 +1076,7 @@ bool Edition::stream(Issue& issue) {
     auto data = wire.edition(server, path, {}, status, &interrupted);
     auto items = get(data.get(), "items");
     auto cursor = field(data.get(), "next_cursor");
-    if (status != 200 || !cJSON_IsArray(items) || cJSON_GetArraySize(items) > int(Issue::pageSize) ||
+    if (status != 200 || !cJSON_IsArray(items) || cJSON_GetArraySize(items) > int(Issue::streamBatch) ||
         cursor.size() > 128 || cursor.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_")
         != std::string::npos || (cursor.empty() && cJSON_IsTrue(get(data.get(), "has_more")))) {
         failure(issue, status);
@@ -1117,6 +1160,15 @@ void Edition::open(Issue& issue, size_t row) {
     issue.selected = row;
 }
 
+// A chronological cursor is a position in a changing feed. Keep exactly
+// one previous set of headlines so reversing the turn restores those rows.
+static void advanceStream(Issue& issue) {
+#if !FREEINK_DEVICE_X4
+    issue.previousBatch=std::make_shared<const std::vector<Story>>(std::move(issue.stories));
+#endif
+    issue.pages.push_back(issue.next);
+}
+
 void Edition::change(Issue& issue, bool saveArticle) {
     if (!issue.article) return;
     const bool desired = !saveArticle || !issue.article->saved;
@@ -1160,7 +1212,7 @@ void Edition::change(Issue& issue, bool saveArticle) {
         auto& sources = issue.rows();
         for (size_t i = issue.selected + 1; i < sources.size(); ++i) {
             if (!issue.all && sources[i].read) continue;
-            issue.offset = i / Issue::pageSize * Issue::pageSize;
+            issue.showRow(i);
             return open(issue, i);
         }
     }
@@ -1169,18 +1221,18 @@ void Edition::change(Issue& issue, bool saveArticle) {
         [](const Story& story) { return story.read; });
     if (finished) issue.stories[row].read = true;
     issue.group = std::string::npos;
-    issue.offset = 0;
     issue.article.reset();
 
     // Edition cursors count matching rows. Keep working through this batch
     // and refill its original offset after any unread rows leave the stream.
     if (!issue.all && finished) issue.stories.erase(issue.stories.begin()+row);
     else ++row;
+    issue.showRow(row);
     if (row < issue.stories.size()) return open(issue, row);
     if (issue.next.empty()) return;
-    if (issue.stories.size() == Issue::pageSize) {
+    if (issue.stories.size() == Issue::streamBatch) {
         auto following = issue;
-        following.pages.push_back(issue.next);
+        advanceStream(following);
         if (!stream(following)) {
             if (!following.paired) issue = std::move(following);
             else issue.error = following.error;
@@ -1188,7 +1240,10 @@ void Edition::change(Issue& issue, bool saveArticle) {
         }
         issue = std::move(following);
         row = 0;
-    } else if (!stream(issue)) return;
+    } else {
+        if (!stream(issue)) return;
+        issue.showRow(row);
+    }
     if (row < issue.stories.size()) open(issue, row);
 }
 
@@ -1223,8 +1278,10 @@ void Edition::navigate(Issue& issue, NewsRequest request, int64_t now) {
             issue.offset = feedOffset < directory.size() ? feedOffset : 0;
             return;
         }
-        auto data = wire.edition(server, "/api/sidebar", {}, status, &interrupted);
-        auto feeds = get(data.get(), "feeds");
+        // The Mac only needs subscriptions and their unread counts. The web
+        // sidebar also computes unread clusters across the entire library.
+        auto data = wire.edition(server, wire.readOnly() ? "/api/feeds" : "/api/sidebar", {}, status, &interrupted);
+        auto feeds = wire.readOnly() ? data.get() : get(data.get(), "feeds");
         if (status != 200 || !cJSON_IsArray(feeds)) return failure(issue, status);
         issue = {};
         issue.directory = issue.paired = true;
@@ -1244,19 +1301,21 @@ void Edition::navigate(Issue& issue, NewsRequest request, int64_t now) {
     }
     if (action == News::Open && !issue.directory) return open(issue, request.row);
     if (action == News::Save || action == News::ReadNext) return change(issue, action == News::Save);
-    if (action == News::Back && issue.article) {
+    if (action == News::Back && (issue.article || issue.grouped())) {
+        bool source=issue.article && issue.grouped();
+        size_t anchor=issue.article ? issue.selected : issue.group;
         issue.article.reset();
         if (issue.front) {
             issue.local = bool(cache);
             issue.stories.clear();
-        } else if (issue.local && !issue.grouped()) downloaded(issue);
-        else if (issue.scope == "saved" && !issue.rows()[issue.selected].saved) stream(issue);
-        return;
-    }
-    if (action == News::Back && issue.grouped()) {
-        issue.group = std::string::npos;
-        issue.offset = 0;
-        if (issue.local) downloaded(issue);
+            return;
+        }
+        if (!source) {
+            issue.group=std::string::npos;
+            if (issue.local) downloaded(issue);
+            else if (issue.scope=="saved" && !issue.stories[anchor].saved) stream(issue);
+        }
+        issue.showRow(anchor);
         return;
     }
     Issue target = issue;
@@ -1268,12 +1327,13 @@ void Edition::navigate(Issue& issue, NewsRequest request, int64_t now) {
             issue.offset = forward ? issue.offset + step : issue.offset - step;
             return;
         }
-        if (forward && !target.all && target.stories.size() < Issue::pageSize) {
+        if (forward && !target.all && target.stories.size() < Issue::streamBatch) {
             // Newly pulled-in rows would be skipped by the old cursor.
-            stream(issue);
+            auto firstUnseen=issue.stories.size();
+            if (stream(issue)) issue.showRow(firstUnseen);
             return;
         }
-        if (forward) target.pages.push_back(target.next);
+        if (forward) advanceStream(target);
         else target.pages.pop_back();
     } else if (action == News::Open || action == News::NextFeed) {
         size_t index = action == News::Open ? request.row : issue.nextFeed;
@@ -1291,11 +1351,13 @@ void Edition::navigate(Issue& issue, NewsRequest request, int64_t now) {
         }
     } else if (action == News::All || action == News::Unread) {
         target.pages.clear();
+        target.previousBatch.reset();
         target.all = action == News::All;
     }
     target.paired = true;
     target.local = issue.local;
     if (stream(target) || !target.paired) {
+        if (action==News::Previous) target.showRow(target.stories.size());
         if (target.paired && action == News::NextFeed)
             feedOffset = issue.nextFeed / Issue::feedRows * Issue::feedRows;
         issue = std::move(target);

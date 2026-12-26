@@ -1,19 +1,16 @@
 #pragma once
-#include "edition.h"
+#include "edition_reader.h"
 #include "folio.h"
 
 namespace folio {
 struct Newspaper {
-    struct Brief {
-        size_t row;
-        std::vector<std::string> lines;
-    };
     std::weak_ptr<const evener::Paper> paper;
-    std::vector<std::vector<Brief>> sections;
+    evener::edition_ui::BriefPages sections;
+    evener::edition_ui::StoryPages storyPages;
     std::vector<std::pair<Hit,evener::NewsRequest>> links;
     evener::NewsRequest back, previous, forward;
     bool loading=false;
-    Hit cancel{398,0,154,66,"Cancel"};
+    evener::News opening=evener::News::None;
 
     books::Layout layout;
     books::Chapter chapter;
@@ -43,7 +40,9 @@ struct Newspaper {
 
     static bool visible(const evener::Issue& issue);
     void draw(Canvas screen, const evener::Issue& issue, const books::Format& type, bool online, bool immersive=false, Bars revealed={}, size_t forecastPages=0);
-    void sync(Canvas screen, const evener::Issue& issue);
+    void sync(Canvas screen, const evener::Issue& issue, bool readOnly);
+    void menu(Canvas screen, const evener::Issue& issue, bool online, bool readOnly);
+    void feeds(Canvas screen, const evener::Issue& issue);
     void briefs(Canvas screen, const evener::Issue& issue);
     void stories(Canvas screen, const evener::Issue& issue, bool online);
     void read(Canvas screen, const evener::Issue& issue, const books::Format& type, bool online, Bars bars);

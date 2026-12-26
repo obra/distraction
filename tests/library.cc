@@ -2,6 +2,7 @@
 #include "../trial/reading_check.h"
 #include "generated/body/font.h"
 std::string pocket::WifiSsidLabel(const std::string& raw) { return raw; }
+#include <algorithm>
 #include <cassert>
 #include <chrono>
 #include <filesystem>
@@ -10,6 +11,22 @@ std::string pocket::WifiSsidLabel(const std::string& raw) { return raw; }
 
 using namespace books;
 namespace fs = std::filesystem;
+
+static void enterBooks(evener::Screen& screen) {
+    evener::Profile profile;
+    for (auto& b : screen.controls()) if (b.action == evener::Action::Books) {
+        assert(screen.touch(b.x+b.width/2,b.y+b.height/2,profile) == evener::Action::Books);
+        return;
+    }
+    assert(false);
+}
+
+static void snapshot(const char* name,const std::vector<uint8_t>& pixels) {
+    std::ofstream file(std::string("build-host/")+name+".pbm",std::ios::binary);
+    file << "P4\n684 1216\n";
+    file.write(reinterpret_cast<const char*>(pixels.data()),pixels.size());
+    assert(file.good());
+}
 
 static void receiveControls(View shelf) {
     using namespace evener;
@@ -21,11 +38,7 @@ static void receiveControls(View shelf) {
     auto draw = [&](const char* preview) {
         state.books = std::make_shared<View>(shelf);
         screen.draw(font, pixels.data(), state);
-        if (preview) {
-            std::ofstream file(std::string("build-host/")+preview+".pbm",std::ios::binary);
-            file << "P4\n684 1216\n";
-            file.write(reinterpret_cast<const char*>(pixels.data()),pixels.size());
-        }
+        if (preview) snapshot(preview,pixels);
     };
     auto tap = [&](int x, int y, Action action, Op op) {
         Profile profile;
@@ -33,7 +46,7 @@ static void receiveControls(View shelf) {
         assert(screen.book().op == op);
     };
     draw(nullptr);
-    tap(270,550,Action::Books,Op::None);
+    enterBooks(screen);
     draw(nullptr);
     tap(510,1060,Action::None,Op::None);
     shelf.canReceive = true;
@@ -59,7 +72,7 @@ static void receiveControls(View shelf) {
     incoming->saved = 2;
     draw("taildrop-saved");
     assert(!state.holdAwake());
-    tap(340,1110,Action::Book,Op::Shelf);
+    tap(68,39,Action::Book,Op::Shelf);
 }
 
 static void panelTurns(const View& first, const View& next, const View& marked) {
@@ -72,7 +85,7 @@ static void panelTurns(const View& first, const View& next, const View& marked) 
     state.books = std::make_shared<View>(first);
     screen.draw(font,pixels.data(),state);
     Profile profile;
-    assert(screen.touch(270,550,profile) == Action::Books);
+    enterBooks(screen);
 
     auto check = [&](const View& view) {
         state.books = std::make_shared<View>(view);
@@ -87,6 +100,18 @@ static void panelTurns(const View& first, const View& next, const View& marked) 
         return changed;
     };
     assert(first.panel && next.panel && marked.panel);
+    // An opening illustration should leave a sample of the passage, so
+    // a reader can compare typefaces without first turning the page.
+    auto preview = first;
+    preview.mode = Mode::Type;
+    assert(check(preview));
+    snapshot("book-opening-type",pixels);
+    auto sample = pixels.begin()+121*Screen::stride;
+    auto end = sample+165*Screen::stride;
+    assert(std::any_of(sample,end,[](uint8_t byte) { return byte != 0; }));
+    auto text = first.sheet->ink.begin()+first.sheet->pictures.front().bottom*Screen::stride;
+    auto match = std::search(text,first.sheet->ink.end(),sample,end);
+    assert(match != first.sheet->ink.end() && (match-text)%Screen::stride==0);
     for (bool night : {false,true}) {
         screen.display.night = night;
         assert(check(first));
@@ -114,7 +139,28 @@ static void panelTurns(const View& first, const View& next, const View& marked) 
     }
 }
 
+static void savedMargins() {
+    for (size_t side=0; side<3; ++side) for (size_t vertical=0; vertical<3; ++vertical) {
+        auto f = adjusted({},{Op::Margin,side},false);
+        f = adjusted(f,{Op::VerticalMargin,vertical},false);
+        assert(f.margin==int(side) && f.verticalMargin==int(vertical));
+        assert(adjusted(f,{Op::VerticalMargin,3},false)==f);
+        Format restored;
+        assert(ReadingSettings(f).restore(restored) && restored==f);
+        Library reader, resumed;
+        reader.catalog("","",f,true);
+        assert(resumed.catalog("",reader.progress()).format==f);
+    }
+    Format invalid, restored;
+    invalid.verticalMargin = 3;
+    assert(!ReadingSettings(invalid).restore(restored));
+    Library reader, resumed;
+    reader.catalog("","",invalid);
+    assert(!resumed.catalog("",reader.progress()).error.empty());
+}
+
 int main() {
+    savedMargins();
     const auto root = fs::path("build-host/card");
     fs::create_directories(root/"Fiction");
     fs::copy_file("main/generated/railway.epub",root/"Fiction"/"Railway.EPUB", fs::copy_options::overwrite_existing);
@@ -156,6 +202,11 @@ int main() {
     auto last = reopened.catalog(root.string(), saved);
     assert(last.rows.at(0).recent);
     auto resumed = reopened.act({Op::Select,0});
+    reopened.immersive(true);
+    auto full = reopened.act({Op::Read});
+    assert(full.sheet && full.sheet->ink!=resumed.sheet->ink);
+    reopened.immersive(false);
+    resumed = reopened.act({Op::Read});
     assert(resumed.marked && resumed.page == page.page && resumed.sheet->ink == page.sheet->ink);
     reopened.prepare();
     auto earlier = reopened.act({Op::Previous});
@@ -184,10 +235,12 @@ int main() {
     reopened.act({Op::Size,4});
     reopened.act({Op::Paragraph,2});
     reopened.act({Op::Indent,0});
+    reopened.act({Op::VerticalMargin,2});
     reopened.act({Op::Weight,1});
     auto styled = reopened.act({Op::Hyphens,0});
     assert(styled.format.size == 4 && styled.format.paragraph == 2 && styled.format.indent == 0);
     assert(styled.format.heavier && !styled.format.hyphens && styled.marked);
+    assert(styled.format.verticalMargin==2);
     assert(reopened.act({Op::Size,5}).format == styled.format);
     assert(reopened.act({Op::Margin,3}).format == styled.format);
     Library truncated;
@@ -276,7 +329,7 @@ int main() {
             if (leaf.sheet && leaf.mode == Mode::Reading && leaf.section == 0 && leaf.page == 0) {
                 display.draw(font,pixels.data(),snapshot);
                 evener::Profile profile;
-                assert(display.touch(508,1182,profile) == evener::Action::CleanScreen);
+                assert(display.touch(342,1182,profile) == evener::Action::CleanScreen);
                 assert(display.booksVisible());
                 std::ofstream file("build-host/book.pbm",std::ios::binary);
                 file << "P4\n684 1216\n";

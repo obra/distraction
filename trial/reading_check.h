@@ -77,15 +77,16 @@ public:
                 button.news.row == 0) return hit(issue.rows().front().sources.empty() ? Article : Headline);
             if (phase == Article && issue.article && button.news.action == News::Back) return hit(List);
             if (phase == List && issue.grouped() && button.news.action == News::Back) return hit(List);
-            if (phase == List && !issue.grouped() && !issue.article && button.news.action == News::Feeds)
-                return hit(Directory);
+            if (phase == List && !issue.grouped() && !issue.article && button.action == Action::EditionMenu)
+                return hit(ChooseFeeds);
+            if (phase == ChooseFeeds && button.news.action == News::Feeds) return hit(Directory);
             if (phase == Directory && issue.directory && button.action == Action::Home) return hit(Done);
         }
         return false;
     }
 private:
     enum Phase { Start, Shelf, Plate, Detail, First, Reverse, Note, Return, Back, Menu, Settings, Faces, Sans, Resume, Navigate, Contents, LowWater, Exit,
-                 Receive, Saved, Finished, Edition, Headline, Article, List, Directory, Done } phase = Start;
+                 Receive, Saved, Finished, Edition, Headline, Article, List, ChooseFeeds, Directory, Done } phase = Start;
     unsigned rounds = 0;
     uint32_t last = 0;
 };

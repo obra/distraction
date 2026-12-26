@@ -1,9 +1,10 @@
 #pragma once
 
 #include "device_settings.h"
+#include "navigation.h"
 #include "network.h"
-#include "reader.h"
-#include "edition.h"
+#include "transcript.h"
+#include "edition_reader.h"
 #include "books/library.h"
 #include "plus_font.h"
 #include "markdown.h"
@@ -11,7 +12,7 @@
 #include <map>
 
 namespace evener {
-enum class Action { None, Home, Evener, Edition, EditionMenu, News, Books, Book, Typography, Settings, Brightness, Warmth, NightMode, RefreshEvery, Timeout, Feedback, Taildrop, Standby, CleanScreen, Hubs, RemoveHub,
+enum class Action { None, Home, Evener, SessionMenu, Edition, EditionMenu, News, Books, Book, Typography, Settings, ReadingControls, MacConnection, Brightness, Warmth, NightMode, Immersive, Reveal, RefreshEvery, Timeout, Feedback, Taildrop, Standby, CleanScreen, Hubs, RemoveHub,
                     Scan, Select, Back, Next, Previous, Key, Shift, Symbols, Erase, Join, Retry, Reader, Network, Sessions, PageBack, PageNext,
                     Approve, Chirp, Listen, Play, Compose, CloseDraft, Talk, Send, CancelAudio, UndoWord, DraftEarlier, DraftLater,
                     SelectWord, KeepDraft, ResumeDraft, RetryAudio, DropAudio, SwitchHub, ForgetHub, CrossPoint, RestartCrossPoint };
@@ -53,6 +54,8 @@ struct Snapshot {
     pocket::WifiConnectionView wifi;
     Status tailnet;
     int battery = -1;
+    bool readOnly = false;
+    bool immersive = false;
     bool storageError = false;
     bool taildrop = true;
     std::shared_ptr<const books::Transfer> incoming;
@@ -81,13 +84,14 @@ struct Snapshot {
 };
 
 struct SectionIndex {
-    struct Brief {
-        size_t index;
-        std::vector<Line> lines;
-        int height() const { return 84 + 37*int(lines.size()); }
-    };
     std::weak_ptr<const Paper> paper;
-    std::vector<std::vector<Brief>> pages;
+    edition_ui::BriefPages pages;
+    edition_ui::StoryPages stories;
+};
+
+struct ArticlePosition {
+    std::string key;
+    size_t offset = 0;
 };
 
 struct EditionLayout {
@@ -104,7 +108,9 @@ struct EditionLayout {
     // avoids allocating a string, marks and citations for each short line.
     std::string bodyMarks;
     size_t bodyStart = 0;
+    NewsRequest forward{};
     int imageHeight = 0;
+    bool immersive = false;
     std::vector<Position> positions;
     std::vector<size_t> starts;
     size_t anchor = 0, shown = 0;
@@ -132,6 +138,7 @@ public:
     struct Rotation { bool changed, reused; };
     Rotation rotateFrame(const uint8_t* pixels, uint8_t* native, const Snapshot& state) const;
     void draw(const plus_font::Font& font, uint8_t* pixels, const Snapshot& state);
+    void waiting(const plus_font::Font& font, uint8_t* pixels, const char* message, bool keepPassage);
     bool showsPassword() const { return page == Page::Password && !password.empty(); }
     bool showsLogin(const Snapshot& state) const {
         if (editionVisible()) return state.issue && !state.issue->url.empty();
@@ -141,14 +148,18 @@ public:
     }
     Action touch(int x, int y, Profile& request);
     Action scroll(int steps);
-    bool earlierPage() const { return paging && leaf > 0; }
-    bool laterPage() const { return paging && leaf+1 < leaves; }
+    bool earlierPage() const { return paging && transcript.page > 0; }
+    bool laterPage() const { return paging && transcript.page+1 < transcript.count; }
     size_t replacement() const { return selectedWord; }
     NewsRequest news() const { return newsRequest; }
     books::Request book() const { return bookRequest; }
     bool booksVisible() const { return page == Page::Books; }
     void openEdition() { hasHome = true; page = Page::Edition; }
+    void openHome() { editionMenu = false; page = Page::Home; }
     bool homeVisible() const { return page == Page::Home; }
+    bool controlsHidden() const { return fullPage && revealed.hidden(); }
+    bool sessionMenuVisible() const { return sessionMenu; }
+    bool editionMenuVisible() const { return editionMenu; }
     bool editionVisible() const { return page == Page::Edition; }
     Request command() const { return selected; }
     bool conversationVisible() const { return page == Page::Status && showingConversation; }
@@ -161,23 +172,27 @@ public:
 
 private:
     void compose(const plus_font::Font& font, uint8_t* pixels, const Snapshot& state);
+    bool sessionMenu = false;
     bool pageOptions = false, editingEdition = false, editionMenu = false;
     NewsRequest newsRequest;
     books::Request bookRequest;
-    bool hasHome = false;
+    bool hasHome = false, receiveFromHome = false;
+    bool fullPage = false;
+    nav::Bars revealed;
     EditionLayout article;
     SectionIndex sections;
-    size_t articlePage = 0, articlePages = 0, storyOffset = 0;
+    size_t articlePage = 0, articlePages = 0;
+    ArticlePosition sourceOrigin;
     Request selected;
     std::string bookmarkHub;
     std::shared_ptr<const Conversation> displayed;
     std::vector<Line> lines;
     std::map<std::string, size_t> bookmarks;
-    size_t leaf = 0, leaves = 0;
-    bool browsing = false, paging = false, history = false, showingConversation = false;
+    TranscriptPages transcript;
+    bool browsing = false, paging = false, showingConversation = false;
     size_t draftPage = 0, selectedWord = std::string::npos;
     std::weak_ptr<const DraftView> edited;
-    enum class Page { Home, Edition, Books, Status, Networks, Password, Network, Settings, Hubs, RemoveHub, CrossPoint };
+    enum class Page { Home, Edition, Books, Status, Networks, Password, Network, Settings, ReadingControls, MacConnection, Hubs, RemoveHub, CrossPoint };
     std::string removingHub;
     Page settingsReturn = Page::Status;
     Page networkReturn = Page::Status;

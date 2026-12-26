@@ -17,12 +17,10 @@ using namespace plus_font;
 constexpr int bottomInset = 90;
 constexpr int illustrationHeight = 200;
 constexpr int headingLeading = 50, spacing = 5;
-constexpr int margins[] = {14, 28, 42};
 #else
 constexpr int bottomInset = 76;
 constexpr int illustrationHeight = 255;
 constexpr int headingLeading = 62, spacing = 6;
-constexpr int margins[] = {26, 42, 64};
 #endif
 constexpr int headingGap = 14;
 
@@ -220,10 +218,10 @@ void Layout::compose(const Chapter& chapter, Format format, size_t section,
     pages.clear();
     style = format;
     Widths widths;
-    const int top = contentTop(fullPage);
+    const int top = contentTop(fullPage,style.verticalMargin);
     const int bottom = Sheet::height - (fullPage ? top : bottomInset);
     int y = top + firstInset;
-    const int em = style.pixels(), margin = margins[style.margin];
+    const int em = style.pixels(), margin = style.sideInset();
     const auto& body = bodyFace(style.font,em,true);
     const int bodyLeading = std::max<int>(body.metrics().line_height,em+spacing*(style.leading+1));
     const int gap = style.paragraph == 2 ? em/2 : style.paragraph*spacing;
@@ -392,9 +390,11 @@ std::shared_ptr<Sheet> Layout::render(Publication& book, const Chapter& chapter,
         auto& b = chapter.blocks[line.block];
         if (!b.media.empty()) continue;
         int x = line.x, spaces = 0;
+        // Tight leading can leave less than an em above the first baseline.
+        int top = fullPage ? std::max(line.y-em,contentTop(true,style.verticalMargin)) : line.y-em;
         if (b.style == Style::Quote)
-            for (int y = line.y-em; y <= line.y+7; ++y)
-                for (int j = 0; j < 3; ++j) dot(*sheet, margins[style.margin]+j, y);
+            for (int y = top; y <= line.y+7; ++y)
+                for (int j = 0; j < 3; ++j) dot(*sheet, style.sideInset()+j, y);
         for (size_t start = line.first; start < line.end;) {
             const auto& font = face(b, start, em);
             const char* text = b.text.data()+start;
@@ -431,7 +431,7 @@ std::shared_ptr<Sheet> Layout::render(Publication& book, const Chapter& chapter,
                     auto& links = sheet->links;
                     if (!links.empty() && links.back().target == link.target && links.back().bottom == line.y+12)
                         links.back().right = x;
-                    else links.push_back({left, line.y-em, x, line.y+12, link.target});
+                    else links.push_back({left, top, x, line.y+12, link.target});
                     break;
                 }
             }

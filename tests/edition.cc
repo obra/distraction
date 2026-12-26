@@ -43,11 +43,13 @@ int main(int argc, char** argv) {
     };
     tap(Action::Edition);
     auto act = [&](News action, size_t row = 0) {
+        if (action == News::Save || action == News::ReadNext) tap(Action::EditionMenu);
         if (action == News::Previous || action == News::Next) {
             draw();
             assert(screen.scroll(action == News::Next ? -1 : 1) == Action::News);
         } else tap(Action::News, action, row);
-        assert(screen.news().action == action && screen.news().row == row);
+        assert(screen.news().action == action);
+        if (action!=News::Previous && action!=News::Next) assert(screen.news().row==row);
         app.submit(screen.news());
         app.work(true, 0);
         auto view = app.view();
@@ -66,11 +68,42 @@ int main(int argc, char** argv) {
     app.work(true, 10000);
     assert(saved.valid());
     assert(app.view()->front && app.view()->paper);
+    tap(Action::EditionMenu);
     auto first = act(News::Inbox);
-    assert(first->stories.size() == Issue::pageSize && first->stories[0].sources.size() == 2);
+    draw();
+    size_t articles=0;
+    for (const auto& b:screen.controls()) {
+        if (b.action!=Action::News) continue;
+        if (b.news.action==News::Open) {
+            assert(b.news.row==articles++ && b.y+b.height<=edition_ui::footer);
+        } else assert(b.news.action==News::Unread || b.news.action==News::All || b.news.action==News::Next);
+    }
+    assert(articles>5 && articles<first->stories.size());
+    assert(first->stories.size()==Issue::streamBatch && first->stories[0].sources.size()==2);
     assert(first->next.size() && first->code.empty());
-    assert(act(News::Next)->stories.front().title != first->stories.front().title);
-    assert(act(News::Previous)->stories.front().title == first->stories.front().title);
+    // Cached turns must work before a network worker runs. Article Back
+    // and returning across a server cursor must both restore the same rows.
+    assert(screen.scroll(-1)==Action::News);
+    app.submit(screen.news());
+    assert(app.view()->offset==articles && app.view()->pages.empty());
+    draw();
+    auto later=pixels;
+    assert(act(News::Open,articles+1)->article);
+    act(News::Back);
+    draw();
+    assert(pixels==later);
+    auto followingBatch=act(News::Next);
+    assert(followingBatch->pages.size()==1 && !followingBatch->offset);
+    assert(followingBatch->stories.front().id!=first->stories.back().id);
+    // The server can publish newer headlines while the reader is on
+    // the next batch. Return to the rows we saw without another request.
+    draw();
+    assert(screen.scroll(1)==Action::News && screen.news().action==News::Previous);
+    app.submit(screen.news());
+    assert(app.view()->pages.empty());
+    draw();
+    assert(pixels==later);
+    assert(act(News::Previous)->offset==0);
     auto cluster = act(News::Open);
     assert(cluster->rows().size() == 2 && !cluster->article);
     auto article = act(News::Open);
@@ -87,20 +120,33 @@ int main(int argc, char** argv) {
     assert(next->article && next->article->id != article->article->id && !next->article->read);
     act(News::Back);
     act(News::Back);
+    tap(Action::EditionMenu);
     auto bookmarks = act(News::Saved);
     assert(bookmarks->stories.size() == 1 && bookmarks->stories.front().read);
     act(News::Open);
     assert(!act(News::Save)->article->saved);
     assert(act(News::Back)->stories.empty());
+    tap(Action::EditionMenu);
     auto feeds = act(News::Feeds);
-    assert(feeds->feeds.size() == 2);
+    assert(feeds->feeds.size() > Issue::feedRows);
+    auto secondPage = act(News::Next);
+    assert(secondPage->offset == Issue::feedRows);
+    auto emptyFeed = act(News::Open, secondPage->offset);
+    assert(emptyFeed->scope == "feed" && emptyFeed->stories.empty());
+    draw();
+    Profile profile;
+    assert(screen.touch(45, 35, profile) == Action::News && screen.news().action == News::Feeds);
+    app.submit(screen.news());
+    app.work(false, 0);
+    assert(app.view()->directory && app.view()->offset == secondPage->offset);
+    assert(act(News::Previous)->offset == 0);
     size_t index = feeds->feeds.front().name == "Field Notes" ? 0 : 1;
     auto notes = act(News::Open, index);
     assert(notes->name == "Field Notes" && notes->stories.front().source == "Field Notes");
     app.submit({News::Feeds});
     app.work(false, 0);
     auto cached = app.view();
-    assert(cached->directory && cached->feeds.size() == 2 && cached->error.empty());
+    assert(cached->directory && cached->feeds.size() == feeds->feeds.size() && cached->error.empty());
     assert(act(News::Open, index)->scope == "feed");
     assert(act(News::All)->stories.front().read);
     auto unread = act(News::Unread);
@@ -143,14 +189,35 @@ int main(int argc, char** argv) {
     for (size_t i = 2; i < unread->stories.size(); ++i)
         assert(act(News::ReadNext)->article->id == unread->stories[i].id);
     auto refill = act(News::ReadNext);
-    assert(refill->article && refill->stories.size() == 4 && !refill->article->read);
-    for (size_t i = 0; i < 4; ++i) act(News::ReadNext);
+    assert(refill->article && refill->stories.size()==10 && !refill->article->read);
+    for (size_t i=0;i<refill->stories.size();++i) act(News::ReadNext);
     assert(!app.view()->article && app.view()->stories.empty());
+    // At the end of All, Next should leave the last headline in view.
+    act(News::All);
+    size_t shown=0;
+    for (;;) {
+        draw();
+        for (const auto& button:screen.controls()) {
+            if (button.news.action!=News::Open) continue;
+            assert(app.view()->pages.size()*Issue::streamBatch+button.news.row==shown++);
+        }
+        if (screen.scroll(-1)!=Action::News) break;
+        act(News::Next);
+    }
+    assert(shown==29);
+    auto endOfFeed=pixels;
+    auto last=app.view()->rows().size()-1;
+    assert(act(News::Open,last)->article);
+    assert(!act(News::ReadNext)->article);
+    draw();
+    assert(pixels==endOfFeed);
+    act(News::Unread);
     auto following = act(News::NextFeed);
     assert(following->scope == "feed" && following->name == "The Dispatch");
     assert(following->stories.size() == 1 && !following->stories.front().read);
     auto directory = act(News::Feeds);
     assert(directory->feeds[index].unread == 0 && cached->feeds[index].unread > 0);
+    tap(Action::EditionMenu);
     act(News::Storage);
     auto refreshed = act(News::Refresh);
     for (auto& feed : refreshed->feeds)

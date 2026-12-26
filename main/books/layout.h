@@ -24,6 +24,15 @@ struct Format {
     std::string font{};
     int paragraph = 1, indent = 1;
     bool heavier = false, hyphens = true, smooth = false;
+    int verticalMargin = 0;
+    int sideInset() const {
+#if FREEINK_DEVICE_EEGO_A4
+        constexpr int margins[] = {14, 28, 42};
+#else
+        constexpr int margins[] = {26, 42, 64};
+#endif
+        return margins[margin];
+    }
     int pixels() const {
         return sizes[size];
     }
@@ -61,7 +70,15 @@ class Layout {
 public:
     // Transient viewport geometry stays independent of saved type preferences.
     bool fullPage = false;
-    static constexpr int contentTop(bool full) { return full ? 12 : 66; }
+    static constexpr int contentTop(bool full, int verticalMargin = 0) {
+        if (!full) return 66;
+#if FREEINK_DEVICE_EEGO_A4
+        constexpr int insets[] = {12,28,48};
+#else
+        constexpr int insets[] = {12,36,60};
+#endif
+        return insets[verticalMargin];
+    }
     std::vector<Page> pages;
     void compose(const Chapter& chapter, Format format, size_t section = 0,
                  Publication* book = nullptr, const std::string& root = {}, int firstInset = 0);

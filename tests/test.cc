@@ -1,10 +1,13 @@
 #include "screen.h"
+#include "edition_reader.h"
 #include "panel_pixels.h"
 #include "mono_frame.h"
 #include "voice.h"
 #include "typefaces.h"
 #include "volume_key.h"
 #include "generated/app_assets.h"
+#include "revealed_page.h"
+#include "evener_lists.h"
 #include "generated/body/font.h"
 #include <algorithm>
 #include <fstream>
@@ -178,6 +181,27 @@ static void setupOnThePanel() {
     plus_font::Font font;
     assert(font.Open(plus_font_data, plus_font_data_size));
     deviceSettings(font);
+    Paper sections;
+    for (int count : {12,50}) {
+        auto& brief=sections.sections.emplace_back();
+        brief.kind="topic";
+        brief.title="Coast";
+        for (int i=0;i<count;++i) brief.text+="An island crossing in a morning fog. ";
+    }
+    auto pages=edition_ui::paginate(sections);
+    assert(pages.size()>1 && pages[0].size()==2);
+    std::string text[2];
+    for (const auto& page:pages) {
+        int end=edition_ui::top;
+        for (const auto& part:page) {
+            assert((part.row==1)==(part.parts>1));
+            assert(part.part>=1 && part.part<=part.parts);
+            for (const auto& line:part.lines) text[part.row]+=line+" ";
+            end+=part.height();
+        }
+        assert(end<=edition_ui::footer);
+    }
+    for (int i=0;i<2;++i) assert(text[i]==sections.sections[i].text);
     EditionLayout layout;
     for (unsigned row=0;row<20;++row) layout.positions.emplace_back(row*60,20,0,0);
     layout.starts = {0,17};
@@ -226,6 +250,32 @@ static void setupOnThePanel() {
     shelf->total = shelf->rows.size();
     state.books = shelf;
     preview("home");
+    // Both readers present the same three apps above a persistent utility row.
+    auto atHome = [&](int x, int y) {
+        for (const auto& b : screen.controls())
+            if (x>=b.x && x<b.x+b.width && y>=b.y && y<b.y+b.height) return b.action;
+        return Action::None;
+    };
+    assert(atHome(80,250)==Action::Books);
+    assert(atHome(80,570)==Action::Edition);
+    assert(atHome(80,895)==Action::Evener);
+    assert(atHome(98,1152)==Action::Settings);
+    assert(atHome(510,1152)==Action::Book);
+    assert(atHome(160,33)==Action::None);
+    screen.waiting(font,pixels.data(),"Opening paper…",false);
+    assert(screen.controls().empty());
+    assert(nav::cancelAt(622,35) && !nav::cancelAt(300,40) && !nav::cancelAt(622,120));
+    assert(std::none_of(pixels.begin()+nav::bar*Screen::stride,pixels.end(),[](uint8_t b){return b;}));
+    state.readOnly=true;
+    draw();
+    assert(atHome(510,1152)==Action::None);
+    state.readOnly=false;
+    draw();
+    assert(screen.touch(510,1152,request)==Action::Book);
+    shelf->mode=books::Mode::Receive;
+    draw();
+    assert(screen.touch(52,34,request)==Action::Home);
+    shelf->mode=books::Mode::Shelf;
     assert(tap(Action::Books) == Action::Books);
     preview("shelf");
     assert(screen.touch(111,300,request) == Action::Book && screen.book().op == books::Op::Select);
@@ -250,12 +300,95 @@ static void setupOnThePanel() {
     screen.display.night = 0;
     shelf->mode = books::Mode::Reading;
     draw();
+    // The chapter counter can reset but the book progress line cannot.
+    auto widthRead = [&] {
+        draw();
+        int x=18;
+        while (x<666 && pixels[1152*Screen::stride+x/8] & (128>>(x%8))) ++x;
+        return x-18;
+    };
+    shelf->page=1;
+    int endOfFirst=widthRead();
+    shelf->section=1;
+    shelf->page=0;
+    assert(endOfFirst>0 && widthRead()>endOfFirst);
+    shelf->section=0;
+    draw();
     assert(screen.scroll(-1) == Action::Book && screen.book().op == books::Op::Next);
     assert(screen.scroll(1) == Action::None);
     assert(screen.touch(526,550,request) == Action::Book && screen.book().op == books::Op::Follow);
     assert(screen.touch(341,698,request) == Action::Book && screen.book().op == books::Op::Menu);
+    auto pageTap = [&](int x, int y, books::Op op) {
+        assert(screen.touch(x,y,request) == Action::Book && screen.book().op == op);
+    };
+    pageTap(55,32,books::Op::Shelf);
+    pageTap(465,32,books::Op::ToggleMark);
+    pageTap(539,32,books::Op::Type);
+    pageTap(638,32,books::Op::Menu);
+    assert(screen.touch(342,1182,request) == Action::CleanScreen);
+    assert(screen.touch(85,1182,request) == Action::None);
+    pageTap(590,1182,books::Op::Next);
+    state.immersive=true;
+    for (int y : {66,1152})
+        for (int row=y-7; row<y+11; ++row) image->ink[row*Screen::stride+24]=0xf0;
+    image->links.push_back({190,59,200,77,"crossing"});
+    image->links.push_back({190,1145,200,1163,"footer"});
+    draw();
+    assert(pixels==image->ink);
+    pageTap(644,36,books::Op::Next);
+    pageTap(456,1215,books::Op::Next);
+    assert(screen.touch(227,560,request)==Action::None);
+    assert(screen.touch(455,36,request)==Action::Reveal);
+    draw();
+    assert(pixels!=image->ink);
+    checkRevealedText(image->ink,pixels,66,1152);
+    assert(screen.touch(195,70,request)==Action::None);
+    assert(screen.touch(195,1147,request)==Action::None);
+    assert(screen.touch(322,560,request)==Action::Reveal);
+    draw();
+    pageTap(195,70,books::Op::Follow);
+    draw();
+    pageTap(195,1147,books::Op::Follow);
+    image->links.pop_back();
+    image->links.pop_back();
+    draw();
+    assert(pixels==image->ink);
+    image->links.push_back({26,18,92,46,"edge"});
+    draw();
+    pageTap(60,32,books::Op::Follow);
+    image->links.push_back({300,18,330,46,"middle"});
+    draw();
+    assert(screen.touch(315,32,request)==Action::Reveal);
+    draw();
+    pageTap(315,32,books::Op::Follow);
+    image->links.pop_back();
+    image->links.pop_back();
+    draw();
+    assert(screen.scroll(-1)==Action::Book && screen.book().op==books::Op::Next);
+    draw();
+    assert(screen.touch(322,560,request)==Action::Reveal);
+    draw();
+    pageTap(539,32,books::Op::Type);
+    state.immersive=false;
+    shelf->canReturn = true;
+    shelf->previous = true;
+    shelf->next = false;
+    shelf->page = 1;
+    shelf->error = "Image unavailable";
+    draw();
+    pageTap(55,32,books::Op::Return);
+    pageTap(539,32,books::Op::Type);
+    pageTap(85,1182,books::Op::Previous);
+    assert(screen.touch(590,1182,request) == Action::None);
     shelf->mode = books::Mode::Menu;
+    shelf->error.clear();
     preview("book-menu");
+    pageTap(100,470,books::Op::Type);
+    pageTap(100,570,books::Op::Contents);
+    pageTap(100,680,books::Op::ToggleMark);
+    pageTap(100,780,books::Op::Marks);
+    pageTap(100,880,books::Op::Return);
+    pageTap(100,980,books::Op::Shelf);
     shelf->mode = books::Mode::Type;
     preview("book-type");
     shelf->mode = books::Mode::Shelf;
@@ -308,6 +441,28 @@ static void setupOnThePanel() {
         break;
     }
     assert(screen.news().action == News::Open && screen.news().row == 2);
+    auto sampleRows=paper->stories;
+    for (int i=0;i<12;++i) headline("Dispatch "+std::to_string(i),"The Gazette");
+    paper->stories[1].title="The new ferry service between the islands is delayed again as the western harbor closes for repairs";
+    draw();
+    std::vector<Button> headlines;
+    for (const auto& b:screen.controls()) if (b.news.action==News::Open) headlines.push_back(b);
+    assert(headlines[1].height>headlines[0].height && headlines.size()>5);
+    int bottom=headlines.front().y;
+    for (size_t i=0;i<headlines.size();++i) {
+        auto& b=headlines[i];
+        assert(b.y==bottom && b.news.row==i);
+        bottom+=b.height;
+        assert(bottom<=edition_ui::footer);
+        assert(screen.touch(658,bottom-1,request)==Action::News &&
+               screen.news().action==News::Open && screen.news().row==i);
+    }
+    assert(screen.scroll(-1)==Action::News && screen.news().row==headlines.size());
+    paper->offset=headlines.size();
+    draw();
+    assert(screen.scroll(1)==Action::News && screen.news().action==News::Previous && !screen.news().row);
+    paper->offset=0;
+    paper->stories=sampleRows;
     paper->directory = true;
     paper->feeds = {{"1","The Dispatch","Design",11},{"2","Paper Trail","Design",4},
                     {"3","Latitude","Science",24},{"4","Field Notes","Travel",2}};
@@ -347,6 +502,31 @@ static void setupOnThePanel() {
         assert(dot(left+x,88)==(x==0 || x==12));
         assert(dot(left+x,89)==(x>0 && x<12));
     }
+    // Both the image and its reserved space follow the article margins.
+    // A temporary toolbar covers the image without repaginating the body.
+    state.immersive = true;
+    for (int vertical : {2,1,0}) {
+        screen.editionStyle.verticalMargin = vertical;
+        draw();
+        int top = books::Layout::contentTop(true,vertical);
+        assert(dot(left,top) && dot(left+1,top+1) && !dot(left,top-1));
+    }
+    auto fullArticle = pixels;
+    assert(screen.touch(332,522,request)==Action::Reveal);
+    preview("edition-immersive-controls");
+    assert(!dot(left,books::Layout::contentTop(true)));
+    checkRevealedText(fullArticle,pixels,80,1134);
+    assert(screen.touch(332,522,request)==Action::Reveal);
+    // A photo may have a narrow strip just below the toolbar. Unlike a
+    // partial line of text, that strip stays visible.
+    paper->image=std::make_shared<InkImage>(InkImage{8,78,std::vector<uint8_t>(78,0xff)});
+    draw();
+    assert(screen.touch(332,522,request)==Action::Reveal);
+    draw();
+    assert(dot(342,80) && dot(342,89));
+    assert(screen.touch(332,522,request)==Action::Reveal);
+    paper->image=photo;
+    state.immersive = false;
     screen.display.night = 1;
     draw();
     assert(dot(left-1,88) && dot(left+13,88));
@@ -364,15 +544,197 @@ static void setupOnThePanel() {
     photo->bits.clear();
     draw();
     assert(!dot(left,88));
-    paper->topic.reset();
+    // Credits are reachable without adding pages to a one-paragraph story.
     paper->image.reset();
+    paper->article.reset();
+    paper->contents = News::None;
+    auto issue = std::make_shared<Paper>();
+    issue->sections.emplace_back().title = "Coast";
+    paper->paper = issue;
+    auto& report = stream->sections.front();
+    report.kind = "story";
+    report.title = "The island ferry returns";
+    report.text = "The [harbor master](article:1) reopened the channel.";
+    for (size_t i=1; i<=27; ++i) {
+        report.credits.push_back({"Coast Review","Report "+std::to_string(i)});
+        report.sources.push_back(std::to_string(i));
+    }
+    stream->sections.resize(5,report);
+    state.immersive=true;
+    draw();
+    assert(screen.scroll(-1)==Action::News && screen.news().action==News::Full && screen.news().row==1);
+    state.immersive=false;
+    draw();
+    assert(screen.scroll(-1)==Action::News && screen.news().action==News::Full && screen.news().row==1);
+    assert(std::count_if(screen.controls().begin(),screen.controls().end(),[](const Button& b) {
+        return b.news.action==News::Citation;
+    })==1);
+    assert(tap(Action::EditionMenu)==Action::EditionMenu);
+    preview("edition-menu");
+    std::set<News> destinations;
+    for (const auto& b : screen.controls()) {
+        assert(b.y+b.height<=Screen::height);
+        if (b.action==Action::News) {
+            assert(screen.touch(b.x+20,b.y,request)==Action::News);
+            assert(screen.news().action==b.news.action);
+        }
+        destinations.insert(b.news.action);
+    }
+    for (auto action : {News::Paper,News::Topics,News::Stories,News::Inbox,News::Feeds,News::Saved,News::Storage,News::Sources})
+        assert(destinations.contains(action));
+    paper->contents = News::Sources;
+    size_t source = 0;
+    for (;;) {
+        draw();
+        for (const auto& b : screen.controls()) {
+            if (b.news.action!=News::Citation) continue;
+            assert(b.news.row==source++);
+            assert(b.y+b.height<=edition_ui::footer);
+        }
+        if (screen.scroll(-1)==Action::None) break;
+        assert(screen.news().action==News::Next && screen.news().row==source);
+        paper->offset = source;
+    }
+    assert(source==27);
+    assert(screen.scroll(1)==Action::News && screen.news().action==News::Previous);
+    paper->offset = 0;
+    paper->contents = News::Topic;
+    auto& longStory = stream->sections[2];
+    longStory.title = "A second life for the old pier after the last ferry has left the harbor";
+    longStory.text = "At dawn the names of a hundred sailors can be seen in the new timber. Each one was carved by a local boatbuilder.";
+    longStory.credits = {{"Coast Review",{}},{"Coast Review",{}},{std::string(80,'W'),{}},{"Field Notes",{}}};
+    auto credits = edition_ui::outlets(longStory,Sans(26,true));
+    assert(credits.starts_with("Coast Review") && credits.ends_with("+2") && credits.find('/')==credits.npos);
+    preview("edition-story-list");
+    std::vector<int> heights;
+    for (auto& b:screen.controls()) {
+        if (b.news.action!=News::Section) continue;
+        assert(b.y>=edition_ui::top && b.y+b.height<=edition_ui::footer);
+        assert(b.news.row==heights.size());
+        heights.push_back(b.height);
+    }
+    assert(heights.size()>=3 && heights[2]>heights[1]);
+    auto leadOnly=std::make_shared<Paper>();
+    leadOnly->sections.push_back(stream->sections.front());
+    for (int n=0;n<20;++n) leadOnly->sections[0].text+=" The fishing fleet will sail at dawn.";
+    paper->topic=leadOnly;
+    draw();
+    auto leadHeight=[&] {
+        for (const auto& button:screen.controls())
+            if (button.news.action==News::Section) return button.height;
+        return 0;
+    };
+    assert(leadHeight()>6*edition_ui::line);
+    auto compact=std::make_shared<Paper>();
+    compact->sections.resize(12,stream->sections.front());
+    paper->topic=compact;
+    draw();
+    assert(screen.scroll(-1)==Action::News && screen.news().action==News::Next);
+    auto second=screen.news().row;
+    assert(second>4);
+    paper->section=paper->offset=second+1;
+    draw();
+    assert(screen.scroll(1)==Action::News && screen.news().action==News::Previous && !screen.news().row);
+    assert(screen.touch(503,39,request)==Action::News);
+    assert(screen.news().action==News::Full && screen.news().row==second+1);
+    paper->section=paper->offset=0;
+    paper->topic=stream;
+    paper->article = article;
+    paper->contents = News::None;
+    state.readOnly = true;
+    auto readOnlyControls = [&] {
+        draw();
+        for (const auto& b : screen.controls())
+            assert(b.news.action!=News::ReadNext && b.news.action!=News::Save && b.news.action!=News::Sources);
+    };
+    readOnlyControls();
+    assert(tap(Action::EditionMenu)==Action::EditionMenu);
+    readOnlyControls();
+    assert(tap(Action::EditionMenu)==Action::EditionMenu);
+    state.immersive=true;
+    draw();
+    auto hidden=pixels;
+    for (int y : {0,540,1215}) {
+        assert(screen.touch(456,y,request)==Action::PageNext);
+        draw();
+        assert(pixels!=hidden);
+        assert(screen.touch(227,y,request)==Action::PageBack);
+        draw();
+        assert(pixels==hidden);
+    }
+    assert(screen.touch(228,540,request)==Action::Reveal);
+    draw();
+    assert(pixels!=hidden);
+    assert(screen.touch(332,522,request)==Action::Reveal);
+    draw();
+    assert(pixels==hidden);
+    assert(screen.scroll(-1)==Action::PageNext);
+    draw();
+    assert(screen.scroll(1)==Action::PageBack);
+    state.immersive=false;
+    state.readOnly = false;
+    auto pageArticle = [&] {
+        draw();
+        for (const auto& b : screen.controls())
+            assert(b.news.action != News::ReadNext && b.news.action != News::Save);
+        assert(screen.touch(340,1170,request)==Action::CleanScreen);
+        assert(screen.touch(530,530,request)==Action::PageNext);
+        draw();
+        assert(screen.touch(80,530,request)==Action::PageBack);
+        draw();
+        assert(screen.touch(350,530,request)==Action::EditionMenu);
+        assert(tap(Action::EditionMenu)==Action::EditionMenu);
+        draw();
+        assert(screen.touch(552,1170,request)==Action::PageNext);
+        draw();
+        assert(screen.scroll(1)==Action::PageBack);
+        assert(tap(Action::EditionMenu)==Action::EditionMenu);
+        draw();
+        for (auto action : {News::ReadNext,News::Save})
+            assert(std::any_of(screen.controls().begin(),screen.controls().end(),
+                [=](const Button& b){ return b.news.action==action; }));
+    };
+    pageArticle();
+    assert(tap(Action::EditionMenu)==Action::EditionMenu);
+    paper->topic.reset();
+    paper->paper.reset();
+    paper->article = article;
     paper->front = false;
     paper->contents = News::None;
+    pageArticle();
+    assert(tap(Action::EditionMenu)==Action::EditionMenu);
+    // A source remembers the originating report only. Selecting Paper
+    // directly from a citation must start at the top of the lead.
+    auto daily=std::make_shared<Paper>();
+    auto& lead=daily->sections.emplace_back();
+    lead.kind="lead";
+    lead.title="Morning edition";
+    lead.text=article->text+article->text;
+    daily->sections.push_back(lead);
+    daily->sections[1].kind="story";
+    paper->paper=daily;
+    paper->front=true;
+    paper->section=1;
+    paper->article.reset();
     draw();
-    assert(screen.scroll(-1) == Action::PageNext);
+    assert(screen.scroll(-1)==Action::PageNext);
     draw();
-    assert(screen.scroll(1) == Action::PageBack);
-    assert(tap(Action::EditionMenu) == Action::EditionMenu);
+    auto beforeSource=pixels;
+    paper->article=article;
+    draw();
+    paper->article.reset();
+    draw();
+    assert(pixels==beforeSource);
+    assert(screen.touch(92,1170,request)==Action::PageBack);
+    assert(screen.scroll(-1)==Action::PageNext);
+    draw();
+    paper->article=article;
+    draw();
+    paper->article.reset();
+    paper->section=0;
+    draw();
+    assert(screen.scroll(1)!=Action::PageBack);
+    assert(tap(Action::EditionMenu)==Action::EditionMenu);
     assert(tap(Action::Home) == Action::Home);
     state = {};
     screen = {};
@@ -547,8 +909,60 @@ static void setupOnThePanel() {
                          {"local:a","Reader battery life","Metalio","running","Measuring power during a page turn."},
                          {"local:b","Review the migration plan","Evener","idle","Write outside the workspace", "Approval"},
                          {"local:c","Restore the session list","Evener","running","Checking the recovered sessions."}};
+    reading->sessions[1].group = Operation::Attention;
+    reading->sessions[3].group = reading->sessions[5].group = Operation::Working;
+    reading->sessions[4].group = Operation::Attention;
     preview("sessions");
     auto loaded = pixels;
+    state.readOnly = true;
+    state.issue = paper;
+    assert(tap(Action::Evener) == Action::Evener);
+    preview("sessions-read-only");
+    for (const auto& button : screen.controls()) assert(button.op != Operation::NewSession);
+    choose(Operation::Projects);
+    auto liveSessions = *reading;
+    for (auto section : {Operation::Live, Operation::Projects}) {
+        *reading = sampleList(section);
+        preview(section==Operation::Live ? "live-rows" : "project-rows");
+        auto op = section==Operation::Live ? Operation::Open : Operation::Project;
+        std::vector<Button> rows;
+        for (const auto& b : screen.controls()) if (b.op==op) rows.push_back(b);
+        assert(rows.size()>6 && rows.size()<12);
+        assert(rows[1].height>rows[0].height);
+        if (op==Operation::Open) assert(rows[2].height<rows[0].height);
+        assert(screen.scroll(-1)==Action::Reader && screen.command().op==Operation::Next);
+        assert(screen.command().ref==std::to_string(rows.size()));
+        for (const auto& row : rows) {
+            draw();
+            assert(screen.touch(row.x+row.width/2,row.y+row.height-1,request)==Action::Reader);
+            assert(screen.command().op==op && screen.command().ref==row.value);
+        }
+    }
+    *reading = liveSessions;
+    reading->section = Operation::Projects;
+    reading->sessions.clear();
+    reading->more = false;
+    reading->projects = {{"one", "Evener", {{"local","/Books/Evener"}}, 6},
+                         {"two", "Evener", {{"local","/Archive/Evener"}}, 6}};
+    reading->projects[0].working = 3;
+    reading->projects[0].attention = 1;
+    preview("projects-read-only");
+    for (const auto& button : screen.controls()) assert(button.op != Operation::NewSession);
+    choose(Operation::Project);
+    assert(screen.command().ref == "one");
+    *reading = liveSessions;
+    draw();
+    reading->offset = 6;
+    reading->problem = "Could not refresh.";
+    choose(Operation::Previous);
+    choose(Operation::Refresh);
+    choose(Operation::Next);
+    assert(tap(Action::Home) == Action::Home);
+    screen = {};
+    state.issue.reset();
+    reading->offset = 0;
+    reading->problem.clear();
+    state.readOnly = false;
     auto connected = state.tailnet;
     state.tailnet = {Stage::Connecting, {}};
     draw();
@@ -624,9 +1038,29 @@ static void setupOnThePanel() {
     auto liveList = *reading;
     reading->section = Operation::Projects;
     reading->sessions.clear();
-    reading->projects = {{"one", "Evener", {{"local","/one"}}, 6}};
+    reading->projects = {{"one", "Evener", {{"local","/Books/Evener"}}, 6},
+                         {"two", "Evener", {{"local","/Archive/Evener"}}, 6}};
     reading->more = false;
+    draw();
+    auto inactive = pixels;
+    reading->projects[0].working = 3;
+    reading->projects[0].attention = 1;
     preview("projects");
+    assert(pixels!=inactive);
+    auto beforeMove = pixels;
+    reading->projects[1].targets[0].cwd = "/Library/Evener";
+    draw();
+    assert(pixels != beforeMove);
+    beforeMove = pixels;
+    reading->projects[1].targets[0].source = "studio";
+    draw();
+    assert(pixels != beforeMove);
+    reading->projects[1].targets[0].cwd = "/Library/evener";
+    draw();
+    beforeMove = pixels;
+    reading->projects[1].targets[0].cwd = "/Archive/evener";
+    draw();
+    assert(pixels != beforeMove);
     choose(Operation::Project);
     assert(screen.command().ref == "one");
     reading->section = Operation::Current;
@@ -634,6 +1068,13 @@ static void setupOnThePanel() {
     reading->projects.clear();
     reading->sessions = liveList.sessions;
     preview("project");
+    reading->project.targets.push_back({"studio","/Archive/Evener"});
+    reading->sessions[0].host = "local";
+    draw();
+    auto localProject = pixels;
+    reading->sessions[0].host = "studio";
+    draw();
+    assert(pixels != localProject);
     choose(Operation::Recent);
     choose(Operation::Archived);
     choose(Operation::NewSession);
@@ -718,7 +1159,37 @@ Then compare the stored profile on a cold boot.)"}};
     reading->conversation = conversation;
     preview("conversation");
     auto latest = pixels;
+    assert(screen.touch(632,30,request)==Action::SessionMenu);
+    draw();
+    assert(!screen.conversationVisible() && screen.scroll(1)==Action::None);
+    assert(screen.touch(619,38,request)==Action::SessionMenu);
+    draw();
+    assert(pixels==latest && screen.conversationVisible());
+    assert(screen.touch(300,560,request)==Action::SessionMenu);
+    assert(tap(Action::SessionMenu)==Action::SessionMenu);
+    draw();
+    assert(screen.touch(76,526,request)==Action::PageBack);
+    draw();
+    assert(screen.touch(572,530,request)==Action::PageNext);
+    draw();
+    assert(pixels==latest);
+    assert(screen.touch(90,1160,request)==Action::PageBack);
+    draw();
+    assert(screen.touch(590,1160,request)==Action::PageNext);
+    state.readOnly = true;
+    state.desktop = &desktop;
+    choose(Operation::Refresh);
+    for (const auto& button : screen.controls()) {
+        assert(button.action != Action::Compose && button.action != Action::Talk);
+        assert(button.action != Action::Send && button.action != Action::ResumeDraft);
+    }
+    assert(screen.touch(90,1160,request)==Action::PageBack);
+    draw();
+    assert(screen.touch(590,1160,request)==Action::PageNext);
+    state.desktop = nullptr;
+    state.readOnly = false;
     assert(screen.conversationVisible());
+    tap(Action::SessionMenu);
     tap(Action::Settings);
     tap(Action::Hubs);
     draw();
@@ -871,8 +1342,10 @@ Then compare the stored profile on a cold boot.)"}};
     assert(tap(Action::CloseDraft) == Action::CloseDraft);
     state.review.reset();
     draw();
+    assert(std::any_of(screen.controls().begin(), screen.controls().end(),
+                       [](const Button& button){ return button.action == Action::PageBack; }));
     for (const auto& button : screen.controls()) {
-        assert(button.action != Action::PageBack && button.action != Action::PageNext);
+        assert(button.action != Action::PageNext);
         assert(button.op != Operation::Older && button.op != Operation::Newer);
     }
     plus_hal_detail::VolumeKeyState keys;

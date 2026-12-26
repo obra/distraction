@@ -179,10 +179,10 @@ weight and paper brightness. Check for a visible second change while reading.
 | To do this | Use this control |
 |---|---|
 | Turn one page in Books or Edition | Swipe left to advance or right to go back. Start in the text area away from the light controls and lift your finger. The side keys also work. |
-| Turn pages in immersive mode | Swipe or use the side keys. A tap reveals the controls. |
-| Clean a ghosted page | Tap the page count at the top right in Books or the progress indicator at the bottom center in an Edition story. In immersive mode, tap once to reveal it first. With anti-aliasing on, the screen flashes white and repaints the same passage. |
+| Turn pages in immersive mode | Tap the left or right third, swipe or use the side keys. Tap the middle third to show the controls. |
+| Clean a ghosted page | Tap the page count or progress indicator at bottom center in Books or an Edition story. In immersive mode, tap the middle third to reveal it first. With anti-aliasing on, the screen flashes white and repaints the same passage. |
 | Page through the library, contents, bookmarks or fonts | Use the side keys for a page at a time. Tap a row to open it. |
-| Find a book sent over Taildrop | Wait for **saved** on **Receive files**, tap **Done**, then open **Books**. The three newest unopened EPUBs appear above Continue on the root shelf until opened or restarted. Files remain on the card. |
+| Find a book sent over Taildrop | Wait for **saved** on **Receive files**, tap **‹ Home**, then open **Books**. The three newest unopened EPUBs appear above Continue on the root shelf until opened or restarted. Files remain on the card. |
 
 Horizontal swipes leave links and pictures alone. To follow a link or enlarge an illustration, tap it. If a gray page repeatedly shows old lettering, use **Aa → Type** to turn off **Anti-aliasing** in that app. **Darker fonts** works independently.
 
@@ -190,7 +190,7 @@ Horizontal swipes leave links and pictures alone. To follow a link or enlarge an
 
 - On the **A4**, open **Settings** at the foot of Home. Tap either light track or use the minus and plus buttons. On lit models, swipe vertically within 44 pixels of the right edge to change brightness or the left edge to change warmth. Up increases the value. **Reading controls** lets you reassign each edge or turn it off, request a full clear and set the interval in changed frames. Identical frames do not advance the counter.
 - **Fast paging on A4** works while reading a book or an Edition story. Press the side keys again during a refresh. The reader follows up to 32 queued presses in order, including reversals, and draws the destination once. Books can cross chapters. Edition stops at the story boundary. A held key counts once. Release both keys after pressing them together. Taps and menu actions stay out of the queue.
-- **Immersive reading** gives Books and Edition the full page with 12-pixel top and bottom margins. Controls temporarily cover the page. If you tap a link or image near an edge, that edge stays clear so you can tap it again. The page keys still work. The first tap anywhere reveals controls without activating a link. Tap the center away from a link or picture to hide them again. Page turns hide them too. Text stays in place.
+- **Settings → Reading controls → Immersive reading** gives Books and Edition the full page. Open **Aa → Page** to adjust **Left/right** and **Top/bottom** independently. Slim, Normal and Wide give 12, 28 and 48 pixels at each vertical edge on A4. The side margin stays in effect in standard mode. Tap the middle third to show the controls without moving the text. Tap the middle away from a link or picture to hide them again. The outer thirds turn pages all the way to the corners. A link or illustration in those zones opens directly. In the middle, tap once to show the controls and again to open the link or illustration.
 - **Aa** previews the current passage. Books and Edition remember separate type and page choices. The 238 PPI A4 uses native 21, 24, 28, 34 and 39 px faces. Books defaults to 28 px and Edition to 24 px. On A4, **Aa → Type** offers independent **Darker fonts** and **Anti-aliasing** switches. Anti-aliasing is off by default. It uses the panel's native middle tone for glyph edges. Normal builds use the committed packs under `fonts/a4`. To rebuild them with the [font prerequisites](../books.md), run `python3 tools/typefaces.py --a4 /path/to/node_modules/@fontsource-variable`.
 - **Books on A4** uses the Plus EPUB engine with illustrations, links, contents, bookmarks and publisher or card fonts. Put DRM-free EPUBs on the card. The sample also works without a card.
 - On the **X4**, use Up and Down to move through a list, Left and Right to jump by six rows, OK to select and Back to return. In a book or conversation, use the side keys to turn pages. OK opens the menu. Choose **Reading style** to change the page or **Reply** to start typing.
@@ -243,6 +243,35 @@ done
 ```
 
 To include Edition, export `EDITION_NODE` as the Edition machine's Tailscale node name first. Configuration resolves the address and Serve name through the local Tailscale CLI. An empty value leaves Edition unconfigured.
+
+## Try the A4 and Plus on a Mac
+
+Run `make a4-simulator` with SDL2 and the host dependencies below installed. The window uses the A4’s 552 × 768 layout, firmware menus, gesture recognizer, text renderer and gray edge mask. Choose **Books → The Tidal Railway** or open **Edition** for a sample paper with sections, linked sources and saved articles. The simulated card and settings last for one run.
+
+Click to tap. Drag sideways for a page swipe or vertically along an edge for a light gesture. Use Up and Down for the page keys, Return for Select and Escape or right-click for Back. Close the window to finish. In the offline simulator, Sleep and a confirmed restart also close the window.
+
+The default window stays offline. Run `make a4-simulator-check` to test the sample paper and book without any account access. Both simulator modes draw complete frames without emulating panel timing or ghosting. The offline window includes simulated Wi-Fi, Taildrop, frontlight and restart controls.
+
+### Browse real data in a read-only window
+
+Start Tailscale and the local Evener Hub on the Mac. Replace `my-edition` with the Tailscale machine name of your Edition server. Choose either command, or run each in its own terminal to see both windows side by side.
+
+```sh
+make a4-simulator-live EDITION_NODE=my-edition
+make plus-simulator-live EDITION_NODE=my-edition
+```
+
+On first use, approve **Distraction Mac Simulator** in your browser. The launcher remembers this separate Edition login in Mac Keychain under the server’s Tailscale DNS name. It uses the existing Mac login for the local Hub. The Hub connection stays on loopback and Edition goes directly to the chosen peer on port 8080. Neither service needs a login from a physical reader.
+
+Look for **Live · Read-only** in the title bar. Open **Edition** to read the paper or **Evener** to browse projects, sessions and conversations. The simulator hides editing controls and only allows browsing requests on its network connections. This restriction belongs to the simulator. The underlying service logins retain their normal permissions. Edition loads on demand. Card sync and file transfers require a reader. Use Escape or right-click to go back. Use the arrow keys for page turns. The Plus also accepts Page Up, Page Down and the scroll wheel. Closing a window discards its local preferences.
+
+The upper-left arrow names the parent. Open the menu from the upper right or tap the center of a normal reading page. Page back and forward at the bottom corners. In Evener, **Latest** sits between them. During a slow request, use **Cancel** at the upper right or press Escape. The live windows omit commands that would operate the hardware, including sleep, restart, file transfers and clearing the display.
+
+**Feeds** in a live window lists subscriptions from Edition’s feed directory. It skips the web sidebar’s additional social links. Opening a post leaves its read state unchanged. Back returns to the same feed page. **‹ Feeds** returns to that feed’s place in the directory.
+
+In Evener, the readers fit whole sessions and projects to each screen. Longer titles get up to three lines. Each row keeps its message preview or project summary when available. The side keys and footer move through the loaded records before fetching another batch. Edition fits as many whole rows as each page can hold, based on the headlines, excerpts and sources. The screens share Home, session lists, transcript paging, section rows, source navigation, book navigation, reading settings and light controls. Network setup, audio, hardware input and panel refresh use the device adapters.
+
+With a populated paper and Hub, run `make a4-simulator-live-check plus-simulator-live-check EDITION_NODE=my-edition` to exercise Reading controls, page through the loaded sessions and projects, open a conversation, the paper, a full story and Inbox on both layouts, page through a section when it spans multiple screens, check every Inbox row in the first batch in both directions, open an article and return to the same screen, switch a subscription between All and Unread, and return to the directory without showing a window. The checks report counts and keep the contents private.
 
 ## Test on a Mac
 

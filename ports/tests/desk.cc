@@ -1,6 +1,11 @@
 #include "desk.h"
 #include "board_input.h"
 #include "archive.h"
+#include "../../tests/revealed_page.h"
+#if FREEINK_DEVICE_EEGO_A4
+#include "../../tests/evener_lists.h"
+#include "sessions.h"
+#endif
 #include <cassert>
 #include <fstream>
 #include <functional>
@@ -49,7 +54,12 @@ void pocketboard::pagePixels(const uint8_t* base,const uint8_t* mask,int first,i
     }
 }
 #endif
-void pocketboard::clear() { std::fill(pixels.begin(),pixels.end(),0); }
+void pocketboard::clear() {
+    std::fill(pixels.begin(),pixels.end(),0);
+#if FREEINK_DEVICE_EEGO_A4
+    overlay.clear();
+#endif
+}
 static int brightness, warmth;
 void pocketboard::light(int value,int temperature) { brightness=value; warmth=temperature; }
 static bool expectSleep=false;
@@ -72,7 +82,12 @@ std::string pocket::WifiSsidLabel(const std::string& raw) { return raw; }
 bool pocketlink::join(const std::string& ssid,const std::string&) { chosenNetwork=ssid; return true; }
 static bool connected=false;
 bool pocketlink::online() { return connected; }
-evener::Status pocketlink::status() { return {}; }
+evener::Status pocketlink::status() {
+#ifdef A4_SIMULATOR
+    if (connected) return {evener::Stage::Online,{}};
+#endif
+    return {};
+}
 std::string folio::load(const char* name) {
     auto it=records.find(name);
     return it==records.end() ? std::string{} : it->second;
@@ -88,6 +103,9 @@ books::Arrivals folio::takeArrivals() {
 #endif
 static bool listening=false;
 bool folio::receive(bool enable) {
+#ifdef A4_SIMULATOR
+    if (connected) return false;
+#endif
     if (enable && connected) assert(!listening);
     listening=enable && connected;
     return true;
@@ -152,7 +170,22 @@ static void exerciseHub(uint16_t port) {
     std::cout<<pairing.view()->comparison<<std::endl;
     std::this_thread::sleep_for(std::chrono::milliseconds(1400));
     pairing.work(true,1600);
-    assert(pairing.view()->paired && pairing.view()->sessions.size()==1);
+    assert(pairing.view()->paired);
+    auto first=pairing.view()->sessions;
+    assert(first.front().host=="local");
+#if FREEINK_DEVICE_X4
+    assert(first.size()==6 && pairing.view()->more);
+    pairing.submit({Operation::Next});
+    pairing.work(true,1700);
+    auto second=pairing.view();
+    assert(!second->more && second->sessions.size()+first.size()==8);
+    for (auto& row:first) for (auto& other:second->sessions) assert(row.ref!=other.ref);
+    pairing.submit({Operation::Previous});
+    pairing.work(true,1750);
+    assert(pairing.view()->sessions==first);
+#else
+    assert(first.size()==8 && !pairing.view()->more);
+#endif
     auto ref=pairing.view()->sessions[0].ref;
     checkHistory(pairing,ref);
     width=FREEINK_DEVICE_X4 ? 480 : 552;
@@ -170,11 +203,44 @@ static void exerciseHub(uint16_t port) {
 #if FREEINK_DEVICE_EEGO_A4
     snapshot("a4-sessions");
     auto sessions=pixels;
-    press({Key::Tap,262,39}); // Projects is always visible above the results.
+    press({Key::Tap,346,39}); // Projects is always visible above the results.
     assert(!desk.reading() && pixels!=sessions);
-    press({Key::Tap,75,38}); // Live
+    press({Key::Tap,202,38}); // Live
     assert(!desk.reading() && pixels==sessions);
     press({Key::Tap,76,170}); // First actual session, never New.
+    assert(desk.reading() && !desk.input({Key::Down}));
+    auto latestPage=pixels;
+    snapshot("a4-conversation");
+    press({Key::Tap,510,32});
+    assert(!desk.reading());
+    press({Key::Tap,453,36});
+    assert(desk.reading() && pixels==latestPage);
+    press({Key::Tap,272,374});
+    press({Key::Back});
+    assert(desk.reading() && pixels==latestPage);
+    press({Key::Up});
+    assert(pixels!=latestPage);
+    auto previous=pixels;
+    connected=false;
+    press({Key::Tap,276,723}); // Latest
+    assert(std::equal(pixels.begin()+100*69,pixels.begin()+620*69,previous.begin()+100*69));
+    connected=true;
+    press({Key::Tap,276,723});
+    assert(pixels==latestPage);
+    press({Key::Tap,60,36}); // Sessions
+    assert(!desk.reading() && pixels==sessions);
+    connected=false;
+    press({Key::Down});
+    assert(!desk.reading() && pixels!=sessions);
+    auto last=pixels;
+    press({Key::Up});
+    assert(pixels==sessions);
+    press({Key::Tap,484,724});
+    assert(pixels==last);
+    press({Key::Tap,74,724});
+    assert(pixels==sessions);
+    connected=true;
+    press({Key::Tap,76,170});
 #else
     selectRow(press,1);
 #endif
@@ -187,7 +253,7 @@ static void exerciseHub(uint16_t port) {
         press({Key::Left});
         press({Key::Confirm});
     } else {
-        press({Key::Tap,width/2,height-40});
+        press({Key::Tap,421,34});
         for (int i=0;i<165;++i) press({Key::Tap,32,height-390});
         press({Key::Tap,width-52,height-52});
     }
@@ -249,6 +315,65 @@ static void checkLongPaper() {
     issue.paired=issue.front=true;
     issue.contents=News::Topics;
     Newspaper newspaper;
+    Issue directory;
+    directory.paired=directory.directory=true;
+    for (int i=0;i<20;++i)
+        directory.feeds.push_back({std::to_string(i),"Harbor report "+std::to_string(i),"Coast",i});
+    for (size_t first=0;first<directory.feeds.size();first+=Issue::feedRows) {
+        directory.offset=first;
+        clear();
+        newspaper.feeds({552,768},directory);
+        size_t expected=first;
+        for (const auto& [hit,request]:newspaper.links) {
+            assert(request.action==News::Open && request.row==expected++);
+            assert(hit.y>=66 && hit.y+hit.h<=686);
+        }
+        assert(expected==std::min(first+Issue::feedRows,directory.feeds.size()));
+        assert((newspaper.previous.action==News::Previous)==(first>0));
+        assert((newspaper.forward.action==News::Next)==(expected<directory.feeds.size()));
+    }
+    Issue inbox;
+    inbox.paired=true;
+    inbox.stories.resize(18);
+    for (auto& story:inbox.stories) story.title="Today at sea";
+    for (bool all:{false,true}) {
+        inbox.all=all;
+        clear();
+        newspaper.feeds({552,768},inbox);
+        assert(newspaper.links.size()>5+2);
+        auto unread=newspaper.links[0], everything=newspaper.links[1];
+        assert(unread.second.action==News::Unread && everything.second.action==News::All);
+        assert(unread.first.x+unread.first.w<=everything.first.x);
+        assert(unread.first.y+unread.first.h<=newspaper.links[2].first.y);
+        assert(newspaper.links.back().first.y+newspaper.links.back().first.h<=686);
+    }
+    inbox.stories[1].title="The new ferry service between the islands is delayed again as the western harbor closes for repairs";
+    clear();
+    newspaper.feeds({552,768},inbox);
+    assert(newspaper.links[3].first.h>newspaper.links[2].first.h);
+    size_t seen=0;
+    std::vector<size_t> starts;
+    while (true) {
+        starts.push_back(seen);
+        for (const auto& [hit,request]:newspaper.links) {
+            if (request.action!=News::Open) continue;
+            assert(hit.y+hit.h<=686 && request.row==seen++);
+        }
+        if (newspaper.forward.action==News::None) break;
+        assert(newspaper.forward.action==News::Next && newspaper.forward.row==seen);
+        inbox.offset=seen;
+        clear();
+        newspaper.feeds({552,768},inbox);
+    }
+    assert(seen==inbox.stories.size());
+    while (starts.size()>1) {
+        starts.pop_back();
+        assert(newspaper.previous.action==News::Previous && newspaper.previous.row==starts.back());
+        inbox.offset=starts.back();
+        clear();
+        newspaper.feeds({552,768},inbox);
+    }
+    assert(newspaper.previous.action==News::None);
     auto draw=[&] {
         clear();
         newspaper.draw({552,768},issue,books::editionDefaults(),false);
@@ -256,8 +381,10 @@ static void checkLongPaper() {
     std::string restored;
     for (;;) {
         draw();
-        for (auto& part:newspaper.sections.at(issue.offset))
+        for (auto& part:newspaper.sections.at(issue.offset)) {
+            assert(part.part==issue.offset+1 && part.parts==newspaper.sections.size());
             for (auto& line:part.lines) restored+=line+" ";
+        }
         assert(newspaper.links.size()==1);
         auto& [hit,request]=newspaper.links.front();
         assert(request.action==News::Topic && request.row==1);
@@ -268,6 +395,71 @@ static void checkLongPaper() {
     }
     assert(issue.offset>1 && restored==brief.text);
 
+    auto section=std::make_shared<Paper>();
+    auto& report=section->sections.emplace_back();
+    report.kind="story";
+    report.title="The island ferry returns";
+    report.text="The [harbor master](article:1) reopened the channel.";
+    for (size_t i=1;i<=27;++i) {
+        report.credits.push_back({"Coast Review","Report "+std::to_string(i)});
+        report.sources.push_back(std::to_string(i));
+    }
+    section->sections.resize(12,report);
+    issue.topic=section;
+    issue.topicIndex=1;
+    issue.contents=News::Topic;
+    issue.offset=0;
+    draw();
+    assert(newspaper.forward.action==News::Next && newspaper.forward.row>3);
+    size_t firstPage=newspaper.forward.row;
+    assert(newspaper.links.size()==firstPage+1);
+    issue.offset=issue.section=firstPage+1;
+    draw();
+    assert(newspaper.previous.action==News::Previous && !newspaper.previous.row);
+    assert(newspaper.links.front().second.action==News::Full && newspaper.links.front().second.row==issue.section);
+    assert(newspaper.links[1].second.row==firstPage);
+    issue.offset=issue.section=0;
+    issue.contents=News::None;
+    draw();
+    assert(newspaper.layout.pages.size()==1 && newspaper.forward.action==News::Full);
+    assert(newspaper.links.size()==1 && newspaper.links.front().second.action==News::Citation);
+    issue.contents=News::Sources;
+    size_t source=0;
+    for (;;) {
+        draw();
+        for (auto& [hit,request]:newspaper.links) {
+            assert(request.action==News::Citation && request.row==source++);
+            assert(hit.y>=66 && hit.y+hit.h<=686);
+        }
+        if (newspaper.forward.action==News::None) break;
+        assert(newspaper.forward.action==News::Next && newspaper.forward.row==source);
+        issue.offset=source;
+    }
+    assert(source==27 && newspaper.previous.action==News::Previous);
+    auto listed=std::make_shared<Story>();
+    listed->id=issue.brief()->sources.back();
+    listed->title="Harbor report";
+    listed->text="All clear.";
+    issue.article=listed;
+    draw();
+    assert(newspaper.back.action==News::Back);
+    assert(std::any_of(newspaper.links.begin(),newspaper.links.end(),[](const auto& link) {
+        return link.first.contains({Key::Tap,470,725}) && link.second.action==News::Back;
+    }));
+    issue.offset=0;
+    issue.contents=News::None;
+    issue.article=std::make_shared<Story>();
+    auto menuHas=[&](News action) {
+        return std::any_of(newspaper.links.begin(),newspaper.links.end(),
+            [&](const auto& link){return link.second.action==action;});
+    };
+    newspaper.menu({552,768},issue,true,false);
+    assert(menuHas(News::ReadNext) && menuHas(News::Save));
+    newspaper.menu({552,768},issue,true,true);
+    assert(!menuHas(News::ReadNext) && !menuHas(News::Save) && !menuHas(News::Sources));
+    assert(menuHas(News::Saved) && menuHas(News::Storage));
+    issue.article.reset();
+    issue.topic.reset();
     auto article=std::make_shared<Story>();
     article->id="47";
     article->title="Wind reports";
@@ -306,6 +498,10 @@ static void checkLongPaper() {
     assert(newspaper.sheet(books::editionDefaults())!=current);
     auto& lines=newspaper.layout.pages.front().lines;
     assert(lines.front().y<66 && lines.back().y>686);
+    auto hidden=pixels;
+    clear();
+    newspaper.draw({552,768},issue,books::editionDefaults(),false,true,{true,true});
+    checkRevealedText(hidden,pixels,66,686);
     draw();
     assert(first==pixels);
     // The repeated "w" paragraphs can produce identical frames on distinct
@@ -389,7 +585,7 @@ static void exercisePaper(uint16_t port,const std::string& root) {
     press({Key::Tap,275,723});
     assert(desk.takeClear() && !desk.takeClear() && pixels==lead && desk.reading());
     press({Key::Confirm});
-    assert(!desk.input({Key::Tap,52,592})); // Inbox with no card sync.
+    assert(!desk.input({Key::Tap,52,330})); // Inbox with no card sync.
     std::string inbox;
     std::cin>>inbox;
     assert(inbox=="stalled");
@@ -399,7 +595,7 @@ static void exercisePaper(uint16_t port,const std::string& root) {
     press({Key::Back});
     assert(pixels==lead);
     press({Key::Confirm});
-    selectRow(press,2); // Sections
+    press({Key::Tap,52,180}); // Sections
     auto sections=pixels;
     Input transportRow{Key::Tap,450,590};
     auto stall=[&] {
@@ -417,9 +613,11 @@ static void exercisePaper(uint16_t port,const std::string& root) {
     desk.draw();
     preview("section-loading");
     auto sameList=[&] {
-        return std::equal(pixels.begin()+66*width/8,pixels.end(),sections.begin()+66*width/8);
+        auto footer=pixels.begin()+686*width/8;
+        return std::equal(pixels.begin()+66*width/8,footer,sections.begin()+66*width/8);
     };
     assert(sameList() && pixels!=sections);
+    assert(std::none_of(pixels.begin()+686*width/8,pixels.end(),[](uint8_t b){return b;}));
     auto waiting=pixels;
     assert(!desk.input(transportRow) && !desk.tick(2350));
     press({Key::Tap,480,30}); // Cancel
@@ -444,9 +642,12 @@ static void exercisePaper(uint16_t port,const std::string& root) {
     press({Key::Tap,76,120}); // First ranked cluster
     assert(desk.reading());
     auto cluster=pixels;
+    press({Key::Confirm});
+    press({Key::Tap,52,635}); // Sources
+    auto credits=pixels;
+    assert(!desk.reading());
     auto citation=[&] {
-        press({Key::Confirm});
-        assert(!desk.input({Key::Tap,52,216}));
+        assert(!desk.input({Key::Tap,52,120}));
     };
     citation();
     std::string signal;
@@ -455,10 +656,12 @@ static void exercisePaper(uint16_t port,const std::string& root) {
     assert(!desk.tick(2420) && desk.tick(2680));
     desk.draw();
     press({Key::Tap,480,30});
-    assert(pixels==cluster);
+    assert(pixels==credits);
     citation();
     complete(2690);
     assert(desk.reading() && pixels!=cluster);
+    press({Key::Back});
+    assert(!desk.reading() && pixels==credits);
     press({Key::Back});
     assert(pixels==cluster);
     press({Key::Back});
@@ -489,7 +692,7 @@ static void exercisePaper(uint16_t port,const std::string& root) {
     press({Key::Tap,480,32});
     assert(desk.reading() && pixels==lead);
     press({Key::Confirm});
-    selectRow(press,4); // Sync
+    press({Key::Tap,52,560}); // Sync
     press({Key::Tap,466,535}); // Off and every size fit on the first screen.
     assert(records["budget"]=="0");
     press({Key::Tap,55,465});
@@ -521,11 +724,20 @@ static void exercisePaper(uint16_t port,const std::string& root) {
         openApp(read,1);
         assert(quiet.reading() && pixels!=lead);
         auto clean=pixels;
-        read({Key::Tap,425,28});
+        read({Key::Tap,184,28});
         assert(pixels!=clean && pixels!=lead);
-        assert(std::equal(pixels.begin()+66*width/8,pixels.begin()+686*width/8,clean.begin()+66*width/8));
+        checkRevealedText(clean,pixels,66,686);
         read({Key::Tap,250,410});
         assert(pixels==clean);
+        read({Key::Tap,250,410}); // Reveal Aa
+        read({Key::Tap,425,28});
+        read({Key::Tap,450,360}); // Page
+        read({Key::Tap,466,424}); // Wide sides
+        read({Key::Tap,350,486}); // Normal top and bottom
+        auto style=savedStyle("paperType");
+        assert(style.margin==2 && style.verticalMargin==1 && !records.contains("bookType"));
+        read({Key::Tap,276,290}); // Classic
+        assert(savedStyle("paperType")==books::editionDefaults());
     }
     records.erase("immersive");
     {
@@ -542,7 +754,7 @@ static void exercisePaper(uint16_t port,const std::string& root) {
         tap({Key::Up});
         assert(pixels==lead);
         tap({Key::Confirm});
-        selectRow([&](Input key){ apply(syncing,key,2200); },4); // Interrupt the blocked request.
+        apply(syncing,{Key::Tap,52,560},2200); // Interrupt the blocked request via Sync.
         assert(!syncing.reading());
         connected=false;
     }
@@ -552,7 +764,40 @@ static void exercisePaper(uint16_t port,const std::string& root) {
     openApp(tap,1);
     assert(pixels==lead);
     tap({Key::Confirm});
-    selectRow(tap,3);
+    tap({Key::Tap,52,330}); // Inbox
+    auto firstBatch=pixels;
+    preview("inbox");
+    assert(!offline.input({Key::Up}));
+    tap({Key::Tap,470,725}); // Next and the side keys follow the same measured pages.
+    auto secondBatch=pixels;
+    assert(secondBatch!=firstBatch);
+    tap({Key::Up});
+    assert(pixels==firstBatch);
+    tap({Key::Down});
+    assert(pixels==secondBatch);
+    tap({Key::Tap,70,725});
+    assert(pixels==firstBatch);
+    tap({Key::Tap,510,32});
+    tap({Key::Tap,52,406}); // Feeds
+    auto directory=pixels;
+    tap({Key::Tap,72,112});
+    auto feed=pixels;
+    assert(feed!=directory);
+    tap({Key::Down});
+    auto later=pixels;
+    assert(later!=feed);
+    tap({Key::Tap,72,180});
+    assert(offline.reading());
+    tap({Key::Back});
+    assert(!offline.reading() && pixels==later);
+    tap({Key::Tap,55,31});
+    assert(pixels==directory);
+    tap({Key::Tap,72,112});
+    assert(pixels==feed);
+    tap({Key::Back});
+    assert(pixels==directory);
+    tap({Key::Tap,510,32});
+    tap({Key::Tap,52,250}); // Stories
     assert(!offline.reading());
     preview("stories");
     selectRow(tap,0);
@@ -560,11 +805,18 @@ static void exercisePaper(uint16_t port,const std::string& root) {
     auto story=pixels;
     preview("story");
     tap({Key::Confirm});
-    selectRow(tap,1); // first listed citation
+    preview("story-menu");
+    tap({Key::Tap,52,635}); // Sources
+    assert(!offline.reading());
+    auto sourceList=pixels;
+    preview("story-sources");
+    tap({Key::Tap,52,120}); // first listed citation
     assert(offline.reading() && pixels!=story);
     preview("source");
     tap({Key::Confirm});
-    selectRow(tap,1); // mark just this source
+    tap({Key::Tap,52,635}); // mark just this source
+    assert(!offline.reading() && pixels==sourceList);
+    tap({Key::Back});
     assert(pixels==story);
     tap({Key::Back});
     tap({Key::Back});
@@ -587,7 +839,7 @@ static void exercisePaper(uint16_t port,const std::string& root) {
     tap({Key::Tap,40,120}); // Arts and letters
     assert(!offline.reading());
     preview("arts");
-    tap({Key::Tap,48,415}); // the third story has multiple pages
+    tap({Key::Tap,48,530}); // the third story has multiple pages
     assert(offline.reading());
     tap({Key::Down});
     auto continued=pixels;
@@ -621,12 +873,15 @@ static void exercisePaper(uint16_t port,const std::string& root) {
     preview("citation");
     tap({Key::Back});
     assert(offline.reading() && pixels==full);
-    // At the A4 density both the inline citation and its source list fit
-    // on the illustrated opening page.
-    tap({Key::Tap,95,490});
+    tap({Key::Tap,510,32});
+    tap({Key::Tap,52,635});
+    auto clusterSources=pixels;
+    tap({Key::Tap,95,120});
     assert(offline.reading() && pixels!=full);
-    tap({Key::Back});
-    assert(pixels==full);
+    tap({Key::Tap,58,29}); // Sources
+    assert(!offline.reading() && pixels==clusterSources);
+    tap({Key::Tap,58,29}); // Story
+    assert(offline.reading() && pixels==full);
     tap({Key::Down});
     auto nextStory=pixels;
     assert(offline.reading() && pixels!=full);
@@ -639,8 +894,18 @@ static void exercisePaper(uint16_t port,const std::string& root) {
     offline.draw();
     assert(pixels==post);
     tap({Key::Down});
-    assert(!offline.reading() && pixels==transport);
-    tap({Key::Tap,80,400});
+    assert(!offline.reading());
+    // Full view now points at the last article. Only the selection rail moves.
+    auto selected=[&](const auto& page,int y) { return page[y*width/8] & (128>>5); };
+    assert(selected(transport,130) && !selected(pixels,130));
+    int lastMark=height-1;
+    while (lastMark>0 && !selected(pixels,lastMark)) --lastMark;
+    assert(lastMark>height/2 && lastMark<686 && !selected(transport,lastMark));
+    for (int y=0;y<height;++y) {
+        int start=y*width/8;
+        assert(std::equal(pixels.begin()+start+2,pixels.begin()+start+width/8,transport.begin()+start+2));
+    }
+    tap({Key::Tap,80,lastMark-12});
     assert(offline.reading() && pixels==post);
     tap({Key::Tap,431,30}); // Aa
     assert(!offline.reading());
@@ -672,6 +937,39 @@ static void exercisePaper(uint16_t port,const std::string& root) {
 }
 
 #if FREEINK_DEVICE_EEGO_A4
+static void checkSessionLists() {
+    using namespace evener;
+    width=552;
+    Canvas panel{width,768};
+    for (auto section:{Operation::Live,Operation::Projects}) {
+        auto state=sampleList(section);
+        auto op=section==Operation::Live ? Operation::Open : Operation::Project;
+        unsigned index=0;
+        do {
+            pixels.assign(width*768/8,0);
+            std::vector<int> heights;
+            std::string next;
+            SessionList list{state,true,true,0,{}};
+            list.draw(panel,[&](auto& face,int x,int y,const auto& value,int w) {
+                panel.text(face,x,y,value,w);
+            },[&](int,int y,int w,int h,evener::Request request) {
+                if (request.op==Operation::Next) next=request.ref;
+                if (request.op!=op) return;
+                assert(request.ref==std::to_string(index++) && w==width && y+h<=695);
+                heights.push_back(h);
+            });
+            assert(!heights.empty());
+            if (state.listAnchor.empty()) {
+                snapshot(section==Operation::Live ? "a4-live-rows" : "a4-project-rows");
+                assert(heights.size()>=4 && heights[1]>heights[0]);
+                if (section==Operation::Live) assert(heights[2]<heights[0]);
+            }
+            state.listAnchor=next;
+        } while (!state.listAnchor.empty());
+        assert(index==12);
+    }
+}
+
 static void checkInk() {
     using namespace books;
     for (auto face:readingFaces) {
@@ -789,6 +1087,8 @@ static void exercisePrediction() {
         assert(reader.drawPrediction());
         auto expected=pixels, edges=overlay;
         assert(expected!=current && records==progress);
+        // The staged second page has a Previous target. The visible first page does not.
+        assert(!reader.input({Key::Tap,18,400}));
         reader.draw();
         assert(pixels==current && overlay==gray);
         press({Key::Down});
@@ -859,8 +1159,31 @@ static void exerciseBooks() {
     assert(!page.sheet->pictures.empty());
     auto first=pixels;
     auto white=whiteClears;
-    press({Key::Tap,490,34});
+    press({Key::Tap,276,720});
     assert(reader.takeClear() && !reader.takeClear() && pixels==first && whiteClears==white);
+    assert(!reader.input({Key::Tap,72,720}));
+    press({Key::Tap,480,720});
+    assert(reader.paging() && pixels!=first);
+    press({Key::Tap,72,720});
+    assert(pixels==first);
+    press({Key::Tap,365,32});
+    assert(reader.reading() && pixels!=first);
+    press({Key::Tap,365,32});
+    assert(pixels==first);
+    press({Key::Tap,510,32});
+    assert(!reader.reading());
+    snapshot("552book-menu");
+    auto unmarked=pixels;
+    row(2);
+    assert(!reader.reading() && pixels!=unmarked);
+    row(2);
+    assert(!reader.reading() && pixels==unmarked);
+    press({Key::Back});
+    assert(pixels==first);
+    press({Key::Tap,68,32});
+    assert(!reader.reading());
+    row(0);
+    assert(pixels==first);
     auto burst=[](Key direction,unsigned count) {
         PageKeys keys;
         for (unsigned t=0;t<60*count;t+=5)
@@ -908,13 +1231,24 @@ static void exerciseBooks() {
     page=source.act({Op::Follow});
     assert(page.section==2 && page.canReturn);
     samePage();
+    press({Key::Tap,68,32});
+    page=source.act({Op::Return});
+    assert(reader.reading() && pixels==linked);
+    touch(page.sheet->links.front());
     press({Key::Confirm});
     row(4);
     assert(reader.reading() && pixels==linked);
     press({Key::Confirm});
     row(2);
+    assert(!reader.reading());
+    press({Key::Back});
     auto marked=pixels;
     assert(reader.reading() && marked!=linked);
+    press({Key::Confirm});
+    press({Key::Tap,50,30});
+    assert(!reader.reading());
+    press({Key::Tap,105,158});
+    assert(reader.reading() && pixels==marked);
     press({Key::Confirm});
     row(1);
     row(1);
@@ -1008,11 +1342,24 @@ static void exerciseBooks() {
 int main(int argc,char** argv) {
     renderFolder=std::filesystem::absolute(argv[0]).parent_path();
     assert(sodium_init()>=0);
+#ifdef A4_SIMULATOR
+    if (argc==2) {
+        std::string_view mode=argv[1];
+        connected=mode=="--live" || mode=="--live-check";
+        if (!connected && mode!="--window" && mode!="--check") return 1;
+        extern int simulateA4(bool,bool,const std::vector<uint8_t>&,const std::vector<uint8_t>&,const bool&,const int&);
+        width=552;
+        pixels.assign(width*768/8,0);
+        expectSleep=true;
+        return simulateA4(connected,mode=="--check" || mode=="--live-check",pixels,overlay,expectSleep,restarts);
+    }
+#endif
     if (argc==3) { exercisePaper(std::stoi(argv[1]),argv[2]); return 0; }
     if (argc==2) { exerciseHub(std::stoi(argv[1])); return 0; }
 #if FREEINK_DEVICE_EEGO_A4
     checkInk();
     checkRollingPages();
+    checkSessionLists();
     exercisePrediction();
     exerciseBooks();
 #endif
@@ -1043,6 +1390,12 @@ int main(int argc,char** argv) {
             desk.draw();
         };
         render("home");
+#if FREEINK_DEVICE_EEGO_A4
+        auto untouched=pixels;
+        tap({Key::Down});
+        assert(pixels!=untouched);
+        tap({Key::Up});
+#endif
 #if EEGO_A4_TRIAL
         // Receive files may open before the tunnel finishes negotiating.
         tap({Key::Tap,409,706});
@@ -1062,7 +1415,7 @@ int main(int argc,char** argv) {
         render("receive");
         assert(!desk.input({Key::Tap,269,313}) && listening);
         assert(!desk.input({Key::Tap,40,724}) && listening);
-        tap({Key::Tap,269,724});
+        tap({Key::Tap,74,34});
         assert(!listening && !desk.tick(1500));
         connected=false;
         auto home=pixels;
@@ -1114,6 +1467,11 @@ int main(int argc,char** argv) {
         tap({Key::Tap,167,410});
         tap({Key::Tap,85,306}); // disable left edge
         tap({Key::Tap,490,440}); // right edge controls warmth
+        // Read the same page after toggling the setting from its row label.
+        tap({Key::Tap,65,130});
+        assert(records.at("immersive")=="1");
+        tap({Key::Tap,488,133});
+        assert(records.at("immersive")=="0");
         tap({Key::Tap,488,133}); // immersive
         tap({Key::Tap,234,612});
         assert(desk.refreshEvery()==5);
@@ -1143,20 +1501,43 @@ int main(int argc,char** argv) {
             return std::all_of(pixels.begin()+from*width/8,pixels.begin()+to*width/8,[](auto v){return !v;});
         };
         assert(!blank(0,62) && !blank(66,678) && blank(752,768));
-        read({Key::Tap,499,32});
+        read({Key::Tap,368,767});
+        assert(pixels!=content && quiet.reading());
+        read({Key::Tap,183,32});
+        assert(pixels==content);
+        read({Key::Tap,367,32});
         assert(!quiet.takeClear());
         auto bars=pixels;
-        read({Key::Tap,499,32});
+        read({Key::Tap,276,720});
         assert(quiet.takeClear() && pixels==bars);
         assert(pixels!=content && !blank(0,62) && !blank(686,768));
-        assert(std::equal(pixels.begin()+66*width/8,pixels.begin()+686*width/8,content.begin()+66*width/8));
+        // The opening illustration extends through the header cut.
+        checkRevealedText(content,pixels,66,686,true);
         read({Key::Tap,240,330});
         assert(pixels==content);
         read({Key::Down});
         render("immersive-text");
         assert(pixels!=content && !blank(0,62) && !blank(686,768));
+        auto text=pixels;
+        read({Key::Tap,240,330});
+        checkRevealedText(text,pixels,66,686);
+        render("immersive-controls");
+        read({Key::Tap,240,330});
+        assert(pixels==text);
         read({Key::Up});
         assert(pixels==content);
+        read({Key::Tap,250,410}); // Reveal Aa
+        read({Key::Tap,431,32});
+        read({Key::Tap,450,360}); // Page
+        read({Key::Tap,220,424}); // Slim sides
+        read({Key::Tap,466,486}); // Wide top and bottom
+        render("immersive-page");
+        auto style=savedStyle("bookType");
+        assert(style.margin==0 && style.verticalMargin==2 && !records.contains("paperType"));
+        books::Library resumed;
+        assert(resumed.catalog("",records.at("books")).format==style);
+        read({Key::Tap,276,290}); // Classic
+        assert(savedStyle("bookType")==books::Format{});
         tap({Key::Tap,488,133});
         tap({Key::Back});
         tap({Key::Back});
@@ -1167,7 +1548,8 @@ int main(int argc,char** argv) {
         render("book");
         auto first = pixels;
 #if FREEINK_DEVICE_EEGO_A4
-        tap({Key::Tap,276,720});
+        tap({Key::Tap,431,32});
+        assert(!desk.reading());
         render("book-opening-type");
         tap({Key::Tap,480,32});
         assert(desk.reading() && pixels==first);
@@ -1199,7 +1581,7 @@ int main(int argc,char** argv) {
         assert(next.reading() && pixels==second);
         auto press=[&](Input key){assert(next.input(key));next.draw();};
 #if FREEINK_DEVICE_EEGO_A4
-        press({Key::Tap,276,720}); // Aa
+        press({Key::Tap,431,32}); // Aa
         press({Key::Tap,422,420}); // All typefaces
         selectRow(press,2);
         assert(!next.reading() && savedStyle("bookType").font=="Literata");
@@ -1214,10 +1596,10 @@ int main(int argc,char** argv) {
         press({Key::Tap,480,32});
         auto grayPage=pixels, edges=overlay;
         int before=whiteClears;
-        press({Key::Tap,470,29});
+        press({Key::Tap,276,720});
         assert(whiteClears==before+1 && next.takeClear() && !next.takeClear());
         assert(grayPage==pixels && edges==overlay);
-        press({Key::Tap,276,720});
+        press({Key::Tap,431,32});
         assert(std::any_of(overlay.begin(),overlay.end(),[](uint8_t b){return b!=0;}));
         press({Key::Tap,459,720}); // Open line spacing
         auto enlarged=savedStyle("bookType");

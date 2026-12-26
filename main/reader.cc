@@ -8,7 +8,6 @@
 
 namespace evener {
 namespace {
-constexpr int pageSize = LaunchMenu::rows;
 #if FREEINK_DEVICE_X4
 constexpr int transcriptRows = 2;
 constexpr int messageBytes = 2048;
@@ -25,6 +24,8 @@ int count(const cJSON* object, const char* key) {
 
 Project projectRow(const cJSON* value) {
     Project project{field(value, "key"), field(value, "name"), {}, count(value, "session_count")};
+    project.working = count(value,"rollup_live");
+    project.attention = count(value,"rollup_attn");
     if (project.name.empty()) project.name = project.key;
     auto add = [&](std::string source, std::string cwd) {
         if (source.empty() || cwd.empty()) return;
@@ -47,7 +48,7 @@ Project projectRow(const cJSON* value) {
 }
 
 Operation liveGroup(const cJSON* value, const Session& row) {
-    if (cJSON_IsTrue(get(value, "offline")) || row.state == "ended" || row.state == "notLoaded")
+    if (row.offline || row.state == "ended" || row.state == "notLoaded")
         return Operation::Idle;
     if (!row.reason.empty() || row.state == "errored" || row.state == "restartRequired")
         return Operation::Attention;
@@ -58,7 +59,7 @@ Operation liveGroup(const cJSON* value, const Session& row) {
     return wake ? Operation::Waiting : Operation::Idle;
 }
 
-bool navigationRows(const cJSON* result, Operation section, int& offset, bool& more,
+bool navigationRows(const cJSON* result, Operation section, size_t pageSize, int& offset, bool& more,
                     std::vector<Session>& rows, std::vector<Project>& projects) {
     auto data = get(result, "data");
     auto entities = get(data, "entities");
@@ -92,8 +93,11 @@ bool navigationRows(const cJSON* result, Operation section, int& offset, bool& m
         }
         Session row{field(value,"ref"), field(value,"title"), field(value,"project"), field(value,"state")};
         if (row.ref.empty()) return false;
+        row.host = field(value,"host_id");
         if (row.title.empty()) row.title = row.ref;
-        if (cJSON_IsTrue(get(value, "approval_pending"))) {
+        row.offline = cJSON_IsTrue(get(value, "offline"));
+        if (row.offline) row.reason = "Offline";
+        else if (cJSON_IsTrue(get(value, "approval_pending"))) {
             row.reason = "Approval";
             row.preview = field(value, "approval_tool");
             auto target = field(value, "approval_target");
@@ -179,21 +183,32 @@ void listModels(LaunchMenu& menu, const cJSON* result, const ProjectTarget& targ
     }
 }
 
+bool remote(const Session& session) {
+    return !session.host.empty() && session.host != "local";
+}
+
 std::shared_ptr<Conversation> transcript(const cJSON* result, const Session& session) {
     auto window = get(result, "window");
     auto turns = get(result, "data");
     if (!window || (!cJSON_IsArray(turns) && count(window, "servedTurns") != 0)) return {};
     auto page = std::make_shared<Conversation>();
     page->session = session;
-    // withheldTurns only counts budget cuts inside the requested window.
-    // Request one extra turn to detect history outside a full page.
-    const bool extra = cJSON_GetArraySize(turns) > transcriptRows;
-    auto first = cJSON_GetArrayItem(turns, extra ? 1 : 0);
-    // The Hub's system prelude precedes every real turn. When it is the
-    // lookahead, the first visible prompt is already on this page.
-    const bool atStart = field(cJSON_GetArrayItem(turns, 0), "id") == "turn_system";
-    if (!atStart && (extra || count(window, "withheldTurns") > 0)) page->older = field(first, "id");
-    for (auto turn = first; turn; turn = turn->next) {
+    // The Hub counts logical turns, and one turn can arrive in interleaved
+    // fragments. Remove every fragment of the remote lookahead together.
+    auto start = cJSON_GetArrayItem(turns, 0);
+    auto first = start;
+    auto oldest = field(start, "id");
+    const bool single = remote(session);
+    if (single) {
+        auto turn = start;
+        while (turn && field(turn, "id") == oldest) turn = turn->next;
+        if (turn) first = turn;
+    } else if (cJSON_GetArraySize(turns) > transcriptRows) first = start->next;
+    // The system prelude has no earlier history. withheldTurns only counts
+    // budget cuts within the requested window.
+    if (oldest != "turn_system" && (first != start || count(window, "withheldTurns") > 0))
+        page->older = field(first, "id");
+    auto append = [&](const cJSON* turn) {
         auto elision = get(turn, "elision");
         if (count(elision,"capWithheld") || count(elision,"truncatedBeyondCursorLimit") ||
             count(elision,"elidedBeyondCursorLimit")) page->partial = true;
@@ -206,6 +221,17 @@ std::shared_ptr<Conversation> transcript(const cJSON* result, const Session& ses
             if (cJSON_IsTrue(get(item,"truncated"))) text += "\n[Message shortened by Hub]";
             if (!text.empty()) page->messages.push_back({user, std::move(text)});
         }
+    };
+    for (auto turn = first; turn; turn = turn->next) {
+        if (single && first != start && field(turn, "id") == oldest) continue;
+        append(turn);
+    }
+    // A tool-only turn can displace the last exchange. Use the lookahead
+    // we already have and move the exclusive cursor past every fragment.
+    if (single && first != start && page->messages.empty() && oldest != "turn_system") {
+        for (auto turn = start; turn; turn = turn->next)
+            if (field(turn, "id") == oldest) append(turn);
+        page->older = oldest;
     }
     return page;
 }
@@ -219,16 +245,24 @@ std::string turnPage(const std::string& ref, const std::string& window) {
 // Keep the subscription and its bounded first page on one authenticated socket.
 // A daemon restart between the two responses invalidates the session identity.
 std::shared_ptr<Conversation> latestPage(const Wire& wire, const Hub& hub, const Session& session,
-                                         Reading& next, std::shared_ptr<Subscription>* watch, int limit) {
+                                         Reading& next, std::shared_ptr<Subscription>* watch, int limit,
+                                         const std::atomic<bool>* cancel = nullptr) {
+    auto request = turnPage(session.ref, R"({"latest":)" + std::to_string(limit) + "}");
+    // A read-only preview needs no subscription or writable instance identity.
+    // Fetching the thread header would add a second trip to the remote host.
+    if (wire.readOnly() && !watch) {
+        auto turns = wire.call(hub, "thread/turns/list", request, nullptr, nullptr, nullptr, cancel);
+        next.active = session.state == "active";
+        return transcript(turns.get(), session);
+    }
     std::shared_ptr<Subscription> connection;
     auto params = threadHeader(session.ref);
     if (watch) params += R"(,"subscribe":true,"replaceSubscription":true)";
-    auto header = wire.call(hub, "thread/read", params + "}", &connection, nullptr, &next.canTranscribe);
+    auto header = wire.call(hub, "thread/read", params + "}", &connection, nullptr, &next.canTranscribe, cancel);
     auto thread = get(header.get(), "thread");
     auto meta = get(thread, "evener");
     if (!connection || field(meta, "ref") != session.ref) return {};
-    auto window = R"({"latest":)" + std::to_string(limit) + "}";
-    auto turns = latestTurns(*connection, session.ref, turnPage(session.ref, window));
+    auto turns = latestTurns(*connection, session.ref, request);
     for (auto key : {"bootGeneration", "epoch"}) {
         auto start = get(header.get(), key);
         auto end = get(turns.get(), key);
@@ -262,8 +296,31 @@ void Reader::submit(Request command) {
         if (current && current->loadingModels) cancelModels = true;
         return;
     }
-    if (command.op == Operation::Cancel || (request.op == Operation::None && current && !current->busy))
+    if (readingWindow) return;
+    if (command.op == Operation::Cancel || (request.op == Operation::None && current && !current->busy)) {
+        if (wire.readOnly() && follow == Follow::Manual) {
+            readingWindow = true;
+            stopRead = false;
+        }
         request = std::move(command);
+    }
+}
+
+bool Reader::cancelRead() {
+    std::lock_guard lock(mutex);
+    if (!readingWindow) return false;
+    stopRead = true;
+    return true;
+}
+
+// Commit neither offsets nor transcript history if the last tap cancelled
+// the response while it was on the way back from the Hub.
+bool Reader::finishRead(Reading& next) {
+    std::lock_guard lock(mutex);
+    readingWindow = false;
+    if (!stopRead) return true;
+    next = *current;
+    return false;
 }
 
 std::shared_ptr<const Reading> Reader::view() {
@@ -274,6 +331,7 @@ std::shared_ptr<const Reading> Reader::view() {
 void Reader::publish(const Reading& next) {
     auto state = std::make_shared<Reading>(next);
     std::lock_guard lock(mutex);
+    if (!state->busy && request.op == Operation::None) readingWindow = false;
     // Serialize completion with a final Cancel tap on the loading page.
     if (current && current->loadingModels && cancelModels) {
         state->picker.reset();
@@ -333,6 +391,7 @@ void Reader::load(Reading& next, const Request& command, std::string before) {
         // refreshable session, with no way to launch that prompt again.
         auto chat = std::make_shared<Conversation>();
         chat->session = {command.ref, "New session", next.conversation->session.project, "active"};
+        chat->session.host = next.conversation->target.source;
         next.conversation = std::move(chat);
         load(next, {Operation::Refresh});
         if (!next.problem.empty()) next.problem = "Session started. Tap Latest to load.";
@@ -369,18 +428,23 @@ void Reader::load(Reading& next, const Request& command, std::string before) {
         }
         if (op == Operation::Older && before.empty()) before = next.conversation->older;
         if (op == Operation::Newer && boundaries.size() > 1) before = boundaries[boundaries.size()-2];
+        // Reading a remote turn requires another Hub hop. Fetch one display
+        // turn plus the lookahead needed for an exclusive before cursor.
+        int limit = remote(selected) ? 2 : transcriptRows + 1;
+        auto cancel = wire.readOnly() && !subscribe ? &stopRead : nullptr;
         std::shared_ptr<Conversation> chat;
         if (before.empty()) {
-            chat = latestPage(wire, hub, selected, next, subscribe ? &watch : nullptr, transcriptRows + 1);
+            chat = latestPage(wire, hub, selected, next, subscribe ? &watch : nullptr, limit, cancel);
             if (chat) next.updates = false;
         } else {
             auto window = R"({"before":{"turnId":)" + quote(before) + R"(,"limit":)" +
-                std::to_string(transcriptRows + 1) + "}}";
+                std::to_string(limit) + "}}";
             auto result = wire.call(hub, "thread/turns/list", turnPage(selected.ref, window),
-                                    nullptr, nullptr, &next.canTranscribe);
+                                    nullptr, nullptr, &next.canTranscribe, cancel);
             chat = transcript(result.get(), selected);
             if (chat) chat->instance = next.conversation->instance;
         }
+        if (cancel && !finishRead(next)) return;
         if (!chat || (!before.empty() && chat->older == before)) {
             next.problem = "Could not read this conversation.";
             return;
@@ -389,6 +453,7 @@ void Reader::load(Reading& next, const Request& command, std::string before) {
         else if (op == Operation::Newer && !boundaries.empty()) boundaries.pop_back();
         else boundaries.clear();
         next.conversation = std::move(chat);
+        if (op == Operation::Open) next.listAnchor = command.ref;
         next.history = !boundaries.empty();
         if (op == Operation::Open && subscribe) {
             // Restore only after obtaining a fresh subscription for the same instance.
@@ -414,6 +479,7 @@ void Reader::load(Reading& next, const Request& command, std::string before) {
 }
 
 void Reader::launchOptions(Reading& next, const Request& command) {
+    constexpr int pageSize = LaunchMenu::rows;
     auto op = command.op;
     auto chat = next.conversation;
     auto old = next.picker;
@@ -525,7 +591,7 @@ void Reader::launchOptions(Reading& next, const Request& command) {
         std::vector<Session> rows;
         std::vector<Project> projects;
         int offset = menu->offset;
-        if (!navigationRows(result.get(), Operation::Projects, offset, menu->more, rows, projects)) {
+        if (!navigationRows(result.get(), Operation::Projects, pageSize, offset, menu->more, rows, projects)) {
             next.problem = "Could not load projects.";
             return;
         }
@@ -566,6 +632,11 @@ void Reader::launchOptions(Reading& next, const Request& command) {
 }
 
 bool Reader::browse(Reading& next, const Request& command) {
+#if FREEINK_DEVICE_X4
+    constexpr int pageSize = 6;
+#else
+    constexpr int pageSize = 12;
+#endif
     auto op = command.op;
     auto section = next.section;
     auto project = next.project;
@@ -604,14 +675,17 @@ bool Reader::browse(Reading& next, const Request& command) {
     std::vector<Session> rows;
     std::vector<Project> projects;
     int offset = start;
+    auto cancel = wire.readOnly() && follow == Follow::Manual ? &stopRead : nullptr;
     bool more;
     do {
         auto params = R"({"representationVersion":3,)" + resource + R"(,"offset":)" + std::to_string(offset) +
                       R"(,"limit":)" + std::to_string(filter ? 2*pageSize : pageSize) + "}";
         auto result = wire.call(hub, "evener/navigation/read", params, follow == Follow::All ? &watch : nullptr,
-                                nullptr, &next.canTranscribe);
-        if (!navigationRows(result.get(), section, offset, more, rows, projects)) return false;
-    } while (filter && more && rows.size() <= pageSize);
+                                nullptr, &next.canTranscribe, cancel);
+        if (!navigationRows(result.get(), section, pageSize, offset, more, rows, projects))
+            return cancel && !finishRead(next);
+    } while (filter && more && rows.size() <= pageSize && !(cancel && cancel->load()));
+    if (cancel && !finishRead(next)) return true;
     if (rows.size() > pageSize) rows.pop_back();
     if (section == Operation::Live)
         std::stable_sort(rows.begin(), rows.end(), [](const Session& a, const Session& b){ return a.group < b.group; });
@@ -619,6 +693,13 @@ bool Reader::browse(Reading& next, const Request& command) {
     else if (op == Operation::Previous && !previousOffsets.empty()) previousOffsets.pop_back();
     else if (op != Operation::Refresh) previousOffsets.clear();
     if (section == Operation::Projects) catalogOffset = start;
+    if (op == Operation::Previous) {
+        // Enter the preceding batch on its last screen, even after filtering.
+        if (!projects.empty()) next.listAnchor = projects.back().key;
+        else if (!rows.empty()) next.listAnchor = rows.back().ref;
+        else next.listAnchor.clear();
+    } else if (op == Operation::Projects) next.listAnchor = next.project.key;
+    else if (op != Operation::Refresh) next.listAnchor.clear();
     nextOffset = offset;
     next.offset = start;
     next.more = more;
@@ -737,6 +818,10 @@ void Reader::work(bool online, int64_t now) {
             next.address = hub.authority();
             next.paired = true;
         }
+    } else if ((command.op == Operation::Next || command.op == Operation::Previous) &&
+               !command.ref.empty() && !next.picker && !next.conversation) {
+        // Only the batch boundary needs the Hub or a loading frame.
+        next.listAnchor = std::move(command.ref);
     } else if (!online && command.op != Operation::Back && command.op != Operation::Started) {
         next.problem = "Connect Tailscale to refresh.";
     } else if (command.op == Operation::Pair) {

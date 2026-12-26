@@ -42,10 +42,10 @@ std::string Library::progress() const {
     std::string bytes = "BK1";
     // Size code 3 reserves two more bytes for extended typography. Book
     // positions and the optional card font remain independent of text size.
-    bool extended = f.size>2 || f.paragraph!=1 || f.indent!=1 || f.heavier || !f.hyphens || f.smooth;
+    bool extended = f.size>2 || f.verticalMargin || f.paragraph!=1 || f.indent!=1 || f.heavier || !f.hyphens || f.smooth;
     bytes += char((extended ? 3 : f.size) + 4*f.leading + 16*f.margin + 64*f.justified + 128*!f.font.empty());
     if (extended) {
-        bytes += char(f.size);
+        bytes += char(f.size + 8*f.verticalMargin);
         bytes += char(f.paragraph + 4*f.indent + 16*f.heavier + 32*f.hyphens + 64*f.smooth);
     }
     if (!f.font.empty()) {
@@ -81,14 +81,17 @@ bool Library::restore(const std::string& bytes) {
     size_t i = 4;
     if (format.size == 3) {
         if (bytes.size()-i < 2) return false;
-        format.size = uint8_t(bytes[i++]);
+        unsigned size = uint8_t(bytes[i++]);
+        format.size = size&7;
+        format.verticalMargin = size>>3;
+        if (format.size>4 || format.verticalMargin>2) return false;
         unsigned options = uint8_t(bytes[i++]);
         format.paragraph = options&3;
         format.indent = (options>>2)&3;
         format.heavier = options&16;
         format.hyphens = options&32;
         format.smooth = options&64;
-        if (format.size>4 || options>127 || format.paragraph>2 || format.indent>2) return false;
+        if (options>127 || format.paragraph>2 || format.indent>2) return false;
     }
     if (f&128) {
         if (i==bytes.size()) return false;
@@ -582,8 +585,13 @@ void Library::typesetting() {
     if (current != cache.end()) view.sheet = current->second.sheet;
 }
 
+void Library::immersive(bool enabled) {
+    if (layout.fullPage == enabled) return;
+    layout.fullPage = enabled;
+    if (book && view.mode != Mode::Shelf) reflow(view.format);
+}
+
 void Library::reflow(Format format) {
-    if (format == view.format) return;
     bool picker = view.mode == Mode::Type || view.mode == Mode::Fonts;
     view.format = std::move(format);
 #if FREEINK_DEVICE_EEGO_A4
@@ -628,7 +636,7 @@ View Library::act(Request request, std::span<const bool> turns) {
         else if (view.mode == Mode::Marks) move(recent.front().marks[i]);
     } else if (view.mode == Mode::Reading && (op == Op::Next || op == Op::Previous)) {
         bool single = op == Op::Next;
-        if (turns.empty()) turns = {&single,1};
+        if (turns.empty()) turns = std::span<const bool>(&single,1);
         // Crossing chapters needs layout to count pages. Only the destination
         // needs a rendered sheet, even when the reader reverses direction.
         size_t page = view.page;
@@ -688,7 +696,8 @@ View Library::act(Request request, std::span<const bool> turns) {
             }
             view.marked = !view.marked;
         }
-        reflow(adjusted(view.format,request,false));
+        auto format = adjusted(view.format,request,false);
+        if (format!=view.format) reflow(std::move(format));
     }
     return view;
 }

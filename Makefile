@@ -78,6 +78,8 @@ hub-test: $(HUBLIB)
 	$(CC) -std=c99 $(SANITIZE) -c $(JSON)/cJSON.c -o $(HOST)/json.o
 	$(CXX) $(CXXFLAGS) $(HUBFLAGS) $(SANITIZE) tests/hub.cc $(HUB) $(HOST)/json.o $(HUBLIB) -o $(HOST)/hub-test
 	$(HOST)/hub-test
+	$(CXX) $(CXXFLAGS) $(HUBFLAGS) $(SANITIZE) -DPLUS_SIMULATOR tests/reader_window.cc main/reader.cc $(HUB) $(HOST)/json.o $(HUBLIB) -o $(HOST)/reader-window
+	$(HOST)/reader-window
 
 PLAYDATE_SOURCE ?= ../prime-radiant/evener-client-playdate
 CHIRP := $(PLAYDATE_SOURCE)/src
@@ -116,15 +118,36 @@ $(HOST)/sim-xml.o: vendor/pugixml/src/pugixml.cpp
 	$(CXX) -std=c++20 -O2 $(BOOKFLAGS) -c $< -o $@
 
 SIM_BOOKS := $(BOOKS) $(HOST)/sim-codec.o $(HOST)/sim-images.o $(HOST)/sim-xml.o $(TYPELIB)
-$(HOST)/simulator: $(SIM_BOOKS) $(BOOK_HEADERS) tools/simulator.cc tools/input.cc tools/input.h tools/Info.plist $(HOST)/chirp.c $(CHIRP)/chirp.h $(wildcard main/*.h) $(TRANSPORT) main/screen.cc main/markdown.cc $(MD)/md4c.c $(MD)/md4c.h $(PANEL) $(HUBLIB)
+$(HOST)/simulator: tools/live_services.h main/edition.cc main/edition_sync.cc main/archive.cc $(SIM_BOOKS) $(BOOK_HEADERS) tools/simulator.cc tools/input.cc tools/input.h tools/Info.plist $(HOST)/chirp.c $(CHIRP)/chirp.h $(wildcard main/*.h) $(TRANSPORT) main/screen.cc main/markdown.cc $(MD)/md4c.c $(MD)/md4c.h $(PANEL) $(HUBLIB)
 	$(CC) -std=c99 -c $(JSON)/cJSON.c -o $(HOST)/sim-json.o
 	$(CC) -std=c99 -c $(QR)/qrcodegen.c -o $(HOST)/sim-qr.o
 	$(CC) -std=c99 -c $(MD)/md4c.c -o $(HOST)/sim-md4c.o
 	$(CC) -std=c99 -I $(CHIRP) -c $(HOST)/chirp.c -o $(HOST)/chirp.o
-	$(CXX) $(CXXFLAGS) $(HUBFLAGS) -I $(CHIRP) $$(sdl2-config --cflags) tools/simulator.cc tools/input.cc $(TRANSPORT) $(BOOKFLAGS) $(SIM_BOOKS) main/screen.cc \
+	$(CXX) $(CXXFLAGS) $(HUBFLAGS) -I $(CHIRP) $$(sdl2-config --cflags) -DPLUS_SIMULATOR tools/simulator.cc tools/input.cc main/edition.cc main/edition_sync.cc main/archive.cc $(TRANSPORT) $(BOOKFLAGS) $(SIM_BOOKS) main/screen.cc \
 	    main/markdown.cc $(PANEL) $(HOST)/sim-qr.o $(HOST)/sim-md4c.o $(HOST)/sim-json.o $(HUBLIB) $(HOST)/chirp.o -lz $$(sdl2-config --libs) \
 	    -Wl,-sectcreate,__TEXT,__info_plist,tools/Info.plist -o $@
 	codesign --force --sign - --identifier local.evener.metalio.simulator $@
+
+$(HOST)/a4-simulator: tools/live_services.h Makefile ports/tests/run.sh ports/tests/desk.cc ports/tests/interactive.cc ports/tests/live.cc $(wildcard ports/main/*.cc ports/main/*.h main/*.cc main/*.h main/books/*.cc main/books/*.h) tools/draft.cc
+	BOARD=a4 sh ports/tests/run.sh simulator
+
+# Homebrew's SDL2 compatibility library loads SDL3 at runtime on macOS.
+A4_WINDOW = DYLD_FALLBACK_LIBRARY_PATH="$$(sdl2-config --prefix)/lib$${DYLD_FALLBACK_LIBRARY_PATH:+:$$DYLD_FALLBACK_LIBRARY_PATH}" $(HOST)/a4-simulator
+.PHONY: a4-simulator a4-simulator-check
+a4-simulator: $(HOST)/a4-simulator
+	$(A4_WINDOW) --window
+
+a4-simulator-check: $(HOST)/a4-simulator
+	python3 -B tests/a4_launcher.py
+	SDL_VIDEODRIVER=dummy $(A4_WINDOW) --check
+
+LIVE_WINDOWS = a4-simulator-live a4-simulator-live-check plus-simulator-live plus-simulator-live-check
+.PHONY: $(LIVE_WINDOWS)
+a4-simulator-live a4-simulator-live-check: $(HOST)/a4-simulator
+plus-simulator-live plus-simulator-live-check: $(HOST)/simulator
+$(LIVE_WINDOWS):
+	@test -n "$(EDITION_NODE)" || { echo "Set EDITION_NODE to the Edition Tailscale machine name."; exit 1; }
+	python3 -B tools/a4_live.py "$(EDITION_NODE)" $(if $(filter plus-%,$@),--plus) $(if $(filter %-check,$@),--check)
 
 .PHONY: books-simulator books-simulator-check
 books-simulator: $(HOST)/simulator

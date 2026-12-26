@@ -1,6 +1,6 @@
 # Distraction
 
-Distraction is experimental firmware for the **Metalio E-Ink 4 Plus** (ESP32-S31). Pick a book, catch up on the news, or check in on a coding session. The side keys turn pages in all three apps. In Books and Edition, tap **Aa** to preview a new reading style on the current passage. Each app remembers its own reading style. [Night mode and full refresh frequency](firmware.md#device-settings) apply across the Plus.
+Distraction is experimental firmware for the **Metalio E-Ink 4 Plus** (ESP32-S31). Pick a book, catch up on the news, or check in on a coding session. The side keys turn pages in all three apps. In Books and Edition, tap **Aa** to preview a new reading style on the current passage. Each app remembers its own reading style. [Immersive reading](books.md#tune-the-page) hides the toolbars and lets you choose the side and vertical margins independently. [Night mode and full refresh frequency](firmware.md#device-settings) apply across the Plus.
 
 ![Edition lead, full section briefs and a story with its sources](docs/stories.png)
 
@@ -31,7 +31,7 @@ export IDF_COMPONENT_MANAGER=1
 make firmware
 ```
 
-On macOS with SDL2 (`sdl2-config`) and Xcode command line tools, run `make books-simulator` after the build. [Try your own books](books.md#use-the-mac-simulator) or explore the [disposable Hub simulator](firmware.md#run-the-desktop-simulator).
+On macOS with SDL2 (`sdl2-config`) and Xcode command line tools, run `make books-simulator` after the build. [Try your own books](books.md#use-the-mac-simulator) or explore the [disposable Hub simulator](firmware.md#run-the-desktop-simulator). To compare the A4 and Plus with the same newspaper and sessions, open the [read-only Mac previews](ports/README.md#browse-real-data-in-a-read-only-window).
 
 **Stop before flashing.** The regular build uses a different partition layout from the tested CrossPoint reader. Generic upload or erase commands can destroy the recovery image and settings. The [one-boot trial and persistent Home notes](trial/README.md) describe a specific bootloader, a different SDK revision, offline checks and recovery limits. There is no general installer. Credentials in internal flash and cached articles on the card are unencrypted. Keep backups, configured images and logs private.
 

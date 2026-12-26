@@ -24,7 +24,7 @@ build-host/optics/bin/python -B ports/optics/run.py --job all --out build-host/s
 Use a new output directory for each run. Without a port the executable
 exercises the desktop build of the command parser and synthetic photographs.
 The desktop display tracks pending work in virtual time. The separate
-`a4-simulator` test checks the actual transition planes and pulse records.
+`a4-progressive` test checks the actual transition planes and pulse records.
 Synthetic ghosting is injected to check the measurement code. Its magnitude
 cannot predict which timing will look best on a physical reader.
 

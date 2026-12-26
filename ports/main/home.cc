@@ -1,4 +1,5 @@
 #include "desk.h"
+#include "sessions.h"
 #include <algorithm>
 
 namespace folio {
@@ -15,100 +16,44 @@ std::string connection(Stage stage) {
     }
 }
 
-namespace {
-void symbol(Canvas screen, int app, int y) {
-    auto box=[&](int x,int top,int w,int h) {
-        screen.fill(x,y+top,w,4);
-        screen.fill(x,y+top+h-4,w,4);
-        screen.fill(x,y+top,4,h);
-        screen.fill(x+w-4,y+top,4,h);
-    };
-    if (app==0) {
-        for (int i=0;i<48;++i) {
-            int dy=std::min(i,47-i)/4;
-            screen.fill(30+i,y+dy,1,4);
-            screen.fill(30+i,y+dy+38,1,4);
-        }
-        for (int x : {30,52,74}) screen.fill(x,y+(x==52 ? 6 : 0),4,40);
-    } else if (app==1) {
-        box(30,0,48,46);
-        screen.fill(38,y+8,32,7);
-        for (int x : {38,56})
-            for (int row=0;row<3;++row) screen.fill(x,y+20+7*row,14,3);
-    } else {
-        box(30,1,48,44);
-        for (int i=0;i<18;++i) screen.fill(39+std::min(i,17-i),y+13+i,5,2);
-        screen.fill(53,y+29,15,4);
-    }
-    for (int i=0;i<26;++i) screen.fill(502+std::min(i,25-i),y+10+i,5,2);
-}
-}
-
 void Desk::home() {
-    screen.heading(title);
-    screen.text(Sans(labelSize,true),313,48,connection(network.stage),212,true);
-    for (int i=0;i<3;++i) {
-        int y=96+i*170;
-        if (i) screen.fill(21,y,510,1);
-        if (focus==size_t(i)) screen.fill(9,y+47,5,76);
-        symbol(screen,i,y+63);
-        screen.text(Serif(titleSize,true),107,y+79,items[i].title,380);
-        screen.text(Sans(labelSize),107,y+119,items[i].detail,390);
-    }
-    screen.fill(21,606,510,3);
-    if (!note.empty()) screen.text(Sans(labelSize),20,641,note,512,true);
-    screen.fill(275,663,2,66);
-    for (int i=0;i<2;++i) screen.button({12+264*i,653,264,92,items[i+3].title},focus==size_t(i+3));
+    auto issue=edition ? edition->view() : nullptr;
+    auto state=reader.view();
+    Home page{&recentBook,issue.get(),state.get(),connection(network.stage),note,wire.readOnly()};
+    homeHits.clear();
+    page.render([&](auto& face,int x,int y,const auto& label,int w){ screen.text(face,x,y,label,w); },
+                screen,
+                [&](Destination to,int x,int y,int w,int h) {
+        if (homeFocus && focus==homeHits.size()) screen.fill(x+5,y+14,5,h-28);
+        homeHits.push_back({x,y,w,h,{}});
+        add({},[this,to] {
+            offset=0;
+            passage.clear();
+            earlier.clear();
+            switch (to) {
+            case Destination::Books:
+                show(View::Library);
+                if (resumeBook && !bookView.rows.empty() && bookView.rows.front().recent &&
+                    bookView.rows.front().title==recentBook.title)
+                    bookAction(books::Op::Select,0);
+                break;
+            case Destination::Edition: show(View::Edition); break;
+            case Destination::Evener: show(View::Evener); break;
+            case Destination::Settings: show(View::Settings); break;
+            case Destination::Receive: show(View::Files); break;
+            case Destination::Sleep: sleep(); break;
+            }
+        });
+    });
 }
 
 void Desk::sessionList(const Reading& state) {
-    using Op=Operation;
-    bool project=!state.project.key.empty();
-    bool catalog=state.section==Op::Projects;
-    auto button=[&](Hit hit,Op op,bool selected=false) {
-        screen.choice(hit,selected);
-        sessionHits.emplace_back(hit,Request{op});
-    };
-    button({15,4,174,71,"Live"},Op::Live,!catalog && !project);
-    button({189,4,174,71,"Projects"},Op::Projects,catalog || project);
-    button({363,4,174,71,"+ New"},Op::NewSession);
-    screen.fill(20,74,512,1);
-    if (project) {
-        button({12,76,176,64,"Current"},Op::Current,state.section==Op::Current);
-        button({188,76,176,64,"Recent"},Op::Recent,state.section==Op::Recent);
-        button({364,76,176,64,"Archived"},Op::Archived,state.section==Op::Archived);
-    } else if (!catalog) {
-        button({12,76,132,64,"Needs you"},Op::Attention,state.section==Op::Attention);
-        button({144,76,132,64,"Working"},Op::Working,state.section==Op::Working);
-        button({276,76,132,64,"Waiting"},Op::Waiting,state.section==Op::Waiting);
-        button({408,76,132,64,"Idle"},Op::Idle,state.section==Op::Idle);
-    } else screen.text(Sans(21,true),23,117,"Choose a project",506);
-    int y=140;
-    auto row=[&](const std::string& name,const std::string& detail,const std::string& status,Request request,bool attention) {
-        screen.fill(20,y,512,1);
-        screen.text(Serif(24,true),23,y+36,name,505);
-        screen.text(Sans(21),23,y+69,detail,status.empty() ? 505 : 338);
-        screen.text(Sans(21,attention),371,y+69,status,161,true);
-        sessionHits.emplace_back(Hit{0,y,552,90,{}},request);
-        y+=90;
-    };
-    for (const auto& p:state.projects)
-        row(p.name,std::to_string(p.count)+(p.count==1 ? " session" : " sessions"),">",{Op::Project,p.key},false);
-    for (const auto& s:state.sessions) {
-        bool urgent=s.group==Op::Attention;
-        auto status=urgent ? "Needs you" : s.group==Op::Working ? "Working" : s.group==Op::Waiting ? "Waiting" : "Idle";
-        row(s.title,project ? state.project.name : s.project,status,{Op::Open,s.ref},urgent);
-    }
-    if (y==140 && state.problem.empty())
-        screen.text(Sans(22),20,300,catalog ? "No projects" : "No sessions",512,true);
-    screen.fill(20,683,512,1);
-    button({0,685,155,80,"Back"},project ? Op::Projects : Op::None);
-    if (!state.problem.empty()) {
-        screen.text(Sans(21),155,732,state.problem,397,true);
-    } else {
-        if (state.offset) button({175,685,190,80,"Previous"},Op::Previous);
-        if (state.more) button({367,685,185,80,"Next   >"},Op::Next);
-    }
+    SessionList list{state,wire.readOnly(),true,0,state.problem};
+    list.draw(screen,[&](const auto& face,int x,int y,const auto& value,int w) {
+        screen.text(face,x,y,value,w);
+    },[&](int x,int y,int w,int h,Request request) {
+        sessionHits.emplace_back(Hit{x,y,w,h,{}},std::move(request));
+    });
 }
 
 bool Desk::sessionInput(pocketboard::Input input) {
@@ -132,6 +77,11 @@ bool Desk::sessionInput(pocketboard::Input input) {
 }
 
 void Desk::networkList() {
+    if (wire.readOnly()) {
+        title="Mac connection";
+        add("Back to Settings",[this]{back();},"Using the Mac’s network");
+        return;
+    }
     auto wifi=pocket::WifiConnectionSnapshot();
     scanVersion=wifi.revision;
     if (wifi.scanning) title="Finding networks";

@@ -62,6 +62,9 @@ with connect(f"ws://127.0.0.1:{port}/rpc", additional_headers={"Authorization": 
     selected = call("evener/settings/speech/set", expectedRevision=settings["revision"],
                     provider="fake", model="whisper-large-v3")
     assert selected["available"] and selected["wireModel"] == "whisper-large-v3"
+    if Path(client).name == "desk-test":
+        for index in range(7):
+            start(f"Check page {index}", f"fixture-page-{index}", f"Proof {index}")
     session = start("Small screen test", "metalio-fixture", "Check small screen layout")
     if Path(client).name == "simulator":
         prompt = "Plan the first field test for the e-ink reader.\n\n" + "\n\n".join([

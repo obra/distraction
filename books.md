@@ -4,7 +4,7 @@
 
 Open **Home → Books**. Read the included *The Tidal Railway* or browse a microSD card. Put DRM-free, reflowable EPUBs in the card root or folders. Insert the card before boot. **Rescan** rereads the current folder on a mounted card. A card is optional. Books works without Wi-Fi, Tailscale, Edition or a Hub.
 
-[Send books and fonts by Taildrop](transfers.md) while the Plus is awake. **Books → Taildrop** shows the name to pick on your Mac or phone. It can receive while you read. Return to the Library or tap **Rescan** to see new books on the root shelf. Up to three recent arrivals can appear ahead of your reading history until opened or restarted.
+[Send books and fonts by Taildrop](transfers.md) while the Plus is awake. **Home → Receive files** shows the name to pick on your Mac or phone. It can receive while you read. Return to the Library or tap **Rescan** to see new books on the root shelf. Up to three recent arrivals can appear ahead of your reading history until opened or restarted.
 
 | Gesture | Action |
 | --- | --- |
@@ -12,17 +12,22 @@ Open **Home → Books**. Read the included *The Tidal Railway* or browse a micro
 | Tap the left or right edge | Turn one page, continuing across chapters |
 | Tap an illustration | Fill the page. Tap anywhere to return to the same passage. |
 | Tap the center of a text page | Open the book menu |
-| Tap the page number at the bottom right | Clear residual ink and redraw this page in place |
-| Tap the top right | Add or remove a bookmark |
-| Tap underlined text | Follow an internal link. Use the top-left arrow to return. |
+| Tap the page count at bottom center | Clear residual ink and redraw this page in place |
+| Tap the bookmark beside **Aa** | Add or remove a bookmark. A filled bookmark marks a saved page. |
+| Tap the bookmark row in **☰** | Change the bookmark and see its new state without leaving the menu |
+| Tap underlined text | Follow an internal link. Use **‹ Return** at the top left to get back to your passage. |
 | **Contents** | Jump to a chapter or a linked passage |
-| **Reading settings** | Tap **Aa** at the top of the page or use the book menu. Preview the passage you’re reading, then tap **Done** to resume. |
+| **Reading settings** | Tap **Aa** or open **☰ → Reading settings**. Preview the passage you’re reading, then tap **Done** to resume. |
 | **Library** | Return to your shelf |
 | **Home** | Switch apps. Return to Books to resume. |
 
 To see the drawing at the start of the included story, select **Contents → The last train**. Use a side key to turn a page covered by a picture.
 
 ### Tune the page
+
+For a page with just the book, turn on **Settings → Reading controls → Immersive reading** from Home on either touch reader. The text fills the space used by the toolbars. Tap the left third to go back or the right third to go forward, even at the corners. Tap the middle third to show the controls, then tap the text in the middle to hide them. A link or illustration in an outer third opens directly. In the middle, tap it a second time. The side keys always turn pages.
+
+With immersive reading on, **Aa → Page** offers **Left/right** and **Top/bottom**. Choose **Slim**, **Normal** or **Wide** independently for each pair. Side margins also apply in standard mode. Standard pages reserve space for the controls and leave your immersive top and bottom setting alone. Books and Edition remember separate choices.
 
 Choose **Compact**, **Classic** or **Open** to set a starting point and keep your typeface. The preview uses the actual book page. On a cover or plate, turn to a page of text first.
 
@@ -45,7 +50,7 @@ Put TTF, OTF or TTC files in a folder named `Fonts` at the root of the microSD c
 
 The picker lists up to 59 files with names up to 120 bytes. Each section can load up to eight publisher faces, 2.5 MiB per file and 3.5 MiB combined. Local CSS URLs resolve from their own stylesheet. The reader does not contact font servers. The Japanese fallback includes kana, half-width forms and both JIS X 0208 kanji levels. Coverage beyond those sets depends on the selected face.
 
-Books keeps text locations, bookmarks and reading settings in internal NVS. Each location refers to a spine item, paragraph and byte offset. This lets the reader reflow text without relying on a fixed page number. Replacing a file at the same path can invalidate old locations. The progress bar and page numbers apply to the current chapter. The chapter counter follows the spine, which may include front matter or notes.
+Books keeps text locations, bookmarks and reading settings in internal NVS. Each location refers to a spine item, paragraph and byte offset. This lets the reader reflow text without relying on a fixed page number. Replacing a file at the same path can invalidate old locations. The page count applies to the current chapter. The progress line estimates your place in the whole book by giving each item in the spine equal weight. Front matter and notes can each count as an item. Open **☰** to see the chapter number.
 
 The shelf promotes up to three recent books. The history budget is 2,000 bytes for up to 16 recent books and 32 marks per book. Long paths or many marks reduce the number of older records that fit. The device coalesces rapid page turns for two seconds before requesting a save. Abrupt power loss can lose recent turns. No history is written to the card or sent to a server. Internal storage is shared with the recovery firmware.
 
@@ -64,7 +69,7 @@ Click where you would tap, and use the arrow or Page Up and Page Down keys. **Ho
 
 The archive reader uses miniz and pugixml for the container, package, spine, EPUB 2 NCX and EPUB 3 navigation. The layout engine supports headings, emphasis, quotations, ordered and unordered lists, basic tables, captions, preformatted lines, superscripts, subscripts and internal notes. A discretionary hyphen appears only at a line break. Japanese line breaking keeps common punctuation attached to adjacent text. Simple element, class and ID selectors can set alignment, family, weight, italics, visibility and page breaks. See [EPUB 3.3](https://www.w3.org/TR/epub-33/) for the underlying format.
 
-The reader keeps the current page and its two neighbors within a chapter. Each 684 × 1216 sheet takes 104,576 bytes before metadata. After publishing a page, the Books worker prepares the middle of each sheet in the panel’s scan order. These three extra buffers use up to 274,968 bytes. The reader still draws the bookmark, progress, controls and footer on every turn. It checks the actual page pixels before reusing a buffer. A changed passage, an overlay or a picture in Night mode uses ordinary rotation. Crossing a chapter boundary requires opening and laying out another section. Use **Settings → Clean screen** to clear ghosting. The book view ignores unrelated radio updates.
+The reader keeps the current page and its two neighbors within a chapter. Each 684 × 1216 sheet takes 104,576 bytes before metadata. After publishing a page, the Books worker prepares the middle of each sheet in the panel’s scan order. These three extra buffers use up to 274,968 bytes. The reader still draws the bookmark, progress, controls and footer on every turn. It checks the actual page pixels before reusing a buffer. A changed passage, an overlay or a picture in Night mode uses ordinary rotation. Crossing a chapter boundary requires opening and laying out another section. Use **Settings → Reading controls → Clear screen** to clear ghosting. The book view ignores unrelated radio updates.
 
 PNG scanlines and baseline JPEG blocks are reduced into a page-sized buffer, composited on paper and dithered with serpentine error diffusion. An image may occupy an entire spine entry. The reader accepts up to 2 MiB per image and up to 4,096 pixels in either dimension. Progressive JPEG and first-frame GIF decoding use a full raster and are limited to 800,000 source pixels. Unsupported pictures use alternate text when present. The folder limit is 4,096 entries, the archive limit is 10,000 members and the maximum expanded chapter markup is 1.5 MiB.
 
@@ -119,7 +124,7 @@ On the Plus, scanning the screen repeatedly can darken even areas that stay whit
 
 The [display policy](main/paper.h) applies to all the apps. It estimates ink erased by sampling pairs of pixels. A change that clears at least 1% of the panel schedules one cleanup after 250 ms of quiet. Only the latest page qualifies. The waveform uses **every** pixel in that page's transition map. It drives white on both kinds of white destination, leaves text alone and ends with three neutral phases. Only the panel worker can start this pass, with the rails already on. Lock, standby, flash access and new page requests take precedence.
 
-In [Settings → Full refresh every](firmware.md#device-settings), choose **Auto** or a fixed number of visible changes. In Auto, a substantial change that reaches 45% accumulated erased area or follows seven partial scans uses one full-panel GC16 cycle instead. This slower clean runs as part of the change. No periodic timer redraws a static page. For a stubborn afterimage tap the page number for the longer manual clear.
+In [Settings → Reading controls → Full refresh](firmware.md#device-settings), choose **Auto** or a fixed number of visible changes. In Auto, a substantial change that reaches 45% accumulated erased area or follows seven partial scans uses one full-panel GC16 cycle instead. This slower clean runs as part of the change. No periodic timer redraws a static page. For a stubborn afterimage tap the page number for the longer manual clear.
 
 ### Checking paper while idle
 

@@ -1,11 +1,13 @@
 #include "screen.h"
 #include "input.h"
+#include "live_services.h"
 #include "generated/body/font.h"
 #include <SDL.h>
 #include <atomic>
 #include <algorithm>
 #include <filesystem>
 #include <fstream>
+#include <future>
 #include <iostream>
 #include <sodium.h>
 #include <thread>
@@ -115,6 +117,299 @@ int simulateBooks(SDL_Renderer* renderer, SDL_Texture* texture, const std::strin
     return 1;
 }
 
+// Render ordinary Plus screens with the same two read-only transports as
+// the A4 window. No invitation, audio recorder or draft dispatcher is started.
+constexpr auto browseTitle = "Distraction  /  Metalio Plus  ·  Live  ·  Read-only";
+
+Action backAction(Screen& screen, const Snapshot& state, Profile& unused) {
+    if (screen.homeVisible()) return Action::None;
+    if (screen.controlsHidden()) return screen.touch(Screen::width/2,Screen::height/2,unused);
+    auto parent = [&](const Button& b) {
+        if (screen.editionVisible()) {
+            if (screen.editionMenuVisible()) return b.action==Action::EditionMenu;
+            if (b.action==Action::Typography) return b.book.op==books::Op::Read;
+            if (b.action==Action::Home) return true;
+            // Only the parent control goes back. Tabs may carry the same
+            // news request without being the parent of the current page.
+            return b.action==Action::News && b.x==0 && b.y==0;
+        }
+        if (screen.booksVisible()) {
+            using namespace books;
+            switch (state.books->mode) {
+            case Mode::Shelf: return b.book.op==Op::Parent || b.action==Action::Home;
+            case Mode::Reading: return b.book.op==Op::Shelf || b.book.op==Op::Return;
+            case Mode::Receive: return b.book.op==Op::Shelf || b.action==Action::Home;
+            case Mode::Fonts: return b.book.op==Op::Type;
+            default: return b.book.op==Op::Read;
+            }
+        }
+        if (b.action==Action::Settings && b.x==0 && b.y==0) return true;
+        if (b.action==Action::Sessions || b.action==Action::Back) return true;
+        if (screen.sessionMenuVisible()) return b.action==Action::SessionMenu;
+        if (screen.conversationVisible()) return b.op==Operation::Back;
+        return state.reading->project.key.empty() ? b.action==Action::Home : b.op==Operation::Projects;
+    };
+    for (const auto& b : screen.controls()) {
+        if (parent(b)) return screen.touch(b.x+b.width/2,b.y+b.height/2,unused);
+    }
+    return Action::None;
+}
+
+int browse(SDL_Window* window, SDL_Renderer* renderer, SDL_Texture* texture, bool check) {
+    Wire wire;
+    if (!liveServices(wire)) return 1;
+    Reader reader(wire,nullptr,nullptr);
+    reader.start(wire.liveHub);
+    Edition paper(wire,wire.liveEdition,{},nullptr);
+    books::Library library;
+    Snapshot state;
+    state.readOnly = true;
+    state.wifi.connected = true;
+    state.tailnet.stage = Stage::Online;
+    state.books = std::make_shared<books::View>(library.catalog("",{}));
+    plus_font::Font font;
+    if (!font.Open(plus_font_data,plus_font_data_size)) return 1;
+    Screen screen;
+    std::vector<uint8_t> pixels(Screen::bytes);
+    std::vector<uint32_t> surface(Screen::width*Screen::height);
+    bool passage=false;
+    auto paint = [&] {
+        state.reading = reader.view();
+        state.issue = paper.view();
+        screen.draw(font,pixels.data(),state);
+        passage=screen.editionVisible() && !screen.editionMenuVisible() &&
+                state.issue->front && !state.issue->storage && state.issue->paper;
+        present(renderer,texture,pixels,surface);
+    };
+    paint();
+    std::future<void> pending;
+    Action loading = Action::None;
+    uint64_t showWaitAt=0;
+    bool waiting=false;
+    auto finish = [&] {
+        if (pending.valid()) pending.get();
+        loading = Action::None;
+        waiting=false;
+        SDL_SetWindowTitle(window,browseTitle);
+        paint();
+    };
+    auto step = [&](Action action) {
+        if (action == Action::Immersive) {
+            state.immersive=!state.immersive;
+            library.immersive(state.immersive);
+        } else if (action == Action::Books && state.books->sheet) {
+            state.books=std::make_shared<books::View>(library.act({books::Op::Read}));
+        } else if (action == Action::Book) {
+            auto op = screen.book();
+            if (op.op == books::Op::Receive) {
+                auto files = std::make_shared<books::View>();
+                files->mode = books::Mode::Receive;
+                state.books = files;
+            } else state.books = std::make_shared<books::View>(library.act(op));
+        } else if (action == Action::Home) {
+            if (state.books->mode==books::Mode::Receive)
+                state.books=std::make_shared<books::View>(library.act({books::Op::Shelf}));
+            paper.interrupt();
+        } else if (action == Action::Evener || action == Action::Reader) {
+            if (action == Action::Reader) reader.submit(screen.command());
+            else if (!state.reading->conversation && state.reading->section==Operation::Live &&
+                     state.reading->sessions.empty()) reader.submit({Operation::Refresh});
+            pending = std::async(std::launch::async,[&]{ reader.work(true,SDL_GetTicks64()); });
+        } else if (action == Action::Edition || action == Action::News) {
+            if (action == Action::News) paper.submit(screen.news());
+            pending = std::async(std::launch::async,[&]{ paper.work(true,SDL_GetTicks64()); });
+        }
+        if (pending.valid()) {
+            loading=action;
+            showWaitAt=SDL_GetTicks64()+200;
+        } else paint();
+    };
+    Profile unused;
+    if (check) {
+        auto choose = [&](Action action, Operation op = Operation::None, News news = News::None,
+                          const std::string& ref = "") {
+            for (auto button : screen.controls()) {
+                if (button.action!=action || button.op!=op || button.news.action!=news) continue;
+                if (!ref.empty() && button.value!=ref) continue;
+                auto selected = screen.touch(button.x+button.width/2,button.y+button.height/2,unused);
+                if (selected!=action) return false;
+                step(selected);
+                finish();
+                return true;
+            }
+            return false;
+        };
+        auto back = [&](Action expected) {
+            auto action=backAction(screen,state,unused);
+            if (action!=expected) return false;
+            step(action);
+            finish();
+            return true;
+        };
+        auto failed = [&](const char* step) {
+            std::cerr<<"Plus walkthrough failed at "<<step
+                     <<". Hub error: "<<!state.reading->problem.empty()
+                     <<", Edition error: "<<!state.issue->error.empty()<<"\n";
+            return 1;
+        };
+        if (!choose(Action::Settings) || !choose(Action::ReadingControls) ||
+            !choose(Action::Immersive) || !state.immersive || !choose(Action::Immersive) || state.immersive ||
+            !back(Action::Settings) || !choose(Action::MacConnection) || !back(Action::Settings) ||
+            !back(Action::Sessions) || !screen.homeVisible()) return failed("Reading controls, Mac connection and Home");
+        if (!choose(Action::Evener) || state.reading->sessions.empty()) return failed("Live sessions");
+        for (const auto& b : screen.controls()) if (b.op==Operation::NewSession) return failed("read-only session controls");
+        auto targets=[&](Operation op) {
+            EvenerTargets rows;
+            for (const auto& b:screen.controls())
+                if (b.op==op) rows.emplace_back(b.value,b.height);
+            return rows;
+        };
+        auto navigate=[&](Operation op) {
+            bool moved=op==Operation::Back ? back(Action::Reader) : choose(Action::Reader,op);
+            return moved && state.reading->problem.empty();
+        };
+        if (!checkEvenerList(reader,targets,navigate)) return failed("Live paging");
+        // A live session can be waiting for its first message.
+        for (const auto& [ref,height]:targets(Operation::Open)) {
+            if (!choose(Action::Reader,Operation::Open,News::None,ref) ||
+                !state.reading->conversation || state.reading->conversation->session.ref!=ref ||
+                !state.reading->problem.empty()) return failed("open conversation");
+            if (!state.reading->conversation->messages.empty()) break;
+            std::cout<<"Plus: empty conversation opened. Checking the next row.\n";
+            if (!back(Action::Reader) || state.reading->conversation) return failed("return from empty conversation");
+        }
+        if (!state.reading->conversation) return failed("find a conversation with messages");
+        auto messages=state.reading->conversation->messages.size();
+        if (screen.laterPage() || !choose(Action::SessionMenu) || !back(Action::SessionMenu) ||
+            !screen.conversationVisible()) return failed("conversation menu");
+        if (screen.earlierPage() && (!choose(Action::PageBack) || !screen.laterPage() ||
+            !choose(Action::Reader,Operation::Refresh) || screen.laterPage() || !state.reading->problem.empty()))
+            return failed("return to latest");
+        if (!back(Action::Reader) || state.reading->conversation ||
+            !choose(Action::Reader,Operation::Projects) || state.reading->section!=Operation::Projects) return failed("Projects");
+        if (!checkEvenerList(reader,targets,navigate)) return failed("project paging and return");
+        std::cout<<"Plus: "<<messages<<" messages. Latest and return paths passed.\n";
+        if (!back(Action::Home) || !choose(Action::Edition) || !state.issue->paper) return failed("Edition lead");
+        // Short leads often fit the entire Plus panel at the default size.
+        auto format=screen.editionStyle;
+        screen.editionStyle.size=4;
+        state.immersive=true;
+        paint();
+        auto lead=pixels;
+        auto corner=screen.touch(676,12,unused);
+        if (corner==Action::PageNext) {
+            paint();
+            if (!screen.controlsHidden() || pixels==lead || screen.touch(8,1204,unused)!=Action::PageBack)
+                return failed("immersive lead turn");
+            paint();
+            if (pixels!=lead) return failed("immersive lead return");
+            std::cout<<"Plus: immersive lead turned and returned at the corners.\n";
+        } else if (corner!=Action::News) return failed("end of lead");
+        for (bool hidden:{false,true}) {
+            if (screen.touch(342,610,unused)!=Action::Reveal) return failed("immersive controls");
+            paint();
+            if (screen.controlsHidden()!=hidden) return failed("toggle immersive controls");
+        }
+        state.immersive=false;
+        screen.editionStyle=format;
+        paint();
+        if (!choose(Action::EditionMenu) || !back(Action::EditionMenu) || screen.editionMenuVisible() ||
+            !choose(Action::Typography) || !back(Action::Typography) ||
+            !choose(Action::EditionMenu) || !choose(Action::News,Operation::None,News::Topics) ||
+            !back(Action::News) || state.issue->contents!=News::None ||
+            !choose(Action::EditionMenu) || !choose(Action::News,Operation::None,News::Topics) ||
+            !choose(Action::News,Operation::None,News::Topic) || !state.issue->topic ||
+            !choose(Action::News,Operation::None,News::Full) || !state.issue->error.empty()) return failed("Edition paper, type and story");
+        if (!back(Action::News) || !state.issue->topic || state.issue->contents!=News::Topic)
+            return failed("return to story list");
+        auto stories=state.issue->topic->sections.size();
+        size_t second=0;
+        if (choose(Action::News,Operation::None,News::Next)) {
+            second=state.issue->offset;
+            if (!second || second>=stories || !choose(Action::News,Operation::None,News::Previous) ||
+                state.issue->offset) return failed("story list paging");
+        }
+        if (!back(Action::News) || state.issue->contents!=News::Topics) return failed("return to sections");
+        if (!choose(Action::EditionMenu) || !choose(Action::News,Operation::None,News::Inbox) ||
+            state.issue->front || state.issue->scope!="all" || !state.issue->error.empty()) return failed("Inbox");
+        std::cout<<"Plus: "<<stories<<" section stories, "<<(second ? second : stories)
+                 <<" on page one.\n";
+        auto visible=[&] {
+            InboxTargets rows;
+            for (const auto& button:screen.controls())
+                if (button.news.action==News::Open) rows.emplace_back(button.news.row,button.height);
+            return rows;
+        };
+        auto drive=[&](News action) {
+            bool moved=action==News::Back ? back(Action::News) : choose(Action::News,Operation::None,action);
+            return moved && state.issue->error.empty();
+        };
+        if (!checkInbox(paper,visible,drive)) return failed("Inbox paging and article return");
+        if (!choose(Action::EditionMenu) || !choose(Action::News,Operation::None,News::Feeds) ||
+            !state.issue->directory || !state.issue->error.empty()) return failed("feed directory");
+        if (!state.issue->feeds.empty()) {
+            auto directory=state.issue;
+            if (!choose(Action::News,Operation::None,News::Open) || state.issue->feed!=directory->feeds.front().id ||
+                !choose(Action::News,Operation::None,News::All) || !state.issue->all || !state.issue->error.empty() ||
+                !choose(Action::News,Operation::None,News::Unread) || state.issue->all || !state.issue->error.empty() ||
+                !back(Action::News) || !state.issue->directory || state.issue->offset!=directory->offset)
+                return failed("filter and return to feeds");
+        }
+        std::cout<<"Plus: "<<state.issue->feeds.size()<<" feeds, paper, type, section, story and return paths rendered.\n";
+        return 0;
+    }
+
+    while (true) {
+        SDL_Event event{};
+        SDL_WaitEventTimeout(&event,40);
+        if (event.type==SDL_QUIT) break;
+        bool back = (event.type==SDL_KEYDOWN && event.key.keysym.sym==SDLK_ESCAPE) ||
+                    (event.type==SDL_MOUSEBUTTONDOWN && event.button.button==SDL_BUTTON_RIGHT);
+        bool tapped=event.type==SDL_MOUSEBUTTONDOWN && event.button.button==SDL_BUTTON_LEFT;
+        if (pending.valid() && pending.wait_for(std::chrono::milliseconds(0))==std::future_status::ready) {
+            bool wasWaiting=waiting;
+            finish();
+            // Never pass a tap on Cancel through to the just-arrived page.
+            if (wasWaiting && (tapped || back)) continue;
+        }
+        if (pending.valid()) {
+            if (back || (waiting && tapped && nav::cancelAt(event.button.x,event.button.y))) {
+                if (loading==Action::News || loading==Action::Edition) paper.interrupt();
+                if (loading==Action::Edition || loading==Action::Evener) screen.openHome();
+                if (loading==Action::Reader || loading==Action::Evener) reader.cancelRead();
+                SDL_SetWindowTitle(window,"Returning…  /  Metalio Plus  ·  Read-only");
+            } else if (!waiting && SDL_GetTicks64()>=showWaitAt) {
+                auto message=loading==Action::News ? edition_ui::loadingText(screen.news().action) :
+                             loading==Action::Edition ? "Opening paper…" :
+                             loading==Action::Evener || (!reader.view()->conversation &&
+                             screen.command().op!=Operation::Open) ? "Opening sessions…" : "Opening conversation…";
+                screen.waiting(font,pixels.data(),message,loading==Action::News && passage);
+                waiting=true;
+                present(renderer,texture,pixels,surface);
+            } else if (event.type==SDL_WINDOWEVENT) present(renderer,texture,pixels,surface);
+            continue;
+        }
+        Action action=Action::None;
+        if (back) action=backAction(screen,state,unused);
+        else if (event.type==SDL_MOUSEBUTTONDOWN && event.button.button==SDL_BUTTON_LEFT)
+            action=screen.touch(event.button.x,event.button.y,unused);
+        else if (event.type==SDL_MOUSEWHEEL && event.wheel.y)
+            action=screen.scroll(event.wheel.y>0 ? 1 : -1);
+        else if (event.type==SDL_KEYDOWN) {
+            auto code=event.key.keysym.sym;
+            if (code==SDLK_UP || code==SDLK_LEFT || code==SDLK_PAGEUP) action=screen.scroll(1);
+            if (code==SDLK_DOWN || code==SDLK_RIGHT || code==SDLK_PAGEDOWN) action=screen.scroll(-1);
+        }
+        if (action==Action::Standby) break;
+        if (action==Action::Taildrop) state.taildrop=!state.taildrop;
+        if (action!=Action::None) step(action);
+        else if (event.type==SDL_WINDOWEVENT) paint();
+    }
+    reader.cancelRead();
+    paper.interrupt();
+    return 0;
+}
+
 struct Route {
     std::string ip;
     uint16_t hub = 0, voice = 0;
@@ -137,10 +432,13 @@ Route approve(std::vector<uint8_t> pixels) {
 }
 
 int main(int argc, char** argv) {
+    const bool inspect = argc == 2 && std::string_view(argv[1]) == "--browse-check";
+    const bool browsing = inspect || (argc == 2 && std::string_view(argv[1]) == "--browse");
+    if (inspect) SDL_setenv("SDL_VIDEODRIVER","dummy",1);
     const bool live = argc == 2 && std::string_view(argv[1]) == "--live";
     const bool test = std::getenv("METALIO_CHECK");
     const bool library = (argc == 2 || argc == 3) && std::string_view(argv[1]) == "--books";
-    if ((live && test) || (!live && !library && argc != 1)) return 1;
+    if (((live || browsing) && test) || (!live && !library && !browsing && argc != 1)) return 1;
     if (test) SDL_setenv("SDL_AUDIODRIVER", "dummy", 1);
     if (sodium_init() < 0 || SDL_Init(SDL_INIT_VIDEO) != 0) return 1;
     auto path = std::filesystem::path(argv[0]).parent_path();
@@ -155,9 +453,11 @@ int main(int argc, char** argv) {
         return 1;
     }
 
-    if (library) {
-        SDL_SetWindowTitle(window,"Books  /  Metalio Plus  /  Home to close");
-        auto result = simulateBooks(renderer,texture,argc == 3 ? argv[2] : "",test);
+    if (library || browsing) {
+        if (browsing && !inspect) positionReader(window,false);
+        SDL_SetWindowTitle(window,browsing ? browseTitle :
+                                             "Books  /  Metalio Plus  /  Home to close");
+        auto result = browsing ? browse(window,renderer,texture,inspect) : simulateBooks(renderer,texture,argc == 3 ? argv[2] : "",test);
         SDL_DestroyTexture(texture);
         SDL_DestroyRenderer(renderer);
         SDL_DestroyWindow(window);

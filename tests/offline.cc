@@ -1,4 +1,5 @@
 #include "edition_sync.h"
+#include "edition_reader.h"
 #include "screen.h"
 #include "generated/body/font.h"
 #include "wire.h"
@@ -98,7 +99,8 @@ int main(int argc, char** argv) {
         assert(library.updatePaper(R"({"library_id":"daily","generation":"issue","sections":[
             {"kind":"lead","title":"Today"},{"kind":"topic","topic_id":8,"title":"Local"}]})"));
         assert(library.topic(1,8,R"({"library_id":"daily","generation":"issue","topic_id":8,"sections":[
-            {"kind":"story","title":"Harbor","sources":[27,28],"credits":[{},{}]}]})"));
+            {"kind":"story","title":"Harbor","sources":[19,20,21,22,23,24,25,26,27,28],
+             "credits":[{},{},{},{},{},{},{},{},{},{}]}]})"));
         Edition opening(wire,server,"reader.invalid",owner);
         opening.configure(root,16,storeBudget);
         assert(opening.restorePaper());
@@ -107,12 +109,25 @@ int main(int argc, char** argv) {
         opening.submit({News::Full,1});
         opening.readPending();
         assert(opening.view()->brief()->title=="Harbor" && !opening.view()->article);
-        opening.submit({News::Citation,1});
-        opening.readPending();
-        assert(opening.view()->article && opening.view()->article->text=="tide");
-        opening.submit({News::Back});
-        opening.readPending();
-        assert(!opening.view()->article && opening.view()->brief()->title=="Harbor");
+        auto tidalSource=opening.view()->brief()->sources.size()-1;
+        auto step=[&](News action,size_t row=0) {
+            opening.submit({action,row});
+            opening.readPending();
+            return opening.view();
+        };
+        auto inlineSource=step(News::Citation,tidalSource);
+        assert(inlineSource->article && inlineSource->article->text=="tide");
+        assert(edition_ui::headingFor(*inlineSource).parent=="Story");
+        assert(step(News::Back)->contents==News::None && !opening.view()->article);
+        assert(step(News::Sources)->contents==News::Sources);
+        auto list=step(News::Next,edition_ui::sourceRows);
+        assert(list->offset && list->offset<=tidalSource && tidalSource<list->offset+edition_ui::sourceRows);
+        auto source=step(News::Citation,tidalSource);
+        assert(source->article && source->article->text=="tide");
+        assert(edition_ui::headingFor(*source).parent=="Sources");
+        auto returned=step(News::Back);
+        assert(!returned->article && returned->contents==News::Sources && returned->offset==list->offset);
+        assert(step(News::Back)->contents==News::None && opening.view()->brief()->title=="Harbor");
         std::filesystem::rename(root.parent_path()/"clusters-away",root);
     }
     Edition app(wire,server,"reader.invalid",owner);
@@ -153,6 +168,7 @@ int main(int argc, char** argv) {
         assert(false && "Expected offline control");
     };
     tap(Action::Edition);
+    tap(Action::EditionMenu);
     tap(Action::News,News::Storage);
     preview("edition-opt-in");
     tap(Action::News,News::Budget,16);
@@ -318,13 +334,21 @@ int main(int argc, char** argv) {
     style(books::Op::Margin,2);
     style(books::Op::Paragraph,2);
     preview("edition-page");
+    assert(std::none_of(screen.controls().begin(),screen.controls().end(),[](const Button& b) {
+        return b.book.op==books::Op::VerticalMargin;
+    }));
+    state.immersive = true;
+    sameControls();
+    style(books::Op::VerticalMargin,1);
+    preview("immersive-page");
     auto savedStyle = books::ReadingSettings(screen.editionStyle);
     books::Format restored;
     assert(savedStyle.restore(restored) && restored == screen.editionStyle);
     assert(restored.size==4 && restored.heavier && restored.margin==2 && restored.justified);
-    assert(restored.font=="Grotesk" && restored.paragraph==2);
+    assert(restored.font=="Grotesk" && restored.paragraph==2 && restored.verticalMargin==1);
     savedStyle.size = 255;
     assert(!savedStyle.restore(restored));
+    state.immersive = false;
     style(books::Op::Read);
     preview("edition-large");
     draw();
@@ -347,7 +371,7 @@ int main(int argc, char** argv) {
         longPaper->sections[1] = longPaper->sections[2];
         longPaper->sections.resize(2);
         auto& text = longPaper->sections[1].text;
-        for (int i=0;i<18;++i) text += "\n\nFerries leave every hour from the northern shore.";
+        for (int i=0;i<36;++i) text += "\n\nFerries leave every hour from the northern shore.";
         text += "\n\n"+closing;
         auto issue = std::make_shared<Issue>(*app.view());
         issue->paper = longPaper;
@@ -359,13 +383,13 @@ int main(int argc, char** argv) {
             checkTap(36,120,News::Topic,1);
             checkTap(635,160,News::Topic,1);
             auto& controls = screen.controls();
-            auto firstStory = std::find_if(controls.begin(),controls.end(),[](const Button& b) {
-                return b.news.action==News::Full;
+            auto brief = std::find_if(controls.begin(),controls.end(),[](const Button& b) {
+                return b.news.action==News::Topic;
             });
-            assert(firstStory!=controls.end());
-            int footer = firstStory->y+firstStory->height/2;
+            assert(brief!=controls.end());
+            int footer = brief->y+brief->height-30;
             checkTap(36,footer,News::Topic,1);
-            checkTap(560,footer,News::Full,1);
+            checkTap(560,footer,News::Topic,1);
             if (screen.scroll(-1)==Action::None) break;
             assert(screen.news().action==News::Next && screen.news().row>issue->offset);
             issue->offset = screen.news().row;
@@ -396,7 +420,7 @@ int main(int argc, char** argv) {
     // World and Sport have cited sources but no ranked stream.
     assert(rowsFor(News::Section).empty());
     assert(rowsFor(News::Topic)==std::vector<size_t>({2,3,4}));
-    assert(rowsFor(News::Full)==std::vector<size_t>({2,3,4}));
+    assert(rowsFor(News::Full).empty());
     auto uncached = std::make_shared<Issue>(*app.view());
     uncached->local = false;
     state.issue = uncached;
@@ -409,12 +433,19 @@ int main(int argc, char** argv) {
     assert(app.view()->contents==News::Topics && !app.view()->offset);
     tap(Action::News,News::Topic,2);
     assert(app.view()->topic && app.view()->topic->sections.size()==50 && !app.view()->topic->next.empty());
-    for (size_t i=0; i<48/Issue::sectionRows; ++i) {
-        draw();
-        assert(screen.scroll(-1)==Action::News && screen.news().action==News::Next);
+    // Every single article must appear once, even when the last page
+    // of the downloaded window has room for more rows.
+    size_t seen=0;
+    std::vector<size_t> lastPage;
+    for (;;) {
+        lastPage=rowsFor(News::Single);
+        assert(!lastPage.empty());
+        for (auto row:lastPage) assert(row==seen++);
+        if (screen.scroll(-1)==Action::None) break;
+        assert(screen.news().action==News::Next && screen.news().row==seen);
         app.submit(screen.news());
     }
-    assert(app.view()->offset==48);
+    assert(seen==50);
     preview("science");
     draw();
     assert(screen.scroll(-1)==Action::None);
@@ -430,7 +461,7 @@ int main(int argc, char** argv) {
     assert(screen.scroll(1)==Action::News && screen.news().action==News::TopicPrevious);
     app.submit(screen.news());
     app.work(false,13);
-    assert(app.view()->offset==48 && app.view()->pages.empty());
+    assert(app.view()->pages.empty() && rowsFor(News::Single)==lastPage);
     tap(Action::News,News::Single,49);
     assert(app.view()->article && !app.view()->article->read);
     draw();
@@ -443,7 +474,9 @@ int main(int argc, char** argv) {
     state.tailnet.stage=Stage::Offline;
     state.wifi.connected=false;
     tap(Action::News,News::Topics);
-    tap(Action::News,News::Full,3);
+    tap(Action::News,News::Topic,3);
+    preview("transport");
+    tap(Action::News,News::Full,0);
     assert(app.view()->topicIndex==3 && app.view()->section==0);
     auto advance = [&] {
         draw();
@@ -471,7 +504,7 @@ int main(int argc, char** argv) {
         else tap(Action::News,single ? News::Back : News::TopicBack);
     }
     assert(app.view()->contents==News::Topic && app.view()->topic->sections.size()==3);
-    preview("transport");
+    preview("transport-resumed");
     auto topic = app.view()->topic;
     for (size_t i=0; i<topic->sections.size(); ++i) {
         auto& item = topic->sections[i];
@@ -482,8 +515,13 @@ int main(int argc, char** argv) {
         } else {
             tap(Action::News,News::Section,i);
             assert(app.view()->brief()->title==item.title);
+            tap(Action::EditionMenu);
+            tap(Action::News,News::Sources);
+            assert(app.view()->contents==News::Sources && app.view()->section==i);
             tap(Action::News,News::Citation,0);
             assert(app.view()->article && app.view()->article->id==item.sources[0]);
+            tap(Action::News,News::Back);
+            assert(!app.view()->article && app.view()->contents==News::Sources);
             tap(Action::News,News::Back);
             tap(Action::News,News::TopicBack);
         }
@@ -518,22 +556,36 @@ int main(int argc, char** argv) {
     tap(Action::News,News::Stories);
     assert(!app.view()->topic && app.view()->paper->sections[8].topic == "Transport");
     preview("stories");
-    tap(Action::News,News::Next,3);
+    auto pageStories=rowsFor(News::Section);
+    if (std::find(pageStories.begin(),pageStories.end(),11)==pageStories.end()) {
+        turn(-1,News::Next);
+        pageStories=rowsFor(News::Section);
+    }
     tap(Action::News,News::Section,11);
     draw();
     assert(screen.scroll(-1) == Action::PageNext);
     draw();
     auto storyPixels = pixels;
+    tap(Action::EditionMenu);
+    tap(Action::News,News::Sources);
+    preview("story-sources");
+    tap(Action::News,News::Back);
+    draw();
+    assert(pixels==storyPixels);
+    tap(Action::EditionMenu);
+    tap(Action::News,News::Sources);
     tap(Action::News,News::Citation,0);
     assert(app.view()->article);
+    tap(Action::News,News::Back);
+    assert(!app.view()->article && app.view()->contents==News::Sources);
     tap(Action::News,News::Back);
     draw();
     assert(pixels==storyPixels);
     draw();
     assert(screen.scroll(1) == Action::PageBack);
     tap(Action::News,News::Stories);
-    assert(app.view()->offset == 3);
-    tap(Action::News,News::Previous);
+    assert(rowsFor(News::Section)==pageStories);
+    if (pageStories.front()!=8) turn(1,News::Previous);
     tap(Action::News,News::Section,8);
     assert(app.view()->image && app.view()->image->bits==image->bits);
     preview("overview");
@@ -543,8 +595,8 @@ int main(int argc, char** argv) {
         assert(b.news.action != News::Sources);
         if (b.news.action == News::Citation) ++citations;
     }
-    // Two source rows and a direct link within the paragraph.
-    assert(citations >= 3);
+    // Only the direct link within the paragraph is present.
+    assert(citations && rowsFor(News::Citation)==std::vector<size_t>({1}));
     // The same overview can be republished with a different source list.
     auto changed = std::make_shared<Issue>(*state.issue);
     auto paper = std::make_shared<Paper>(*changed->paper);
@@ -579,7 +631,9 @@ int main(int argc, char** argv) {
     style(books::Op::Preset,1);
     style(books::Op::Read);
     tap(Action::News,News::Back);
-    assert(app.view()->front && app.view()->section==8 && !app.view()->article);
+    assert(app.view()->front && app.view()->section==8 && !app.view()->article && app.view()->contents==News::None);
+    tap(Action::EditionMenu);
+    tap(Action::News,News::Sources);
     tap(Action::News,News::Citation,0);
     assert(app.view()->article && app.view()->article->id == second);
     auto selected = app.view();
@@ -604,22 +658,59 @@ int main(int argc, char** argv) {
     tap(Action::News,News::Back);
     draw();
     assert(app.view()->article && pixels == passage);
+    tap(Action::EditionMenu);
     tap(Action::News,News::ReadNext);
     assert(app.view()->article && app.view()->article->id == second);
+    tap(Action::EditionMenu);
     tap(Action::News,News::ReadNext);
     assert(app.view()->article && app.view()->article->id != second);
     tap(Action::News,News::Back);
+    tap(Action::EditionMenu);
     tap(Action::News,News::Feeds);
     preview("edition-sources");
     assert(app.view()->directory && app.view()->feeds.front().unread == 130);
     tap(Action::News,News::Open);
     draw();
     assert(screen.scroll(-1) == Action::News && screen.news().action == News::Next);
+    auto nextRow=screen.news().row;
     app.submit(screen.news());
-    app.work(false,20);
-    assert(app.view()->pages.size() == 1);
+    assert(app.view()->pages.empty() && nextRow>5 && app.view()->offset==nextRow);
+    draw();
+    auto laterFeed=pixels;
+    tap(Action::News,News::Open,nextRow+1);
+    assert(app.view()->article);
+    tap(Action::News,News::Back);
+    draw();
+    assert(pixels==laterFeed);
+    // Mixed headline lengths can split a batch across several screens.
+    size_t feedRow=nextRow;
+    std::vector<std::vector<uint8_t>> feedPages;
+    while (app.view()->pages.empty()) {
+        auto rows=rowsFor(News::Open);
+        assert(!rows.empty());
+        for (auto row:rows) assert(row==feedRow++);
+        feedPages.push_back(pixels);
+        assert(screen.scroll(-1)==Action::News && screen.news().action==News::Next);
+        app.submit(screen.news());
+        app.work(false,20);
+    }
+    assert(feedRow==Issue::streamBatch && app.view()->pages.size()==1 && !app.view()->offset);
+    draw();
+    while (!feedPages.empty()) {
+        assert(screen.scroll(1)==Action::News && screen.news().action==News::Previous);
+        app.submit(screen.news());
+        app.work(false,21);
+        draw();
+        assert(pixels==feedPages.back());
+        feedPages.pop_back();
+    }
+    tap(Action::EditionMenu);
     tap(Action::News,News::Saved);
     assert(app.view()->stories.size() == 1 && app.view()->stories.front().read);
+    tap(Action::News,News::Unread);
+    assert(app.view()->scope=="saved" && app.view()->stories.empty());
+    tap(Action::News,News::All);
+    assert(app.view()->scope=="saved" && app.view()->stories.size()==1);
     Edition reboot(wire,server,"reader.invalid",owner);
     reboot.configure(argv[2],preference,storeBudget);
     reboot.work(false,899);

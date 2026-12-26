@@ -5,7 +5,7 @@
 
 namespace books {
 enum class Op { None, Sample, Shelf, Select, Previous, Next, Read, Menu, Contents, Marks, ToggleMark,
-                Follow, Return, Size, Leading, Margin, Justify, Type, Parent, Refresh, Illustration, Fonts, Receive,
+                Follow, Return, Size, Leading, Margin, VerticalMargin, Justify, Type, Parent, Refresh, Illustration, Fonts, Receive,
                 Preset, Weight, Paragraph, Indent, Hyphens, Page, Face, Smooth };
 struct Request {
     Op op = Op::None;
@@ -35,6 +35,7 @@ inline Format adjusted(Format f, Request request, bool edition) {
     if (op == Op::Size && n < 5) f.size = n;
     if (op == Op::Leading && n < 3) f.leading = n;
     if (op == Op::Margin && n < 3) f.margin = n;
+    if (op == Op::VerticalMargin && n < 3) f.verticalMargin = n;
     if (op == Op::Paragraph && n < 3) f.paragraph = n;
     if (op == Op::Indent && n < 3) f.indent = n;
     if (op == Op::Smooth && n < 2) f.smooth = n;
@@ -49,14 +50,16 @@ struct ReadingSettings {
     uint8_t size = 255, spacing = 0, paragraph = 0, flags = 0;
     ReadingSettings() = default;
     explicit ReadingSettings(const Format& f)
-        : size(f.size), spacing(f.leading + 4*f.margin), paragraph(f.paragraph + 4*f.indent),
+        : size(f.size), spacing(f.leading + 4*f.margin + 16*f.verticalMargin), paragraph(f.paragraph + 4*f.indent),
           flags(f.justified + 2*f.heavier + 4*f.hyphens + 8*faceIndex(f.font) + 32*f.smooth) {}
 
     bool restore(Format& f) const {
-        if (size>4 || spacing%4>2 || spacing/4>2 || paragraph%4>2 || paragraph/4>2 || flags>=64)
+        int margin = (spacing>>2)&3, verticalMargin = spacing>>4;
+        if (size>4 || spacing%4>2 || margin>2 || verticalMargin>2 ||
+            paragraph%4>2 || paragraph/4>2 || flags>=64)
             return false;
-        f = {size,spacing%4,spacing/4,bool(flags&1),readingFaces[(flags>>3)&3],
-             paragraph%4,paragraph/4,bool(flags&2),bool(flags&4),bool(flags&32)};
+        f = {size,spacing%4,margin,bool(flags&1),readingFaces[(flags>>3)&3],
+             paragraph%4,paragraph/4,bool(flags&2),bool(flags&4),bool(flags&32),verticalMargin};
         return true;
     }
 };
@@ -101,6 +104,7 @@ public:
 #endif
     void received(const std::string& file) { arrivals.add(file); }
     void release();
+    void immersive(bool enabled);
     bool cached() const { return hit; }
     std::string progress() const;
 private:

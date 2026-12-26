@@ -1,4 +1,5 @@
 #include "desk.h"
+#include "books/controls.h"
 #include <new>
 
 namespace folio {
@@ -26,7 +27,7 @@ bool Desk::drawPrediction() {
         auto next=book.prediction();
         if (!next.sheet || next.sheet->gray.empty()) return false;
         clear();
-        page(&next);
+        bookPage(&next);
         return true;
     } catch (const std::bad_alloc&) {
         // Speculative drawing must never force a turn or advance progress.
@@ -55,7 +56,7 @@ void Desk::bookAction(Op action,size_t index,std::span<const bool> turns) {
         if (bookView.mode!=Mode::Type) focus=0;
         if (bookView.mode==Mode::Reading) {
             if (view==View::Library) show(View::Books);
-            menu=false;
+            if (action!=Op::ToggleMark) menu=false;
             if (action==Op::Next || action==Op::Previous) saveAt=now+2000;
             else if (action!=Op::Read) bookmark();
         }
@@ -104,30 +105,43 @@ void Desk::library() {
         note=bookView.mode==Mode::Marks ? "No bookmarks yet." : "No books here.";
 }
 
+void Desk::bookControl(books::Request request) {
+    switch (request.op) {
+        case Op::Menu: menu=true; focus=0; break;
+        case Op::Shelf: show(View::Library); break;
+        case Op::Type: origin=view; show(View::Type); break;
+        default: bookAction(request.op,request.index); break;
+    }
+}
+
 void Desk::bookMenu() {
     title=bookView.title;
     if (!menu) return;
-    add("Contents",[this]{bookAction(Op::Contents);},bookView.chapter);
-    add(bookView.marked ? "Remove bookmark" : "Bookmark this page",[this]{bookAction(Op::ToggleMark);});
-    add("Bookmarks",[this]{bookAction(Op::Marks);});
-    if (bookView.canReturn) add("Return to passage",[this]{bookAction(Op::Return);});
-    add("Back to library",[this]{show(View::Library);});
+    books::menuItems(bookView,[&](Op op,const char* label) {
+        add(label,[this,op]{bookControl({op});},op==Op::Contents ? bookView.chapter : "");
+        items.back().bookmark=op==Op::ToggleMark;
+    });
 }
 
-void Desk::bookPage(const books::View& b,Bars area) {
-    if (b.mode==Mode::Illustration) {
-        screen.sheet(*b.sheet);
+void Desk::bookPage(const books::View* forecast) {
+    const auto& page=forecast ? *forecast : bookView;
+    // Staging the next frame must leave the displayed page's links active.
+    if (!forecast) readingTargets.clear();
+    if (page.mode==Mode::Illustration) {
+        screen.sheet(*page.sheet);
         return;
     }
-    screen.sheet(*b.sheet,area.first(),area.first(),area.end()-area.first());
-    if (!area.header) return;
-    auto count=std::to_string(b.page+1)+" / "+std::to_string(b.pages);
-    screen.text(Sans(labelSize,true),18,39,note.empty() ? (b.page ? b.chapter : b.title) : note,screen.width-164);
-    screen.text(Sans(labelSize),screen.width-150,39,count,132,true);
-    if (b.marked) screen.fill(screen.width-16,0,10,40);
-    int w=screen.width-36;
-    screen.fill(18,56,w,1);
-    screen.fill(18,54,uint64_t(w)*(b.section*b.pages+b.page+1)/(b.sections*b.pages),4);
+    auto controls=forecast && immersive ? Bars{} : bars();
+    nav::VisibleRows area{controls.first(),controls.end()};
+    if (immersive && !controls.hidden()) area.trim(*page.sheet);
+    screen.sheet(*page.sheet,area.first,area.first,area.end-area.first);
+    auto label=[&](books::Bounds b,const std::string& name,bool strong) {
+        screen.text(Sans(labelSize,strong),b.x+5,b.y+b.h/2+9,name,b.w-10,true);
+    };
+    auto target=[&](books::Bounds b,Op op,size_t index) {
+        if (!forecast) readingTargets.push_back({{b.x,b.y,b.w,b.h,{}},{op,index}});
+    };
+    books::ReadingPage::draw(screen,page,note,area.first,area.end,label,target);
 }
 
 bool Desk::bookHit(Input tap,bool activate) {
@@ -135,17 +149,12 @@ bool Desk::bookHit(Input tap,bool activate) {
         bookAction(Op::Read);
         return true;
     }
-    if (tap.key!=Key::Tap) return false;
-    auto hit=[&](const std::vector<books::Hit>& regions,Op action) {
-        for (size_t i=0;i<regions.size();++i) {
-            auto& r=regions[i];
-            if (tap.x>=r.left && tap.x<r.right && tap.y>=r.top && tap.y<r.bottom) {
-                if (activate) bookAction(action,i);
-                return true;
-            }
-        }
-        return false;
-    };
-    return hit(bookView.sheet->links,Op::Follow) || hit(bookView.sheet->pictures,Op::Illustration);
+    for (auto& [hit,request]:readingTargets) {
+        if (!hit.contains(tap)) continue;
+        if (!activate) return request.op==Op::Follow || request.op==Op::Illustration;
+        bookControl(request);
+        return true;
+    }
+    return false;
 }
 }

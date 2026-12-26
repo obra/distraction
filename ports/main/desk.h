@@ -8,9 +8,14 @@
 #include "edition.h"
 #if FREEINK_DEVICE_EEGO_A4
 #include "newspaper.h"
+#include "home.h"
+#include "transcript.h"
 #endif
 #include "draft.h"
 #include <functional>
+#ifdef A4_SIMULATOR
+#include <future>
+#endif
 
 namespace folio {
 std::string load(const char* name);
@@ -38,6 +43,10 @@ public:
     bool tick(int64_t now);
     void draw();
     bool reading();
+#ifdef A4_SIMULATOR
+    bool checkLive();
+    bool homeVisible() const { return view==View::Home; }
+#endif
 #if FREEINK_DEVICE_EEGO_A4
     bool paging();
     void prepareTurn(bool textOnly=false);
@@ -66,6 +75,7 @@ private:
     struct Item {
         std::string title, detail;
         std::function<void()> run;
+        bool bookmark=false;
     };
     Canvas screen;
     std::string root, title, note, ssid, typed, name, passage;
@@ -88,6 +98,10 @@ private:
     books::Format bookType, newsType;
     evener::Wire wire;
     evener::Reader reader;
+#ifdef A4_SIMULATOR
+    std::future<bool> hubRead;
+    evener::Operation opening = evener::Operation::None;
+#endif
     std::unique_ptr<evener::Edition> edition;
     evener::Draft draft;
     evener::Status network{};
@@ -108,7 +122,8 @@ private:
     bool bookList() const;
     bool bookMore(bool forward);
     void bookMenu();
-    void bookPage(const books::View& b,Bars area);
+    void bookPage(const books::View* forecast=nullptr);
+    void bookControl(books::Request request);
     bool bookHit(pocketboard::Input tap, bool activate=true);
 #endif
     void bookmark();
@@ -121,6 +136,11 @@ private:
     Bars revealed;
     Bars bars() const { return immersive ? revealed : Bars{true,true}; }
     int interval=10;
+    enum class Setting { Brightness, Warmth, ReadingControls, Network, MacConnection, CrossPoint, Standby,
+                         Immersive, LeftEdge, RightEdge, RefreshEvery, CleanScreen };
+    struct SettingTarget { Setting item; int x,y,w,h,value; };
+    std::vector<SettingTarget> settingTargets;
+    void drawSettings(bool reading);
     bool clean=false, passwordVisible=false, comparing=false;
     void settings();
     void readingControls();
@@ -128,11 +148,21 @@ private:
     void restoreDisplay();
     bool adjustLight(pocketboard::Input input);
     bool pageOptions=false;
-    std::vector<std::pair<Hit,books::Request>> styleChoices;
+    std::vector<std::pair<Hit,books::Request>> readingTargets;
     bool styleInput(pocketboard::Input input);
     void home();
+    evener::Home::RecentBook recentBook;
+    bool resumeBook=false;
+    std::vector<Hit> homeHits;
+    bool homeFocus=false;
     std::vector<std::pair<Hit,evener::Request>> sessionHits;
     void sessionList(const evener::Reading& state);
+    books::Layout transcriptLayout;
+    books::Chapter messages;
+    evener::TranscriptPages transcript;
+    void openTranscript(const evener::Reading& state, evener::Operation op);
+    void conversationPage();
+    bool conversationInput(pocketboard::Input input);
     bool sessionInput(pocketboard::Input input);
     void networkList();
     void networks();
@@ -151,7 +181,7 @@ private:
     void checkDraft();
     void review();
     void send();
-    void page(const books::View* forecast=nullptr);
+    void page();
     bool turn(bool forward);
 };
 }

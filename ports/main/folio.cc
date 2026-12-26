@@ -1,4 +1,5 @@
 #include "folio.h"
+#include "labels.h"
 #include "qrcodegen.h"
 #include <algorithm>
 #include <array>
@@ -32,6 +33,12 @@ void Canvas::text(const Face& face, int x, int baseline, std::string_view label,
     size_t end = label.find('\n');
     if (end!=label.npos) label = label.substr(0,end);
     int used = plus_font::MeasureText(face,label.data(),label.size()).width;
+    std::string fitted;
+    if (used>w) {
+        fitted = shorten(face,label,w);
+        label = fitted;
+        if (center) used = plus_font::MeasureText(face,label.data(),label.size()).width;
+    }
     int left = center ? std::max(0,(w-used)/2) : 0;
     plus_font::DrawText(face,line,label.data(),label.size(),left,ascent);
     for (int r=0;r<h;++r) {
@@ -71,11 +78,7 @@ void Canvas::qr(const std::string& value) {
 
 #if FREEINK_DEVICE_EEGO_A4
 void Canvas::choice(const Hit& hit, bool selected) {
-    button(hit,false);
-    if (selected) {
-        int w=std::min<int>(hit.w-16,12+plus_font::MeasureText(Sans(labelSize,true),hit.label.data(),hit.label.size()).width);
-        fill(hit.x+(hit.w-w)/2,hit.y+hit.h-9,w,4);
-    }
+    nav::choice(*this,hit.x,hit.y,hit.w,hit.h,hit.label,selected);
 }
 
 void Canvas::sheet(const books::Sheet& page, int first, int y, int rows) {

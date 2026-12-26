@@ -30,7 +30,7 @@ struct LaunchMenu {
 struct Project {
     std::string key, name;
     std::vector<ProjectTarget> targets;
-    int count = 0;
+    int count = 0, working = 0, attention = 0;
     bool operator==(const Project&) const = default;
 };
 
@@ -38,6 +38,8 @@ struct Session {
     std::string ref, title, project, state;
     std::string preview{}, reason{};
     Operation group = Operation::Idle;
+    std::string host{};
+    bool offline = false;
     bool operator==(const Session&) const = default;
 };
 
@@ -53,6 +55,11 @@ struct Conversation {
     bool partial = false;
     ProjectTarget target{};
     bool starting() const { return !target.source.empty(); }
+    std::string emptyText(bool history, bool active) const {
+        if (!history && !session.preview.empty()) return "Session preview: " + session.preview;
+        if (!older.empty()) return "No messages in this turn. Choose Previous to read earlier messages.";
+        return active ? "Waiting for a reply." : "No messages yet.";
+    }
 };
 
 struct Reading {
@@ -61,6 +68,9 @@ struct Reading {
     Operation section = Operation::Live;
     Project project;
     std::vector<Project> projects;
+    // Hub offsets count source records. A screen can start anywhere in the
+    // filtered, sorted batch, and a refresh can move the selected record.
+    std::string listAnchor;
     int offset = 0;
     std::vector<Session> sessions;
     std::shared_ptr<const Conversation> conversation;
@@ -91,6 +101,7 @@ public:
            Follow follow = Follow::Manual, HubSelection select = nullptr);
     void start(Hub saved);
     void submit(Request command);
+    bool cancelRead();
     std::shared_ptr<const Reading> view();
     void work(bool online, int64_t now);
     // The network worker owns both pairing and authenticated requests.
@@ -103,7 +114,8 @@ private:
     std::mutex mutex;
     std::shared_ptr<const Reading> current;
     Request request;
-    std::atomic<bool> cancelModels{false};
+    std::atomic<bool> cancelModels{false}, stopRead{false};
+    bool readingWindow = false;
     Hub hub;
     std::unique_ptr<Pairing> pairing;
     int64_t nextPoll = 0, expires = 0;
@@ -114,6 +126,7 @@ private:
     int64_t reconnectAt = 0;
     void listen(int64_t now);
     void launchOptions(Reading& next, const Request& command);
+    bool finishRead(Reading& next);
     bool browse(Reading& next, const Request& command);
     int nextOffset = 0, catalogOffset = 0;
     std::vector<int> previousOffsets;

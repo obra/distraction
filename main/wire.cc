@@ -2,6 +2,7 @@
 #include "books/zip.h"
 #include <algorithm>
 #include <chrono>
+#include <cstdio>
 #include <cstring>
 #include <fcntl.h>
 #include <sys/poll.h>
@@ -144,11 +145,20 @@ public:
         if (!bindWireGuard(fd, 0)) return false;
         address.sin_port = htons(hub.port);
 #else
-        if (!wire.accepts(hub)) return false;
         int yes = 1;
         if (setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &yes, sizeof(yes))) return false;
-        address.sin_port = htons(wire.loopbackPort);
-        address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+#if defined(A4_SIMULATOR) || defined(PLUS_SIMULATOR)
+        if (wire.readOnly() && hub.authority() == wire.liveEdition.authority()) {
+            if (hub.token != wire.liveEdition.token || inet_pton(AF_INET, hub.host.c_str(), &address.sin_addr) != 1)
+                return false;
+            address.sin_port = htons(hub.port);
+        } else
+#endif
+        {
+            if (!wire.accepts(hub)) return false;
+            address.sin_port = htons(wire.loopbackPort);
+            address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+        }
 #endif
         if (cancelled()) return false;
         if (!connect(fd, reinterpret_cast<sockaddr*>(&address), sizeof(address))) return true;
@@ -372,6 +382,9 @@ bool bindWireGuard(int fd, uint16_t port, std::string* address) {
 Json Wire::edition(const Hub& server, const std::string& path, const std::string& body, int& status,
                    const std::atomic<bool>* cancel) const {
     status = 0;
+#if defined(A4_SIMULATOR) || defined(PLUS_SIMULATOR)
+    if (readOnly() && !fetch(server, path, body)) return {nullptr, cJSON_Delete};
+#endif
     const bool auth = path == "/api/auth/device/start" || path == "/api/auth/device/token";
     Socket socket;
     if (!server.port || !tailnetAddress(server.host) || (!auth && !server.valid()) ||
@@ -389,6 +402,7 @@ Json Wire::edition(const Hub& server, const std::string& path, const std::string
 }
 
 std::string Wire::claim(const Pairing& pair) const {
+    if (readOnly()) return {};
     Socket socket;
     if (pair.code().empty() || !socket.open(*this, pair.destination(), 5)) return {};
     const auto& hub = pair.destination();
@@ -425,6 +439,7 @@ static Json speech(Socket& socket, const Hub& endpoint, std::string_view pcm, co
 
 Json Wire::transcribe(const Hub& hub, std::string_view pcm, int* status, const std::atomic<bool>* cancel) const {
     if (status) *status = 0;
+    if (readOnly()) return {nullptr, cJSON_Delete};
     if (pcm.empty() || pcm.size() > 960000 || pcm.size()%2) return {nullptr, cJSON_Delete};
     Socket socket;
     if (!hub.valid() || !socket.open(*this, hub, 12, cancel)) return {nullptr, cJSON_Delete};
@@ -436,6 +451,7 @@ Json Wire::transcribe(const Hub& hub, std::string_view pcm, int* status, const s
 
 #ifndef ESP_PLATFORM
 Json Wire::dictate(const Hub& hub, const std::string& pcm, bool final) const {
+    if (readOnly()) return {nullptr, cJSON_Delete};
     Socket socket;
     if (!hub.valid() || !socket.open(*this, hub, 35)) return {nullptr, cJSON_Delete};
     return speech(socket, hub, pcm, final ? "/final" : "/partial");
@@ -473,6 +489,9 @@ Json latestTurns(Subscription& subscription, const std::string& ref, const std::
 std::shared_ptr<Subscription> Wire::initialize(const Hub& hub, bool* canTranscribe,
                                                const std::atomic<bool>* cancel) const {
     if (canTranscribe) *canTranscribe = false;
+#if defined(A4_SIMULATOR) || defined(PLUS_SIMULATOR)
+    if (!accepts(hub)) return {};
+#endif
     auto connection = std::make_shared<Subscription>();
     auto& socket = connection->socket;
     if (!hub.valid() || !socket.open(*this, hub, 12, cancel) || !socket.upgrade(hub) ||
@@ -489,12 +508,28 @@ std::shared_ptr<Subscription> Wire::initialize(const Hub& hub, bool* canTranscri
 Json Wire::call(const Hub& hub, const std::string& method, const std::string& params,
                 std::shared_ptr<Subscription>* watch, Json* error, bool* canTranscribe,
                 const std::atomic<bool>* cancel) const {
+#if defined(A4_SIMULATOR) || defined(PLUS_SIMULATOR)
+    if (readOnly() && !browse(method)) return {nullptr, cJSON_Delete};
+#endif
     auto connection = initialize(hub, canTranscribe, cancel);
     if (!connection) return {nullptr, cJSON_Delete};
     auto& socket = connection->socket;
     if (!socket.frame(R"({"id":2,"method":)" + quote(method) + R"(,"params":)" + params + "}"))
         return {nullptr, cJSON_Delete};
+#if defined(A4_SIMULATOR) || defined(PLUS_SIMULATOR)
+    // Service error messages can include private text. Only classify failed
+    // read-only requests, without printing identifiers, parameters or replies.
+    Json diagnostic(nullptr, cJSON_Delete);
+    if (readOnly() && !error) error = &diagnostic;
+#endif
     auto result = socket.response(2, error);
+#if defined(A4_SIMULATOR) || defined(PLUS_SIMULATOR)
+    if (readOnly() && !result && !socket.cancelled()) {
+        auto code = get(error->get(), "code");
+        if (cJSON_IsNumber(code)) std::fprintf(stderr, "%s: Hub error %d\n", method.c_str(), code->valueint);
+        else std::fprintf(stderr, "%s: no complete response\n", method.c_str());
+    }
+#endif
     if (result && watch) *watch = std::move(connection);
     return result;
 }

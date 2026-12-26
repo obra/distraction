@@ -2,6 +2,9 @@
 #include "board.h"
 #include "books/library.h"
 #include "typefaces.h"
+#if FREEINK_DEVICE_EEGO_A4
+#include "navigation.h"
+#endif
 #include <string_view>
 
 namespace folio {
@@ -17,12 +20,7 @@ struct Hit {
 };
 
 #if FREEINK_DEVICE_EEGO_A4
-struct Bars {
-    bool header=false, footer=false;
-    int first() const { return header ? 66 : 0; }
-    int end() const { return footer ? 686 : books::Sheet::height; }
-    bool covers(int y) const { return y<first() || y>=end(); }
-};
+using Bars = evener::nav::Bars;
 #endif
 
 struct Canvas {
