@@ -98,12 +98,14 @@ struct Edition::Job {
     NewsRequest request;
     bool online;
     int64_t now;
+    bool restore;
     std::atomic<bool> done = false;
     pthread_t thread{};
 
     static void* run(void* context) {
         auto& job = *static_cast<Job*>(context);
-        job.owner.process(job.request,job.online,job.now,true);
+        if (job.restore) job.owner.restorePaper();
+        else job.owner.process(job.request,job.online,job.now,true);
         job.done = true;
         return nullptr;
     }
@@ -120,8 +122,17 @@ void Edition::finishWork() {
     job.reset();
 }
 
+void Edition::openPaper() {
+    if (!job && !sectionLoad && mountNeeded && server.valid() && !current->paper)
+        startJob(false,0,true);
+}
+
+bool Edition::openingPaper() const {
+    return job && job->restore;
+}
+
 bool Edition::navigating() {
-    if (job && job->request.action!=News::None) return true;
+    if (job && (job->restore || job->request.action!=News::None)) return true;
     std::lock_guard lock(mutex);
     return pending.action!=News::None || (job && current!=job->shown);
 }
@@ -131,7 +142,7 @@ void Edition::service(bool online, int64_t now) {
         if (!job->done) {
             // A catalog scan can satisfy a saved story between index reads.
             // Adopt only complete snapshots, never a busy foreground issue.
-            if (job->request.action==News::None) {
+            if (!job->restore && job->request.action==News::None) {
                 std::lock_guard lock(mutex);
                 if (!current->busy && pending.action==News::None) job->shown = current;
             }
@@ -152,10 +163,14 @@ void Edition::service(bool online, int64_t now) {
             if (connected && !sync->running() && now<syncAt) return;
         } else if (!current->front || current->storage || current->paper || !current->error.empty()) return;
     }
+    startJob(online,now,false);
+}
+
+void Edition::startJob(bool online, int64_t now, bool restore) {
     // Keep an early tap in the slot served between catalog reads, even
     // when that tap itself starts the scan.
-    bool opening = mountNeeded && cache && !cache->limit && server.valid();
-    job.reset(new Job{*this,current,opening ? NewsRequest{} : pending,online,now});
+    bool opening = restore || (mountNeeded && cache && !cache->limit && server.valid());
+    job.reset(new Job{*this,current,opening ? NewsRequest{} : pending,online,now,restore});
     if (!opening) pending = {};
     interrupted = pending.action!=News::None;
     if (!launch(job->thread,Job::run,job.get(),16384)) {

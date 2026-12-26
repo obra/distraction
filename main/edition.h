@@ -98,6 +98,8 @@ public:
     bool canCancelLoad() const;
     bool working() const { return bool(job); }
     bool navigating();
+    void openPaper();
+    bool openingPaper() const;
     void service(bool online, int64_t now);
     void finishWork();
     void cancelLoad();
@@ -124,6 +126,7 @@ private:
     std::unique_ptr<Issue> ahead;
     NewsRequest pending;
 #if FREEINK_DEVICE_EEGO_A4
+    void startJob(bool online, int64_t now, bool restore);
     struct Job;
     std::unique_ptr<Job> job;
     struct SectionLoad;

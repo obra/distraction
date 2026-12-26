@@ -77,7 +77,7 @@ void Desk::show(View target) {
     note.clear();
     if (view==View::Books && target!=View::Books) bookmark();
 #if FREEINK_DEVICE_EEGO_A4
-    if (target==View::Edition && edition && !edition->working() && !edition->view()->paper) edition->restorePaper();
+    if (target==View::Edition && edition) edition->openPaper();
     if (view==View::Edition && target!=view && edition) edition->interrupt();
     if (edition && (target==View::Evener || target==View::Files || target==View::Network ||
                     target==View::Restart || target==View::Library)) edition->finishWork();
@@ -981,6 +981,10 @@ bool Desk::input(Input input) {
     }
     if (view==View::Edition && edition && edition->navigating()) {
         if (input.key==Key::Power) { sleep(); return true; }
+        if (input.key==Key::Back && edition->openingPaper()) {
+            show(View::Home);
+            return true;
+        }
         if (!edition->canCancelLoad()) return false;
         bool cancel=newspaper.loading && input.key==Key::Tap && newspaper.cancel.contains(input);
         if (!cancel && input.key!=Key::Back) return false;
