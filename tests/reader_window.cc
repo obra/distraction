@@ -169,6 +169,7 @@ int main() {
         assert(fallback->conversation->emptyText(false,false).find("From the list")!=std::string::npos);
         assert(!fallback->canDictate() && !fallback->history);
         unavailable=loseReply=false;
+        cancelled(Operation::Refresh);
         turn(Operation::Refresh,"third","C");
         reader.submit({Operation::Back});
         reader.work(true,5);

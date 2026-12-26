@@ -313,10 +313,10 @@ void Reader::submit(Request command) {
         if (current && current->loadingModels) cancelModels = true;
         return;
     }
-    if (readingWindow) return;
+    if (beforeRead) return;
     if (command.op == Operation::Cancel || (request.op == Operation::None && current && !current->busy)) {
         if (wire.readOnly() && follow == Follow::Manual) {
-            readingWindow = true;
+            beforeRead = current;
             stopRead = false;
         }
         request = std::move(command);
@@ -325,18 +325,18 @@ void Reader::submit(Request command) {
 
 bool Reader::cancelRead() {
     std::lock_guard lock(mutex);
-    if (!readingWindow) return false;
+    if (!beforeRead) return false;
     stopRead = true;
     return true;
 }
 
-// Commit neither offsets nor transcript history if the last tap cancelled
-// the response while it was on the way back from the Hub.
+// Cancel restores the page from before the request. The busy snapshot
+// has already cleared its error, which a cancelled retry must preserve.
 bool Reader::finishRead(Reading& next) {
     std::lock_guard lock(mutex);
-    readingWindow = false;
-    if (!stopRead) return true;
-    next = *current;
+    auto page = std::move(beforeRead);
+    if (!stopRead.exchange(false) || !page) return true;
+    next = *page;
     return false;
 }
 
@@ -348,7 +348,7 @@ std::shared_ptr<const Reading> Reader::view() {
 void Reader::publish(const Reading& next) {
     auto state = std::make_shared<Reading>(next);
     std::lock_guard lock(mutex);
-    if (!state->busy && request.op == Operation::None) readingWindow = false;
+    if (!state->busy && request.op == Operation::None) beforeRead.reset();
     // Serialize completion with a final Cancel tap on the loading page.
     if (current && current->loadingModels && cancelModels) {
         state->picker.reset();

@@ -124,7 +124,7 @@ private:
     std::shared_ptr<const Reading> current;
     Request request;
     std::atomic<bool> cancelModels{false}, stopRead{false};
-    bool readingWindow = false;
+    std::shared_ptr<const Reading> beforeRead;
     Hub hub;
     std::unique_ptr<Pairing> pairing;
     int64_t nextPoll = 0, expires = 0;
