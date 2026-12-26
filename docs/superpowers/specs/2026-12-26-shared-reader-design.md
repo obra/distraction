@@ -1,0 +1,20 @@
+# Shared reading interface for Distraction
+
+The two touch readers should work the same way. A reader switching devices should find the same apps, story actions, sessions and reading controls in predictable places. Only the available space and device capabilities should change the presentation.
+
+## Approaches
+
+Use common screen layouts that both controllers draw, with named actions and measured hit areas. Let the available pixels and font strikes determine the number of lines. Sharing only typography would leave two versions of every interaction. Combining both controllers would also entangle unrelated differences in voice, keyboard, networking and power. Keep the existing controllers and rendering backends. Start with the common screens below, retaining device-specific setup, safety dialogs and specialized controls.
+
+## Behavior
+
+- Home shows Books, Edition and Evener in that order, with details drawn from current state. Never issue a network or disk request to decorate Home. Give settings and receiving files clear access. Keep CrossPoint behind Settings. Show hardware-only features honestly in the simulator.
+- Use measured text and whole glyphs. Fit long labels with an ellipsis. Reserve a separate space for values, short state labels and navigation. Preserve a usable pager through errors.
+- Live and Projects share tabs, filters, project and status labels, six full-width row targets and paging. Use spare vertical space for previews. Disambiguate project names from available host and folder data. Read-only windows omit New and Reply. Open to the latest exchange in a new conversation. Latest returns to that end. Retain visual distinctions between speakers. Provide a direct way back to sessions.
+- Edition keeps the complete section brief and one story-count link. Story lists fit three stories with measured titles, a short summary and whole outlets with a remaining count. Preserve selection across full view and list. Keep citations tappable in the story, put the complete source list behind Sources, and let the next page turn at the end go directly to the next story.
+- Give Edition a stable menu with Paper, Sections, Stories, Inbox, Feeds, Saved, Sync and Home reachable without paging past citations. Separate transient loading from the menu. Keep opening a story free of read and save mutations.
+- Put the parent destination at the left and type and menu controls at the right of normal reading headers. Keep paging controls in the footer. Keep full-page immersive reading where supported. Keep both apps' saved formats independent. Keep book-specific controls, A4 touch gestures, Plus dictation and existing device settings available. Reuse shared type, selection and light controls where applicable.
+
+## Verification and boundaries
+
+Review both sizes with the firmware fonts. Exercise navigation, boundaries, pagination, long text and read-only behavior with host tests, and repeat the live read-only walkthrough on the Mac. Use examples in public fixtures. Keep personal data out of the repository. No physical device interaction, display driver changes, server or credential changes, new persistence, publication or deployment. Exact spacing, labels and adapter details are implementation choices.
