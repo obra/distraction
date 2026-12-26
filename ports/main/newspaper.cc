@@ -312,10 +312,12 @@ void Newspaper::read(Canvas screen,const Issue& issue,const books::Format& type,
     }
     auto content=sheet(type);
     if (!content) return;
-    screen.sheet(*content,bars.first(),bars.first(),bars.end()-bars.first());
+    nav::VisibleRows area{bars.first(),bars.end()};
+    if (layout.fullPage && !bars.hidden()) area.trim(*content);
+    screen.sheet(*content,area.first,area.first,area.end-area.first);
     for (auto& target:content->links) {
-        int y=std::max(target.top,bars.first());
-        int end=std::min(target.bottom,bars.end());
+        int y=std::max(target.top,area.first);
+        int end=std::min(target.bottom,area.end);
         if (end<=y) continue;
         Hit hit{target.left,y,target.right-target.left,end-y,{}};
         links.push_back({hit,{News::Citation,std::strtoul(target.target.c_str(),nullptr,10)}});

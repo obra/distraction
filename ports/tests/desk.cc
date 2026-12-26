@@ -1,6 +1,7 @@
 #include "desk.h"
 #include "board_input.h"
 #include "archive.h"
+#include "../../tests/revealed_page.h"
 #include <cassert>
 #include <fstream>
 #include <functional>
@@ -430,6 +431,10 @@ static void checkLongPaper() {
     assert(newspaper.sheet(books::editionDefaults())!=current);
     auto& lines=newspaper.layout.pages.front().lines;
     assert(lines.front().y<66 && lines.back().y>686);
+    auto hidden=pixels;
+    clear();
+    newspaper.draw({552,768},issue,books::editionDefaults(),false,true,{true,true});
+    checkRevealedText(hidden,pixels,66,686);
     draw();
     assert(first==pixels);
     // The repeated "w" paragraphs can produce identical frames on distinct
@@ -652,7 +657,7 @@ static void exercisePaper(uint16_t port,const std::string& root) {
         auto clean=pixels;
         read({Key::Tap,425,28});
         assert(pixels!=clean && pixels!=lead);
-        assert(std::equal(pixels.begin()+66*width/8,pixels.begin()+686*width/8,clean.begin()+66*width/8));
+        checkRevealedText(clean,pixels,66,686);
         read({Key::Tap,250,410});
         assert(pixels==clean);
         read({Key::Tap,250,410}); // Reveal Aa
@@ -1283,12 +1288,19 @@ int main(int argc,char** argv) {
         read({Key::Tap,276,720});
         assert(quiet.takeClear() && pixels==bars);
         assert(pixels!=content && !blank(0,62) && !blank(686,768));
-        assert(std::equal(pixels.begin()+66*width/8,pixels.begin()+686*width/8,content.begin()+66*width/8));
+        // The opening illustration extends through the header cut.
+        checkRevealedText(content,pixels,66,686,true);
         read({Key::Tap,240,330});
         assert(pixels==content);
         read({Key::Down});
         render("immersive-text");
         assert(pixels!=content && !blank(0,62) && !blank(686,768));
+        auto text=pixels;
+        read({Key::Tap,240,330});
+        checkRevealedText(text,pixels,66,686);
+        render("immersive-controls");
+        read({Key::Tap,240,330});
+        assert(pixels==text);
         read({Key::Up});
         assert(pixels==content);
         read({Key::Tap,250,410}); // Reveal Aa

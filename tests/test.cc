@@ -6,6 +6,7 @@
 #include "typefaces.h"
 #include "volume_key.h"
 #include "generated/app_assets.h"
+#include "revealed_page.h"
 #include "generated/body/font.h"
 #include <algorithm>
 #include <fstream>
@@ -323,12 +324,29 @@ static void setupOnThePanel() {
     assert(screen.touch(85,1182,request) == Action::None);
     pageTap(590,1182,books::Op::Next);
     state.immersive=true;
+    for (int y : {66,1152})
+        for (int row=y-7; row<y+11; ++row) image->ink[row*Screen::stride+24]=0xf0;
+    image->links.push_back({190,59,200,77,"crossing"});
+    image->links.push_back({190,1145,200,1163,"footer"});
     draw();
     assert(pixels==image->ink);
     assert(screen.touch(644,36,request)==Action::Reveal);
     draw();
     assert(pixels!=image->ink);
+    checkRevealedText(image->ink,pixels,66,1152);
+    assert(screen.touch(195,70,request)==Action::None);
+    assert(screen.touch(195,1147,request)==Action::None);
     assert(screen.touch(322,560,request)==Action::Reveal);
+    draw();
+    assert(screen.touch(195,70,request)==Action::Reveal);
+    draw();
+    pageTap(195,70,books::Op::Follow);
+    draw();
+    assert(screen.touch(195,1147,request)==Action::Reveal);
+    draw();
+    pageTap(195,1147,books::Op::Follow);
+    image->links.pop_back();
+    image->links.pop_back();
     draw();
     assert(pixels==image->ink);
     image->links.push_back({26,18,92,46,"edge"});
@@ -464,11 +482,19 @@ static void setupOnThePanel() {
     }
     auto fullArticle = pixels;
     assert(screen.touch(332,522,request)==Action::Reveal);
-    draw();
+    preview("edition-immersive-controls");
     assert(!dot(left,books::Layout::contentTop(true)));
-    assert(std::equal(pixels.begin()+80*Screen::stride,pixels.begin()+1134*Screen::stride,
-                      fullArticle.begin()+80*Screen::stride));
+    checkRevealedText(fullArticle,pixels,80,1134);
     assert(screen.touch(332,522,request)==Action::Reveal);
+    // A photo may have a narrow strip just below the toolbar. Unlike a
+    // partial line of text, that strip stays visible.
+    paper->image=std::make_shared<InkImage>(InkImage{8,78,std::vector<uint8_t>(78,0xff)});
+    draw();
+    assert(screen.touch(332,522,request)==Action::Reveal);
+    draw();
+    assert(dot(342,80) && dot(342,89));
+    assert(screen.touch(332,522,request)==Action::Reveal);
+    paper->image=photo;
     state.immersive = false;
     screen.display.night = 1;
     draw();

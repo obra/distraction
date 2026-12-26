@@ -109,15 +109,16 @@ void Desk::bookPage() {
         screen.sheet(*bookView.sheet);
         return;
     }
-    auto area=bars();
-    screen.sheet(*bookView.sheet,area.first(),area.first(),area.end()-area.first());
+    nav::VisibleRows area{bars().first(),bars().end()};
+    if (immersive && !revealed.hidden()) area.trim(*bookView.sheet);
+    screen.sheet(*bookView.sheet,area.first,area.first,area.end-area.first);
     auto label=[&](books::Bounds b,const std::string& name,bool strong) {
         screen.text(Sans(labelSize,strong),b.x+5,b.y+b.h/2+9,name,b.w-10,true);
     };
     auto target=[&](books::Bounds b,Op op,size_t index) {
         readingTargets.push_back({{b.x,b.y,b.w,b.h,{}},{op,index}});
     };
-    books::ReadingPage::draw(screen,bookView,note,area.first(),area.end(),label,target);
+    books::ReadingPage::draw(screen,bookView,note,area.first,area.end,label,target);
 }
 
 bool Desk::bookHit(Input tap,bool activate) {

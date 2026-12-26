@@ -578,8 +578,9 @@ void bookPage(Panel& p, const books::View& view, const Snapshot& state, bool pag
     }
     if (view.mode == Mode::Reading && view.sheet) {
         using Page = books::ReadingPage;
-        int first = bars.first(Page::header);
-        int end = bars.end(Page::footer);
+        nav::VisibleRows rows{bars.first(Page::header),bars.end(Page::footer)};
+        if (state.immersive && !bars.hidden()) rows.trim(*view.sheet);
+        auto [first,end] = rows;
         p.sheet(*view.sheet,first,first,end-first);
         using books::Bounds;
         auto label = [&](Bounds b, const std::string& name, bool strong) {
@@ -857,13 +858,15 @@ void editionPage(Panel& p, const Issue& issue, bool online, SectionIndex& index,
             // Revealing the bars masks the page without moving its first word.
             // Only the uncovered portion of a citation can be tapped.
             if (issue.busy) bars={true,true};
-            int bottom = bars.end(readingFooter-2);
-            std::memset(p.pixels,0,Screen::stride*bars.first());
+            nav::VisibleRows rows{bars.first(),bars.end(readingFooter-2)};
+            rows.trim(p.pixels,nullptr,!page && photo && articleTop(layout)+imageHeight>rows.first,false);
+            auto [first,bottom] = rows;
+            std::memset(p.pixels,0,Screen::stride*first);
             std::memset(p.pixels+bottom*Screen::stride,0,(Screen::height-bottom)*Screen::stride);
             for (auto& button : p.controls) {
                 if (button.news.action!=News::Citation) continue;
                 int end = std::min(bottom,button.y+button.height);
-                button.y = std::max(bars.first(),button.y);
+                button.y = std::max(first,button.y);
                 button.height = end-button.y;
             }
             std::erase_if(p.controls,[](const Button& button) { return button.height<=0; });
@@ -1902,7 +1905,7 @@ Action Screen::touch(int x, int y, Profile& request) {
             return b.news.action==News::Citation || b.book.op==books::Op::Follow || b.book.op==books::Op::Illustration;
         });
         using Page = books::ReadingPage;
-        if (revealed.tap(x,y,link,booksVisible() ? Page::header : nav::bar,booksVisible() ? Page::footer : readingFooter))
+        if (revealed.tap(x,y,link,booksVisible() ? Page::header : nav::bar,booksVisible() ? Page::footer : readingFooter-2))
             return Action::Reveal;
     }
     for (const auto& b : buttons) {
