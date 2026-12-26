@@ -73,7 +73,7 @@ void Canvas::qr(const std::string& value) {
 void Canvas::choice(const Hit& hit, bool selected) {
     button(hit,false);
     if (selected) {
-        int w=std::min(hit.w-16,12+plus_font::MeasureText(Sans(labelSize,true),hit.label.data(),hit.label.size()).width);
+        int w=std::min<int>(hit.w-16,12+plus_font::MeasureText(Sans(labelSize,true),hit.label.data(),hit.label.size()).width);
         fill(hit.x+(hit.w-w)/2,hit.y+hit.h-9,w,4);
     }
 }
