@@ -18,6 +18,27 @@ void Desk::panelCheck() {
     ESP_LOGI("Panel","fonts=%d us=%lld",int(installed),esp_timer_get_time()-start);
     if (!installed) return;
 #endif
+    // Time an Edition return without including the glass or the wire.
+    // Rendering the same page directly is the uncached reference.
+    {
+        Newspaper paper;
+        auto type=books::editionDefaults();
+        for (unsigned i=0;i<20;++i)
+            paper.chapter.blocks.emplace_back().text="The harbor is quiet as the first ferry comes into view. "
+                "All the morning papers are aboard, and a bicycle stands by the rail.";
+        auto first=paper.sheet(type);
+        if (!first || !paper.turn(true) || !paper.sheet(type) || !paper.turn(false)) return;
+        books::Publication book;
+        for (int i=0;i<5;++i) {
+            auto before=esp_timer_get_time();
+            auto direct=paper.layout.render(book,paper.chapter,0);
+            auto middle=esp_timer_get_time();
+            auto cached=paper.sheet(type);
+            auto after=esp_timer_get_time();
+            if (cached!=first || !direct || direct->ink!=cached->ink) return;
+            ESP_LOGI("Panel","reuse render_us=%lld cached_us=%lld",middle-before,after-middle);
+        }
+    }
     auto wait=[](int ms) {
         int64_t end=esp_timer_get_time()+ms*1000;
         while (esp_timer_get_time()<end) {

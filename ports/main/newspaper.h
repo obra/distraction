@@ -24,6 +24,13 @@ struct Newspaper {
     size_t section = 0, page = 0;
     int imageHeight = 0;
     std::vector<size_t> parts;
+    // Adjacent pages occupy different slots. Keep the current text for
+    // revealing the bars and the preceding sheet for an immediate return.
+    struct Cached {
+        size_t index=0;
+        std::shared_ptr<books::Sheet> sheet;
+    };
+    std::array<Cached,2> recent;
     std::shared_ptr<books::Sheet> prepared;
     size_t preparedPage = 0;
     void prepare();

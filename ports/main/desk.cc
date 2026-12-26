@@ -76,6 +76,7 @@ void Desk::show(View target) {
     if (target==View::Edition && edition && !edition->view()->paper) edition->restorePaper();
     if (view==View::Edition && target==View::Home) {
         // Keep the position without holding a second set of unpacked fonts while reading Books.
+        newspaper.recent={};
         newspaper.prepared.reset();
         newspaper.layout={};
         newspaper.chapter={};

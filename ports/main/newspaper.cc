@@ -286,7 +286,9 @@ bool Newspaper::turn(bool next) {
 void Newspaper::prepare() {
     // Only typeset within the current block. Never start a network or
     // card request from the panel's refresh hook.
-    if (page+1>=layout.pages.size() || (prepared && preparedPage==page+1)) return;
+    auto& next=recent[(page+1)%recent.size()];
+    if (page+1>=layout.pages.size() || (prepared && preparedPage==page+1) ||
+        (next.sheet && next.index==page+1)) return;
     prepared.reset();
     try {
         books::Publication book;
@@ -314,6 +316,7 @@ bool Newspaper::turn(pocketboard::PageTurns turns,const Issue& issue) {
 
 void Newspaper::reflow(const books::Format& type) {
     if (layout.pages.empty() || format!=type) {
+        recent={};
         prepared.reset();
         format=type;
         layout.compose(chapter,format,anchor.section,nullptr,{},anchor.section ? 0 : imageHeight);
@@ -326,9 +329,16 @@ void Newspaper::reflow(const books::Format& type) {
 std::shared_ptr<books::Sheet> Newspaper::sheet(const books::Format& type) {
     reflow(type);
     if (layout.pages.empty()) return {};
-    if (prepared && preparedPage==page) return std::move(prepared);
-    books::Publication book;
-    return layout.render(book,chapter,page);
+    auto& slot=recent[page%recent.size()];
+    if (slot.sheet && slot.index==page) return slot.sheet;
+    slot={};
+    slot.index=page;
+    if (prepared && preparedPage==page) slot.sheet=std::move(prepared);
+    else {
+        books::Publication book;
+        slot.sheet=layout.render(book,chapter,page);
+    }
+    return slot.sheet;
 }
 
 void Newspaper::read(Canvas screen,const Issue& issue,const books::Format& type,bool online,Bars bars) {
