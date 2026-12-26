@@ -382,6 +382,9 @@ void present(bool full,int interval,void (*prepare)(void*),void* context,[[maybe
     if (grayPage) current=esp_rom_crc32_le(current,grayPlanes+frameSize,frameSize);
 #endif
     if (!full && current==prior) return;
+#if FREEINK_DEVICE_EEGO_A4
+    const bool forced=full;
+#endif
     full = full || turns>=interval-1;
 #ifdef EEGO_A4_PANEL_CHECK
     pulses=0;
@@ -390,9 +393,9 @@ void present(bool full,int interval,void (*prepare)(void*),void* context,[[maybe
     auto mode=full ? Display::FULL_REFRESH : Display::FAST_REFRESH;
 #if FREEINK_DEVICE_EEGO_A4
     // Only consecutive reading pages with the same plane encoding can
-    // share the short transition. Keep every cleanup and menu on the SDK path.
+    // use reading timings. Forced clears and menus keep the SDK drive.
     static bool lastReading=false;
-    bool turn=reading && lastReading && !full && grayPage==panel.canUpdateGrayscaleWindow();
+    bool turn=reading && lastReading && !forced && grayPage==panel.canUpdateGrayscaleWindow();
     panel.setReaderRefresh(turn);
     if (grayPage && panel.displayGrayscaleBase(freeink::GrayscaleMode::Overlay,mode,false)) {
         panel.copyGrayscaleBuffers(grayPlanes,grayPlanes+frameSize);
@@ -411,7 +414,7 @@ void present(bool full,int interval,void (*prepare)(void*),void* context,[[maybe
 #ifdef EEGO_A4_PANEL_CHECK
     auto end=esp_timer_get_time();
     ESP_LOGI("Panel","wave=%s us=%lld short=%d pulses=%u busy=%u tail=%u frame=%08x",
-             full ? "full" : "fast",end-start,int(turn),unsigned(pulses.load()),
+             full ? "full" : "fast",end-start,int(turn && !full),unsigned(pulses.load()),
              pulses ? unsigned(pulse.load()) : 0,pulses ? unsigned(uint32_t(end)-rising.load()) : 0,unsigned(current));
 #endif
     prior = current;

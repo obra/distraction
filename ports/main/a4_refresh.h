@@ -7,6 +7,7 @@ namespace a4 {
 // The shortest clean monochrome sample on the test A4. Gray edges
 // require a longer two-polarity pulse, so their timing stays independent.
 constexpr uint8_t monoFrames=12;
+constexpr uint8_t grayBlack=12, grayLift=5, grayFrames=grayBlack+grayLift;
 #ifdef EEGO_A4_COMPARE_DURATIONS
 // Each band is exposed separately. Hold the other four rows steady
 // during this comparison, including their unchanged black dots.
@@ -20,12 +21,12 @@ inline uint8_t bandFrames=0;
 // both phases. Keep the grayscale timing independent of mono experiments.
 constexpr std::array<uint8_t,49> transition(bool gray,unsigned index,uint8_t frames=monoFrames) {
     constexpr uint8_t black=0x40, white=0x80;
-    uint8_t first=17,second=0;
+    uint8_t first=grayFrames,second=0;
     if (gray) {
-        if (index==4) first=white|17;
+        if (index==4) first=white|grayFrames;
         if (index==2 || index==3) {
-            first=black|12;
-            second=index==2 ? 5 : white|5;
+            first=black|grayBlack;
+            second=index==2 ? grayLift : white|grayLift;
         }
     } else {
         // Re-drive held black so retained and fresh dots match in pictures.
@@ -34,6 +35,17 @@ constexpr std::array<uint8_t,49> transition(bool gray,unsigned index,uint8_t fra
         if (index==3 || index==4) first=black|frames;
     }
     return {1,first,second,0,0,1,1};
+}
+
+// Recondition the entire page in one drive. Charge each pixel in the
+// opposite direction, allow two frames to settle and finish the paper
+// white before drawing the text. The last phase only lifts gray edges.
+constexpr std::array<uint8_t,49> cleanGray(unsigned index) {
+    constexpr uint8_t black=0x40, white=0x80;
+    if (index==4) return {1,black|12,2,white|14,grayFrames,1,1};
+    if (index==2) return {1,white|12,16,grayFrames|black,0,1,1};
+    if (index==3) return {1,white|12,16,grayBlack|black,grayLift|white,1,1};
+    return {1,28+grayFrames,0,0,0,1,1};
 }
 
 // Combine 32 Gray3 pixels at a time. History uses independent white
@@ -68,9 +80,9 @@ public:
     }
 };
 
-inline void loadTransitions(auto& bus,bool gray) {
+inline void loadTransitions(auto& bus,bool gray,bool clean=false) {
     for (unsigned i=0;i<5;++i) {
-        auto record=transition(gray,i);
+        auto record=clean ? cleanGray(i) : transition(gray,i);
 #ifdef EEGO_A4_COMPARE_DURATIONS
         if (!gray && bandFrames) record=transition(false,i==4 ? 1 : i,bandFrames);
 #endif

@@ -29,6 +29,25 @@ int main() {
             }
         }
     }
+    // A scheduled clean must actually erase retained ink, even for a
+    // pixel with the same starting and ending shade. Verify each phase
+    // of the single pass, including a separate final darkening of text.
+    for (unsigned reg=0;reg<5;++reg) {
+        auto row=a4::cleanGray(reg);
+        std::vector<unsigned> levels;
+        for (unsigned n=1;n<=4;++n)
+            levels.insert(levels.end(),row[n]&63,row[n]>>6);
+        assert(levels.size()==45);
+        for (size_t n=0;n<levels.size();++n) {
+            unsigned level=0;
+            if (reg==4) level=n<12 ? 1 : n>=14 && n<28 ? 2 : 0;
+            if (reg==2 || reg==3) {
+                if (n<12) level=2;
+                if (n>=28) level=reg==3 && n>=40 ? 2 : 1;
+            }
+            assert(levels[n]==level);
+        }
+    }
     // All combinations of previous, target, and edge pixels. Codes
     // 00, 01, 10 and 11 select hold, gray, black and white respectively.
     for (int previous=0;previous<3;++previous) {

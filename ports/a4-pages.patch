@@ -32,16 +32,23 @@
 -  // A B/W refresh never runs the idle hook; it must not outlive this call.
 +  // A busy-time hook must not outlive this call.
    clearIdleHook();
-@@ -388,3 +395,3 @@
+@@ -355,2 +362,6 @@
+     loadFastLut(bus, pageAfterUi, holdBlack && !_redriveAfterGray && !afterGray3);
++  } else if (_readerRefresh && !_firstRefreshPending && !_darkBackground && !_redriveAfterGray) {
++    // Scheduled reading clear. OLD = NEW below exercises both polarities
++    // of the stock half-duration bank at every visible pixel.
++    loadHalfFullLut(bus);
+   } else {
+@@ -388,3 +399,3 @@
    writeFrame(bus, CMD_DTM2, fb);
 -  refresh(bus, fb);
 +  refresh(bus, fb, _readerRefresh);
    // The displayed B/W frame is the base any following overlay gray pass folds
-@@ -470,2 +477,3 @@
+@@ -470,2 +481,3 @@
    auto txn = bus.beginTxn();
 +  a4::Rows rows;
    size_t out = 0;
-@@ -479,3 +487,12 @@
+@@ -479,3 +491,12 @@
      if (_gray3Light) memcpy(wasLight, _gray3Light + row, w);
 -    for (uint16_t xb = 0; xb < w; ++xb) {
 +    if (_readerRefresh && !twoGrays && !_gray3Light && !inverted && w == MAX_ROW) {
@@ -55,24 +62,36 @@
 +      }
 +    } else for (uint16_t xb = 0; xb < w; ++xb) {
        const uint8_t g = gray[xb];
-@@ -498,3 +515,3 @@
+@@ -498,3 +519,3 @@
      }
 -    txn.writeBytes(hi, w);
 +    rows.write(txn, hi, w);
      memcpy(_gray3Code + out, lo, w);
-@@ -506,3 +523,3 @@
+@@ -506,3 +527,3 @@
    memset(hi, 0x00, sizeof(hi));  // padding rows hold
 -  for (uint16_t y = 0; y < PADDING_ROWS; ++y) txn.writeBytes(hi, w);
 +  for (uint16_t y = 0; y < PADDING_ROWS; ++y) rows.write(txn, hi, w);
    use.black = anyBlack != 0;
-@@ -510,2 +527,3 @@
+@@ -510,2 +531,3 @@
    use.lighten = anyLighten != 0;
 +  rows.finish(txn);
  }
-@@ -529,2 +547,6 @@
+@@ -529,2 +551,6 @@
  void Uc8279cA4Driver::loadGray3Lut(EpdBus& bus, const bool anyBlack, const bool anyWhiteClear) {
-+  if (_readerRefresh && !_darkBackground && _gray3HistoryValid && !_cleanupPage && !_fullTone) {
-+    a4::loadTransitions(bus, true);
++  if (_readerRefresh && !_darkBackground && _gray3HistoryValid && !_fullTone) {
++    a4::loadTransitions(bus, true, _cleanupPage);
 +    return;
 +  }
    for (uint8_t r = 0; r < 5; ++r) {
+@@ -688,3 +714,10 @@
+     // kept), then the page itself, both as Gray3 transitions.
+-    const bool cleanup = _cleanupPage;
++    const bool readingClear = _cleanupPage && _readerRefresh && !_darkBackground && !_fullTone;
++    if (readingClear) {
++      // No white or gray target may select hold. The cleanup LUT draws
++      // all three tones from scratch and writeGray3Page records the result.
++      memset(_gray3White, 0, n);
++      memset(_gray3Middle, 0, n);
++    }
++    const bool cleanup = _cleanupPage && !readingClear;
+     if (cleanup) showGray3(bus, /*inverted=*/true, twoGrays);
