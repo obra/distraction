@@ -1,3 +1,4 @@
+#include "live_services.h"
 #include "archive.h"
 #include "board_input.h"
 #include "desk.h"
@@ -14,16 +15,6 @@ namespace {
 constexpr int w=552,h=768;
 
 bool seed(const std::string& root);
-bool liveServices(evener::Wire& wire) {
-    auto& hub=wire.liveHub;
-    auto& site=wire.liveEdition;
-    site.port=8080;
-    if (!(std::cin>>hub.host>>hub.port>>hub.token>>site.host>>site.token) ||
-        !hub.valid() || !site.valid() || hub.host==site.host || hub.token==site.token) return false;
-    wire.loopbackPort=hub.port;
-    return save("hub",hub.stored());
-}
-
 int run(Desk& app,bool check,const std::vector<uint8_t>& ink,const std::vector<uint8_t>& gray,
         const bool& awake,const int& restarts);
 
@@ -138,7 +129,7 @@ int simulateA4(bool live,bool check,const std::vector<uint8_t>& ink,const std::v
     if (!mkdtemp(root)) return 1;
     int result=1;
     evener::Wire wire;
-    if (live ? liveServices(wire) : seed(root)) {
+    if (live ? liveServices(wire) && save("hub",wire.liveHub.stored()) : seed(root)) {
         Desk app({w,h},root,std::move(wire));
         if (live && check) result=app.checkLive() ? 0 : 1;
         else result=run(app,check,ink,gray,awake,restarts);

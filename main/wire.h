@@ -27,7 +27,7 @@ struct Wire {
     uint16_t loopbackPort = 0;
     std::string expectedAuthority{};
 #endif
-#ifdef A4_SIMULATOR
+#if defined(A4_SIMULATOR) || defined(PLUS_SIMULATOR)
     Hub liveHub{}, liveEdition{};
     bool readOnly() const { return !liveHub.host.empty() || !liveEdition.host.empty(); }
     bool browse(std::string_view method) const {
@@ -48,7 +48,7 @@ struct Wire {
 #endif
 #ifndef ESP_PLATFORM
     bool accepts(const Hub& hub) const {
-#ifdef A4_SIMULATOR
+#if defined(A4_SIMULATOR) || defined(PLUS_SIMULATOR)
         if (readOnly()) return hub.authority() == liveHub.authority() && hub.token == liveHub.token;
 #endif
         return expectedAuthority.empty() || hub.authority() == expectedAuthority;

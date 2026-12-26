@@ -1,4 +1,4 @@
-"""Open the A4 simulator with the Mac Hub and an independently approved Edition login."""
+"""Open a read-only reader window with the Mac Hub and an independently approved Edition login."""
 import argparse
 import http.client
 import json
@@ -91,16 +91,24 @@ def configuration(mac, url, hub, peer, edition):
     return f"{mac} {port} {hub} {peer} {edition}\n"
 
 
+def launch(config, plus, check):
+    program = "simulator" if plus else "a4-simulator"
+    binary = Path(__file__).resolve().parents[1]/"build-host"/program
+    # The Plus --live command runs the writable dictation client.
+    mode = "--browse" if plus else "--live"
+    if check:
+        mode += "-check"
+    return subprocess.run([binary, mode], input=config.encode()).returncode
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("node", help="Edition Tailscale machine name")
     parser.add_argument("--check", action="store_true", help="Verify live reads without opening a window")
+    parser.add_argument("--plus", action="store_true", help="Use the Metalio Plus screen")
     args = parser.parse_args()
     if "METALIO_CHECK" in os.environ:
         raise SystemExit("Use --check to verify read-only access to real sessions.")
-    binary = Path(__file__).resolve().parents[1]/"build-host/a4-simulator"
-    if not binary.is_file():
-        raise SystemExit("Build the A4 simulator first with make build-host/a4-simulator.")
     # macOS strips DYLD settings on the way into the system Python.
     prefix = subprocess.check_output(["sdl2-config", "--prefix"], text=True).strip()
     os.environ["DYLD_FALLBACK_LIBRARY_PATH"] = str(Path(prefix)/"lib")
@@ -111,13 +119,12 @@ def main():
     url = json.loads((state/"hub-endpoint.json").read_text())["loopback_url"]
     hub = (state/"auth-token").read_text().strip()
     config = configuration(mac, url, hub, str(peer), credential(str(peer), host))
-    mode = "--live-check" if args.check else "--live"
     os.umask(0o077)
-    return subprocess.run([binary, mode], input=config.encode()).returncode
+    return launch(config, args.plus, args.check)
 
 
 if __name__ == "__main__":
     try:
         raise SystemExit(main())
     except (KeyError, OSError, subprocess.CalledProcessError, ValueError, http.client.HTTPException) as exc:
-        raise SystemExit(str(exc) if type(exc) is ValueError else "Cannot open the live A4 simulator.")
+        raise SystemExit(str(exc) if type(exc) is ValueError else "Cannot open the live simulator.")

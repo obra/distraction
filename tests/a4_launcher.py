@@ -4,7 +4,18 @@ import sys
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
-from a4_live import approval, configuration, login
+from a4_live import approval, configuration, login, launch
+
+# Both launch modes must enter the read-only client and keep secrets off argv.
+for plus in (True,False):
+    for check in (True,False):
+        with patch('a4_live.subprocess.run') as process:
+            launch('private services',plus,check)
+            args = process.call_args.args[0]
+            assert args[0].name == ('simulator' if plus else 'a4-simulator')
+            mode = '--browse' if plus else '--live'
+            assert args[1:] == [mode + ('-check' if check else '')]
+            assert process.call_args.kwargs['input'] == b'private services'
 
 peer = "demo.example.ts.net"
 start = dict(device_code="secret", user_code="X2BC-DA45", expires_in=30, interval=1,

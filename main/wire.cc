@@ -146,7 +146,7 @@ public:
 #else
         int yes = 1;
         if (setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &yes, sizeof(yes))) return false;
-#ifdef A4_SIMULATOR
+#if defined(A4_SIMULATOR) || defined(PLUS_SIMULATOR)
         if (wire.readOnly() && hub.authority() == wire.liveEdition.authority()) {
             if (hub.token != wire.liveEdition.token || inet_pton(AF_INET, hub.host.c_str(), &address.sin_addr) != 1)
                 return false;
@@ -381,7 +381,7 @@ bool bindWireGuard(int fd, uint16_t port, std::string* address) {
 Json Wire::edition(const Hub& server, const std::string& path, const std::string& body, int& status,
                    const std::atomic<bool>* cancel) const {
     status = 0;
-#ifdef A4_SIMULATOR
+#if defined(A4_SIMULATOR) || defined(PLUS_SIMULATOR)
     if (readOnly() && !fetch(server, path, body)) return {nullptr, cJSON_Delete};
 #endif
     const bool auth = path == "/api/auth/device/start" || path == "/api/auth/device/token";
@@ -488,7 +488,7 @@ Json latestTurns(Subscription& subscription, const std::string& ref, const std::
 std::shared_ptr<Subscription> Wire::initialize(const Hub& hub, bool* canTranscribe,
                                                const std::atomic<bool>* cancel) const {
     if (canTranscribe) *canTranscribe = false;
-#ifdef A4_SIMULATOR
+#if defined(A4_SIMULATOR) || defined(PLUS_SIMULATOR)
     if (!accepts(hub)) return {};
 #endif
     auto connection = std::make_shared<Subscription>();
@@ -507,7 +507,7 @@ std::shared_ptr<Subscription> Wire::initialize(const Hub& hub, bool* canTranscri
 Json Wire::call(const Hub& hub, const std::string& method, const std::string& params,
                 std::shared_ptr<Subscription>* watch, Json* error, bool* canTranscribe,
                 const std::atomic<bool>* cancel) const {
-#ifdef A4_SIMULATOR
+#if defined(A4_SIMULATOR) || defined(PLUS_SIMULATOR)
     if (readOnly() && !browse(method)) return {nullptr, cJSON_Delete};
 #endif
     auto connection = initialize(hub, canTranscribe, cancel);
