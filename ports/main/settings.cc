@@ -18,6 +18,7 @@ int setting(const char* name,int fallback,int high) {
 }
 
 void Desk::restoreDisplay() {
+    screen.theme=Theme(setting("theme",0,int(Theme::DiamondAge)));
     brightness=setting("lamp",0,100);
     warmth=setting("warmth",50,100);
     light(brightness,warmth);
@@ -103,7 +104,9 @@ void Desk::drawSettings(bool reading) {
         return;
     }
 #endif
-    if (reading) {
+    if (view==View::Themes) {
+        settings_ui::themes<Setting>(screen,target);
+    } else if (reading) {
         settings_ui::reading<Setting>(screen,target,{immersive,wire.readOnly(),interval,note,int(left),int(right)});
 #ifdef EEGO_A4_TURN_SETTINGS
         if (note.empty()) {
@@ -180,6 +183,19 @@ bool Desk::settingInput(Input tap) {
             }
             break;
         }
+        case Setting::Themes: show(View::Themes); break;
+        case Setting::ChooseTheme:
+            if (screen.theme!=Theme(t.value)) {
+                if (!store("theme",t.value)) {
+                    show(View::Settings);
+                    note="Could not save theme.";
+                    break;
+                }
+                screen.theme=Theme(t.value);
+                clean=true;
+            }
+            show(View::Settings);
+            break;
         case Setting::ReadingControls: show(View::Reading); break;
         case Setting::MacConnection:
         case Setting::Network: show(View::Network); break;

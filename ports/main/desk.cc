@@ -169,7 +169,7 @@ void Desk::sleep() {
 void Desk::back() {
 #if FREEINK_DEVICE_EEGO_A4
     if (view==View::Turns) { show(View::Reading); return; }
-    if (view==View::Restart || view==View::Network || view==View::Reading) { show(View::Settings); return; }
+    if (view==View::Restart || view==View::Network || view==View::Themes || view==View::Reading) { show(View::Settings); return; }
     if (view==View::Library && !bookView.folder.empty()) { bookAction(books::Op::Parent); return; }
     if (bookList() && view==View::Type) { bookAction(books::Op::Type); return; }
     if (view==View::Books && (bookList() || bookView.mode==books::Mode::Illustration)) {
@@ -739,7 +739,7 @@ void Desk::list() {
 #if FREEINK_DEVICE_EEGO_A4
             home();
             break;
-        case View::Settings: case View::Reading: case View::Turns: break;
+        case View::Settings: case View::Themes: case View::Reading: case View::Turns: break;
 #else
             title="Distraction";
             add("Books",[this]{show(View::Library);},"Library and recent book");
@@ -749,7 +749,7 @@ void Desk::list() {
             add("Receive files",[this]{show(View::Files);},"Taildrop");
             add("Sleep",[this]{sleep();});
             break;
-        case View::Settings: case View::Reading: case View::Turns:
+        case View::Settings: case View::Themes: case View::Reading: case View::Turns:
             break;
 #endif
         case View::Restart:
@@ -920,7 +920,7 @@ void Desk::draw() {
     if (view==View::Edition && edition && edition->view()->storage) return;
     if (view==View::Type && !bookList()) return;
     if (view==View::Home) return;
-    if (view==View::Settings) { settings(); return; }
+    if (view==View::Settings || view==View::Themes) { settings(); return; }
     if (view==View::Reading || view==View::Turns) { readingControls(); return; }
     if (view==View::Restart) { restartPage(); return; }
     if (view==View::Network && url.empty()) { networks(); return; }
@@ -1214,7 +1214,7 @@ bool Desk::dispatch(Input input) {
     if (k==Key::Power) { sleep(); return false; }
 #if FREEINK_DEVICE_EEGO_A4
     if (k==Key::Slide || k==Key::Release) return adjustLight(input);
-    if ((view==View::Settings || view==View::Reading || view==View::Turns) && k==Key::Tap) return settingInput(input);
+    if ((view==View::Settings || view==View::Themes || view==View::Reading || view==View::Turns) && k==Key::Tap) return settingInput(input);
     if (view==View::Evener && !reader.view()->comparison.empty()) {
         if (k!=Key::Back && (k!=Key::Tap || input.y<686)) return false;
         session(Operation::Cancel);

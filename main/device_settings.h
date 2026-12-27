@@ -5,6 +5,15 @@
 #include <cstdint>
 
 namespace evener {
+enum class Theme : uint8_t { Apple, SnowCrash, DiamondAge };
+
+struct Appearance {
+    uint8_t id=0;
+    bool valid() const { return id<=uint8_t(Theme::DiamondAge); }
+    Theme theme() const { return valid() ? Theme(id) : Theme::Apple; }
+    bool operator==(const Appearance&) const = default;
+};
+
 struct Frontlight {
     unsigned cool, warm;
 };
@@ -98,7 +107,8 @@ struct IdleTimer {
 
 bool applySettings(DeviceSettings settings, uint8_t interval);
 bool enterStandby(uint64_t activity);
-bool loadSettings(DeviceSettings& settings, DisplaySettings& display);
+bool loadSettings(DeviceSettings& settings, DisplaySettings& display, Appearance& appearance);
+bool requestSettingsSave(const Appearance& appearance);
 bool requestSettingsSave(const DeviceSettings& settings);
 bool requestSettingsSave(const DisplaySettings& display);
 }

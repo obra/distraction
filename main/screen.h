@@ -13,7 +13,7 @@
 #include <map>
 
 namespace evener {
-enum class Action { None, Home, Evener, SessionMenu, Edition, EditionMenu, News, Books, Book, Typography, Settings, ReadingControls, MacConnection, Brightness, Warmth, NightMode, Immersive, Reveal, RefreshEvery, Timeout, Feedback, Taildrop, Standby, CleanScreen, Hubs, RemoveHub,
+enum class Action { None, Home, Evener, SessionMenu, Edition, EditionMenu, News, Books, Book, Typography, Settings, Themes, ChooseTheme, ReadingControls, MacConnection, Brightness, Warmth, NightMode, Immersive, Reveal, RefreshEvery, Timeout, Feedback, Taildrop, Standby, CleanScreen, Hubs, RemoveHub,
                     Scan, Select, Back, Next, Previous, Key, Shift, Symbols, Erase, Join, Retry, Reader, Network, Sessions, PageBack, PageNext,
                     Approve, Chirp, Listen, Play, Compose, CloseDraft, Talk, Send, CancelAudio, UndoWord, DraftEarlier, DraftLater,
                     SelectWord, KeepDraft, ResumeDraft, RetryAudio, DropAudio, SwitchHub, ForgetHub, CrossPoint, RestartCrossPoint };
@@ -136,6 +136,7 @@ public:
     static constexpr size_t nativeBytes = width * height / 8;
     DeviceSettings settings;
     DisplaySettings display;
+    Appearance appearance;
     books::Format editionStyle = books::editionDefaults();
     bool settingsError = false;
     static bool rotate(const uint8_t* pixels, uint8_t* native);
@@ -201,7 +202,7 @@ private:
     bool browsing = false, paging = false, showingConversation = false;
     size_t draftPage = 0, selectedWord = std::string::npos;
     std::weak_ptr<const DraftView> edited;
-    enum class Page { Home, Edition, Books, Status, Networks, Password, Network, Settings, ReadingControls, MacConnection, Hubs, RemoveHub, CrossPoint };
+    enum class Page { Home, Edition, Books, Status, Networks, Password, Network, Settings, Themes, ReadingControls, MacConnection, Hubs, RemoveHub, CrossPoint };
     std::string removingHub;
     Page settingsReturn = Page::Status;
     Page networkReturn = Page::Status;

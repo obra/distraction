@@ -278,7 +278,13 @@ int browse(SDL_Window* window, SDL_Renderer* renderer, SDL_Texture* texture, boo
                      <<", Edition error: "<<!state.issue->error.empty()<<"\n";
             return 1;
         };
-        if (!choose(Action::Settings) || !choose(Action::ReadingControls) ||
+        if (!choose(Action::Settings)) return failed("Settings");
+        for (int id:{1,2,0}) {
+            if (!choose(Action::Themes) ||
+                !choose(Action::ChooseTheme,Operation::None,News::None,std::to_string(id)) ||
+                screen.appearance.id!=id) return failed("Theme selection");
+        }
+        if (!choose(Action::ReadingControls) ||
             !choose(Action::Immersive) || !state.immersive || !choose(Action::Immersive) || state.immersive ||
             !back(Action::Settings) || !choose(Action::MacConnection) || !back(Action::Settings) ||
             !back(Action::Sessions) || !screen.homeVisible()) return failed("Reading controls, Mac connection and Home");

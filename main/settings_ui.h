@@ -2,7 +2,7 @@
 #include "device_settings.h"
 #include "light_control.h"
 #include "navigation.h"
-#include "illustration.h"
+#include "theme.h"
 
 namespace evener::settings_ui {
 using nav::compact;
@@ -11,6 +11,36 @@ using nav::inset;
 inline constexpr int column=width-2*inset, left=compact ? 30 : 36;
 inline constexpr int text=books::sizes[0], small=books::sizes[3];
 inline constexpr LightControl lightScale{width,compact ? 90 : 142,compact ? 9 : 20};
+
+template<class Item>
+void themes(auto& panel,auto target) {
+    nav::heading(panel,"Settings","Themes");
+    constexpr int height=books::Sheet::height-nav::bar-6;
+    constexpr int size=compact ? 152 : 204, x=compact ? 88 : 106;
+    constexpr const char* names[]={"Apple","Snow Crash","Diamond Age"};
+    for (int i=0;i<3;++i) {
+        int y=nav::bar+i*height/3, end=nav::bar+(i+1)*height/3;
+        int center=(y+end)/2;
+        auto sample=panel;
+        sample.theme=Theme(i);
+        ui::frame(sample,y,end);
+        const auto& face=ui::title(sample.theme,books::sizes[4]);
+        const auto& book=ui::icon(sample.theme,art::books);
+        art::draw(sample,book,width-left-size,center-size*book.height/(2*book.width),size);
+        int span=width-left-size-x-4;
+        int radius=small-4;
+        ui::bezel(sample,x/2-radius+5,center-radius,2*radius,2*radius);
+        if (panel.theme==sample.theme)
+            ui::keyFace(sample,x/2-radius+11,center-radius+6,2*radius-12,2*radius-12);
+        if (sample.theme==Theme::SnowCrash) {
+            ui::slashes(sample,x,center-49,16,6);
+        } else if (sample.theme==Theme::DiamondAge) {
+            art::draw(sample,art::flourish,x,center-67,span-8);
+        }
+        sample.text(face,x,center+books::sizes[4]/3+6,names[i],span);
+        target(Item::ChooseTheme,0,y,width,end-y,i);
+    }
+}
 
 struct Settings {
     int brightness, warmth;
@@ -43,11 +73,13 @@ void footer(auto& panel,auto target,int y,const std::string& note,bool readOnly,
 template<class Item>
 void root(auto& panel,auto target,const Settings& state,const std::string& from) {
     nav::heading(panel,from,"Settings");
+    ui::key(panel,nav::cancelLeft,0,nav::parentWidth,nav::bar,"Themes");
+    target(Item::Themes,nav::cancelLeft,0,nav::parentWidth,nav::bar);
     auto slider=[&](Item item,int y,const char* name,int level) {
         auto value=level || item==Item::Warmth ? std::to_string(level)+"%" : "Off";
         int span=plus_font::MeasureText(Sans(small),value.data(),value.size()).width;
         art::draw(panel,item==Item::Brightness ? art::sun : art::warmth,left,y-text,text+8);
-        panel.text(Serif(text,true),left+2*text,y,name,column/2);
+        panel.text(ui::title(panel.theme,text),left+2*text,y,name,column/2);
         panel.text(Sans(small),width-left-span,y,value,span);
         int center=y+(compact ? 35 : 54), side=lightScale.inset-lightScale.cap;
         ui::step(panel,side/2,center,false);
@@ -69,7 +101,7 @@ void root(auto& panel,auto target,const Settings& state,const std::string& from)
         int span=std::min<int>(end-width/2,plus_font::MeasureText(Sans(small),detail.data(),detail.size()).width);
         panel.fill(inset,y,column,1);
         art::draw(panel,symbol,left,center-(text+8)/2,text+8);
-        panel.text(Serif(text,true),left+2*text,center+text/3,name,end-span-left-2*text-12);
+        panel.text(ui::title(panel.theme,text),left+2*text,center+text/3,name,end-span-left-2*text-12);
         if (span) panel.text(Sans(small),end-span,center+small/3,detail,span);
         nav::chevron(panel,width-left-15,center,true);
         target(item,0,y,width,height);

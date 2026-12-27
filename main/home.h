@@ -5,7 +5,7 @@
 #include "reader.h"
 #include "typefaces.h"
 #include "navigation.h"
-#include "illustration.h"
+#include "theme.h"
 
 namespace evener {
 enum class Destination { Books, Edition, Evener, Settings, Receive, Sleep, Library, Sections, Projects, Live };
@@ -66,46 +66,46 @@ struct Home {
     // The target is emitted with its row so an unavailable app never leaves
     // an active area behind, even when the remaining rows fill a taller panel.
     void render(auto text, auto& panel, auto target) const {
-        auto fill = [&](int x,int y,int w,int h){ panel.fill(x,y,w,h); };
         constexpr int w = books::Sheet::width, h = books::Sheet::height;
         constexpr int g = books::sizes[0], small = books::sizes[3];
         constexpr int first = 4*g, last = h-4*g;
         constexpr int artWidth = nav::compact ? 176 : 242;
         constexpr int artLeft = w-g-artWidth;
-        constexpr int column = artLeft-2*g;
-        const auto& heading = Serif(books::sizes[4],true);
+        constexpr int left=g+12, column=artLeft-left-g/2;
+        const auto& heading = ui::title(panel.theme,books::sizes[4]);
         const auto& label = Sans(small);
         const auto& strong = Sans(small,true);
-        art::draw(panel,art::rosette,g,g,2*g);
-        text(heading,7*g/2,5*g/2,"Distraction",w-11*g);
-        int right = std::min(nav::measure(label,status),7*g);
-        text(label,w-g-right,5*g/2-3,status,right);
-        fill(g,first-6,w-2*g,4);
-        fill(g,first+2,w-2*g,1);
+        ui::masthead(panel,status);
         int count = 1 + int(book!=nullptr) + int(issue!=nullptr);
         int row = 0;
         auto app = [&](Destination to, const art::Print& print, const std::string& kicker, const char* name,
                        const std::string& title, const std::string& extra, Destination shortcut, const char* key) {
             int y = first + row*(last-first)/count;
-            if (row) fill(g,y,w-2*g,1);
             int bottom = first + (++row)*(last-first)/count;
             int center = (y+bottom)/2;
+            ui::frame(panel,y,bottom);
             int size=key && nav::compact ? 136 : artWidth;
             int height=size*print.height/print.width;
             int keyHeight=key ? g*5/2 : 0;
-            art::draw(panel,print,artLeft+(artWidth-size)/2,center-(height+keyHeight)/2,size);
+            art::draw(panel,ui::icon(panel.theme,print),artLeft+(artWidth-size)/2,center-(height+keyHeight)/2,size);
             bool more = bottom-y >= 9*g && !extra.empty();
             auto lines = nav::wrap(title,label,column,nav::compact ? 2 : 3);
             int base = center - (int(lines.size())-1)*g/2 - (more ? 3*g/4 : 0);
-            text(strong,g,base-5*g/4,kicker,column);
-            text(heading,g,base+3*g/4,name,column);
-            nav::chevron(panel,g+nav::measure(heading,name)+g/2,base+g/4,true);
+            if (panel.theme==Theme::SnowCrash) {
+                panel.fill(10,base-2*g,2*g, g);
+                panel.text(strong,10,base-5*g/4,"0"+std::to_string(row),2*g,true,true);
+                text(strong,left+g+10,base-5*g/4,kicker,column-g-10);
+            } else text(strong,left,base-5*g/4,kicker,column);
+            text(heading,left,base+3*g/4,name,column);
+            nav::chevron(panel,left+nav::measure(heading,name)+g/2,base+g/4,true);
+            if (panel.theme==Theme::DiamondAge && !nav::compact)
+                art::draw(panel,art::flourish,left,y+15,column-12);
             int line = base+2*g;
             for (const auto& part : lines) {
-                text(label,g,line,part,column);
+                text(label,left,line,part,column);
                 line+=g+2;
             }
-            if (more) text(label,g,line+g/3,extra,column);
+            if (more) text(label,left,line+g/3,extra,column);
             // The illustration always opens the app. Reserve the lower
             // right corner for a shortcut only when its key is visible.
             target(to,0,y,key ? artLeft : w,bottom-y);
@@ -139,7 +139,6 @@ struct Home {
             projects ? "Projects" : reading && reading->paired ? "Live and projects" : "Pair with your Hub",
             recent ? recent->project + (recent->reason.empty() ? "" : "    /    "+recent->reason) : "",
             projects ? Destination::Live : Destination::Projects,switchList ? (projects ? "Live" : "Projects") : nullptr);
-        fill(g,last,w-2*g,3);
         if (!notice.empty()) text(label,g,last+g,notice,w-2*g);
         auto utility = [&](Destination to, const art::Print& symbol, const std::string& name, bool end) {
             int width = plus_font::MeasureText(strong,name.data(),name.size()).width;

@@ -111,7 +111,7 @@ inline void waiting(auto& panel,const std::string& message) {
     constexpr int y=bar/2+books::sizes[3]/3;
     panel.text(Sans(books::sizes[3]),inset,y,message,cancelLeft-inset-8);
     panel.text(Sans(books::sizes[3],true),cancelLeft,y,"Cancel",parentWidth,true);
-    panel.fill(inset,bar-4,width-inset*2,2);
+    ui::rule(panel,inset,bar-4,width-inset*2);
 }
 
 // A toolbar can cross a glyph anywhere on a full-page layout. Keep the
@@ -181,6 +181,10 @@ struct Bars {
 // and the shape of its mathematical comparison signs never affect them.
 inline void chevron(auto& panel, int x, int center, bool forward) {
     constexpr int half = compact ? 10 : 12;
+    if (panel.theme==Theme::SnowCrash) {
+        for (int i=0;i<half;++i) panel.fill(x+(forward ? i : half-i),center-half+i,1,2*(half-i));
+        return;
+    }
     for (int i=0;i<half;++i) {
         int column = x+(forward ? half-1-i : i);
         panel.fill(column,center-i-1,4,3);
@@ -228,7 +232,7 @@ inline void menu(auto& panel,int height=bar) {
 
 inline void heading(auto& panel, const std::string& from, const std::string& title) {
     parent(panel,from);
-    panel.text(Serif(books::sizes[0],true),parentWidth,bar/2+books::sizes[0]/3,title,width-2*parentWidth,true);
-    panel.fill(inset,bar-4,width-inset*2,2);
+    panel.text(ui::title(panel.theme,books::sizes[0]),parentWidth,bar/2+books::sizes[0]/3,title,width-2*parentWidth,true);
+    ui::rule(panel,inset,bar-4,width-inset*2);
 }
 }

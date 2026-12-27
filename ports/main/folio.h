@@ -25,6 +25,9 @@ using Bars = evener::nav::Bars;
 
 struct Canvas {
     int width, height;
+#if FREEINK_DEVICE_EEGO_A4
+    evener::Theme theme=evener::Theme::Apple;
+#endif
     void fill(int x, int y, int w, int h, bool ink=true);
     void text(const Face& face, int x, int baseline, std::string_view label, int w,
               bool center = false, bool inverse = false, bool heavier = false);

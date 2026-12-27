@@ -979,7 +979,8 @@ static void checkSessionLists() {
     using namespace evener;
     width=552;
     Canvas panel{width,768};
-    {
+    for (auto theme:{Theme::SnowCrash,Theme::DiamondAge,Theme::Apple}) {
+        panel.theme=theme;
         ReadingDesk desk;
         Home::RecentBook recent;
         recent.remember(desk.book);
@@ -995,7 +996,8 @@ static void checkSessionLists() {
             hits.push_back({x,y,w,h,{}});
         });
         assert(hits.size()==11);
-        snapshot("552home-active");
+        snapshot("552theme-home-"+std::to_string(int(theme)));
+        if (theme==Theme::Apple) snapshot("552home-active");
     }
     for (auto section:{Operation::Live,Operation::Projects}) {
         auto state=sampleList(section);
@@ -1492,6 +1494,21 @@ int main(int argc,char** argv) {
         tap({Key::Tap,105,710});
         render("settings");
         auto settings=pixels;
+        for (int id:{1,2,0}) {
+            tap({Key::Tap,480,33});
+            render("themes");
+            tap({Key::Tap,260,180+id*230});
+            assert(records.at("theme")==std::to_string(id));
+            snapshot("552theme-settings-"+std::to_string(id));
+            assert((pixels==settings)==(id==0));
+            assert(desk.takeClear());
+            auto chosen=pixels;
+            Desk reopened({w,height},root);
+            reopened.draw();
+            assert(reopened.input({Key::Tap,105,710}));
+            reopened.draw();
+            assert(pixels==chosen);
+        }
         assert(home!=settings);
         tap({Key::Tap,62,558});
         render("network");

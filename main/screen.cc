@@ -44,6 +44,7 @@ struct Panel {
     uint8_t* pixels;
     std::vector<Button>& controls;
     bool night;
+    Theme theme=Theme::Apple;
 
     // Invert pictures and scan codes once here to cancel the final page
     // inversion. Preserve their exact edges, even in a shared byte.
@@ -1286,7 +1287,7 @@ void Screen::waiting(const plus_font::Font& font, uint8_t* pixels, const char* m
     std::memset(pixels,0,rows*stride);
     int end=chat ? 1040 : readingFooter;
     if (keepPassage) std::memset(pixels+end*stride,0,(height-end)*stride);
-    Panel panel{font,pixels,buttons,bool(display.night)};
+    Panel panel{font,pixels,buttons,bool(display.night),appearance.theme()};
     nav::waiting(panel,message);
     if (opening) sessionPreview(panel,*opening);
     if (display.night) {
@@ -1311,7 +1312,7 @@ void Screen::compose(const plus_font::Font& font, uint8_t* pixels, const Snapsho
     browsing = paging = false;
     readingPage = adjustingType = false;
     std::memset(pixels, 0, bytes);
-    Panel panel{font, pixels, buttons, bool(display.night)};
+    Panel panel{font, pixels, buttons, bool(display.night),appearance.theme()};
     const auto& wifi = state.wifi;
     if (!state.review) selectedWord = std::string::npos;
     fullPage = false;
@@ -1386,7 +1387,7 @@ void Screen::compose(const plus_font::Font& font, uint8_t* pixels, const Snapsho
         return;
     }
 #endif
-    if ((page == Page::Settings || page == Page::ReadingControls || page == Page::MacConnection ||
+    if ((page == Page::Settings || page == Page::Themes || page == Page::ReadingControls || page == Page::MacConnection ||
          page == Page::Hubs || page == Page::RemoveHub) &&
         (!view || view->comparison.empty()) && state.sound != Sound::Starting && state.sound != Sound::Listening) {
         const bool root = page == Page::Settings;
@@ -1394,7 +1395,7 @@ void Screen::compose(const plus_font::Font& font, uint8_t* pixels, const Snapsho
             buttons.push_back({x,y,w,h,action,value<0 ? "" : std::to_string(value)});
         };
         target(root ? Action::Sessions : Action::Settings,0,0,nav::parentWidth,nav::bar);
-        if (state.battery >= 0) panel.type(Label(), 536, 55, std::to_string(state.battery)+"%", 112, true);
+        if (!root && state.battery >= 0) panel.type(Label(), 536, 55, std::to_string(state.battery)+"%", 112, true);
         std::string note=settingsError || state.storageError ? "Could not apply or save settings." : "";
         if (root) {
             auto active=display.active(settings);
@@ -1407,6 +1408,10 @@ void Screen::compose(const plus_font::Font& font, uint8_t* pixels, const Snapsho
             values.crosspoint=!view || !view->busy;
 #endif
             settings_ui::root<Action>(panel,target,values,settingsReturn==Page::Home ? "Home" : "Evener");
+            if (state.battery>=0 && note.empty() && !state.readOnly)
+                panel.type(Label(),36,1186,std::to_string(state.battery)+"%",156);
+        } else if (page==Page::Themes) {
+            settings_ui::themes<Action>(panel,target);
         } else if (page==Page::ReadingControls) {
             settings_ui::Reading values{state.immersive,state.readOnly,display.interval,note};
             values.sleepMinutes=settings.sleepMinutes;
@@ -1956,6 +1961,11 @@ Action Screen::touch(int x, int y, Profile& request) {
                 if (homeVisible()) openEdition();
                 editionMenu = false;
                 newsRequest = b.news;
+                break;
+            case Action::Themes: page=Page::Themes; break;
+            case Action::ChooseTheme:
+                appearance.id=uint8_t(std::atoi(b.value.c_str()));
+                page=Page::Settings;
                 break;
             case Action::ReadingControls: page=Page::ReadingControls; break;
             case Action::MacConnection: page=Page::MacConnection; break;

@@ -7,6 +7,11 @@
 using namespace evener;
 
 static void saveDeviceSettings() {
+    SettingsUpdates<Appearance> themes;
+    assert(themes.request({1}) && !themes.request({3}) && !themes.request({255}));
+    Appearance chosen;
+    themes.flush([&](Appearance saved) { chosen=saved; return true; });
+    assert(chosen.theme()==Theme::SnowCrash && Appearance{254}.theme()==Theme::Apple);
     SettingsUpdates<DeviceSettings> updates;
     std::vector<DeviceSettings> writes;
     auto save = [&](DeviceSettings settings) {
@@ -134,6 +139,18 @@ void deviceSettings(const plus_font::Font& font) {
         assert(false && "Missing settings action");
     };
     tap(Action::Settings);
+    auto device=screen.settings;
+    auto light=screen.display;
+    std::vector<std::vector<uint8_t>> appearances;
+    for (int id:{1,2,0}) {
+        tap(Action::Themes);
+        if (id==1) preview("theme-picker");
+        tap(Action::ChooseTheme,std::to_string(id));
+        assert(screen.appearance.id==id && screen.settings==device && screen.display==light);
+        preview("theme-settings-"+std::to_string(id));
+        assert(std::find(appearances.begin(),appearances.end(),pixels)==appearances.end());
+        appearances.push_back(pixels);
+    }
     auto openReading = [&] {
         draw();
         for (const auto& button:screen.controls())

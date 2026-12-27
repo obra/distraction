@@ -84,6 +84,12 @@ bool Desk::checkLive() {
     press({Key::Tap,100,719}); // Settings
     press({Key::Tap,120,614}); // Restart and Sleep need hardware.
     if (view!=View::Settings || input({Key::Tap,440,715})) return false;
+    for (int id:{1,2,0}) {
+        press({Key::Tap,480,33});
+        if (view!=View::Themes) return false;
+        press({Key::Tap,260,180+id*230});
+        if (view!=View::Settings || int(screen.theme)!=id) return false;
+    }
     press({Key::Tap,120,410}); // Reading controls
     if (view!=View::Reading) return false;
     bool saved=immersive;

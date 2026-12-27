@@ -299,6 +299,13 @@ static void setupOnThePanel() {
         desk.issue.offset=Issue::feedRows;
         desk.issue.feeds.resize(2*Issue::feedRows);
         assert(home.editionTitle()=="Feeds   /   2 of 2");
+        for (uint8_t id:{1,2,0}) {
+            screen.appearance.id=id;
+            preview("theme-home-"+std::to_string(id));
+            assert(atHome(560,255)==Action::Books);
+            assert(atHome(560,558)==Action::Edition);
+            assert(atHome(560,870)==Action::Evener);
+        }
         preview("home-active");
         assert(atHome(560,255)==Action::Books);
         assert(atHome(560,558)==Action::Edition);

@@ -43,6 +43,7 @@ uint32_t attemptedOn = 0, reportedOn = 0;
 bool pending = false, storageError = false;
 SettingsUpdates<DeviceSettings> settingsUpdates;
 SettingsUpdates<DisplaySettings> displayUpdates;
+SettingsUpdates<Appearance> appearanceUpdates;
 std::atomic<books::ReadingSettings> pendingStyle{books::ReadingSettings{}};
 Status status;
 std::atomic<bool> synced{false}, retry{false}, sleepRequested{false};
@@ -761,6 +762,9 @@ void networkWorker(void*) {
         settingsUpdates.flush([](const DeviceSettings& settings) {
             return writeSettings("device", &settings, sizeof(settings));
         });
+        appearanceUpdates.flush([](const Appearance& appearance) {
+            return writeSettings("theme", &appearance, sizeof(appearance));
+        });
         displayUpdates.flush([](const DisplaySettings& display) {
             return writeSettings("display", &display, sizeof(display));
         });
@@ -861,7 +865,7 @@ void saveEditionStyle(const books::Format& format) {
     pendingStyle.store(books::ReadingSettings(format));
 }
 
-bool loadSettings(DeviceSettings& settings, DisplaySettings& display) {
+bool loadSettings(DeviceSettings& settings, DisplaySettings& display, Appearance& appearance) {
     auto load = [](const char* key, auto& preference) {
         auto stored = preference;
         if (!loadPreference(key,stored) || !stored.valid()) return false;
@@ -869,7 +873,12 @@ bool loadSettings(DeviceSettings& settings, DisplaySettings& display) {
         return true;
     };
     bool device = load("device",settings);
-    return load("display",display) && device;
+    bool theme = load("theme",appearance);
+    return load("display",display) && device && theme;
+}
+
+bool requestSettingsSave(const Appearance& appearance) {
+    return workerStarted && !sleepRequested && appearanceUpdates.request(appearance);
 }
 
 bool requestSettingsSave(const DisplaySettings& display) {
@@ -997,7 +1006,7 @@ Snapshot snapshot() {
     state.hubs = hubAddresses;
     if (state.wifi.connected && state.wifi.connection_id == reportedOn) state.tailnet = status;
     if (sleepRequested) state.tailnet = {Stage::Stopping, {}};
-    state.storageError = storageError || settingsUpdates.failed() || displayUpdates.failed();
+    state.storageError = storageError || settingsUpdates.failed() || displayUpdates.failed() || appearanceUpdates.failed();
     return state;
 }
 
