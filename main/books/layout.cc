@@ -128,6 +128,19 @@ bool illustrate(Sheet& page, Publication& book, const std::string& path, int y, 
         picture={};
     }
 #endif
+    // Drawing the same picture again reuses its stored dots before any read or decode.
+    const std::string key = std::to_string(width)+'x'+std::to_string(height)+(enlarge ? "e" : "")+path;
+    auto cached = book.rasters.find(key);
+    if (cached != book.rasters.end()) {
+        int cw = cached->second.width, ch = int(cached->second.dots.size()/Sheet::stride);
+        int cl = (Sheet::width-cw)/2, ct = y+(height-ch)/2;
+        if (cl >= 0 && ct >= 0 && ct+ch <= Sheet::height) {
+            page.pictures.push_back({cl,ct,cl+cw,ct+ch,path});
+            auto* dst = page.ink.data()+ct*Sheet::stride;
+            for (auto byte: cached->second.dots) *dst++ |= byte;
+            return true;
+        }
+    }
     auto data = book.member(path);
     int w = width, h = height;
     std::unique_ptr<uint8_t,decltype(&free)> image(
@@ -156,6 +169,9 @@ bool illustrate(Sheet& page, Publication& book, const std::string& path, int y, 
     // Serpentine error diffusion preserves fine lines and gradients without
     // a periodic screen pattern. Keep all error inside the illustration.
     std::vector<int> row(w+2), next(w+2);
+    std::vector<uint8_t> dots;
+    if (top >= 0 && top+h <= Sheet::height)
+        try { dots.assign(size_t(h)*Sheet::stride,0); } catch (const std::bad_alloc&) {}
     for (int j=0; j<h; ++j) {
         if (stop && stop()) return false;
         int step = j%2 ? -1 : 1;
@@ -165,6 +181,7 @@ bool illustrate(Sheet& page, Publication& book, const std::string& path, int y, 
             if (value<128) {
                 int x=left+i-1;
                 dot(page,x,top+j);
+                if (!dots.empty()) dots[j*Sheet::stride+x/8] |= 128>>(x%8);
 #if FREEINK_DEVICE_EEGO_A4
                 if (!picture.ink.empty()) picture.ink[j*Sheet::stride+x/8] |= 128>>(x%8);
 #endif
@@ -177,6 +194,10 @@ bool illustrate(Sheet& page, Publication& book, const std::string& path, int y, 
         }
         row.swap(next);
         std::fill(next.begin(),next.end(),0);
+    }
+    if (!dots.empty()) {
+        if (book.rasters.size() >= 4) book.rasters.clear();
+        try { book.rasters[key] = Publication::Raster{w,std::move(dots)}; } catch (const std::bad_alloc&) {}
     }
 #if FREEINK_DEVICE_EEGO_A4
     if (!picture.ink.empty()) book.pictures.queue(std::move(picture));

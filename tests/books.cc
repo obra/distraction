@@ -133,6 +133,9 @@ int main(int argc, char** argv) {
     assert(layout.pages.size() >= 2);
     auto picturePage = layout.render(book, first, 0);
     assert(picturePage->pictures.size() == 1);
+    // A picture drawn again reuses the book's stored dots: same ink, no new entry.
+    assert(book.rasters.size() == 1);
+    assert(layout.render(book, first, 0)->ink == picturePage->ink && book.rasters.size() == 1);
     std::ofstream out("build-host/illustration.pbm", std::ios::binary);
     out << "P4\n684 1216\n";
     out.write(reinterpret_cast<const char*>(picturePage->ink.data()), picturePage->ink.size());
