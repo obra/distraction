@@ -38,6 +38,10 @@ struct Reading {
     uint8_t releaseFrames=0;
     Target forecast{};
     uint8_t eraseFrames=0;
+    // A final three-frame erase can follow a turn later on unchanged
+    // paper. This plane is independent of an interrupted gray correction.
+    uint8_t* delayedPaper=nullptr;
+    bool splitPaper=false;
     struct Balance {
         unsigned paper=0,middle=0,unfinished=0,shortInk=0;
     } balance;
@@ -183,6 +187,9 @@ struct Reading {
     // them until the rest of their erase runs or new ink covers them.
     struct Plan {
         uint32_t high,low,white,middle,erasing;
+#ifdef EEGO_A4_OPTICS
+        uint32_t later=0;
+#endif
     };
     Plan plan(Target page,History history,unsigned at) const {
         uint32_t base=word(page.base+at);
@@ -207,6 +214,16 @@ struct Reading {
         uint32_t black=~(white | edge);
         if (refining && previewFrames==18) {
             uint32_t lift=edge & ~held;
+#ifdef EEGO_A4_OPTICS
+            if (delayedPaper) {
+                // Keep the full erase before gray. For other destinations,
+                // use the short gray lift on paper too. Recheck the actual
+                // next target before paying the last three frames.
+                uint32_t later=splitPaper ? owed & ~word(forecast.edge+at) : 0;
+                uint32_t finish=word(delayedPaper+at) & white;
+                return {(lift & scratch) | owed | finish,(lift & ~scratch) | (owed & ~later),white,edge,0,later};
+            }
+#endif
             return {(lift & scratch) | owed,(lift & ~scratch) | owed,white,edge,0};
         }
         if (refining) return {black | owed,(edge & ~held) | owed,white,edge,0};
@@ -313,6 +330,11 @@ struct Reading {
 #endif
             remaining|=bits.erasing | (~bits.white & ~bits.middle);
 #ifdef EEGO_A4_OPTICS
+            if (delayedPaper) {
+                uint32_t next=refining ? bits.later : word(delayedPaper+at) & bits.white;
+                std::memcpy(delayedPaper+at,&next,4);
+                remaining|=next;
+            }
             // Remember which dots were given the full gray primer even
             // if this page is replaced before the gray lift can run.
             if (!refining && trackPrimer() && page.edge)

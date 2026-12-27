@@ -420,6 +420,48 @@ static void checkGrayBalance() {
     }
 }
 
+static void checkDelayedPaper() {
+    Simulation sim(true);
+    auto& reader=sim.reader;
+    reader.previewFrames=18;
+    reader.paperLift=3;
+    reader.redrawGray=2;
+    reader.splitPaper=true;
+    Page next,page;
+    std::vector<uint8_t> later(a4::bytes);
+    reader.delayedPaper=later.data();
+    reader.forecast={next.base.data(),next.edge.data()};
+    auto drive=[&](bool finish) {
+        reader.refining=finish;
+        reader.drive(sim.bus,{page.base.data(),page.edge.data()},
+                     {sim.white.data(),sim.middle.data(),sim.owed.data()},[]{});
+    };
+    // Erase four dots. Keep the full lift before gray. A forecast of
+    // more paper can be wrong, so cancel the tail under new black.
+    sim.white[0]=0x0f;
+    next.edge[0]=0x10;
+    next.base[0]=0xdf;
+    page.base[1]=0;
+    drive(false);
+    assert(sim.bus.lut[4][1]==0x92 && sim.bus.low[0]==0xf0);
+    drive(true);
+    assert(sim.bus.lut[2][1]==0x83 && sim.bus.lut[4][1]==0x86);
+    assert(sim.bus.high[0]==0xf0 && sim.bus.low[0]==0x10 && later[0]==0xe0);
+    page.base[0]=0xbf;
+    drive(false);
+    assert(later[0]==0xa0);
+    // Interrupt before the agreed lifts. Carry the tail across this
+    // preview and pay it exactly once on surviving paper.
+    page.base[0]=0x9f;
+    drive(false);
+    assert(later[0]==0x80);
+    drive(true);
+    assert(sim.bus.high[0]==0x80 && !sim.bus.low[0] && !later[0]);
+    drive(false);
+    drive(true);
+    assert(!sim.bus.high[0] && !sim.bus.low[0]);
+}
+
 static void checkPredictedDepth() {
     for (unsigned light:{8,12,18}) {
         Simulation sim(true);
@@ -456,6 +498,7 @@ static void checkPredictedDepth() {
 }
 
 int main() {
+    checkDelayedPaper();
     checkPredictedDepth();
     checkShortHistory();
     checkCanceledLift();

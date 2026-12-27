@@ -103,7 +103,7 @@ struct Trial {
     bool hit=false,woke=false;
     bool gray=false,stopped=false;
     bool continuous=false;
-    std::vector<uint8_t> future;
+    std::vector<uint8_t> future,delayedPaper;
 
     bool depth(unsigned id,unsigned ink,unsigned paper) {
         auto& state=a4::reading;
@@ -111,16 +111,22 @@ struct Trial {
         bool standard=ink==18 && paper==24;
         if (!gray || current<0 || staged>=0 || id>=pages.size() || state.redrawGray!=2 ||
             state.previewFrames!=18 || state.releaseFrames || state.early || !state.confirmed ||
-            (!ordinary && (ink<6 || ink>18 || (paper!=24 && (paper<8 || paper>18))))) return false;
-        unsigned erase=paper==24 ? 0 : paper;
-        if (state.pending && (ordinary || state.eraseFrames!=erase || state.solidFrames!=(ink==18 ? 0 : ink)))
-            return false;
+            (!ordinary && (ink<6 || ink>18 || (paper!=24 && paper!=21 && (paper<8 || paper>18))))) return false;
+        unsigned erase=paper>=21 ? 0 : paper;
+        if (state.pending && (ordinary || state.eraseFrames!=erase || state.splitPaper!=(paper==21) ||
+                              state.solidFrames!=(ink==18 ? 0 : ink))) return false;
+        if (paper==21) {
+            if (state.paperLift!=3) return false;
+            delayedPaper.resize(a4::bytes);
+            state.delayedPaper=delayedPaper.data();
+        }
+        state.splitPaper=paper==21;
         continuous=true;
         state.enabled=!ordinary;
         state.solidFrames=ink==18 ? 0 : ink;
         state.eraseFrames=erase;
         state.trim=ink==18 ? 2 : 0;
-        state.balance=standard || ordinary || ink==18 ? a4::Reading::Balance{} : a4::Reading::Balance{1,2,2,0};
+        state.balance=ink==18 || ordinary ? a4::Reading::Balance{} : a4::Reading::Balance{4,4,3,0};
         state.forecast={};
         if (!ordinary && !standard) {
             future.resize(2*a4::bytes);
@@ -259,6 +265,9 @@ struct Trial {
             a4::reading.delayMs=gap;
             continuous=false;
             a4::reading.forecast={};
+            a4::reading.delayedPaper=nullptr;
+            a4::reading.splitPaper=false;
+            delayedPaper.clear();
             a4::reading.eraseFrames=0;
             a4::reading.solidFrames=0;
             a4::reading.releaseFrames=0;
