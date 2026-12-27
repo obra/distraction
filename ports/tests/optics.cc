@@ -4,6 +4,7 @@
 #include "board.h"
 #include "board_input.h"
 #include <vector>
+#include <memory>
 #include "layout.h"
 #include <algorithm>
 #include <charconv>
@@ -103,15 +104,40 @@ struct Trial {
     bool hit=false,woke=false;
     bool gray=false,stopped=false;
     bool continuous=false;
-    std::vector<uint8_t> future,delayedPaper;
+    std::vector<uint8_t> delayedPaper;
 
-    bool depth(unsigned id,unsigned ink,unsigned paper) {
+    std::unique_ptr<a4::Pigment> pigment;
+    std::array<std::vector<uint8_t>,5> targets;
+
+    a4::Target target(unsigned id) {
+        auto& data=targets[id];
+        if (data.empty()) {
+            data.resize(2*a4::bytes);
+            std::fill_n(data.data(),a4::bytes,255);
+            rotateMask(data.data(),pages[id]->ink.data(),0,0,height,true);
+            rotateMask(data.data()+a4::bytes,pages[id]->gray.data(),0,0,height);
+        }
+        return {data.data(),data.data()+a4::bytes};
+    }
+
+    bool depth(unsigned id,unsigned ink,unsigned paper,bool track,unsigned spread,unsigned lift) {
         auto& state=a4::reading;
         bool ordinary=!ink && !paper;
         bool standard=ink==18 && paper==24;
         if (!gray || current<0 || staged>=0 || id>=pages.size() || state.redrawGray!=2 ||
             state.previewFrames!=18 || state.releaseFrames || state.early || !state.confirmed ||
             (!ordinary && (ink<6 || ink>18 || (paper!=24 && paper!=21 && (paper<8 || paper>18))))) return false;
+        if (track && (state.paperLift!=3 || state.delayedPaper || (paper!=24 && !ordinary) ||
+                      spread>4 || lift>8 || (spread && ink!=18) || (ordinary && lift))) return false;
+        if (state.pending && (spread!=state.spread || lift!=state.extraLift)) return false;
+        if (track && !pigment) {
+            pigment=std::make_unique<a4::Pigment>();
+            for (unsigned i=0;i<pages.size();++i) target(i);
+            pigment->record(target(current));
+        }
+        state.pigment=track ? pigment.get() : nullptr;
+        state.spread=spread;
+        state.extraLift=lift;
         unsigned erase=paper>=21 ? 0 : paper;
         if (state.pending && (ordinary || state.eraseFrames!=erase || state.splitPaper!=(paper==21) ||
                               state.solidFrames!=(ink==18 ? 0 : ink))) return false;
@@ -125,18 +151,10 @@ struct Trial {
         state.enabled=!ordinary;
         state.solidFrames=ink==18 ? 0 : ink;
         state.eraseFrames=erase;
-        state.trim=ink==18 ? 2 : 0;
+        state.trim=ink==18 && !spread ? 2 : 0;
         state.balance=ink==18 || ordinary ? a4::Reading::Balance{} : a4::Reading::Balance{4,4,3,0};
         state.forecast={};
-        if (!ordinary && !standard) {
-            future.resize(2*a4::bytes);
-            auto base=future.data(),edge=base+a4::bytes;
-            std::fill_n(base,a4::bytes,255);
-            std::fill_n(edge,a4::bytes,0);
-            rotateMask(base,pages[id]->ink.data(),0,0,height,true);
-            rotateMask(edge,pages[id]->gray.data(),0,0,height);
-            state.forecast={base,edge};
-        }
+        if (!ordinary && !standard) state.forecast=target(id);
         return true;
     }
 
@@ -219,6 +237,10 @@ struct Trial {
 #endif
         discard();
         sinceClear=reference || sinceClear>=interval()-1 ? 0 : sinceClear+1;
+        if (pigment && state.confirmed) {
+            if (reference) for (auto& plane:pigment->level) plane.fill(0);
+            pigment->record(target(id));
+        }
         current=id;
         ++displayed;
         return state.confirmed;
@@ -265,6 +287,10 @@ struct Trial {
             a4::reading.delayMs=gap;
             continuous=false;
             a4::reading.forecast={};
+            a4::reading.pigment=nullptr;
+            a4::reading.spread=a4::reading.extraLift=0;
+            pigment.reset();
+            for (auto& data:targets) data.clear();
             a4::reading.delayedPaper=nullptr;
             a4::reading.splitPaper=false;
             delayedPaper.clear();
@@ -320,7 +346,11 @@ struct Trial {
             a4::reading.trim=a;
         } else if (line.starts_with("depth ")) {
             line.remove_prefix(6);
-            if (!number(a) || !number(b) || !number(n) || !line.empty() || !depth(a,b,n)) return false;
+            if (!number(a) || !number(b) || !number(n)) return false;
+            bool track=!line.empty();
+            unsigned spread=0,lift=0;
+            if (track && (!number(spread) || !number(lift) || !line.empty())) return false;
+            if (!depth(a,b,n,track,spread,lift)) return false;
         } else if (line.starts_with("probe ")) {
             line.remove_prefix(6);
             if (!number(a) || !number(b) || !line.empty() || b>2 || !stage(a,b)) return false;

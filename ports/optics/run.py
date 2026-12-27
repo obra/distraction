@@ -259,21 +259,24 @@ class Session:
         self.link.send('turn 0', 0)
         self.link.send('idle', 0)
         rejected = 0
-        for pair, (kind, ink, paper, forecast) in enumerate(steps, 1):
+        for pair, (kind, ink, paper, forecast, *pigment) in enumerate(steps, 1):
+            if len(pigment) not in (0, 2):
+                raise ValueError("Expected leading pulse and history correction")
+            drive = ' '.join(map(str, (ink, paper, *pigment)))
             self.profile_id = (1, 18 if ink else 0, 80)
-            self.edges = (ink, paper, forecast) if ink else ()
-            self.link.send(f'depth {forecast} {ink} {paper}')
+            self.edges = (ink, paper, forecast, *pigment) if ink else ()
+            self.link.send(f'depth {forecast} {drive}')
             try:
                 if kind in ('refined', 'rapid'):
                     self.pose = self.quality['transform']
                     self.measure(pattern=True, round_trip=kind=='refined', clean=chart,
-                                 after=f'depth 3 {ink} {paper}')
+                                 after=f'depth 3 {drive}')
                 elif kind in ('text', 'staged') and self.link.page==0:
                     source = self.link.send('turn 1', 1)
                     if bool(int(source['pending'])) != bool(ink):
                         raise RuntimeError("Unexpected drive during conditioning")
                     self.link.send('idle', 1)
-                    self.link.send(f'depth 1 {ink} {paper}', 1)
+                    self.link.send(f'depth 1 {drive}', 1)
                     original = self.capture('conditioned', old)
                     self.log(type='source', pair=pair, edges=self.edges, **score(original, prior, page, old))
                     condition = 'cycle-staged' if kind=='staged' else 'cycle-wake' if ink else 'cycle'

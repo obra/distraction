@@ -420,6 +420,85 @@ static void checkGrayBalance() {
     }
 }
 
+static void checkPigment() {
+    a4::Pigment pigment;
+    Page sheet;
+    int samples[32]{};
+    for (unsigned turn=0;turn<96;++turn) {
+        uint32_t white=turn<10 ? 0 : turn>=80 ? ~0u : 0x55555555u ^ (turn*2654435761u);
+        uint32_t gray=turn>=10 && turn<80 ? 0x41008212u : 0;
+        std::memcpy(sheet.base.data(),&white,4);
+        std::memcpy(sheet.edge.data(),&gray,4);
+        pigment.record({sheet.base.data(),sheet.edge.data()});
+        for (unsigned bit=0;bit<32;++bit) {
+            auto mask=1u<<bit;
+            int change=gray & mask ? 1 : white & mask ? -1 : 2;
+            samples[bit]=std::clamp(samples[bit]+change,0,15);
+            int value=0;
+            for (unsigned j=0;j<4;++j) if (pigment.level[j][0] & mask) value|=1<<j;
+            assert(value==samples[bit]);
+        }
+    }
+
+    Simulation sim(true);
+    auto& reader=sim.reader;
+    reader.previewFrames=18;
+    reader.paperLift=3;
+    reader.redrawGray=2;
+    reader.pigment=&pigment;
+    reader.extraLift=4;
+    reader.refining=reader.pending=true;
+    Page band;
+    band.edge.fill(255);
+    // Two identical gray strips have different earlier exposure. The
+    // last two strips start with a longer lift from the previous page.
+    for (unsigned row=0;row<4;++row) {
+        unsigned at=96*row;
+        sim.owed[at]=sim.owed[at+1]=255;
+        uint8_t older[]={255,0,255,0};
+        pigment.level[3][at/4]=a4::word(older);
+    }
+    reader.drive(sim.bus,{band.base.data(),band.edge.data()},
+                 {sim.white.data(),sim.middle.data(),sim.owed.data()},[]{});
+    unsigned frames[4]{};
+    for (unsigned y=0;y<4;++y) for (unsigned x=0;x<4;++x) {
+        unsigned at=96*y+x;
+        for (unsigned bit=1;bit<256;bit*=2) {
+            bool high=sim.bus.high[at] & bit,low=sim.bus.low[at] & bit;
+            frames[x]+=high ? low ? 6 : 3 : low ? 4 : 0;
+        }
+    }
+    assert(frames[0]==104 && frames[1]==96 && frames[2]==136 && frames[3]==128);
+}
+
+static void checkLeadingStroke() {
+    for (unsigned duration:{1,2,3,4}) {
+        Simulation sim(true);
+        auto& reader=sim.reader;
+        reader.previewFrames=18;
+        reader.spread=duration;
+        Page page;
+        page.base[0]=0x7e;
+        page.base[95]=0xfe;
+        sim.white[96]=0x7f;
+        auto drive=[&] {
+            reader.drive(sim.bus,{page.base.data(),page.edge.data()},
+                         {sim.white.data(),sim.middle.data(),sim.owed.data()},[]{});
+        };
+        drive();
+        // The transient ink crosses byte boundaries but never wraps a
+        // row. A neighbor being erased still gets the full white drive.
+        assert(sim.bus.high[0]==0x81 && sim.bus.low[0]==0x42);
+        assert(sim.bus.low[1]==0x80 && sim.bus.low[95]==0x02);
+        assert(sim.bus.high[96]==0x80 && sim.bus.low[96]==0x81);
+        assert(sim.white[0]==0x7e && !sim.owed[0]);
+        assert(sim.bus.lut[3][1]==(0x40|duration) && sim.bus.lut[3][2]==(0x80|(18-duration)));
+        drive();
+        assert(!sim.bus.low[0] && !sim.bus.low[1]);
+        assert(sim.bus.lut[3][1]==0x86);
+    }
+}
+
 static void checkDelayedPaper() {
     Simulation sim(true);
     auto& reader=sim.reader;
@@ -498,6 +577,8 @@ static void checkPredictedDepth() {
 }
 
 int main() {
+    checkPigment();
+    checkLeadingStroke();
     checkDelayedPaper();
     checkPredictedDepth();
     checkShortHistory();
