@@ -356,6 +356,28 @@ static void checkShortHistory() {
     }
 }
 
+static void checkCanceledLift() {
+    Simulation sim(true);
+    auto& reader=sim.reader;
+    reader.previewFrames=18;
+    reader.redrawGray=2;
+    reader.paperLift=3;
+    reader.solidFrames=8;
+    reader.balance={1,4,4,5};
+    sim.white.fill(0);
+    sim.middle.fill(255);
+    Page page;
+    page.edge.fill(255);
+    for (unsigned i=0;i<3;++i) {
+        reader.drive(sim.bus,{page.base.data(),page.edge.data()},
+                     {sim.white.data(),sim.middle.data(),sim.owed.data()},[]{});
+        assert(reader.pending);
+        // The first lift never runs. Its long-lift dots still received
+        // the same black primer as every other unfinished edge.
+        assert(sim.owed[0]==(i ? 0xaa : 0x55));
+    }
+}
+
 static void checkGrayBalance() {
     for (bool interrupted:{false,true}) {
         Simulation sim(true);
@@ -368,11 +390,11 @@ static void checkGrayBalance() {
         Page page;
         page.edge.fill(255);
         // Each test strip covers four rows by one byte. An interrupted
-        // gray preview is black but still has its paper-origin tag.
+        // gray preview is still black at its intended gray locations.
         for (unsigned y=0;y<4;++y) {
             auto i=96*y;
             sim.white[i+1]=sim.white[i+2]=0;
-            (interrupted ? sim.owed : sim.middle)[i+1]=255;
+            sim.middle[i+1]=255;
             page.edge[i+3]=0;
             sim.owed[i+3]=255;
         }
@@ -400,6 +422,7 @@ static void checkGrayBalance() {
 
 int main() {
     checkShortHistory();
+    checkCanceledLift();
     checkGrayBalance();
     checkBorder();
     checkPreparation();

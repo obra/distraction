@@ -40,17 +40,23 @@ struct Reading {
         unsigned paper=0,middle=0,unfinished=0,shortInk=0;
     } balance;
     bool shortened=false;
+    bool trackPrimer() const { return balance.shortInk || balance.unfinished; }
 
     // The Bayer ordering spreads a fractional change in lift over each
     // 4x4 area without adding a new transition or a third refresh.
     static uint32_t dots(unsigned count,unsigned at) {
-        constexpr unsigned ranks[][4]={
-            {0,8,2,10}, {12,4,14,6}, {3,11,1,9}, {15,7,13,5}
-        };
-        uint8_t bits=0;
-        for (unsigned x=0;x<4;++x)
-            if (ranks[at/96%4][x]<count) bits|=0x88>>x;
-        return 0x01010101u*bits;
+        static constexpr auto patterns=[] {
+            constexpr unsigned ranks[][4]={
+                {0,8,2,10}, {12,4,14,6}, {3,11,1,9}, {15,7,13,5}
+            };
+            std::array<std::array<uint32_t,4>,17> masks{};
+            for (unsigned n=1;n<masks.size();++n)
+                for (unsigned y=0;y<4;++y)
+                    for (unsigned x=0;x<4;++x)
+                        if (ranks[y][x]<n) masks[n][y]|=0x88888888u>>x;
+            return masks;
+        }();
+        return patterns[count][at/96%4];
     }
 #endif
 #ifdef EEGO_A4_STAGE
@@ -181,7 +187,7 @@ struct Reading {
 #ifdef EEGO_A4_OPTICS
         // The unfinished preview still holds black at intended gray dots.
         uint32_t previousEdges=middle;
-        if (pending && shortened) middle=0;
+        if (pending && trackPrimer()) middle=0;
 #endif
         uint32_t held=redrawGray ? 0 : middle;
         uint32_t wasWhite=word(history.white+at);
@@ -208,10 +214,10 @@ struct Reading {
             fromPaper|=edge & ~wasWhite & ~previousEdges & dots(balance.shortInk,at);
         if (balance.paper) fromPaper&=~(wasWhite & dots(balance.paper,at));
         if (!pending && balance.middle) fromPaper&=~(middle & dots(balance.middle,at));
-        // Ink interrupted before the lift can still carry an origin bit.
-        // A debt on white uses the very same bit and must not be shortened.
+        // The scratch bit selects a future lift. When a turn cancels
+        // that lift, only the primer has actually reached the glass.
         if (pending && balance.unfinished)
-            fromPaper|=edge & scratch & ~wasWhite & dots(balance.unfinished,at);
+            fromPaper|=previousEdges & dots(balance.unfinished,at);
 #endif
 #endif
         return {~(white | held | shorter) | erased,erased | owed | shorter,white,held,erased | fromPaper};
@@ -289,7 +295,7 @@ struct Reading {
 #ifdef EEGO_A4_OPTICS
             // Remember which dots were given the full gray primer even
             // if this page is replaced before the gray lift can run.
-            if (!refining && !pending && balance.shortInk && solidFrames && page.edge)
+            if (!refining && trackPrimer() && page.edge)
                 bits.middle=word(page.edge+at);
 #endif
             std::memcpy(history.white+at,&bits.white,4);

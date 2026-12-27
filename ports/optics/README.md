@@ -149,7 +149,7 @@ change by one frame during the white correction. For example, use
 \`(18, 'round-trip-bars', 3, 2, 0, 1, 8, 0, (1, 2, 1, 6))\`. On a gray target
 the first count gives the longer lift to some dots over paper. The second
 does the same over settled gray. The third gives the shorter lift to some
-dots over unfinished ink that still carries the paper-origin bit. Each
+dots over the unfinished gray primer, regardless of the canceled lift. Each
 of these counts can be zero to four. The last count, zero to sixteen, gives
 the shorter lift to gray over previously shortened solid strokes. A clear
 or a replacement needing the erase selector breaks that history. Gray
