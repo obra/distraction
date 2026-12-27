@@ -680,3 +680,45 @@ The last chart failed the paper check. A stronger lift can leave
 lettering lighter than its surroundings in the lower bands. The
 first band alone cannot certify the whole page. After setup there
 were 53 fast presentations, 41 corrections and no full clears.
+
+### Checking five extra lifts per 16
+
+The first repeat lost its calibration. The panel moved by about three
+camera pixels, the corner contrast changed from 53 to about 90 and
+five of nine timing attempts were rejected. All four marker-relative
+traces missed the threshold. Exclude that boot from comparisons. Its
+log still accounts for 19 fast presentations and 13 corrections.
+
+The replacement run gave the camera more time to settle at the same
+frontlight level. All 18 raw traces passed the usual checks, six per
+setting. Corner contrast still ended about 36% above the cleared
+reference, and 11 marker-relative traces never crossed. This limits
+how precisely one can compare these results.
+
+| Profile | Body | Drawing | Old letters on white, points |
+| --- | ---: | ---: | ---: |
+| Ordinary | 288 ms | 288 ms | +0.59 |
+| Reader | 123 ms | 121 ms | +0.23 |
+| Three leading frames and five extra lifts | 120 ms | 100 ms | −0.02 |
+
+The raw improvement over ordinary on this boot was 58.4%. The
+five-lift chart reduced the top-band letter signal from +2.87 to
++0.63 points. Gray spread fell from 1.85 to 1.05. On an interrupted
+return the old letters measured +0.34 with 2.43 points of spread.
+Six lifts reduced old letters in the top band to +0.19 but spread
+rose to 5.41 points. Faint pale text remained in lower bands. The
+final return failed the paper check. There were 49 fast presentations,
+36 corrections and no full refreshes after setup.
+
+Across the two usable boots with the combined firmware there were
+eleven raw measurements per condition with advance wake for the
+prepared profiles. Mixing the four- and five-lift cases gives a
+descriptive body median of 111 ms and a drawing median of 100 ms.
+Ordinary was 283 and 283, and the reader was 122 and 121. The camera
+cannot resolve the apparent 11 ms advantage over the reader. No
+individual body measurement met the quarter-time target on its boot.
+
+Across the five diagnostic boots, including the discarded repeat,
+the logs record 263 fast presentations, 213 confirmed corrections and
+zero full refreshes within continuous sequences. Each boot had six
+setup refreshes. The ordinary reader retains its own refresh policy.
