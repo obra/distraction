@@ -359,7 +359,7 @@ struct Trial {
             a4::reading.trim=a;
         } else if (line.starts_with("reader ")) {
             line.remove_prefix(7);
-            if (!number(a) || !line.empty() || a>unsigned(a4::Waveform::DirectGray) ||
+            if (!number(a) || a>unsigned(a4::Waveform::DirectGray) ||
                 !gray || current<0 || staged>=0 || !a4::reading.confirmed || a4::reading.pending) return false;
             if (!pigment) {
                 pigment=std::make_unique<a4::Pigment>();
@@ -367,7 +367,17 @@ struct Trial {
                 pigment->record(target(current),true);
             }
             continuous=true;
-            a4::reading.configure(a4::Waveform(a),pigment.get());
+            auto& state=a4::reading;
+            state.configure(a4::Waveform(a),pigment.get());
+            if (!line.empty()) {
+                unsigned middle;
+                if (!state.fixedEdges() || !number(b) || !number(n) || !number(gap) ||
+                    !number(middle) || !line.empty() || !b || b>8 || n>3 || n>=b ||
+                    gap>16 || middle>16 || (state.mode==a4::Waveform::DirectGray && n)) return false;
+                state.edgeInk=b;
+                state.edgeLift=n;
+                state.balance={gap,middle,0,0};
+            }
         } else if (line.starts_with("depth ")) {
             line.remove_prefix(6);
             if (!number(a) || !number(b) || !number(n)) return false;

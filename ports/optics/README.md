@@ -98,7 +98,9 @@ cleared vertical reference would erase.
 
 The sampler passes only that rectangle and host-clock capture timestamps
 to a two-second memory buffer. Use matching firmware and host targets.
-The marks sit 64 pixels inward from the left and right edges. The runner
+The marks sit 64 pixels inward from the left and right edges. The
+bottom pair ends 56 rows above the lower bezel. The complete 552×712
+measurement area must be visible, including all four marks. The runner
 checks each complete 6×6 pattern and three white margins. The remaining
 margin lies in the shadow of the top or bottom bezel. The runner rejects
 individual optical failures and stops on three consecutive failures.
@@ -146,6 +148,25 @@ unless the type is `staged`. Charts go through vertical 3 to horizontal
 4 with or without time to refine 3. Every target gets a forecast of
 its own next sheet, even when a correction is interrupted.
 
+Use `["text", "reader", 1, 0]` in a depth sequence for the Short ink
+control. Change 1 to 4 for Steady, 5 for Soft start or 6 for Direct gray.
+The last zero is unused for these settings. The diagnostic shares their
+drive selection with the reader. Each pair uses the selected setting
+on the way out and back. Use `refined` in place of `text` to compare
+the same settings on crossed gray bars.
+
+For these illustrated runs, `final_core` is the last six frames' median
+contrast of isolated solid text, normalized by corner marks and the
+clean reference. `weight_trace` divides the corresponding gray edge
+contrast by the solid contrast, both relative to their own references.
+Blur mixes these signals. This estimates apparent changes in weight,
+not stroke width in physical pixels. `weight_change` is the largest
+absolute departure from the final median after the readable crossing.
+`stable_ms` requires two or more frames of readability through the
+end of the recording with both core and weight within 0.05 of their
+settled values. A null result means no such interval was captured.
+Check the final contrast and residuals separately.
+
 Shorter black strokes (6–17 frames) apply only to black that will become
 paper. Shorter erases (8–18 frames) apply to paper headed for solid ink.
 Other erases finish their 24 frames on the correction pass. The
@@ -164,7 +185,7 @@ independent of this experiment.
 
 The timed return is to *The last train*, a page with anti-aliased text
 and a black-and-white railway illustration. `read_ms` uses only body
-text rows 350–659. `illustration_ms` applies the same two-frame 85% ink
+text rows 350–635. `illustration_ms` applies the same two-frame 85% ink
 and 10% residual thresholds to rows 160–319. Both measure isolated
 black strokes against a cleared reference. A sharp engraving does not
 establish that grayscale shading has settled or that a large PNG
