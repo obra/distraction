@@ -84,3 +84,99 @@ removed, including the initial CrossPoint attempt that ended before any
 timed turn because the harness mistook the partial chapter for a short book.
 
 See [all native turn records](epub.csv).
+
+## Experimental CrossPoint port
+
+The baseline above was collected before changing the driver. The port used
+the same CrossPoint and FreeInk revisions. It enables a 12-frame monochrome
+drive on consecutive reading pages. The first page after a menu still uses
+the extended stock drive. On antialiased pages, the driver checks the white
+base and effective edge mask byte for byte against the controller preload.
+A settled miss uses CrossPoint's original Gray3 pass. A replacement arriving
+before the finishing pass inherits any remaining erase. Four-tone images
+keep their original panel waveform.
+
+| A4 prepared pages | Calibrated readable | Unadjusted readable | Stable text | Foreground | With refinement |
+|---|---:|---:|---:|---:|---:|
+| Stock CrossPoint | 294 / 308 | 263 / 274 | 643 / 674 | 692 / 693 | 692 / 693 |
+| Port with preload | 231 / 256 | 220 / 242 | 375 / 423 | 454 / 455 | 752 / 753 |
+| Port without preload | 272 / 287 | 260 / 287 | 544 / 587 | 721 / 722 | 721 / 722 |
+
+All 48 port turns passed registration and the optical thresholds. The
+preloaded result saves 63 ms over the earlier stock block. Within the port
+itself, alternating preloaded and unpredicted turns saved 41 ms. The 22 ms
+difference between the two stock-waveform blocks is less than one camera
+frame. The 15 ms gap between the port and Distraction with prediction is
+also below that resolution. These runs do not establish a visible difference
+between the two predicted implementations. The added work on a miss includes
+recording pigment history. Refinement still takes panel time after return.
+Stability uses a tolerance relative to each settled page. No absolute
+ghost-free or identical-contrast claim follows from that test.
+
+The native trial on the same 36-page text chapter measured **517.7 ms median,
+521.3 ms p90** from dispatch through foreground return. The controller used
+12/12 preloads, a 30.4% median time reduction versus stock. These results
+cover the text path before extending prerendering to images and adding the
+guard against updating a small window during a pending correction.
+
+See [the port camera records](port.csv) and [the native text records](epub.csv).
+The port's normal reader build omits all harnesses and counters. To compare
+the Direct Gray plan with the original code on the host, build
+[check_port.cpp](../check_port.cpp) with C++20 and the Distraction
+`ports/main` and FreeInk `libs/display/FreeInkDisplay/src/driver` include
+directories. All 158 passes agreed on both wire planes, visible masks,
+unfinished erases, pigment levels and edge ages.
+
+## Cold illustrated chapter in CrossPoint
+
+[The illustration probe](../illustrated.py) uses two isolated, fresh SD
+directories in one diagnostic boot. Each contains the same chapter with
+56 distinct image paths to the same 576 × 180 railway PNG and short text.
+Both layouts ended at 23 pages. The control disables image prediction in
+the port binary. It exercises CrossPoint's existing placeholder, decode
+and full-tone display sequence. The second block enables image prediction.
+Both use the same full-tone driver. The control always ran first.
+
+| Native forward turn | Prepared pages | Median foreground | p90 foreground |
+|---|---:|---:|---:|
+| Ordinary image path | 0/10 | 3699 ms | 3803 ms |
+| Image prediction | 10/10 | 1041 ms | 1114 ms |
+
+All 10 pairs matched on CRC32 across the incoming base, LSB and MSB
+planes before waveform selection. The run confirmed removal of both test
+directories. These figures measure time until the reader returns after
+drawing the complete page. The stock placeholder could show some text
+much earlier. No camera time was measured in this native image trial.
+
+The illustrated gain comes from preparing the next page while BUSY
+is active, populating the existing SD pixel cache, and using its rendered
+planes on the turn. This avoids the placeholder paint and the subsequent
+transition back to grayscale. It moves work to the preceding page.
+A slow decoder can outlast the waveform. Large photographs, chapter
+crossings, rapid taps, night mode and cold book opening remain unmeasured.
+Unlike Distraction's multichapter cache, this prototype predicts the
+adjacent page of a completed section. The host image suite passed 16 tests.
+See [paired times and checksums](illustrated.csv).
+
+## Reproduction and integration
+
+Use dedicated checkouts. The diagnostic injection scripts edit the supplied
+CrossPoint checkout in place. Generate the prepared sheets and the single
+chapter with [fixtures.py](../fixtures.py) and [book.py](../book.py).
+Apply [instrument.py](../instrument.py) to CrossPoint, adding `--direct`
+only with the port applied. For the native reader test also apply
+[native.py](../native.py), followed by [illustrated.py](../illustrated.py)
+only for the paired illustration experiment. Use the matching A4 build
+environment, `eego_a4_distraction`. The tests depend on the local one-boot
+fallback and preflight process. Diagnostic builds are unsuitable for
+ordinary reading.
+
+Separate working patches for CrossPoint and its FreeInk SDK applied without
+conflicts in temporary Git indexes at `a61c79d` and `4aee76c9` respectively.
+Only the installed-version baseline was built and measured. The normal
+reader image was built and checked for diagnostic symbols, without running
+it on the A4. The experimental driver reserves about 466 KiB in PSRAM for
+the life of the panel after the first eligible turn, including the three
+prediction planes. If that allocation fails, ordinary Gray3 remains usable.
+The host recording-bus tests include that failure, changed pixels, canceled
+refinement, loss of BUSY, full-tone pages and periodic cleaning.
