@@ -35,14 +35,14 @@ void mark(Sheet& sheet,int x,int y,int level) {
     }
 }
 
-bool prepare(Pages& pages,bool gray,bool night=false) {
+bool prepare(Pages& pages,bool gray,bool night=false,bool dark=false) {
     books::Publication sample;
     if (!sample.open(":railway")) return false;
     books::Layout layout;
     unsigned count=0;
     for (size_t section=0;section<sample.spine.size() && count<3;++section) {
         auto chapter=sample.chapter(section);
-        layout.compose(chapter,books::Format{.smooth=gray},section,&sample);
+        layout.compose(chapter,books::Format{.smooth=gray,.darkText=dark},section,&sample);
         for (unsigned i=0;i<layout.pages.size() && count<3;++i) {
             auto page=layout.render(sample,chapter,i);
             if (!page) return false;
@@ -114,7 +114,7 @@ struct Trial {
     int staged=-1;
     bool hit=false,woke=false;
     bool gray=false,stopped=false;
-    bool continuous=false;
+    bool continuous=false,day=false;
     std::unique_ptr<a4::BlackHistory> night;
     unsigned references=0,patterns=0,controls=0;
     std::vector<uint8_t> delayedPaper;
@@ -306,11 +306,28 @@ struct Trial {
         hit=false;
         unsigned a,b,n,gap;
         using Probe=a4::Reading::Probe;
-        if (night && !(line.starts_with("lamp ") || line.starts_with("bank ") ||
+        if ((night || day) && !(line.starts_with("lamp ") || line.starts_with("bank ") ||
+                       (day && line.starts_with("day ")) ||
                        line.starts_with("reference ") || line.starts_with("turn ") ||
                        line.starts_with("stage ") || line.starts_with("burst ") ||
                        line=="idle" || line=="finish")) return false;
-        if (line=="contrast") {
+        if (line.starts_with("day ")) {
+            using a4::Waveform;
+            constexpr Waveform modes[]={Waveform::DirectGray,Waveform::DarkText,Waveform::DeepInk,Waveform::DarkDeep};
+            line.remove_prefix(4);
+            auto& state=a4::reading;
+            if ((serial && !day) || !number(a) || !line.empty() || a>=std::size(modes) ||
+                staged>=0 || state.pending || !state.confirmed) return false;
+            if (!pigment) pigment.reset(new(std::nothrow) a4::Pigment);
+            if (!pigment || !prepare(pages,true,false,a4::darkText(modes[a]))) return false;
+            // Rotated history and a staged page depend on the selected
+            // glyph masks. Start each comparison from a full reference.
+            for (auto& data:targets) data.clear();
+            discard();
+            current=-1;
+            day=gray=continuous=true;
+            state.configure(modes[a],pigment.get());
+        } else if (line=="contrast") {
             if (serial || !prepare(pages,true,true)) return false;
             night.reset(new(std::nothrow) a4::BlackHistory);
             if (!night) return false;
@@ -467,7 +484,7 @@ struct Trial {
             // The unattended burst has no physical key queue. Keep the
             // refinement interruptible until the next synthetic key arrives.
             auto delay=a4::reading.delayMs;
-            if (night && gap==40) a4::reading.delayMs=80;
+            if ((night || day) && gap==40) a4::reading.delayMs=80;
             for (unsigned i=0;i<n;++i) {
                 if (i && !wait(gap)) return false;
                 if (!show(i%2 ? b : a,false)) return false;
@@ -521,10 +538,10 @@ void measureDisplay() {
 int main(int argc,char** argv) {
     if (argc==1) { measureDisplay(); return 0; }
     if (argc!=2) return 1;
-    for (std::string name:{"mono","gray","night"}) {
+    for (std::string name:{"mono","gray","night","dark"}) {
         Pages pages;
         bool gray=name!="mono";
-        if (!prepare(pages,gray,name=="night")) return 1;
+        if (!prepare(pages,gray,name=="night",name=="dark")) return 1;
         for (size_t i=0;i<pages.size();++i) {
             auto& page=*pages[i];
             auto file=std::string(argv[1])+"/"+name+std::to_string(i)+".pgm";

@@ -21,6 +21,24 @@ build-host/optics/bin/python -B ports/optics/test_optics.py
 build-host/optics/bin/python -B ports/optics/run.py --job all --out build-host/synthetic
 ```
 
+### Black text on white paper
+
+Run `build-host/optics/bin/python -B ports/optics/daylight.py --out build-host/daylight`
+to exercise the four settings with synthetic photographs. For a supervised
+diagnostic boot, pass `study=daylight.run` to `run.on_boot` on the installer's
+open stream. Each mode starts with two cleared reference pages. The runner
+then measures a predicted illustrated turn, eight rapid turns and 24 paced
+turns without a scheduled clear. The rapid block leaves the lift interruptible.
+
+Direct gray is the control. Dark text promotes coverage 144 through 175
+to solid ink while retaining the same outer edge. Deep ink splits 18 black
+frames around one neutral frame and holds retained solid black. The fourth
+choice combines both. Compare body contrast, lost stroke darkness and
+residue from black and gray separately in `daylight.json`. Positive loss
+means lighter strokes. Positive residue means darker paper. Camera luma
+depends on lighting and exposure. Only physical recordings provide timing
+or evidence of pigment behavior.
+
 Use a new output directory for each run. Without a port the executable
 exercises the desktop build of the command parser and synthetic photographs.
 The desktop display tracks pending work in virtual time. The separate
