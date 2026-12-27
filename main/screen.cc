@@ -1279,11 +1279,13 @@ void Screen::waiting(const plus_font::Font& font, uint8_t* pixels, const char* m
                      const Session* opening) {
     // Keep the passage stationary. The previous navigation must disappear
     // while only Cancel is available, including in a night-mode window.
+    bool chat=keepPassage && paging;
     buttons.clear();
     browsing = paging = fullPage = false;
-    int rows = keepPassage ? readingTop : height;
+    int rows = keepPassage ? (chat ? 204 : readingTop) : height;
     std::memset(pixels,0,rows*stride);
-    if (keepPassage) std::memset(pixels+readingFooter*stride,0,(height-readingFooter)*stride);
+    int end=chat ? 1040 : readingFooter;
+    if (keepPassage) std::memset(pixels+end*stride,0,(height-end)*stride);
     Panel panel{font,pixels,buttons,bool(display.night)};
     nav::waiting(panel,message);
     if (opening) sessionPreview(panel,*opening);
@@ -1615,7 +1617,7 @@ void Screen::compose(const plus_font::Font& font, uint8_t* pixels, const Snapsho
                 return;
             }
             paging = !view->busy && !chat->starting();
-            auto counter=std::to_string(leaf+1)+" / "+std::to_string(leaves);
+            auto counter=transcript.counter(!state.readOnly && !chat->previewOnly);
             if (state.readOnly || chat->previewOnly) {
                 panel.type(Label(),36,1084,notice.empty() ? counter : notice,612,true);
             } else if (ui && notice.empty()) {
@@ -1636,10 +1638,10 @@ void Screen::compose(const plus_font::Font& font, uint8_t* pixels, const Snapsho
             }
             if (chat->starting()) return;
             panel.fill(36,1122,612,1);
-            panel.fill(36,1120,int(612*(leaf+1)/leaves),4);
-            if (paging && transcript.previous()) setting(panel,Action::PageBack,"Previous",12,1122,210);
+            if (!transcript.partial()) panel.fill(36,1120,int(612*(leaf+1)/leaves),4);
+            if (paging && transcript.previous()) setting(panel,Action::PageBack,transcript.backLabel(),12,1122,210);
             panel.link(Operation::Refresh,view->updates ? "New reply" : "Latest",232,1122,220,view->updates);
-            if (paging && transcript.next()) setting(panel,Action::PageNext,"Next",462,1122,210);
+            if (paging && transcript.next()) setting(panel,Action::PageNext,transcript.forwardLabel(),462,1122,210);
             return;
         }
         displayed.reset();

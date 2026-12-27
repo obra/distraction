@@ -79,7 +79,17 @@ struct SessionList {
             if (item.attention) summary = std::to_string(item.attention)+(item.attention==1 ? " needs you" : " need you")+"  /  ";
             if (item.working) summary += std::to_string(item.working)+" working  /  ";
             summary += std::to_string(item.count)+(item.count==1 ? " session" : " sessions");
-            return {projectLocation(item), "", std::move(summary), nav::headline(item.name,face,span), item.attention>0};
+            auto name=item.name, location=projectLocation(item);
+            bool repeated=std::any_of(state.projects.begin(),state.projects.end(),[&](const Project& other) {
+                return other.key!=item.key && other.name==item.name;
+            });
+            if (repeated && !item.targets.empty()) {
+                auto& target=item.targets.front();
+                auto parent=target.cwd.substr(0,target.cwd.rfind('/'));
+                auto folder=parent.substr(parent.rfind('/')+1);
+                if (!folder.empty() && folder!=name) name=folder+" / "+name;
+            }
+            return {std::move(location), "", std::move(summary), nav::headline(name,face,span), item.attention>0};
         }
         const auto& item = state.sessions[i];
         bool draft = drafts && drafts->contains(item.ref);
@@ -104,8 +114,10 @@ struct SessionList {
         constexpr int margin = label+2, right = width-margin, span = right-margin;
         constexpr int bar = label*7/2, footer = height-bar;
         const bool catalog = state.section == Op::Projects;
-        const int tabs = top+bar, first = catalog ? tabs : tabs+bar;
         const bool project = !state.project.key.empty();
+        auto location=projectLocation(state.project);
+        const int tabs = top+bar+(project && !location.empty() ? line : 0);
+        const int first = catalog ? tabs : tabs+bar;
         using nav::measure;
         auto control = [&](int x, int y, int w, const std::string& name, Op op, int align = 0, bool selected = false, std::string ref = {}) {
             const auto& face = Sans(label,true);
@@ -122,6 +134,7 @@ struct SessionList {
             target(0,top,third,bar,Request{Op::Projects});
             int w = width-2*third;
             text(Serif(title,true), third, top+bar/2+label/3, state.project.name, w);
+            if (!location.empty()) text(Sans(label),margin,tabs-8,location,span);
         } else {
             const int tab = home ? width/4 : third;
             if (home) {

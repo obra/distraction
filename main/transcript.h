@@ -27,6 +27,17 @@ struct TranscriptPages {
     bool previous() const { return page || older; }
     bool next() const { return page+1 < count || newer; }
 
+    bool partial() const { return older || newer; }
+    const char* backLabel() const { return !page && older ? "Earlier" : "Previous"; }
+    const char* forwardLabel() const { return page+1==count && newer ? "Newer" : "Next"; }
+    std::string counter(bool compact) const {
+        auto position=std::to_string(page+1)+" / "+std::to_string(count);
+        if (!partial()) return position;
+        std::string window=newer ? "History" : "Latest";
+        if (count==1) return window;
+        return compact ? position : window+"   ·   Page "+position;
+    }
+
     Operation turn(int steps) {
         if (steps > 0) {
             if (!page && older) return Operation::Older;

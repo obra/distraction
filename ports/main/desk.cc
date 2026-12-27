@@ -22,7 +22,6 @@ using namespace pocketboard;
 #if FREEINK_DEVICE_EEGO_A4
 static const Hit parent{0,0,nav::parentWidth,nav::bar,{}};
 static const Hit reply{364,0,112,66,"Reply"}, latest{184,686,184,82,"Latest"};
-static const Hit earlierMessages{0,686,184,82,"Previous"}, nextMessages{368,686,184,82,"Next"};
 #endif
 
 static std::string invitation() {
@@ -481,13 +480,13 @@ void Desk::conversationPage() {
     screen.text(Sans(labelSize,!note.empty()),154,41,note.empty() ? title : note,207,true);
     screen.fill(18,63,516,1);
     screen.fill(18,685,516,1);
-    screen.fill(18,683,int(516*(transcript.page+1)/transcript.count),4);
-    if (transcript.previous()) screen.button(earlierMessages,false);
+    if (!transcript.partial()) screen.fill(18,683,int(516*(transcript.page+1)/transcript.count),4);
+    if (transcript.previous()) screen.button({0,686,184,82,transcript.backLabel()},false);
     if (wire.readOnly() || reader.view()->conversation->previewOnly) {
-        auto counter=std::to_string(transcript.page+1)+" / "+std::to_string(transcript.count);
+        auto counter=transcript.counter(true);
         screen.text(Sans(labelSize),reply.x,41,counter,reply.w,true);
     } else screen.button(reply,false);
-    if (transcript.next()) screen.button(nextMessages,false);
+    if (transcript.next()) screen.button({368,686,184,82,transcript.forwardLabel()},false);
 }
 
 bool Desk::conversationInput(Input input) {
@@ -885,6 +884,12 @@ void Desk::draw() {
     if (hubRead.valid()) {
         auto state=reader.view();
         bool chat=opening.op==Operation::Open || (opening.op!=Operation::Back && state->conversation);
+        if (opening.op==Operation::Older || opening.op==Operation::Newer) {
+            books::Publication book;
+            screen.sheet(*transcriptLayout.render(book,messages,transcript.page));
+            nav::waiting(screen,opening.op==Operation::Older ? "Earlier messages…" : "Newer messages…");
+            return;
+        }
         nav::waiting(screen,chat ? "Opening conversation…" : "Opening sessions…");
         if (opening.op==Operation::Open) {
             if (auto selected=state->session(opening.ref)) sessionPreview(screen,*selected);

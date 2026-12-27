@@ -1461,6 +1461,11 @@ Then compare the stored profile on a cold boot.)"}};
     assert(screen.scroll(12) == Action::PageBack);
     draw();
     assert(screen.scroll(1) == Action::Reader && screen.command().op == Operation::Older);
+    auto current=pixels;
+    screen.waiting(font,pixels.data(),"Earlier messages…",true);
+    assert(screen.controls().empty());
+    assert(std::equal(current.begin()+Screen::stride*210,current.begin()+Screen::stride*1024,
+                      pixels.begin()+Screen::stride*210));
     reading->history = true;
     reading->conversation = std::make_shared<Conversation>(*conversation);
     draw();
