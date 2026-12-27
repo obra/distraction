@@ -1487,18 +1487,32 @@ int main(int argc,char** argv) {
         tap({Key::Tap,488,133});
         assert(records.at("immersive")=="0");
         tap({Key::Tap,488,133}); // immersive
+        tap({Key::Tap,497,612});
+        assert(desk.refreshEvery()==0);
+        tap({Key::Tap,415,703});
+        assert(desk.takeClear() && !desk.takeClear());
+        render("never");
+        tap({Key::Tap,100,708});
+        assert(!desk.input({Key::Tap,120,615}) && !chosenTurns.manual);
+        tap({Key::Back});
+        {
+            Desk resumed({w,height},root);
+            assert(resumed.refreshEvery()==0);
+            assert(chosenTurns.waveform==a4::Waveform::DirectGray);
+        }
         tap({Key::Tap,234,612});
         assert(desk.refreshEvery()==5);
         tap({Key::Tap,415,703});
         assert(desk.takeClear() && !desk.takeClear());
         render("display");
-        assert(chosenTurns.waveform==a4::Waveform::Standard && !chosenTurns.manual);
+        assert(chosenTurns.waveform==a4::Waveform::DirectGray && !chosenTurns.manual);
         auto controls=pixels;
         tap({Key::Tap,100,708});
         assert(pixels!=controls);
-        auto standard=pixels;
+        auto direct=pixels;
+        render("default-turns");
         tap({Key::Tap,94,215});
-        assert(chosenTurns.waveform==a4::Waveform::ShortInk && pixels!=standard);
+        assert(chosenTurns.waveform==a4::Waveform::ShortInk && pixels!=direct);
         tap({Key::Tap,200,281});
         assert(chosenTurns.waveform==a4::Waveform::GrayEdges);
         tap({Key::Tap,410,347});
@@ -1507,10 +1521,10 @@ int main(int argc,char** argv) {
         assert(chosenTurns.waveform==a4::Waveform::Steady);
         tap({Key::Tap,290,479});
         assert(chosenTurns.waveform==a4::Waveform::SoftStart);
-        tap({Key::Tap,170,545});
-        assert(chosenTurns.waveform==a4::Waveform::DirectGray);
         tap({Key::Tap,130,155});
-        assert(chosenTurns.waveform==a4::Waveform::Standard && pixels==standard);
+        assert(chosenTurns.waveform==a4::Waveform::DirectGray && pixels==direct);
+        tap({Key::Tap,170,545});
+        assert(chosenTurns.waveform==a4::Waveform::Standard && pixels!=direct);
         allowTurns=false;
         tap({Key::Tap,94,215});
         assert(chosenTurns.waveform==a4::Waveform::Standard);

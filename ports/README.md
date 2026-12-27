@@ -182,7 +182,8 @@ For the one-boot reader use `-DEEGO_A4_TRIAL=ON -DEEGO_A4_PREDICT=ON -DEEGO_A4_P
 
 In the predictive reader open **Settings → Reading controls → Page turns**.
 The underlined choice applies to antialiased pages in both Books and
-Edition. Standard keeps the existing predictive drive. Short ink reduces
+Edition. Direct gray is the default unless you have saved a choice.
+Black preview draws the edges in black before refining them. Short ink reduces
 the pulse on frequently inked pixels to ten black frames. Gray edges
 starts previously inked or recently gray pixels under new gray with two
 white frames. Wide start widens strokes for the first three frames.
@@ -198,15 +199,17 @@ use separate lifts based on the previous shade, with an extra white
 frame on a fraction of recent gray edges. A dark stroke repeated over
 many pages does not by itself change a flat gray fill.
 
-Short ink remains the predictive control. All six alternatives to
-Standard are experimental and may leave faint lettering behind.
-Their six bits per pixel use about 311 KiB of RAM while selected.
+Short ink is the control for comparing predictive turns. All six alternatives
+to Black preview track six bits per pixel and use about 311 KiB of RAM
+while selected. These waveforms are experimental and may leave faint traces.
 
-**Skip scheduled clears while reading** is independent of the waveform.
-It starts off. When enabled, the normal full refresh interval still
-applies to menus and monochrome pages. Tap the page count to clear a
-gray page manually. Switching displays or recovering from a failed
-refresh can still cause a full clear. The A4 saves both choices locally.
+Choose **Settings → Reading controls → Full refresh → Never** to disable
+scheduled clears across the A4. With a numbered interval, **Page turns →
+Skip scheduled clears while reading** exempts only grayscale reading pages.
+This switch starts off. The A4 saves these choices locally. You can still
+tap the page count or choose **Clear screen** for a manual refresh.
+Switching display modes or recovering from a failed refresh can also
+cause a full clear.
 
 To repeat the isolated test, enable `EEGO_A4_PICTURE_CHECK` in that trial configuration and build the app. This diagnostic substitutes a generated seven-section illustrated EPUB for the sample. It runs before networking and autosave, displays its medians for 35 seconds and restarts into the fallback. It uses the SD cache for the reopen check. The two turn sequences both use the embedded book with no SD cache so they isolate page preparation and controller staging. The interrupt test abandons a partial PNG before retrying it. Use the regular build for reading.
 
@@ -290,7 +293,7 @@ do
 done
 ```
 
-To include Edition, export `EDITION_NODE` as the Edition machine's Tailscale node name first. Configuration resolves the address and Serve name through the local Tailscale CLI. An empty value leaves Edition unconfigured.
+To include Edition, export `EDITION_NODE` as the Edition machine's Tailscale node name first. Configuration resolves the address and Serve name through the local Tailscale CLI. Pass `-DEDITION_NODE="$EDITION_NODE"` when configuring each new build directory, including one-boot trials. An empty value omits Edition from Home.
 
 ## Try the A4 and Plus on a Mac
 

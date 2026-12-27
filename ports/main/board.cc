@@ -447,7 +447,7 @@ bool setPageTurns(a4::Turns settings) {
         exposure.reset(new(std::nothrow) a4::Pigment);
         if (!exposure) return false;
     }
-    if (settings.waveform!=pageTurns.waveform) {
+    if (settings.waveform!=a4::reading.mode) {
         a4::reading.configure(settings.waveform,exposure.get());
         predictNext=false;
     }
@@ -533,11 +533,10 @@ void present(bool full,int interval,void (*prepare)(void*),void* context,[[maybe
     const bool forced=full;
 #endif
 #ifdef EEGO_A4_PREDICT
-    // Skip only the cadence on gray reading pages. Explicit clears and
-    // unconfirmed transfers still force the controller to seed the panel.
+    // Never suppress an explicit clear or recovery from an unconfirmed transfer.
     full = full || pageTurns.due(turns,interval,reading && grayPage);
 #else
-    full = full || turns>=interval-1;
+    full = full || (interval>0 && turns>=interval-1);
 #endif
 #ifdef EEGO_A4_PANEL_CHECK
     pulses=0;
@@ -579,7 +578,7 @@ void present(bool full,int interval,void (*prepare)(void*),void* context,[[maybe
              pulses ? unsigned(pulse.load()) : 0,pulses ? unsigned(uint32_t(end)-rising.load()) : 0,unsigned(current));
 #endif
     prior = current;
-    turns = full ? 0 : turns+1;
+    turns = full || !interval ? 0 : turns+1;
 #ifdef EEGO_A4_PREDICT
     if (reading && grayPage)
         a4::reading.presented({panel.getFrameBuffer(),grayPlanes+frameSize},full || !turn);

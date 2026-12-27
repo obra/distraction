@@ -25,9 +25,9 @@ void Desk::restoreDisplay() {
     right=Edge(setting("rightEdge",int(Edge::Brightness),2));
     immersive=setting("immersive",0,1);
     int cadence=setting("refresh",10,20);
-    for (int n:refreshOptions) if (n && cadence==n) interval=n;
+    for (int n:refreshOptions) if (cadence==n) interval=n;
 #ifdef EEGO_A4_TURN_SETTINGS
-    turnSettings.waveform=a4::Waveform(setting("waveform",0,int(a4::Waveform::DirectGray)));
+    turnSettings.waveform=a4::Waveform(setting("waveform",int(turnSettings.waveform),int(a4::Waveform::DirectGray)));
     turnSettings.manual=setting("manualGray",0,1);
     if (!setPageTurns(turnSettings)) {
         turnSettings.waveform=a4::Waveform::Standard;
@@ -86,16 +86,18 @@ void Desk::drawSettings(bool reading) {
             target(Setting::Waveform,0,y,552,66,int(waveform));
             y+=66;
         };
-        option(a4::Waveform::Standard,"Standard","Predictive turns");
+        option(a4::Waveform::DirectGray,"Direct gray","Default");
         option(a4::Waveform::ShortInk,"Short ink","Shorter black pulses");
         option(a4::Waveform::GrayEdges,"Gray edges","Lift old ink first");
         option(a4::Waveform::WideStart,"Wide start","Start with thicker type");
         option(a4::Waveform::Steady,"Steady","Settle edges early");
         option(a4::Waveform::SoftStart,"Soft start","Softer letter edges");
-        option(a4::Waveform::DirectGray,"Direct gray","Go straight to gray");
+        option(a4::Waveform::Standard,"Black preview","Refine edges later");
         screen.fill(18,y,516,2);
-        nav::toggle(screen,30,613,492,"Skip scheduled clears while reading",turnSettings.manual);
-        target(Setting::ManualClear,0,y,552,100);
+        if (interval) {
+            nav::toggle(screen,30,613,492,"Skip scheduled clears while reading",turnSettings.manual);
+            target(Setting::ManualClear,0,y,552,100);
+        } else screen.text(Sans(labelSize),30,622,"Full refresh is set to Never.",492);
         screen.text(Sans(labelSize),30,680,note.empty() ? "Tap the page count to clear old ink." : note,492);
         if (note.empty()) screen.text(Sans(labelSize),30,722,"Experimental turns may leave faint traces.",492);
         return;

@@ -4,11 +4,11 @@ namespace a4 {
 enum class Waveform { Standard, ShortInk, GrayEdges, WideStart, Steady, SoftStart, DirectGray };
 
 struct Turns {
-    Waveform waveform=Waveform::Standard;
+    Waveform waveform=Waveform::DirectGray;
     bool manual=false;
 
     bool due(int changes,int interval,bool grayReading) const {
-        return !(manual && grayReading) && changes>=interval-1;
+        return interval>0 && !(manual && grayReading) && changes>=interval-1;
     }
 };
 }

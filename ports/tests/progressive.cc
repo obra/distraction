@@ -572,6 +572,8 @@ static void checkReaderSettings() {
     using a4::Waveform;
     a4::Turns options;
     assert(options.due(9,10,true) && !options.due(8,10,true));
+    assert(!options.due(0,0,true) && !options.due(500,0,false));
+    assert(options.due(0,1,false));
     options.manual=true;
     assert(!options.due(500,10,true) && options.due(9,10,false));
 
