@@ -1,7 +1,7 @@
 #pragma once
 #include <algorithm>
 #include "books/library.h"
-#include "edition.h"
+#include "edition_reader.h"
 #include "reader.h"
 #include "typefaces.h"
 #include "navigation.h"
@@ -34,6 +34,34 @@ struct Home {
     std::string status;
     std::string notice{};
     bool readOnly=false, resumeBook=false;
+
+    std::string editionTitle() const {
+        if (!issue->paired) return "Pair with Edition";
+        if (issue->storage) return "Sync";
+        if (issue->article) return issue->article->title;
+        if (issue->directory) {
+            auto page=issue->offset/Issue::feedRows+1;
+            auto count=(issue->feeds.size()+Issue::feedRows-1)/Issue::feedRows;
+            return count>1 ? "Feeds   /   "+std::to_string(page)+" of "+std::to_string(count) : "Feeds";
+        }
+        if (issue->front && issue->contents==News::None) {
+            auto brief=issue->brief();
+            if (brief && !brief->title.empty() && (!issue->paper || issue->paper->date.empty() ||
+                brief->title.find(issue->paper->date)==std::string::npos))
+                return brief->title;
+            return "Front page";
+        }
+        if (!issue->front && issue->scope=="all" && issue->stories.empty() && issue->feeds.empty() && !issue->paper)
+            return "Open the paper";
+        return edition_ui::headingFor(*issue).title;
+    }
+
+    const Session* currentSession() const {
+        if (!reading) return nullptr;
+        if (reading->conversation) return &reading->conversation->session;
+        if (auto session=reading->session(reading->listAnchor)) return session;
+        return reading->sessions.empty() ? nullptr : &reading->sessions.front();
+    }
 
     // The target is emitted with its row so an unavailable app never leaves
     // an active area behind, even when the remaining rows fill a taller panel.
@@ -78,12 +106,15 @@ struct Home {
                 line+=g+2;
             }
             if (more) text(label,g,line+g/3,extra,column);
-            // The engraving and its key form one secondary target. Keep
-            // the entire row for the app until the shortcut can be used.
+            // The illustration always opens the app. Reserve the lower
+            // right corner for a shortcut only when its key is visible.
             target(to,0,y,key ? artLeft : w,bottom-y);
             if (key) {
-                ui::key(panel,artLeft,center+(height-keyHeight)/2,artWidth,keyHeight,key);
-                target(shortcut,artLeft,y,w-artLeft,bottom-y);
+                int top=center+(height-keyHeight)/2;
+                int split=std::min(top,bottom-4*small);
+                ui::key(panel,artLeft,top,artWidth,keyHeight,key);
+                target(to,artLeft,y,w-artLeft,split-y);
+                target(shortcut,artLeft,split,w-artLeft,bottom-split);
             }
         };
         if (book) app(Destination::Books,art::books,resumeBook ? "CONTINUE" : book->title.empty() ? "LIBRARY" : "RECENT","Books",
@@ -91,18 +122,15 @@ struct Home {
                       Destination::Library,resumeBook ? "Library" : nullptr);
         if (issue) {
             auto paper = issue->paper.get();
-            auto brief = issue->front ? issue->brief() : nullptr;
-            auto headline = issue->article ? issue->article->title : brief ? brief->title : "";
             auto sectionCount = paper ? std::to_string(std::count_if(paper->sections.begin(),paper->sections.end(),
                 [](const Section& item){ return item.kind=="topic"; })) : "";
             app(Destination::Edition,art::edition,paper && !paper->date.empty() ? paper->date : "NEWSPAPER","Edition",
-                !issue->paired ? "Pair with Edition" : headline.empty() ? "Open the paper" : headline,
+                editionTitle(),
                 !paper ? "" : sectionCount + (sectionCount=="1" ? " section" : " sections"),
                 Destination::Sections,paper && issue->paired && !issue->storage && !issue->busy &&
                 sectionCount!="0" ? "Sections" : nullptr);
         }
-        const Session* recent = reading && reading->conversation ? &reading->conversation->session :
-                                reading && !reading->sessions.empty() ? &reading->sessions.front() : nullptr;
+        const Session* recent=currentSession();
         bool projects=reading && reading->section==Operation::Projects;
         bool switchList=reading && reading->paired && !reading->busy && !reading->picker &&
                         !reading->conversation && (!reading->sessions.empty() || projects);

@@ -4,7 +4,7 @@ Distraction is experimental firmware for the **Metalio E-Ink 4 Plus** (ESP32-S31
 
 ![Home with shortcuts to Library, Sections and Projects on the EEGO A4 and Metalio Plus](docs/home.png)
 
-*Both sizes rendered with sample data. Tap an app name or its preview to return to it. When a shortcut appears, tap the button or the illustration above it to go straight to the Library, Sections or the other Evener list.*
+*Both sizes rendered with sample data. Tap an app name or its preview to return to it. When a shortcut appears, tap its button to go straight to the Library, Sections or the other Evener list.*
 
 - **[Books](books.md)** opens DRM-free EPUBs from a microSD card. Try *The Tidal Railway*, an illustrated story built into the reader, without a card or a network. [Taildrop](transfers.md) can send books and fonts to the reader over Wi-Fi.
 - **[Edition](edition.md)** opens a newspaper. Page from the lead into **Sections**. Read full briefs, then browse a story list or turn through illustrated stories and posts in order. [Sync](edition-offline.md) saves articles and queues read decisions on the card. Use [Edition `1b8d6ba`](https://github.com/obra/edition/tree/1b8d6baf90ba9bdc468bb191c98d31414a6fbf19) or a newer build with the [reader API](https://github.com/obra/edition/blob/1b8d6baf90ba9bdc468bb191c98d31414a6fbf19/docs/offline-reader.md).

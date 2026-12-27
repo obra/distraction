@@ -159,7 +159,7 @@ private:
     void home();
     evener::Home::RecentBook recentBook;
     bool resumeBook=false;
-    std::vector<Hit> homeHits;
+    std::vector<std::pair<Hit,size_t>> homeHits;
     bool homeFocus=false;
     std::vector<std::pair<Hit,evener::Request>> sessionHits;
     void sessionList(const evener::Reading& state);

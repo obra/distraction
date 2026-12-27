@@ -971,7 +971,7 @@ static void checkSessionLists() {
                 assert(x>width/2 && w>=100 && h>=80);
             hits.push_back({x,y,w,h,{}});
         });
-        assert(hits.size()==8);
+        assert(hits.size()==11);
         snapshot("552home-active");
     }
     for (auto section:{Operation::Live,Operation::Projects}) {

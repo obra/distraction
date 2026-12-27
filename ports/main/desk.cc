@@ -1299,9 +1299,9 @@ bool Desk::dispatch(Input input) {
 #if FREEINK_DEVICE_EEGO_A4
     if (view==View::Home && (k==Key::Up || k==Key::Down)) homeFocus=true;
     if (view==View::Home && k==Key::Tap) {
-        auto hit=std::find_if(homeHits.begin(),homeHits.end(),[&](auto& target){return target.contains(input);});
+        auto hit=std::find_if(homeHits.begin(),homeHits.end(),[&](auto& target){return target.first.contains(input);});
         if (hit==homeHits.end()) return false;
-        focus=hit-homeHits.begin();
+        focus=hit->second;
         k=Key::Confirm;
     }
 #endif

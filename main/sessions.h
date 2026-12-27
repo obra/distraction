@@ -143,19 +143,22 @@ struct SessionList {
         if (!catalog) {
             surface.fill(margin, tabs, span, 1);
             auto filter = [&](int i, const char* name, Op op) {
-                int count = project ? 3 : 4;
-                int x = width*i/count;
-                control(x, tabs, width*(i+1)/count-x, name, op, 0, state.section == op);
+                // Leave room for the longest filter on either screen.
+                constexpr int stops[]={0,14,41,63,84,100};
+                int x=project ? width*i/3 : width*stops[i]/100;
+                int end=project ? width*(i+1)/3 : width*stops[i+1]/100;
+                control(x,tabs,end-x,name,op,0,state.section==op);
             };
             if (project) {
                 filter(0, "Current", Op::Current);
                 filter(1, "Recent", Op::Recent);
                 filter(2, "Archived", Op::Archived);
             } else {
-                filter(0, "Needs you", Op::Attention);
-                filter(1, "Working", Op::Working);
-                filter(2, "Waiting", Op::Waiting);
-                filter(3, "Idle", Op::Idle);
+                filter(0, "All", Op::Live);
+                filter(1, "Needs you", Op::Attention);
+                filter(2, "Working", Op::Working);
+                filter(3, "Waiting", Op::Waiting);
+                filter(4, "Idle", Op::Idle);
             }
         }
 

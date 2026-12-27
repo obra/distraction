@@ -1,6 +1,7 @@
 #include "desk.h"
 #include "sessions.h"
 #include <algorithm>
+#include <optional>
 
 namespace folio {
 using namespace evener;
@@ -21,11 +22,18 @@ void Desk::home() {
     auto state=reader.view();
     Home page{&recentBook,issue.get(),state.get(),connection(network.stage),note,wire.readOnly(),resumeBook};
     homeHits.clear();
+    std::optional<Destination> last;
     page.render([&](auto& face,int x,int y,const auto& label,int w){ screen.text(face,x,y,label,w); },
                 screen,
                 [&](Destination to,int x,int y,int w,int h) {
-        if (homeFocus && focus==homeHits.size()) screen.fill(x+5,y+14,5,h-28);
-        homeHits.push_back({x,y,w,h,{}});
+        // The preview and artwork share one stop for button navigation.
+        if (last==to) {
+            homeHits.emplace_back(Hit{x,y,w,h,{}},items.size()-1);
+            return;
+        }
+        last=to;
+        homeHits.emplace_back(Hit{x,y,w,h,{}},items.size());
+        if (homeFocus && focus==items.size()) screen.fill(x+5,y+14,5,h-28);
         add({},[this,to] {
             offset=0;
             passage.clear();
