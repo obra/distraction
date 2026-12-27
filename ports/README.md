@@ -181,7 +181,7 @@ The reader stores centered, dithered image rows in `/.distraction/pictures/` on 
 For the one-boot reader use `-DEEGO_A4_TRIAL=ON -DEEGO_A4_PREDICT=ON -DEEGO_A4_PICTURE_CHECK=OFF` with the panel, optics and USB input diagnostics off. The reader starts with anti-aliasing enabled. Only the immediate next page goes to controller RAM. Both image planes must match before a fast turn can use it.
 
 In the predictive reader open **Settings → Reading controls → Page turns**.
-The underlined choice applies to antialiased pages in both Books and
+The selected setting applies to antialiased pages in both Books and
 Edition. Direct gray is the default unless you have saved a choice.
 Black preview draws the edges in black before refining them. Short ink reduces
 the pulse on frequently inked pixels to ten black frames. Gray edges
@@ -230,6 +230,7 @@ The first two columns measure rendering after layout. Turn times start at simula
 | To do this | Use this control |
 |---|---|
 | Turn one page in Books or Edition | Swipe left to advance or right to go back. Start in the text area away from the light controls and lift your finger. The side keys also work. |
+| Adjust type in Books or Edition | Pull up near the bottom center for size and spacing. Pull up again for the full drawer or tap **Aa** directly. Swipe left for **Page**, right for **Type** or down to close. |
 | Turn pages in immersive mode | Tap the left or right third, swipe or use the side keys. Tap the middle third to show the controls. |
 | Clean a ghosted page | Tap the page count or progress indicator at bottom center in Books or an Edition story. In immersive mode, tap the middle third to reveal it first. With anti-aliasing on, the screen flashes white and repaints the same passage. |
 | Page through the library, contents, bookmarks or fonts | Use the side keys for a page at a time. Tap a row to open it. |
@@ -299,7 +300,7 @@ To include Edition, export `EDITION_NODE` as the Edition machine's Tailscale nod
 
 Run `make a4-simulator` with SDL2 and the host dependencies below installed. The window uses the A4’s 552 × 768 layout, firmware menus, gesture recognizer, text renderer and gray edge mask. Choose **Books → The Tidal Railway** or open **Edition** for a sample paper with sections, linked sources and saved articles. The simulated card and settings last for one run.
 
-Click to tap. Drag sideways for a page swipe or vertically along an edge for a light gesture. Use Up and Down for the page keys, Return for Select and Escape or right-click for Back. Close the window to finish. In the offline simulator, Sleep and a confirmed restart also close the window.
+Click to tap. Drag sideways for a page swipe or vertically along an edge for a light gesture. Pull up from the lower third of the text for the [reading drawer](../books.md#tune-the-page). Use Up and Down for the page keys, Return for Select and Escape or right-click for Back. Close the window to finish. In the offline simulator, Sleep and a confirmed restart also close the window.
 
 The default window stays offline. Run `make a4-simulator-check` to test the sample paper and book without any account access. Both simulator modes draw complete frames without emulating panel timing or ghosting. The offline window includes simulated Wi-Fi, Taildrop, frontlight and restart controls.
 
@@ -315,6 +316,8 @@ make plus-simulator-live EDITION_NODE=my-edition
 On first use, approve **Distraction Mac Simulator** in your browser. The launcher remembers this separate Edition login in Mac Keychain under the server’s Tailscale DNS name. It uses the existing Mac login for the local Hub. The Hub connection stays on loopback and Edition goes directly to the chosen peer on port 8080. Neither service needs a login from a physical reader.
 
 Look for **Live · Read-only** in the title bar. Open **Edition** to read the paper or **Evener** to browse projects, sessions and conversations. The simulator hides editing controls and only allows browsing requests on its network connections. This restriction belongs to the simulator. The underlying service logins retain their normal permissions. Edition loads on demand. Card sync and file transfers require a reader. Use Escape or right-click to go back. Use the arrow keys for page turns. The Plus also accepts Page Up, Page Down and the scroll wheel. Closing a window discards its local preferences.
+
+In both live windows, drag sideways across text to page through a book, story or list. Drag up from the lower third near the center to adjust size and spacing. Release to see the drawer. Tap its handle to expand or shrink it. Tap the preview to return. Both windows simulate these gestures. The physical Plus currently supports taps and keys.
 
 The upper-left arrow names the parent. Open the menu from the upper right or tap the center of a normal reading page. Page back and forward at the bottom corners. In Evener, **Latest** sits between them. While a conversation loads, the reader shows the selected session's title and any preview from the list. Use **Cancel** at the upper right or press Escape to return. If the host drops out, **Latest** requests the same session again. You can still page through a loaded conversation if a later request fails. The live windows omit commands that would operate the hardware, including sleep, restart, file transfers and clearing the display.
 

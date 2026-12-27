@@ -20,10 +20,16 @@ Use shared controllers for navigation and tap targets as well as for the common 
 
 ## Controls and return paths
 
-- Give each row one target. Chevrons open a destination. Filled bookmark icons indicate saved pages and articles. Checkboxes change independent settings. An underline selects one of several fixed choices. Use bold sans text for toolbar and paging actions, regular text for counts and status. A source name beneath a summary describes its story. Links within the text remain underlined.
+- Give each list row one target. On Home, split off the illustration only when it has a labelled shortcut underneath. Chevrons open a destination. Filled bookmark icons indicate saved pages and articles. Rocker switches change independent settings. A filled inset marks the current choice in a group. Use bold sans text for toolbar and paging actions, regular text for counts and status. A source name beneath a summary describes its story. Links within the text remain underlined.
 - Preserve the place that led to a detail view. Returning from an inline citation restores the passage. Returning from the Sources list restores that list first. A feed remembers the directory page that opened it. The selection mark on a story list predicts what Full view will open.
 - A slow request replaces navigation with a named action and Cancel at the upper right. Taps on the waiting screen belong to that request. Cancellation must leave the navigation cursor and previous page intact.
 - The real-data windows use the subscription directory because the full sidebar computes unrelated paper counts. They show read-only service data and omit physical actions. Verify mutations separately against disposable services.
+
+## Drawing and gestures
+
+The shared controls in `main/widgets.h` draw into the existing one-bit surface. A raised edge identifies an action, solid ink identifies a selection and a narrow stippled shadow separates the reading drawer from the passage. The illustrations and symbols use the same ink. After editing `art/home.svg` or `art/symbols.svg`, run `python3 art/pack.py` with Pillow and rsvg-convert installed. The firmware only needs the packed pixels.
+
+`main/reading_drawer.h` resolves a pull once on release so a moving finger causes no intermediate reflows or refreshes. Reserve the edges for light gestures and the lower center for quick adjustments. Keep Aa and the handle as direct tap paths on both readers. Tapping the preview returns to the passage. In Books, `main/books/navigator.h` maps the ruler to known chapter pages and uses the same return history as links.
 
 ## Verification and boundaries
 

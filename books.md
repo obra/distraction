@@ -14,16 +14,21 @@ Open **Home → Books**. Read the included *The Tidal Railway* or browse a micro
 | Tap the center of a text page | Open the book menu |
 | Tap the page count at bottom center | Clear residual ink and redraw this page in place |
 | Tap the bookmark beside **Aa** | Add or remove a bookmark. A filled bookmark marks a saved page. |
-| Tap the bookmark row in **☰** | Change the bookmark and see its new state without leaving the menu |
+| Tap the bookmark row in **•••** | Change the bookmark and see its new state without leaving the menu |
 | Tap underlined text | Follow an internal link. Use **‹ Return** at the top left to get back to your passage. |
+| Tap the **Jump in chapter** ruler in **•••** | Go straight to a page in a multi-page chapter. Tap **‹ Return** to undo the jump. |
 | **Contents** | Jump to a chapter or a linked passage |
-| **Reading settings** | Tap **Aa** or open **☰ → Reading settings**. Preview the passage you’re reading, then tap **Done** to resume. |
+| **Reading settings** | Tap **Aa** or open **••• → Reading settings**. Preview the passage you’re reading, then tap **Done** to resume. |
 | **Library** | Return to your shelf |
 | **Home** | Switch apps. Return to Books to resume. |
 
 To see the drawing at the start of the included story, select **Contents → The last train**. Use a side key to turn a page covered by a picture.
 
 ### Tune the page
+
+Tap **Aa** for the full reading drawer. Tap the handle across its top to leave just size and line spacing under your passage. Try a setting, then tap the passage or **Done** to keep reading. Tap **All type** or **Page layout** to expand the drawer.
+
+On the A4 and in both simulators, pull up from the lower third of a page, away from the side edges, for the small drawer. Pull up again for **Type**. Swipe left for **Page**, right for **Type** or down to close. Lift your finger to apply each gesture. On the physical Plus use the tap controls.
 
 For a page with just the book, turn on **Settings → Reading controls → Immersive reading** from Home on either touch reader. The text fills the space used by the toolbars. Tap the left third to go back or the right third to go forward, even at the corners. Tap the middle third to show the controls, then tap the text in the middle to hide them. A link or illustration in an outer third opens directly. In the middle, tap it a second time. The side keys always turn pages.
 
@@ -34,7 +39,7 @@ Choose **Compact**, **Classic** or **Open** to set a starting point and keep you
 - **Type** offers four faces directly, five sizes from 26 to 49 pixels, regular or darker ink and three line spacings.
 - **Page** adjusts the margins, alignment, space between paragraphs and first-line indent. **Hyphens → Book** lets the reader break at soft hyphens the publisher included. **Off** leaves these words intact when they fit on a line.
 
-![Books and Edition type controls side by side](docs/reading-controls.png)
+![Quick settings in Books on the A4 and full Type controls in Edition on the Plus](docs/reading-controls.png)
 
 The same taps work in [Edition](edition.md#make-the-paper-yours). Your choices apply across Books. Edition keeps its own settings. The controls work without a network connection.
 
@@ -50,7 +55,7 @@ Put TTF, OTF or TTC files in a folder named `Fonts` at the root of the microSD c
 
 The picker lists up to 59 files with names up to 120 bytes. Each section can load up to eight publisher faces, 2.5 MiB per file and 3.5 MiB combined. Local CSS URLs resolve from their own stylesheet. The reader does not contact font servers. The Japanese fallback includes kana, half-width forms and both JIS X 0208 kanji levels. Coverage beyond those sets depends on the selected face.
 
-Books keeps text locations, bookmarks and reading settings in internal NVS. Each location refers to a spine item, paragraph and byte offset. This lets the reader reflow text without relying on a fixed page number. Replacing a file at the same path can invalidate old locations. The page count applies to the current chapter. The progress line estimates your place in the whole book by giving each item in the spine equal weight. Front matter and notes can each count as an item. Open **☰** to see the chapter number.
+Books keeps text locations, bookmarks and reading settings in internal NVS. Each location refers to a spine item, paragraph and byte offset. This lets the reader reflow text without relying on a fixed page number. Replacing a file at the same path can invalidate old locations. The page count applies to the current chapter. The progress line estimates your place in the whole book by giving each item in the spine equal weight. Front matter and notes can each count as an item. Open **•••** to see your place in the chapter.
 
 The shelf promotes up to three recent books. The history budget is 2,000 bytes for up to 16 recent books and 32 marks per book. Long paths or many marks reduce the number of older records that fit. The device coalesces rapid page turns for two seconds before requesting a save. Abrupt power loss can lose recent turns. No history is written to the card or sent to a server. Internal storage is shared with the recovery firmware.
 

@@ -4,10 +4,10 @@ The Plus uses Edition’s Google Reader adapter for subscriptions and item IDs. 
 
 ## On the Plus
 
-1. Insert a microSD card before boot, pair with Edition and choose **☰ → Sync** while reading.
+1. Insert a microSD card before boot, pair with Edition and choose **••• → Sync** while reading.
 2. Select 16, 32, 64, 128 or 256 MiB. Leave the Plus awake to sync. The paper, its sections and their lead pictures come first.
-3. Choose **Done** to read. The side buttons move from the lead into **Sections** and back. Tap the brief or its story count to open the list. Choose **Full view** to read in sequence. **☰ → Stories** opens the paper’s selection of overviews. Follow an underlined citation or open **☰ → Sources** and choose an original.
-4. Use **☰ → Mark read** to finish a source within a story or **☰ → Read & next** to advance through a list. Opening, paging and going back leave the read state alone. An open article holds its position through reconnect.
+3. Choose **Done** to read. The side buttons move from the lead into **Sections** and back. Tap the brief or its story count to open the list. Choose **Full view** to read in sequence. **••• → Stories** opens the paper’s selection of overviews. Follow an underlined citation or open **••• → Sources** and choose an original.
+4. Use **••• → Mark read** to finish a source within a story or **••• → Read & next** to advance through a list. Opening, paging and going back leave the read state alone. An open article holds its position through reconnect.
 5. **Sync** shows usage, available posts, queued reads, the last successful sync and **Sync now**. Finish syncing outstanding reads before changing credentials or removing the card.
 
 ## How downloads make progress
@@ -69,7 +69,7 @@ Keep a durable record per explicit action, including library identity, generatio
 
 [The card store](main/archive.cc) keeps each pairing in two neighboring directories under `/sdcard/.edition/`. The token and selected quota stay in internal settings. The removable card stores unencrypted text and pictures. Two authenticated generations each of the paper, topic pages, index and read journal protect the most recent complete copy against a torn write. An incomplete text download is hidden until its declared size and version match. Changing the pairing isolates both directories, including any unsent decisions.
 
-At startup the Plus verifies the paired catalog root and the saved paper, including the library and generation, before displaying the lead. This read-only step skips the article buckets and catalog pages. After the first frame, the catalog task prepares the first active section and a downloaded article, including a cited source in a cluster, without moving the reading position. It serves taps between directory batches and catalog pages while the network connects. It hands the catalog to the sync worker without replacing a page in use. Select **☰ → Paper** to switch to a newer issue after sync.
+At startup the Plus verifies the paired catalog root and the saved paper, including the library and generation, before displaying the lead. This read-only step skips the article buckets and catalog pages. After the first frame, the catalog task prepares the first active section and a downloaded article, including a cited source in a cluster, without moving the reading position. It serves taps between directory batches and catalog pages while the network connects. It hands the catalog to the sync worker without replacing a page in use. Select **••• → Paper** to switch to a newer issue after sync.
 
 At a sync checkpoint, the authenticated root includes compact post IDs and read flags next to each page serial when they fit. These let the reader open a single catalog page and verify the requested article and its body. The pending read journal also applies to section lists. A missing lookup, uncached article or network continuation stays queued for the full worker. Only the full worker can sync or change read and saved state. The compact entries are optional and never reduce the catalog's article capacity.
 

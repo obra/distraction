@@ -8,16 +8,16 @@ Open **Edition** from Home. On first use tap **Get sign-in code**. On a phone wi
 
 When you restart the Plus with a paired, saved paper, the lead is the first screen. Use the side keys to read the lead and section briefs right away. Tap a brief to browse its saved stories while the catalog opens and Wi-Fi and Tailscale connect. After the first sync on this build, you can also follow saved articles and citations during startup. Missing downloads, the feed lists and changes to read or saved state wait for the full catalog. Tap **< Home** for Books, Evener and Settings. With Sync off or no usable saved lead, the reader starts at Home.
 
-Turn the page with the side keys. **Paper** starts with the dated lead, then flows into **Sections**. The front page shows every brief in full. Part numbers show where a long brief continues onto the next page. Page back from the first section to return to the end of the lead. Tap **☰** to jump to Sections, switch views or check Sync.
+Turn the page with the side keys. **Paper** starts with the dated lead, then flows into **Sections**. The front page shows every brief in full. Part numbers show where a long brief continues onto the next page. Page back from the first section to return to the end of the lead. Tap **•••** to jump to Sections, switch views or check Sync.
 
 - Tap the text or story count on any page of a section brief to open its story list. Tap a headline or choose **Full view** to start reading. A section without a story list shows **Brief sources** when Sync is enabled and the brief cites articles. Otherwise it says **Brief only**.
 - In a story, the forward key turns pages and opens the next story after the last page. Standalone posts appear alongside written overviews. **‹ Story list** returns to the headlines and excerpts. A vertical line beside a headline shows which story **Full view** will open. If you page away from it, Full view starts at the top of the visible list. **‹ Sections** returns to the page of briefs you came from.
 - Sync downloads lead pictures for full stories and posts. A picture is optional, so you can read the text while pictures download. Turn to a different story and back to see a newly downloaded image.
 - **Stories** groups the paper’s selection of recent written overviews by section. The first story on each page gets a larger headline. Short pieces take less room. The list fits whole stories on the page, then uses spare lines for a longer lead excerpt. Each row opens its story, including when you tap the outlet names. A story can appear in multiple section streams.
-- Follow an underlined citation and tap **‹ Story** to return to your passage. If you choose an article from **☰ → Sources**, tap **‹ Sources** to return to the same list page, then **‹ Story** to resume reading. **☰ → Mark read** marks just that source and returns to where you opened it.
-- **☰ → Inbox** combines feeds, newest first. Use **☰** to switch to Feeds, Saved or the paper. Use **Unread** or **All** above the articles to filter the Inbox, a single feed or Saved. An underline shows your choice. **Feeds** lists subscriptions with unread counts, grouped by category within unread and caught-up feeds. **Next unread feed** advances to another subscription. From an article, go back to the feed, then tap **‹ Feeds** to return to its directory page.
+- Follow an underlined citation and tap **‹ Story** to return to your passage. If you choose an article from **••• → Sources**, tap **‹ Sources** to return to the same list page, then **‹ Story** to resume reading. **••• → Mark read** marks just that source and returns to where you opened it.
+- **••• → Inbox** combines feeds, newest first. Use **•••** to switch to Feeds, Saved or the paper. Use **Unread** or **All** above the articles to filter the Inbox, a single feed or Saved. An underline shows your choice. **Feeds** lists subscriptions with unread counts, grouped by category within unread and caught-up feeds. **Next unread feed** advances to another subscription. From an article, go back to the feed, then tap **‹ Feeds** to return to its directory page.
 - Inbox, individual feeds and Saved fit as many complete headlines as there is room for. Each headline can use up to three lines. The numbers at the bottom show the visible articles. For example, **7–12** means the screen starts at article seven and ends at article twelve. Tap anywhere on a row to open it. A grouped story opens its sources. The side buttons turn pages of lists and articles. Article text comes from Edition’s extraction when available, then the feed body.
-- Choose **☰ → Save** to add an article to **Saved** or **☰ → Unsave** to remove it. **☰ → Read & next** marks just the displayed article read and advances. Opening, paging and going back leave read status alone.
+- Choose **••• → Save** to add an article to **Saved** or **••• → Unsave** to remove it. **••• → Read & next** marks just the displayed article read and advances. Opening, paging and going back leave read status alone.
 - **Home** keeps your open article during the current boot. Return to **Evener** for sessions and dictation.
 
 ![Full section briefs and a ranked stream of stories and posts](docs/topics.png)
@@ -27,6 +27,8 @@ Turn the page with the side keys. **Paper** starts with the dated lead, then flo
 The unread count comes from Edition at the last paper download. Within a section, **1-4 of 50+** means that this batch has 50 entries and Edition has more. **More online** marks the end of the local selection. See [how syncing works](edition-offline.md#card-and-scheduling) for the cache limits.
 
 ## Make the paper yours
+
+For a quick size or line spacing adjustment, tap **Aa** and then the handle above the controls. On the A4 and in both simulators you can also pull up from near the bottom center of the page. The [reading drawer](books.md#tune-the-page) works the same way in both apps. Tap the passage to resume reading.
 
 For a full page of text, enable **Settings → Reading controls → Immersive reading** on either reader. On the lead, an article or a story, tap the left or right third to turn pages. Tap the middle third to show the controls, then choose **Aa → Page**. Choose **Slim**, **Normal** or **Wide** separately for **Left/right** and **Top/bottom**. Turn the page or tap the middle of the text to hide the controls. Section lists retain their navigation.
 
@@ -40,7 +42,7 @@ Tap **Done** to keep reading. The page number can change with the new line break
 
 ## Sync
 
-Insert a microSD card before boot. Choose **☰ → Sync** from a reading page or feed list. Pick a storage limit. The upper-left arrow returns to reading. The latest paper arrives first. Articles arrive in batches while you read. The Plus checks for updates when it reconnects and every 15 minutes while awake. Use **Sync now** for an extra check.
+Insert a microSD card before boot. Choose **••• → Sync** from a reading page or feed list. Pick a storage limit. The upper-left arrow returns to reading. The latest paper arrives first. Articles arrive in batches while you read. The Plus checks for updates when it reconnects and every 15 minutes while awake. Use **Sync now** for an extra check.
 
 The paper and downloaded sources are available without a network. Tap **Sync** to check the post count, storage use and queued reads. Reconnecting sends read decisions to Edition and preserves newer unread choices made elsewhere. **Save** and **Unsave** require a connection. The removable card contains unencrypted text. See [Edition sync](edition-offline.md) for the server version, selection limits and reconciliation rules.
 
