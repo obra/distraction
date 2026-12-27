@@ -355,7 +355,7 @@ int run(Desk& app,bool check,const std::vector<uint8_t>& ink,const std::vector<u
         std::vector<uint32_t> data(w*h);
         for (int i=0;i<w*h;++i) {
             uint8_t bit=128>>(i%8);
-            data[i]=(ink[i/8]&bit) ? 0xff000000 : !gray.empty() && (gray[i/8]&bit) ? 0xff909090 : 0xffffffff;
+            data[i]=!gray.empty() && (gray[i/8]&bit) ? 0xff909090 : (ink[i/8]&bit) ? 0xff000000 : 0xffffffff;
         }
         SDL_ConvertPixels(w,h,SDL_PIXELFORMAT_ARGB8888,data.data(),w*4,surface->format->format,surface->pixels,surface->pitch);
         SDL_UpdateWindowSurface(window);

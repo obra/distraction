@@ -141,6 +141,31 @@ struct Reading {
 #ifdef EEGO_A4_STAGE
     Waveform mode=Waveform::Standard;
     BlackHistory* blackHistory=nullptr;
+#ifdef EEGO_A4_OPTICS
+    // Only used on the binary contrast chart. Match the duration of
+    // each comparison so the order of the pulses is the only timing change.
+    enum class Probe { Off, Reference, Tail, Solid, Lead, Short, Split, Brief };
+    Probe probe=Probe::Off;
+    std::array<uint8_t,49> probeWaveform(unsigned reg) const {
+        constexpr uint8_t span=37;
+        if (reg==4) {
+            uint8_t erase=probe==Probe::Brief ? 14 : probe==Probe::Short || probe==Probe::Split ? 18 : 36;
+            return {1,uint8_t(0x80|erase),uint8_t(span-erase),0,0,1,1};
+        }
+        if (reg==3 && probe==Probe::Reference) return {1,0x48,29,0,0,1,1};
+        if (reg==2) switch (probe) {
+            case Probe::Reference:
+            case Probe::Tail: return {1,0x64,0x81,0,0,1,1};
+            case Probe::Solid: return {1,0x64,1,0,0,1,1};
+            case Probe::Lead: return {1,0x81,0x64,0,0,1,1};
+            case Probe::Short: return {1,0x52,19,0,0,1,1};
+            case Probe::Split: return {1,0x49,2,0x49,17,1,1};
+            case Probe::Brief: return {1,0x4e,23,0,0,1,1};
+            case Probe::Off: break;
+        }
+        return {1,span,0,0,0,1,1};
+    }
+#endif
     uint8_t edgeInk=0,edgeLift=0;
     bool fixedEdges() const { return mode>=Waveform::Steady; }
     uint8_t solidFrames=0;
@@ -330,6 +355,7 @@ struct Reading {
     // DTM2 alone (gray). In a preview the gray slot can finish an erase.
     std::array<uint8_t,49> waveform(bool gray,unsigned reg) const {
 #ifdef EEGO_A4_OPTICS
+        if (probe!=Probe::Off) return probeWaveform(reg);
         if (!enabled) return transition(true,reg);
 #endif
         uint8_t preview=previewFrames ? previewFrames : gray ? 12 : 8;
@@ -433,6 +459,12 @@ struct Reading {
         uint32_t owed=white & wasWhite & scratch;
         uint32_t black=~(white | edge);
 #ifdef EEGO_A4_STAGE
+#ifdef EEGO_A4_OPTICS
+        if (probe!=Probe::Off) {
+            uint32_t erase=white & ~wasWhite;
+            return {(black & wasWhite) | erase,(black & ~wasWhite) | erase,white,0,0};
+        }
+#endif
         if (page.edge && blackHistory) {
             // Publish only positions reached by this pass. An interruption
             // can immediately plan from those positions without replaying
@@ -658,6 +690,9 @@ struct Reading {
         if (!refining) shortened=balance.shortInk && solidFrames && !pending;
 #endif
         pending=enabled && !refining && remaining;
+#ifdef EEGO_A4_OPTICS
+        if (probe!=Probe::Off) pending=false;
+#endif
     }
 };
 

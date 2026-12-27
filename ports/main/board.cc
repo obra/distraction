@@ -441,14 +441,31 @@ bool idleForBooks() {
 static bool predictNext=false;
 static a4::Turns pageTurns;
 static std::unique_ptr<a4::Pigment> exposure;
+static std::unique_ptr<a4::BlackHistory> blackHistory;
+
+void invertReadingPage() {
+    // Keep the AA mask at middle gray. Even binary text uses the gray
+    // transport so a static night background never takes the mono pulse.
+    auto base=panel.getFrameBuffer();
+    for (unsigned i=0;i<frameSize;++i) base[i]=~base[i];
+    grayPage=true;
+}
 
 bool setPageTurns(a4::Turns settings) {
-    if (settings.waveform!=a4::Waveform::Standard && !exposure) {
+    if (settings.waveform==a4::Waveform::DirectBlack) {
+        if (!blackHistory) blackHistory.reset(new(std::nothrow) a4::BlackHistory);
+        if (!grayPlanes)
+            grayPlanes=static_cast<uint8_t*>(heap_caps_calloc(2,frameSize,MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT));
+        if (!blackHistory || !grayPlanes) {
+            blackHistory.reset();
+            return false;
+        }
+    } else if (settings.waveform!=a4::Waveform::Standard && !exposure) {
         exposure.reset(new(std::nothrow) a4::Pigment);
         if (!exposure) return false;
     }
     if (settings.waveform!=a4::reading.mode) {
-        a4::reading.configure(settings.waveform,exposure.get());
+        a4::reading.configure(settings.waveform,exposure.get(),blackHistory.get());
         predictNext=false;
     }
     pageTurns=settings;
@@ -584,6 +601,7 @@ void present(bool full,int interval,void (*prepare)(void*),void* context,[[maybe
         a4::reading.presented({panel.getFrameBuffer(),grayPlanes+frameSize},full || !turn);
     // Keep memory available for rollback until a setting has been saved.
     if (!a4::reading.pigment) exposure.reset();
+    if (!a4::reading.blackHistory) blackHistory.reset();
     predictNext=reading && !pageTurns.due(turns,interval,grayPage);
 #endif
 }
@@ -608,6 +626,13 @@ void light(int percent,int warmth) {
     (void)warmth;
 #endif
 }
+
+#ifdef EEGO_A4_OPTICS
+bool measureLight(int percent,int warmth) {
+    light(percent,warmth);
+    return lit==(percent>0);
+}
+#endif
 
 void powerOffDisplay() {
 #ifdef EEGO_A4_PROGRESSIVE

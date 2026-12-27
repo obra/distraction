@@ -35,7 +35,7 @@ void mark(Sheet& sheet,int x,int y,int level) {
     }
 }
 
-bool prepare(Pages& pages,bool gray) {
+bool prepare(Pages& pages,bool gray,bool night=false) {
     books::Publication sample;
     if (!sample.open(":railway")) return false;
     books::Layout layout;
@@ -54,8 +54,18 @@ bool prepare(Pages& pages,bool gray) {
         if (i>=3) pages[i]=std::make_shared<Sheet>();
         auto& page=*pages[i];
         if (gray) page.gray.resize(a4::bytes);
-        // A row pattern and a column pattern expose every tone transition.
-        if (i>=3) {
+        if (night && i<3) {
+            for (auto& b:page.ink) b=~b;
+        }
+        // Each pair of adjacent bands contains fresh and retained black
+        // and white. Keep the registration marks outside the test field.
+        if (night && i>=3) {
+            for (int y=84;y<636;++y)
+                for (int x=36;x<516;++x) {
+                    int cell=(x-36)/60+2*((y-84)/69);
+                    mark(page,x,y,(cell+(i==4))%4<2 ? 2 : 0);
+                }
+        } else if (i>=3) {
             for (int y=72;y<height-72;++y)
                 for (int x=24;x<width-24;++x) {
                     int stripe=i==3 ? x/32 : y/36;
@@ -105,6 +115,8 @@ struct Trial {
     bool hit=false,woke=false;
     bool gray=false,stopped=false;
     bool continuous=false;
+    std::unique_ptr<a4::BlackHistory> night;
+    unsigned references=0,patterns=0,controls=0;
     std::vector<uint8_t> delayedPaper;
 
     std::unique_ptr<a4::Pigment> pigment;
@@ -199,6 +211,7 @@ struct Trial {
     }
 
     bool stage(unsigned id,unsigned early=0) {
+        if (a4::reading.probe!=a4::Reading::Probe::Off) return false;
         if (!gray || current<0 || id>=pages.size() || int(id)==current || staged>=0 ||
             sinceClear>=interval()-1 || a4::reading.pending || !a4::reading.confirmed) return false;
         if (early && (continuous || displayed>=399 || a4::reading.previewFrames!=18 || a4::reading.solidFrames)) return false;
@@ -225,6 +238,15 @@ struct Trial {
         if (state.early && !hit && !reference) return false;
         if (!hit) discard();
         if (reference) state.shortened=false;
+        if (night) {
+            if (reference) {
+                if (++references>6) return false;
+                state.configure(a4::Waveform::DirectBlack,nullptr,night.get());
+            } else if (state.probe!=a4::Reading::Probe::Off) {
+                if (current<3 || id<3 || ++patterns>20) return false;
+                if (state.probe==a4::Reading::Probe::Reference && ++controls>2) return false;
+            }
+        }
 #ifdef ESP_PLATFORM
         auto& page=*pages[id];
         if (reference) {
@@ -240,7 +262,8 @@ struct Trial {
         if (hit && state.transfer!=a4::Reading::Transfer::Normal) return false;
 #else
         ++ticks;
-        state.pending=!reference && state.enabled && sinceClear<interval()-1;
+        state.pending=!reference && state.enabled && sinceClear<interval()-1 &&
+                      state.probe==a4::Reading::Probe::Off;
         state.since=ticks;
 #endif
         discard();
@@ -281,7 +304,31 @@ struct Trial {
         auto begin=now();
         hit=false;
         unsigned a,b,n,gap;
-        if (line.starts_with("waveform ")) {
+        using Probe=a4::Reading::Probe;
+        if (night && !(line.starts_with("lamp ") || line.starts_with("bank ") ||
+                       line.starts_with("reference ") || line.starts_with("turn ") ||
+                       line.starts_with("stage ") || line.starts_with("burst ") ||
+                       line=="idle" || line=="finish")) return false;
+        if (line=="contrast") {
+            if (serial || !prepare(pages,true,true)) return false;
+            night.reset(new(std::nothrow) a4::BlackHistory);
+            if (!night) return false;
+            gray=continuous=true;
+            a4::reading.configure(a4::Waveform::DirectBlack,nullptr,night.get());
+        } else if (line.starts_with("lamp ")) {
+            line.remove_prefix(5);
+            if (!night || !number(a) || !number(b) || !line.empty() || a>40 || b>100 ||
+                staged>=0 || a4::reading.pending) return false;
+#ifdef ESP_PLATFORM
+            if (!measureLight(a,b)) return false;
+#endif
+        } else if (line.starts_with("bank ")) {
+            line.remove_prefix(5);
+            if (!night || !number(a) || !line.empty() || !a || a>unsigned(Probe::Brief) ||
+                current<3 || staged>=0 || a4::reading.pending) return false;
+            a4::reading.blackHistory=nullptr;
+            a4::reading.probe=Probe(a);
+        } else if (line.starts_with("waveform ")) {
             line.remove_prefix(9);
             if (!number(a) || !number(b) || !number(gap) || !line.empty() ||
                 a>1 || (gap!=40 && gap!=80 && gap!=160)) return false;
@@ -466,12 +513,13 @@ void measureDisplay() {
 int main(int argc,char** argv) {
     if (argc==1) { measureDisplay(); return 0; }
     if (argc!=2) return 1;
-    for (bool gray:{false,true}) {
+    for (std::string name:{"mono","gray","night"}) {
         Pages pages;
-        if (!prepare(pages,gray)) return 1;
+        bool gray=name!="mono";
+        if (!prepare(pages,gray,name=="night")) return 1;
         for (size_t i=0;i<pages.size();++i) {
             auto& page=*pages[i];
-            auto file=std::string(argv[1])+"/"+(gray ? "gray" : "mono")+std::to_string(i)+".pgm";
+            auto file=std::string(argv[1])+"/"+name+std::to_string(i)+".pgm";
             auto out=std::fopen(file.c_str(),"wb");
             if (!out) return 1;
             std::fprintf(out,"P5\n%d %d\n255\n",width,height);

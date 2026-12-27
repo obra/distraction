@@ -868,6 +868,9 @@ void Desk::page() {
 
 void Desk::draw() {
     clear();
+#ifdef EEGO_A4_TURN_SETTINGS
+    screen.night=turnSettings.waveform==a4::Waveform::DirectBlack && paging();
+#endif
 #ifdef A4_SIMULATOR
     if (hubRead.valid()) {
         bool chat=opening==Operation::Open || (opening!=Operation::Back && reader.view()->conversation);
@@ -924,6 +927,9 @@ void Desk::draw() {
         }
         if (Newspaper::visible(*issue)) {
             newspaper.draw(screen,*issue,newsType,pocketlink::online(),immersive,revealed);
+#ifdef EEGO_A4_TURN_SETTINGS
+            if (screen.night) invertReadingPage();
+#endif
             return;
         }
         if (newspaper.loading || (issue->front && !issue->paper && issue->error.empty() && pocketlink::online())) {

@@ -25,6 +25,9 @@ using Bars = evener::nav::Bars;
 
 struct Canvas {
     int width, height;
+#ifdef EEGO_A4_TURN_SETTINGS
+    bool night=false;
+#endif
     void fill(int x, int y, int w, int h);
     void text(const Face& face, int x, int baseline, std::string_view label, int w,
               bool center = false, bool inverse = false, bool heavier = false);

@@ -22,8 +22,13 @@ bool Desk::prepareAhead(size_t distance,bool (*stop)()) {
 bool Desk::drawPrediction() {
     if (!paging() || dragging!=Edge::Off) return false;
     try {
-        if (view==View::Edition)
-            return newsType.smooth && newspaper.predict(screen,*edition->view(),pocketlink::online());
+        if (view==View::Edition) {
+            if (!newsType.smooth || !newspaper.predict(screen,*edition->view(),pocketlink::online())) return false;
+#ifdef EEGO_A4_TURN_SETTINGS
+            if (screen.night) invertReadingPage();
+#endif
+            return true;
+        }
         auto next=book.prediction();
         if (!next.sheet || next.sheet->gray.empty()) return false;
         clear();
@@ -142,6 +147,17 @@ void Desk::bookPage(const books::View* forecast) {
         if (!forecast) readingTargets.push_back({{b.x,b.y,b.w,b.h,{}},{op,index}});
     };
     books::ReadingPage::draw(screen,page,note,area.first,area.end,label,target);
+#ifdef EEGO_A4_TURN_SETTINGS
+    if (screen.night) {
+        invertReadingPage();
+        // Retain the original illustration and leave the cached sheet
+        // untouched. Clip to the same body rows as the page renderer.
+        for (const auto& pic:page.sheet->pictures)
+            for (int y=std::max(pic.top,area.first);y<std::min(pic.bottom,area.end);++y)
+                for (int x=std::max(pic.left,0);x<std::min(pic.right,books::Sheet::width);++x)
+                    pixel(x,y,page.sheet->ink[y*books::Sheet::stride+x/8] & (128>>(x%8)));
+    }
+#endif
 }
 
 bool Desk::bookHit(Input tap,bool activate) {

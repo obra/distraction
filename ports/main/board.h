@@ -33,6 +33,7 @@ void pixel(int x, int y, bool black);
 #if FREEINK_DEVICE_EEGO_A4
 #ifdef EEGO_A4_TURN_SETTINGS
 bool setPageTurns(a4::Turns settings);
+void invertReadingPage();
 #endif
 void capturePages(bool enabled);
 bool idleForBooks();
@@ -55,6 +56,9 @@ void pagePixels(const uint8_t* base,const uint8_t* mask,int first,int y,int rows
 #endif
 void present(bool full,int interval=10,void (*prepare)(void*)=nullptr,void* context=nullptr,bool reading=false);
 void light(int percent, int warmth=50);
+#ifdef EEGO_A4_OPTICS
+bool measureLight(int percent,int warmth);
+#endif
 void sleep();
 void powerOffDisplay();
 }

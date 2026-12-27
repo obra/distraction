@@ -27,7 +27,7 @@ void Desk::restoreDisplay() {
     int cadence=setting("refresh",10,20);
     for (int n:refreshOptions) if (cadence==n) interval=n;
 #ifdef EEGO_A4_TURN_SETTINGS
-    turnSettings.waveform=a4::Waveform(setting("waveform",int(turnSettings.waveform),int(a4::Waveform::DirectGray)));
+    turnSettings.waveform=a4::Waveform(setting("waveform",int(turnSettings.waveform),int(a4::Waveform::DirectBlack)));
     turnSettings.manual=setting("manualGray",0,1);
     if (!setPageTurns(turnSettings)) {
         turnSettings.waveform=a4::Waveform::Standard;
@@ -75,7 +75,7 @@ void Desk::drawSettings(bool reading) {
 #ifdef EEGO_A4_TURN_SETTINGS
     if (view==View::Turns) {
         nav::heading(screen,"Reading","Page turns");
-        screen.text(Sans(labelSize),30,103,"For antialiased pages in Books and Edition.",492);
+        screen.text(Sans(labelSize),30,103,"For reading in Books and Edition.",492);
         int y=116;
         auto option=[&](a4::Waveform waveform,const char* label,const char* detail) {
             bool selected=turnSettings.waveform==waveform;
@@ -93,13 +93,13 @@ void Desk::drawSettings(bool reading) {
         option(a4::Waveform::Steady,"Steady","Settle edges early");
         option(a4::Waveform::SoftStart,"Soft start","Softer letter edges");
         option(a4::Waveform::Standard,"Black preview","Refine edges later");
+        option(a4::Waveform::DirectBlack,"Direct black","Night reading trial");
         screen.fill(18,y,516,2);
         if (interval) {
-            nav::toggle(screen,30,613,492,"Skip scheduled clears while reading",turnSettings.manual);
-            target(Setting::ManualClear,0,y,552,100);
-        } else screen.text(Sans(labelSize),30,622,"Full refresh is set to Never.",492);
-        screen.text(Sans(labelSize),30,680,note.empty() ? "Tap the page count to clear old ink." : note,492);
-        if (note.empty()) screen.text(Sans(labelSize),30,722,"Experimental turns may leave faint traces.",492);
+            nav::toggle(screen,30,679,492,"Skip scheduled clears while reading",turnSettings.manual);
+            target(Setting::ManualClear,0,y,552,75);
+        } else screen.text(Sans(labelSize),30,687,"Full refresh is set to Never.",492);
+        screen.text(Sans(labelSize),30,745,note.empty() ? "Tap the page count to clear old ink." : note,492);
         return;
     }
 #endif

@@ -300,7 +300,11 @@ void Newspaper::read(Canvas screen,const Issue& issue,const books::Format& type,
             auto row=photo->bits.data()+(y*photo->height/height)*((photo->width+7)/8);
             for (int x=0;x<w;++x) {
                 int bit=x*photo->width/w;
-                if (row[bit/8] & (128>>(bit%8))) pocketboard::pixel((screen.width-w)/2+x,rowY,true);
+                bool dark=row[bit/8] & (128>>(bit%8));
+#ifdef EEGO_A4_TURN_SETTINGS
+                if (screen.night) dark=!dark;
+#endif
+                if (dark) pocketboard::pixel((screen.width-w)/2+x,rowY,true);
             }
         }
     }
