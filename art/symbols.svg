@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="448" viewBox="0 0 32 448" fill="none" stroke="black" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+  <g id="rosette" stroke="none" fill="black">
+    <path d="M14 1H18L17 11L25 4L28 7L21 15L31 14V18L21 17L28 25L25 28L17 21L18 31H14L15 21L7 28L4 25L11 17L1 18V14L11 15L4 7L7 4L15 11Z"/>
+  </g>
+  <g id="settings" transform="translate(0 32)">
+    <path d="M3 6H29M3 16H29M3 26H29"/>
+    <g fill="white"><circle cx="11" cy="6" r="3.5"/><circle cx="22" cy="16" r="3.5"/><circle cx="13" cy="26" r="3.5"/></g>
+  </g>
+  <g id="receive" transform="translate(0 64)">
+    <path d="M16 3V20M9 13L16 20L23 13M4 19V27H28V19"/>
+  </g>
+  <g id="moon" transform="translate(0 96)">
+    <path d="M14 3A13 13 0 1 0 29 18A11 11 0 0 1 14 3ZM23 3V11M19 7H27"/>
+  </g>
+  <g id="sun" transform="translate(0 128)">
+    <circle cx="16" cy="16" r="7"/>
+    <path d="M16 2V5M16 27V30M2 16H5M27 16H30M6 6L8 8M24 8L26 6M24 24L26 26M6 26L8 24"/>
+  </g>
+  <g id="warmth" transform="translate(0 160)">
+    <path d="M3 21H29M7 26H25M8 21A8 8 0 0 1 24 21M16 5V8M5 10L7 12M25 12L27 10"/>
+  </g>
+  <g id="book" transform="translate(0 192)">
+    <path d="M16 9Q10 5 3 6V25Q11 24 16 28Q21 24 29 25V6Q22 5 16 9V28"/>
+  </g>
+  <g id="network" transform="translate(0 224)">
+    <path d="M2 11Q16 -1 30 11M6 16Q16 7 26 16M11 21Q16 16 21 21"/>
+    <circle cx="16" cy="26" r="2.5" stroke="none" fill="black"/>
+  </g>
+  <g id="hubs" transform="translate(0 256)">
+    <path d="M16 10V17L9 22M16 17L23 22"/>
+    <circle cx="16" cy="6" r="4"/><circle cx="7" cy="24" r="4"/><circle cx="25" cy="24" r="4"/>
+  </g>
+  <g id="launch" transform="translate(0 288)">
+    <path d="M12 6H4V28H26V20M18 4H28V14M13 19L28 4"/>
+  </g>
+  <g id="folder" transform="translate(0 320)">
+    <path d="M3 6H13L16 10H29V26H3ZM3 14H29"/>
+  </g>
+  <g id="sync" transform="translate(0 352)">
+    <path d="M4 14A12 12 0 0 1 26 10L28 13V5M28 13H20M28 18A12 12 0 0 1 6 22L4 19V27M4 19H12"/>
+  </g>
+  <g id="bookmark" transform="translate(0 384)">
+    <path d="M7 3H25V29L16 22L7 29Z"/>
+  </g>
+  <g id="monitor" transform="translate(0 416)">
+    <path d="M3 5H29V22H3ZM16 22V27M10 27H22"/>
+  </g>
+</svg>

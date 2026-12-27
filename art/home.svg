@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="176" height="456" viewBox="0 0 176 456">
+  <defs>
+    <path id="star" d="M0 -10 Q1 -1 8 0 Q1 1 0 10 Q-1 1 -8 0 Q-1 -1 0 -10"/>
+    <pattern id="hatch" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(35)">
+      <rect width="2" height="5"/>
+    </pattern>
+    <pattern id="sea" width="42" height="13" patternUnits="userSpaceOnUse">
+      <path d="M0 1h13m3 0h15M8 5h26M0 9h5m9 0h6m7 0h15" fill="none" stroke="black" stroke-width="2"/>
+    </pattern>
+    <g id="leaf" stroke-linejoin="round">
+      <path d="M88 128Q68 116 8 128L3 81Q60 65 88 104Z" stroke="black" stroke-width="4"/>
+      <path d="M88 122Q62 112 12 121L8 74Q63 65 88 104Z" fill="white" stroke="black" stroke-width="3"/>
+      <path d="M88 121Q71 103 16 111L12 67Q70 66 88 104Z" fill="white" stroke="black" stroke-width="3"/>
+      <path d="M88 121Q65 110 15 116M88 121Q69 105 24 105" stroke="black" stroke-width="1.6" fill="none"/>
+      <path d="M89 121Q67 96 23 98L19 50Q62 53 89 94Z" fill="white" stroke="black" stroke-width="3"/>
+      <path d="M27 60Q55 65 78 91Q53 68 27 64M28 69Q47 72 66 88Q46 75 28 73M29 78Q52 81 69 97Q48 84 29 82"/>
+      <path d="M30 87Q64 91 89 120L89 102Q76 91 68 87Q80 99 81 104Q56 85 30 87"/>
+    </g>
+  </defs>
+  <!-- Books: a dawn between the pages -->
+  <g>
+    <circle cx="88" cy="67" r="45" fill="url(#hatch)"/>
+    <circle cx="88" cy="62" r="36" fill="white" stroke="black" stroke-width="3"/>
+    <circle cx="88" cy="62" r="26"/>
+    <path d="M88 3V18M62 13L67 22M114 13L109 22M39 28L48 35M137 28L128 35" stroke="black" stroke-width="3"/>
+    <use xlink:href="#star" x="22" y="32"/>
+    <use xlink:href="#star" transform="translate(151 22) scale(1.35)"/>
+    <path d="M33 67L62 44L79 66L105 42L118 54L125 49L149 72L94 106Z" stroke="white" stroke-width="3"/>
+    <path fill="white" d="M49 59L62 48L57 60L53 57L46 64M77 73L105 46L93 68L92 60L86 72M108 49L116 57L113 61Z"/>
+    <use xlink:href="#leaf"/>
+    <use xlink:href="#leaf" transform="translate(176) scale(-1 1)"/>
+    <path d="M55 113L57 141L65 134L73 143L70 115Z"/>
+    <path d="M8 137H47M129 137H168M91 143H144" stroke="black" stroke-width="2"/>
+    <path d="M76 124Q88 141 100 124"/>
+  </g>
+  <!-- Edition: the morning light -->
+  <g transform="translate(0 152)">
+    <circle cx="93" cy="75" r="61" fill="url(#hatch)"/>
+    <path d="M38 54H89M18 60H68M82 37H139M104 31H156M123 72H169M110 78H149M20 84H77" stroke="white" stroke-width="3"/>
+    <circle cx="112" cy="76" r="29" stroke="white" stroke-width="5"/>
+    <path d="M63 43L14 67L12 48ZM69 43L161 48L161 64Z" fill="white"/>
+    <path d="M9 92H168V117L141 131L111 144H55L9 128Z" fill="white"/>
+    <path d="M10 95H168V119L139 132L109 144H55L10 128Z" fill="url(#sea)"/>
+    <path d="M9 93H169M103 103H173M9 131H37M51 139H85" stroke="black" stroke-width="3"/>
+    <path d="M52 94L59 50H73L81 94Z" fill="white" stroke="black" stroke-width="3"/>
+    <path d="M57 60L75 53L76 63L55 71ZM54 80L78 71L79 82L52 91ZM52 49H80L76 55H56ZM52 36L66 25L80 36Z"/>
+    <path d="M56 37H76V49H56Z" fill="white" stroke="black" stroke-width="3"/>
+    <path d="M66 36V51M66 28V14M40 96V81H52M40 82L48 76L57 80" fill="none" stroke="black" stroke-width="3"/>
+    <path d="M11 114L25 101L34 100L42 91L66 86L86 92L90 102L105 109L115 119H83L62 126H5Z" stroke="white" stroke-width="2"/>
+    <path d="M21 118L39 101L31 115L54 92L43 110L61 95L42 118ZM75 93L83 95L87 107L81 101ZM63 118L73 104L69 114L82 111Z" fill="white"/>
+    <path d="M99 15Q108 13 114 20Q120 10 131 10M128 29Q136 27 140 33Q144 25 152 25M20 29Q26 29 30 34Q33 28 41 27" stroke="white" stroke-width="8" fill="none"/>
+    <path d="M99 15Q108 13 114 20Q120 10 131 10M128 29Q136 27 140 33Q144 25 152 25M20 29Q26 29 30 34Q33 28 41 27" stroke="black" stroke-width="3" fill="none"/>
+  </g>
+  <!-- Evener: a ringed world -->
+  <g transform="translate(0 304)">
+    <g transform="rotate(-25 88 76)">
+      <ellipse cx="88" cy="76" rx="92" ry="17" fill="none" stroke="black" stroke-width="4"/>
+      <circle cx="88" cy="76" r="51" stroke="white" stroke-width="3"/>
+      <path d="M39 75A49 49 0 0 1 132 55Q114 29 78 62Q55 80 39 75" fill="white"/>
+      <path d="M43 56Q58 60 81 45Q95 35 107 36L98 32Q82 36 68 45Q55 52 47 49M40 68Q63 68 83 52Q61 66 41 64"/>
+      <path d="M40 81Q58 84 89 64Q111 48 136 64M106 61Q120 58 141 71M60 118Q103 112 114 102M78 123Q99 120 104 116" fill="none" stroke="white" stroke-width="2"/>
+      <path d="M-4 76A92 17 0 0 0 180 76" stroke="white" stroke-width="12" fill="none"/>
+      <path d="M-4 76A92 17 0 0 0 180 76M9 77A79 11 0 0 0 167 77" fill="none" stroke="black" stroke-width="3"/>
+    </g>
+    <use xlink:href="#star" transform="translate(28 44) scale(1.6)"/>
+    <use xlink:href="#star" x="61" y="16"/>
+    <use xlink:href="#star" x="124" y="22"/>
+    <use xlink:href="#star" transform="translate(153 97) scale(1.45)"/>
+    <use xlink:href="#star" x="49" y="130"/>
+    <circle cx="137" cy="128" r="11"/>
+    <path d="M139 120A8 8 0 0 0 131 133Q131 123 139 120" fill="white"/>
+    <circle cx="16" cy="75" r="4"/><circle cx="98" cy="11" r="3"/>
+    <circle cx="104" cy="139" r="3"/><circle cx="159" cy="14" r="4"/>
+    <circle cx="38" cy="18" r="3"/><circle cx="159" cy="67" r="3"/>
+  </g>
+</svg>
