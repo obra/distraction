@@ -187,6 +187,21 @@ class Registration(unittest.TestCase):
         self.assertEqual(result['illustration_ms'], 90)
         self.assertEqual(result['read_ms'], 210)
 
+    def test_gray_edge_overshoot_delays_stable_reading(self):
+        page, old = self.pages[:2]
+        masks = contrast_masks(old, page, illustration=True)
+        previous, clean = [np.uint8(205-140*p) for p in (old, page)]
+        bold = clean.copy()
+        bold[350:660][page[350:660] > 0] = 65
+        refs = [contrasts(p, np.eye(3), masks) for p in (previous, clean)]
+        frames = [(t, previous if t<90 else bold if t<510 else clean)
+                  for t in range(-90, 1050, 30)]
+        result = motion(frames, 0, np.eye(3), masks, *refs)
+        self.assertEqual(result['read_ms'], 90)
+        self.assertEqual(result['stable_ms'], 510)
+        self.assertGreater(result['weight_change'], .1)
+        self.assertAlmostEqual(result['final_core'], 1, places=3)
+
     def test_static_marks_detect_camera_gain_step(self):
         page, old = self.pages[:2]
         masks = contrast_masks(old, page)
