@@ -31,7 +31,7 @@ void Desk::restoreDisplay() {
     // Trial startup leaves the reader's saved waveform available to normal builds.
     turnSettings.waveform=a4::Waveform::DirectBlack;
 #else
-    turnSettings.waveform=a4::Waveform(setting("waveform",int(turnSettings.waveform),int(a4::Waveform::DirectBlack)));
+    turnSettings.waveform=a4::Waveform(setting("waveform",int(turnSettings.waveform),int(a4::Waveform::DarkDeep)));
 #endif
     turnSettings.manual=setting("manualGray",0,1);
     if (!setPageTurns(turnSettings)) {
@@ -39,6 +39,7 @@ void Desk::restoreDisplay() {
         setPageTurns(turnSettings);
         note="Not enough memory for this waveform.";
     }
+    bookType.darkText=newsType.darkText=a4::darkText(turnSettings.waveform);
 #endif
 }
 
@@ -85,20 +86,23 @@ void Desk::drawSettings(bool reading) {
         auto option=[&](a4::Waveform waveform,const char* label,const char* detail) {
             bool selected=turnSettings.waveform==waveform;
             screen.fill(18,y,516,1);
-            screen.text(Serif(textSize,true),30,y+40,label,208);
-            screen.text(Sans(labelSize),235,y+39,detail,297);
-            if (selected) screen.fill(30,y+51,nav::measure(Serif(textSize,true),label),4);
-            target(Setting::Waveform,0,y,552,66,int(waveform));
-            y+=66;
+            screen.text(Serif(textSize,true),30,y+32,label,241);
+            screen.text(Sans(labelSize),292,y+31,detail,239);
+            if (selected) screen.fill(30,y+39,nav::measure(Serif(textSize,true),label),4);
+            target(Setting::Waveform,0,y,552,48,int(waveform));
+            y+=48;
         };
         option(a4::Waveform::DirectGray,"Direct gray","Default");
+        option(a4::Waveform::DarkText,"Dark text","Darker letter edges");
+        option(a4::Waveform::DeepInk,"Deep ink","Split black pulse");
+        option(a4::Waveform::DarkDeep,"Dark text + Deep ink","Both adjustments");
         option(a4::Waveform::ShortInk,"Short ink","Shorter black pulses");
         option(a4::Waveform::GrayEdges,"Gray edges","Lift old ink first");
-        option(a4::Waveform::WideStart,"Wide start","Start with thicker type");
+        option(a4::Waveform::WideStart,"Wide start","Thicker type first");
         option(a4::Waveform::Steady,"Steady","Settle edges early");
         option(a4::Waveform::SoftStart,"Soft start","Softer letter edges");
         option(a4::Waveform::Standard,"Black preview","Refine edges later");
-        option(a4::Waveform::DirectBlack,"Direct black","Night reading trial");
+        option(a4::Waveform::DirectBlack,"Direct black","Night, may ghost");
         screen.fill(18,y,516,2);
         if (interval) {
             nav::toggle(screen,30,679,492,"Skip scheduled clears while reading",turnSettings.manual);
@@ -161,9 +165,10 @@ bool Desk::settingInput(Input tap) {
             else next.manual=!next.manual;
             if (mode && next.waveform==turnSettings.waveform) return false;
             if (!setPageTurns(next)) note="Not enough memory for this waveform.";
-            else if (store(mode ? "waveform" : "manualGray",mode ? t.value : next.manual))
+            else if (store(mode ? "waveform" : "manualGray",mode ? t.value : next.manual)) {
                 turnSettings=next;
-            else setPageTurns(turnSettings);
+                bookType.darkText=newsType.darkText=a4::darkText(next.waveform);
+            } else setPageTurns(turnSettings);
         }
 #endif
             break;

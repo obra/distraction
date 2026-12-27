@@ -269,6 +269,7 @@ struct Reading {
         trim=0;
         if (fixedEdges()) {
             delayMs=0;
+            if (deepInk(mode)) previewFrames=19;
             extraLift=4;
             // Cover broad gray with the two calibrated lifts. A thin
             // antialiasing edge has its own waveform in the first pass.
@@ -372,6 +373,9 @@ struct Reading {
 #endif
 #ifdef EEGO_A4_STAGE
         if (gray && blackHistory) return BlackHistory::waveform(refining,reg);
+        // Split the 18 black frames around one neutral frame. The erase
+        // still runs for 24 frames, with five left for the finishing pass.
+        if (gray && deepInk(mode) && !refining && reg==2) return {1,0x49,1,0x49,0,1,1};
         if (gray && fixedEdges() && !refining && reg==3) return textWaveform();
         // Give stubborn dots under incoming gray a short white impulse
         // before priming them. Never borrow the unfinished erase slot.
@@ -408,7 +412,7 @@ struct Reading {
         uint8_t first=span,second=0,last=0;
         // A complete black preview frees both ink selectors for the lift.
         // Ink over paper needs less white than a stroke over earlier ink.
-        if (gray && preview==18 && refining && (reg==2 || reg==3)) {
+        if (gray && (preview==18 || preview==19) && refining && (reg==2 || reg==3)) {
             uint8_t lift=paperLift+(reg==3);
             return {1,uint8_t(0x80|lift),uint8_t(rest-lift),0,0,1,1};
         }
@@ -492,7 +496,10 @@ struct Reading {
             uint32_t field=edge ? grayField(page.edge,at) : 0;
             uint32_t stroke=edge & ~field;
             uint32_t settled=stroke;
-            if (mode==Waveform::DirectGray) {
+            // A retained black dot already received both pulses. This also
+            // covers an interrupted field primer that has yet to lift.
+            if (deepInk(mode)) black&=wasWhite | word(history.middle+at);
+            if (mode==Waveform::DirectGray || darkText(mode) || deepInk(mode)) {
                 // Hold an unchanged edge. Old black under an incoming
                 // edge needs white only, available in the finishing pass.
                 settled&=wasWhite | middle;
