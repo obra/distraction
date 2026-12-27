@@ -640,10 +640,11 @@ static void exercisePaper(uint16_t port,const std::string& root) {
     assert(!desk.tick(2050) && desk.tick(2300));
     desk.draw();
     preview("section-loading");
-    auto sameList=[&] {
-        auto footer=pixels.begin()+686*width/8;
-        return std::equal(pixels.begin()+66*width/8,footer,sections.begin()+66*width/8);
+    auto sameRows=[&](int top,int bottom) {
+        return std::equal(pixels.begin()+top*width/8,pixels.begin()+bottom*width/8,
+                          sections.begin()+top*width/8);
     };
+    auto sameList=[&] { return sameRows(evener::edition_ui::top,evener::edition_ui::footer); };
     assert(sameList() && pixels!=sections);
     assert(std::none_of(pixels.begin()+686*width/8,pixels.end(),[](uint8_t b){return b;}));
     auto waiting=pixels;
@@ -664,9 +665,16 @@ static void exercisePaper(uint16_t port,const std::string& root) {
         complete(2400);
     };
     retry(); // Unavailable
-    assert(sameList() && pixels!=waiting && pixels!=sections);
+    preview("section-retry");
+    // Only the affected section's button changes inside the list. Its
+    // original tap must take the reader into the requested section.
+    constexpr int radius=evener::edition_ui::Brief::actionHeight/2;
+    assert(sameRows(evener::edition_ui::top,transportRow.y-radius));
+    assert(sameRows(transportRow.y+radius,evener::edition_ui::footer));
+    assert(!sameList() && pixels!=waiting && !desk.reading());
     retry();
     assert(!sameList() && !desk.reading());
+    preview("section-loaded");
     press({Key::Tap,76,120}); // First ranked cluster
     assert(desk.reading());
     auto cluster=pixels;
@@ -917,10 +925,12 @@ static void exercisePaper(uint16_t port,const std::string& root) {
     preview("post");
     assert(offline.reading() && pixels!=nextStory);
     auto post=pixels;
-    // A repeated Previous at the beginning must not acknowledge a story.
-    offline.input({Key::Tap,77,720});
-    offline.draw();
-    assert(pixels==post);
+    // The footer crosses from a standalone post back into the cluster.
+    // Both turns can need a card read before the passage is visible.
+    tap({Key::Tap,77,720});
+    assert(offline.reading() && pixels==nextStory);
+    tap({Key::Down});
+    assert(offline.reading() && pixels==post);
     tap({Key::Down});
     assert(!offline.reading());
     // Full view now points at the last article. Only the selection rail moves.
