@@ -124,6 +124,46 @@ each. The time series and its dispatch time never move.
 The diagnostic accepts 0–80 percent on the stationary first reference.
 The reader's saved settings are untouched.
 
+## Conditioning both ink and paper
+
+Pass a single `depth` sequence to `on_boot` for a continuous run. Put
+all text pairs before the optional chart pairs. For example
+
+```python
+profiles = [["depth", ["text", 0, 0, 0], ["text", 18, 24, 0],
+             ["text", 8, 12, 0], ["text", 8, 12, 2],
+             ["staged", 8, 12, 0], ["refined", 8, 12, 4],
+             ["rapid", 8, 12, 4]]]
+```
+
+Each entry gives the pair type, black frames, white frames and predicted
+return sheet. Text goes from 0 through 1 back to 0. A forecast of 2
+conditions sheet 1 for the wrong return. The actual requested sheet 0
+is still loaded before the timed turn. This separates incorrect pigment
+conditioning from a controller cache miss. Zeroes select ordinary Gray3.
+The reader control uses 18 and 24. Prepared text uses advance wake
+unless the type is `staged`. Charts go through vertical 3 to horizontal
+4 with or without time to refine 3. Every target gets a forecast of
+its own next sheet, even when a correction is interrupted.
+
+Shorter black strokes (6–17 frames) apply only to black that will become
+paper. Shorter erases (8–18 frames) apply to paper headed for solid ink.
+Other erases finish their 24 frames on the correction pass. Verify
+`source` records and pre-command contrast along with the timed return.
+A faint starting page or visible future letters invalidate a speedup.
+The setup collects all cleared copies together. After the first `depth`
+command check the log for zero full refreshes through `finish`. The lab
+retains the 400 presentation limit. Normal reader refresh policy is
+independent of this experiment.
+
+The timed return is to *The last train*, a page with anti-aliased text
+and a black-and-white railway illustration. `read_ms` uses only body
+text rows 350–659. `illustration_ms` applies the same two-frame 85% ink
+and 10% residual thresholds to rows 160–319. Both measure isolated
+black strokes against a cleared reference. A sharp engraving does not
+establish that grayscale shading has settled or that a large PNG
+finishes decoding in that time.
+
 ## Timing and gray boundary experiments
 
 The isolated diagnostic accepts a third and fourth option after the lift

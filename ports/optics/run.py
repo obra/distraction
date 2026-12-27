@@ -247,7 +247,7 @@ class Session:
         # between settings, including when the forecast is deliberately wrong.
         self.profile(1, 18, 80, 3, 2, 2, 1)
         page, old = self.pages[:2]
-        masks = contrast_masks(old, page)
+        masks = contrast_masks(old, page, illustration=True)
         reference = contrasts(self.frame, self.quality['transform'], masks)
         prior = self.reference(1)
         previous = contrasts(self.frame, self.quality['transform'], masks)

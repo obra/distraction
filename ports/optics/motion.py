@@ -41,13 +41,13 @@ def camera(executable, name, crop):
             thread.join(timeout=2)
 
 
-def contrast_masks(old, new):
+def contrast_masks(old, new, illustration=False):
     # Compare isolated strokes to adjacent paper to suppress lighting gradients.
-    def mask(page, other):
+    def mask(page, other, top=350, bottom=660):
         paper = cv.erode((other == 0).astype(np.uint8), np.ones((5, 5), np.uint8))
         ink = (page > .9) & (paper > 0)
         # The illustration above the body text can reach full contrast early.
-        ink[:350] = ink[660:] = False
+        ink[:top] = ink[bottom:] = False
         ink[:, :30] = ink[:, -30:] = False
         if ink.sum() < 200:
             raise Unusable("Need distinct text on both pages")
@@ -66,7 +66,11 @@ def contrast_masks(old, new):
         if not ink.any() or not paper.any():
             raise Unusable("Missing marker contrast")
         marks[region] = (ink/ink.sum() - paper/paper.sum())/4
-    return np.stack([mask(old, new), mask(new, old), marks]).astype(np.float32)
+    masks = [mask(old, new), mask(new, old), marks]
+    if illustration:
+        # The railway engraving sits between the heading and the body.
+        masks.extend([mask(old, new, 160, 320), mask(new, old, 160, 320)])
+    return np.stack(masks).astype(np.float32)
 
 
 def contrasts(image, transform, masks):
@@ -105,9 +109,18 @@ def motion(frames, start, transform, masks, previous, clean, anchor=None):
     span = (start_ink-end_ink)*[1, -1]
     if span.min() <= 0:
         raise Unusable("Inconsistent marker and text references")
-    corrected = (values[:, :2]/values[:, 2:] - [end_ink[0], start_ink[1]])/span
+    corrected = (values[:, :2]/values[:, 2:3] - [end_ink[0], start_ink[1]])/span
     prior, current = corrected.T
-    return dict(read_ms=first((abs(old) <= .10) & (new >= .85)),
+    extra = {}
+    if len(masks)==5:
+        # Report the illustration separately. Its large features should
+        # never decide the reading threshold for the body text.
+        scale = np.array([previous[3]-clean[3], clean[4]-previous[4]])
+        if scale.min() >= 5:
+            erased, ink = ((values[:, 3:]-[clean[3], previous[4]])/scale).T
+            extra['illustration_ms'] = first((abs(erased) <= .10) & (ink >= .85))
+            extra['illustration_trace'] = np.column_stack([times, erased, ink]).round(4).tolist()
+    return dict(**extra, read_ms=first((abs(old) <= .10) & (new >= .85)),
                 marker_gain=(values[:, 2]/clean[2]).round(4).tolist(),
                 calibrated_trace=np.column_stack([times, corrected]).round(4).tolist(),
                 calibrated_ms=first((abs(prior) <= .10) & (current >= .85)),
