@@ -94,8 +94,11 @@ int main(int argc, char** argv) {
         Post post;
         post.id = "28";
         post.version = "harbor";
-        post.bytes = 4;
-        assert(library.append(post,0,"tide") && library.commit());
+        std::string newsletter="High ";
+        for (int i=0;i<200;++i) newsletter+="\u034f \u00ad";
+        newsletter+=" tide\n\nRe\u00adentry";
+        post.bytes = newsletter.size();
+        assert(library.append(post,0,newsletter) && library.commit());
         assert(library.updatePaper(R"({"library_id":"daily","generation":"issue","sections":[
             {"kind":"lead","title":"Today"},{"kind":"topic","topic_id":8,"title":"Local"}]})"));
         assert(library.topic(1,8,R"({"library_id":"daily","generation":"issue","topic_id":8,"sections":[
@@ -116,14 +119,14 @@ int main(int argc, char** argv) {
             return opening.view();
         };
         auto inlineSource=step(News::Citation,tidalSource);
-        assert(inlineSource->article && inlineSource->article->text=="tide");
+        assert(inlineSource->article && inlineSource->article->text=="High tide\n\nRe\u00adentry");
         assert(edition_ui::headingFor(*inlineSource).parent=="Story");
         assert(step(News::Back)->contents==News::None && !opening.view()->article);
         assert(step(News::Sources)->contents==News::Sources);
         auto list=step(News::Next,edition_ui::sourceRows);
         assert(list->offset && list->offset<=tidalSource && tidalSource<list->offset+edition_ui::sourceRows);
         auto source=step(News::Citation,tidalSource);
-        assert(source->article && source->article->text=="tide");
+        assert(source->article && source->article->text=="High tide\n\nRe\u00adentry");
         assert(edition_ui::headingFor(*source).parent=="Sources");
         auto returned=step(News::Back);
         assert(!returned->article && returned->contents==News::Sources && returned->offset==list->offset);

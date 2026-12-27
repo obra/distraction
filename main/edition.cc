@@ -13,6 +13,30 @@
 
 namespace evener {
 namespace {
+// Newsletter preheaders pad inbox previews with runs of invisible joiners
+// and soft hyphens. Keep word breaks and paragraph boundaries intact and
+// compact only the display copy, after validating the cached bytes.
+void articleText(std::string& text) {
+    for (auto i=text.find("\u034f"); i!=text.npos; i=text.find("\u034f",i)) {
+        size_t end=i;
+        unsigned joiners=0, hyphens=0;
+        while (end<text.size()) {
+            if (text.compare(end,2,"\u034f")==0) { ++joiners; end+=2; }
+            else if (text.compare(end,2,"\u00ad")==0) { ++hyphens; end+=2; }
+            else if (text[end]==' ' || text[end]=='\t') ++end;
+            else break;
+        }
+        if (joiners<2 || !hyphens) {
+            i=end;
+            continue;
+        }
+        if (i>=2 && text.compare(i-2,2,"\u00ad")==0) i-=2;
+        bool gap=i && end<text.size() && text[i-1]!=' ' && text[i-1]!='\n' && text[end]!='\n';
+        text.replace(i,end-i,gap ? " " : "");
+    }
+    if (text.empty()) text="No readable text in this feed item.";
+}
+
 int number(const cJSON* obj, const char* key) {
     auto value = get(obj, key);
     return cJSON_IsNumber(value) ? value->valueint : 0;
@@ -1130,7 +1154,7 @@ void Edition::open(Issue& issue, size_t row) {
             issue.error = "Unable to read the card.";
             return;
         }
-        if (article->text.empty()) article->text = "No readable text in this feed item.";
+        articleText(article->text);
         article->read = p->read || cache->pending.count(p->id);
         article->revision = p->revision;
         issue.article = article;
@@ -1155,7 +1179,7 @@ void Edition::open(Issue& issue, size_t row) {
     auto article = story(data.get());
     article.text = field(data.get(), "extracted_text");
     if (article.text.empty()) article.text = field(data.get(), "content_text");
-    if (article.text.empty()) article.text = "No readable text in this feed item.";
+    articleText(article.text);
     issue.article = std::make_shared<const Story>(std::move(article));
     issue.selected = row;
 }
