@@ -66,4 +66,3 @@ inline void masthead(auto& panel,const std::string& status) {
     panel.text(label,w-g-right,5*g/2-3,status,right);
 }
 }
-
