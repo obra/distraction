@@ -1196,6 +1196,11 @@ static void exerciseBooks() {
     press({Key::Tap,510,32});
     assert(!reader.reading());
     snapshot("552book-menu");
+    press({Key::Tap,520,720});
+    assert(reader.reading() && pixels!=first);
+    press({Key::Tap,68,32});
+    assert(reader.reading() && pixels==first);
+    press({Key::Tap,510,32});
     auto unmarked=pixels;
     row(2);
     assert(!reader.reading() && pixels!=unmarked);

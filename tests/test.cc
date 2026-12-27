@@ -392,6 +392,10 @@ static void setupOnThePanel() {
     pageTap(100,780,books::Op::Marks);
     pageTap(100,880,books::Op::Return);
     pageTap(100,980,books::Op::Shelf);
+    pageTap(10,1150,books::Op::Seek);
+    assert(screen.book().index==0);
+    pageTap(670,1150,books::Op::Seek);
+    assert(screen.book().index==1);
     shelf->mode = books::Mode::Type;
     preview("book-type");
     pageTap(200,230,books::Op::Read);

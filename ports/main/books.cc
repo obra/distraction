@@ -119,7 +119,7 @@ void Desk::bookMenu() {
     if (!menu) return;
     books::menuItems(bookView,[&](Op op,const char* label) {
         add(label,[this,op]{bookControl({op});},op==Op::Contents ? bookView.chapter : "");
-        items.back().bookmark=op==Op::ToggleMark;
+        items.back().book=op;
     });
 }
 

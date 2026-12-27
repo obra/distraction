@@ -562,14 +562,18 @@ void Library::prepare(bool textOnly) {
     }
 }
 
+void Library::rememberPassage() {
+    if (history.size()>=16) history.erase(history.begin());
+    history.push_back(recent.front().at);
+}
+
 void Library::follow(const std::string& path) {
     auto idx = book->index(path);
     if (idx >= view.sections) {
         view.error = "Link outside the book";
         return;
     }
-    if (history.size()>=16) history.erase(history.begin());
-    history.push_back(recent.front().at);
+    rememberPassage();
     auto hash = path.find('#');
     if (hash == path.npos) return move({idx});
     if (view.section != idx) move({idx});
@@ -671,6 +675,11 @@ View Library::act(Request request, std::span<const bool> turns) {
                 view.mode = Mode::Illustration;
                 view.previous = view.next = false;
             } else view.error = "Image unavailable";
+        }
+        if (op == Op::Seek && arg<layout.pages.size() &&
+            (view.mode==Mode::Reading || view.mode==Mode::Menu)) {
+            if (arg!=view.page) rememberPassage();
+            display(arg);
         }
         if (op == Op::Read) move(recent.front().at);
         if (op == Op::Contents) list(Mode::Contents);

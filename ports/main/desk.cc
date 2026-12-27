@@ -1,5 +1,8 @@
 #include "desk.h"
 #include "books/typography.h"
+#if FREEINK_DEVICE_EEGO_A4
+#include "books/navigator.h"
+#endif
 #include "markdown.h"
 #include "transcript.h"
 #ifdef A4_SIMULATOR
@@ -973,7 +976,7 @@ void Desk::draw() {
             int y=92+int(i-begin)*94;
             bool active=focus==i;
 #if FREEINK_DEVICE_EEGO_A4
-            if (row.bookmark) nav::bookmark(screen,screen.width-42,y+47,bookView.marked);
+            if (row.book==books::Op::ToggleMark) ui::rocker(screen,screen.width-90,y+47,80,"",bookView.marked);
             else if (menu || bookList()) nav::chevron(screen,screen.width-42,y+47,true);
             if (active && (!menu || focus)) screen.fill(9,y+13,5,65);
             if (i>begin) screen.fill(24,y-1,screen.width-48,1);
@@ -981,13 +984,27 @@ void Desk::draw() {
 #else
             if (active) screen.fill(12,y,screen.width-24,91);
 #endif
-            int available=screen.width-50;
+            int left=25, right=screen.width-25;
 #if FREEINK_DEVICE_EEGO_A4
-            if (menu || bookList()) available-=30;
+            if (menu || bookList()) right-=30;
+            if (row.book!=books::Op::None) {
+                books::menuIcon(screen,row.book,left,y+47);
+                left+=48;
+                if (row.book==books::Op::ToggleMark) right-=44;
+            } else if (view==View::Library) {
+                books::spine(screen,left,y+47,bookView.rows[i]);
+                left+=62;
+            }
 #endif
-            screen.text(Serif(textSize,true),25,y+(row.detail.empty() ? 56 : 38),row.title,available,false,active);
-            screen.text(Sans(labelSize),25,y+73,row.detail,available,false,active);
+            screen.text(Serif(textSize,true),left,y+(row.detail.empty() ? 56 : 38),row.title,right-left,false,active);
+            screen.text(Sans(labelSize),left,y+73,row.detail,right-left,false,active);
         }
+#if FREEINK_DEVICE_EEGO_A4
+        if (menu && view==View::Books && !bookList()) {
+            books::PageDial::draw(screen,bookView);
+            return;
+        }
+#endif
         if (!note.empty()) screen.text(Sans(labelSize),16,687,note,screen.width-32,true);
     }
     int y=screen.height-76,w=screen.width/3;
@@ -1196,6 +1213,11 @@ bool Desk::dispatch(Input input) {
     if (view==View::Files) {
         if (k!=Key::Back && k!=Key::Confirm && !(k==Key::Tap && parent.contains(input))) return false;
         back();
+        return true;
+    }
+    if (view==View::Books && menu && !bookList() && k==Key::Tap && input.y>=books::PageDial::top) {
+        if (!books::PageDial::enabled(bookView)) return false;
+        bookAction(books::Op::Seek,books::PageDial::destination(input.x,bookView.pages));
         return true;
     }
     if (view==View::Evener && !sessionHits.empty()) return sessionInput(input);

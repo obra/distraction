@@ -5,7 +5,7 @@
 #include "labels.h"
 #include "sessions.h"
 #include "edition_reader.h"
-#include "books/controls.h"
+#include "books/navigator.h"
 #include "books/typography.h"
 #include "typefaces.h"
 #include "qrcodegen.h"
@@ -623,15 +623,17 @@ void bookPage(Panel& p, const books::View& view, const Snapshot& state, bool pag
         p.fill(36,422,612,2);
         int y = 424;
         books::menuItems(view,[&](Op op, const char* name) {
-            p.type(Bold(),48,y+64,name,545);
-            if (op==Op::ToggleMark) nav::bookmark(p,622,y+51,view.marked);
+            books::menuIcon(p,op,40,y+51);
+            p.type(Bold(),102,y+64,name,op==Op::ToggleMark ? 450 : 482);
+            if (op==Op::ToggleMark) ui::rocker(p,564,y+51,90,"",view.marked);
             else nav::chevron(p,617,y+51,true);
             p.fill(36,y+101,612,1);
             area(op,24,y,636,102);
             y += 102;
         });
-        p.type(Label(),36,1090,view.error.empty() ? "Turn pages with the side keys or tap the edges." : view.error,612,true);
-        if (!state.readOnly) p.type(Label(),36,1138,"Tap the page number to clear the screen.",612,true);
+        books::PageDial::draw(p,view);
+        if (books::PageDial::enabled(view))
+            area(Op::Seek,0,books::PageDial::top,Screen::width,Screen::height-books::PageDial::top,view.pages);
         return;
     }
     auto title = shelf ? (view.folder.empty() ? "Library" : view.folder.substr(0,view.folder.size()-1)) :
@@ -643,14 +645,8 @@ void bookPage(Panel& p, const books::View& view, const Snapshot& state, bool pag
     for (size_t i=0; i<view.rows.size(); ++i) {
         auto& row = view.rows[i];
         p.fill(36,y,612,1);
-        if (row.folder) {
-            p.fill(44,y+47,34,7);
-            p.fill(44,y+56,58,40);
-        } else if (shelf) {
-            p.fill(51,y+35,45,65);
-            for (int j=0; j<4; ++j)
-                p.fill(40,y+39+j*17,6,10);
-        } else p.type(Label(),36,y+77,std::to_string(view.offset+i+1),66,true);
+        if (shelf) books::spine(p,42,y+66,row);
+        else p.type(Label(),36,y+77,std::to_string(view.offset+i+1),66,true);
         if (row.recent) p.fill(36,y,612,4);
         p.type(Bold(),132,y+60,row.title,464);
         p.type(Label(),132,y+102,row.detail,464);
@@ -1863,6 +1859,8 @@ Action Screen::touch(int x, int y, Profile& request) {
                 }
                 if (b.book.op == books::Op::Type) pageOptions = false;
                 bookRequest = b.book;
+                if (b.book.op==books::Op::Seek)
+                    bookRequest.index=books::PageDial::destination(x,b.book.index);
                 break;
             case Action::Typography:
                 if (b.book.op == books::Op::Type) {

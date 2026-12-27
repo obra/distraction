@@ -75,7 +75,9 @@ private:
     struct Item {
         std::string title, detail;
         std::function<void()> run;
-        bool bookmark=false;
+#if FREEINK_DEVICE_EEGO_A4
+        books::Op book=books::Op::None;
+#endif
     };
     Canvas screen;
     std::string root, title, note, ssid, typed, name, passage;

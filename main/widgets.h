@@ -60,7 +60,7 @@ inline void rocker(auto& panel,int x,int center,int width,const std::string& nam
     int knob=x+(on ? w-h : 0);
     capsule(panel,knob+5,y+5,h-10,h-10,!on);
     if (on) panel.fill(x+h/2-1,center-5,3,10,false);
-    panel.text(Sans(em,true),x+w+12,center+em/3+1,name,width-w-12);
+    if (!name.empty()) panel.text(Sans(em,true),x+w+12,center+em/3+1,name,width-w-12);
 }
 
 inline void step(auto& panel,int x,int center,bool plus) {
@@ -70,10 +70,10 @@ inline void step(auto& panel,int x,int center,bool plus) {
     if (plus) panel.fill(x-2,center-depth/2-arm,4,2*arm);
 }
 
-inline void slider(auto& panel,int start,int end,int center,int knob) {
+inline void slider(auto& panel,int start,int end,int center,int knob,bool quarters=true) {
     panel.fill(start,center-1,end-start,3);
     panel.fill(start,center-5,knob-start,11);
-    for (int i=0;i<=4;++i) panel.fill(start+(end-start)*i/4-1,center-8,3,16);
+    if (quarters) for (int i=0;i<=4;++i) panel.fill(start+(end-start)*i/4-1,center-8,3,16);
     constexpr int r=em-1;
     bezel(panel,knob-r,center-r-depth/2,2*r,2*r,depth);
     for (int dx=-6;dx<=6;dx+=6) panel.fill(knob+dx-1,center-7-depth/2,2,14);

@@ -6,7 +6,7 @@
 namespace books {
 enum class Op { None, Sample, Shelf, Select, Previous, Next, Read, Menu, Contents, Marks, ToggleMark,
                 Follow, Return, Size, Leading, Margin, VerticalMargin, Justify, Type, Parent, Refresh, Illustration, Fonts, Receive,
-                Preset, Weight, Paragraph, Indent, Hyphens, Page, Face, Smooth };
+                Preset, Weight, Paragraph, Indent, Hyphens, Page, Face, Smooth, Seek };
 struct Request {
     Op op = Op::None;
     size_t index = 0;
@@ -157,6 +157,7 @@ private:
     void open(const std::string& path);
     bool loadChapter(size_t section);
     void move(Location at);
+    void rememberPassage();
     void follow(const std::string& path);
     bool marked(size_t section,size_t page,const Layout& source) const;
     void display(size_t page);

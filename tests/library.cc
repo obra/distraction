@@ -177,6 +177,14 @@ int main() {
     auto start = reader.act({Op::Select,0});
     assert(start.sheet && start.sheet->pictures.size() && !start.previous && start.next);
     const auto original = reader.progress();
+    assert(start.pages>1);
+    reader.act({Op::Menu});
+    auto jumped=reader.act({Op::Seek,start.pages-1});
+    assert(jumped.mode==Mode::Reading && jumped.page==start.pages-1 && jumped.canReturn);
+    auto prior=reader.act({Op::Return});
+    assert(prior.page==start.page && !prior.canReturn && reader.progress()==original);
+    assert(!reader.act({Op::Seek,start.page}).canReturn);
+    assert(!reader.act({Op::Seek,start.pages}).canReturn);
     auto detail = reader.act({Op::Illustration,0});
     assert(detail.mode == Mode::Illustration && detail.sheet && detail.sheet->pictures.size() == 1);
     auto width = [](const View& v) {
