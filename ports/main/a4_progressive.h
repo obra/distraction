@@ -105,6 +105,8 @@ struct Reading {
     // black (1) or redraw like previous white (2).
     uint8_t redrawGray=0;
 #ifdef EEGO_A4_STAGE
+    Waveform mode=Waveform::Standard;
+    bool fixedEdges() const { return mode>=Waveform::Steady; }
     uint8_t solidFrames=0;
     uint8_t releaseFrames=0;
     Target forecast{};
@@ -193,7 +195,14 @@ struct Reading {
         *this=Reading{.confirmed=confirmed,.previewFrames=18,.paperLift=3,.redrawGray=2,.trim=2,.border=1};
         if (mode==Waveform::Standard || !memory) return;
         pigment=memory;
+        this->mode=mode;
         trim=0;
+        if (fixedEdges()) {
+            delayMs=0;
+            border=0;
+            if (mode==Waveform::DirectGray) previewFrames=6;
+            return;
+        }
         balance={4,4,3,0};
         if (mode==Waveform::ShortInk) {
             onset=Onset::Short;
@@ -237,6 +246,31 @@ struct Reading {
         return pending && now-since>=delayMs;
     }
 
+#ifdef EEGO_A4_STAGE
+    // Fit the edge drive inside the opening pass. The two passes together
+    // give the solid strokes 18 black frames and erased paper 24 white.
+    std::array<uint8_t,49> textWaveform(unsigned reg) const {
+        bool direct=mode==Waveform::DirectGray;
+        unsigned first=direct ? 6 : mode==Waveform::SoftStart ? 13 : 18;
+        unsigned span=refining ? 24-previewFrames : previewFrames;
+        unsigned ink=0,lift=0;
+        if (reg==4) lift=span;
+        if (reg==2) ink=refining ? 18-first : first;
+        if (reg==3) {
+            if (refining) lift=direct ? 0 : 1;
+            else if (direct) ink=4;
+            else {
+                ink=mode==Waveform::SoftStart ? 11 : 15;
+                lift=3;
+            }
+        }
+        uint8_t hold=span-ink-lift;
+        if (ink && lift) return {1,uint8_t(0x40|ink),uint8_t(0x80|lift),hold,0,1,1};
+        if (ink || lift) return {1,uint8_t(ink ? 0x40|ink : 0x80|lift),hold,0,0,1,1};
+        return {1,hold,0,0,0,1,1};
+    }
+#endif
+
     // Interval 0 selects 0x22 for DTM1 alone (black) and 0x23 for
     // DTM2 alone (gray). In a preview the gray slot can finish an erase.
     std::array<uint8_t,49> waveform(bool gray,unsigned reg) const {
@@ -255,6 +289,7 @@ struct Reading {
         }
 #endif
 #ifdef EEGO_A4_STAGE
+        if (gray && fixedEdges()) return textWaveform(reg);
         // Give stubborn dots under incoming gray a short white impulse
         // before priming them. Never borrow the unfinished erase slot.
         if (reg==3 && (onset==Onset::Release || onset==Onset::Contours) && !pending && !refining)
@@ -341,6 +376,31 @@ struct Reading {
         uint32_t scratch=pending ? word(history.erasing+at) : 0;
         uint32_t owed=white & wasWhite & scratch;
         uint32_t black=~(white | edge);
+#ifdef EEGO_A4_STAGE
+        if (page.edge && fixedEdges()) {
+            // On paper the scratch bit carries the remaining erase across
+            // any number of skipped tails. On gray it selects a one-frame
+            // lift over old ink. Neither action extends a letter onto paper.
+            bool direct=mode==Waveform::DirectGray;
+            if (refining) {
+                uint32_t lift=direct ? 0 : edge & scratch;
+                return {black | owed,lift | owed,white,edge,0};
+            }
+            uint32_t erase=white & ~wasWhite;
+            uint32_t oldInk=edge & ~(wasWhite | middle);
+            uint32_t heavy=pigment->level[3][at/4];
+            if (direct) {
+                // Approach gray from either direction. Previously inked
+                // paper takes the shorter pulse. Repeated gray stays put.
+                uint32_t fresh=edge & wasWhite & ~heavy;
+                uint32_t shortGray=edge & wasWhite & heavy;
+                return {black | fresh | erase | oldInk,shortGray | erase | oldInk,
+                        white,edge,erase | owed};
+            }
+            uint32_t lift=oldInk | (edge & heavy & dots(4,at));
+            return {black | erase,edge | erase,white,edge,erase | owed | lift};
+        }
+#endif
         if (refining && previewFrames==18) {
             uint32_t lift=edge & ~held;
 #ifdef EEGO_A4_STAGE

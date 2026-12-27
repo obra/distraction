@@ -621,6 +621,61 @@ static void checkReaderSettings() {
     assert(reader.waveform(true,3)[1]==0x50);
 }
 
+static void checkTextPulses() {
+    using a4::Waveform;
+    for (auto mode:{Waveform::Steady,Waveform::SoftStart,Waveform::DirectGray}) {
+        Simulation sim(true);
+        auto& r=sim.reader;
+        auto memory=std::make_unique<a4::Pigment>();
+        r.configure(mode,memory.get());
+        Page page;
+        // Black, erased stroke, held paper, then gray over paper, old
+        // ink, old gray and paper with high accumulated exposure.
+        sim.white[0]=0xb3;
+        sim.middle[0]=0x04;
+        memory->level[3][0]=0x02;
+        page.base[0]=0x7f;
+        page.edge[0]=0x1e;
+        auto drive=[&] {
+            r.drive(sim.bus,{page.base.data(),page.edge.data()},
+                    {sim.white.data(),sim.middle.data(),sim.owed.data()},[]{});
+        };
+        auto pulse=[&](unsigned bit) {
+            auto& bus=sim.bus;
+            auto& lut=bus.lut[1+bool(bus.high[0]&bit)+2*bool(bus.low[0]&bit)];
+            Pulse total;
+            for (int n=1;n<=4;++n) {
+                if (lut[n]>>6==1) total.black+=lut[n]&63;
+                if (lut[n]>>6==2) total.white+=lut[n]&63;
+            }
+            return total;
+        };
+        r.transfer=a4::Reading::Transfer::Loading;
+        drive();
+        assert(r.ready() && sim.white[0]==0xb3);
+        drive();
+        assert(r.due(r.since) && sim.middle[0]==0x1e && pulse(32)==Pulse{});
+        bool direct=mode==Waveform::DirectGray;
+        auto solid=pulse(128),erase=pulse(64);
+        assert(!solid.white && !erase.black);
+        if (direct) {
+            assert((pulse(16)==Pulse{6,0} && pulse(8)==Pulse{0,6}));
+            assert((pulse(4)==Pulse{} && pulse(2)==Pulse{4,0}));
+        } else {
+            assert(pulse(16).white==3 && pulse(16).black==(mode==Waveform::Steady ? 15u : 11u));
+        }
+        // A second turn before the correction must not drive white
+        // paper twice or discard the remainder of the erase.
+        drive();
+        assert(pulse(64)==Pulse{} && (sim.owed[0]&64));
+        r.refining=true;
+        drive();
+        assert(!r.pending && !sim.owed[0]);
+        assert(solid.black+pulse(128).black==18 && erase.white+pulse(64).white==24);
+        assert(pulse(32)==Pulse{} && pulse(16)==Pulse{});
+    }
+}
+
 static void checkOnset() {
     using Onset=a4::Reading::Onset;
     for (auto mode:{Onset::Fresh,Onset::Short,Onset::Release}) {
@@ -780,6 +835,7 @@ int main() {
     checkPigment();
     checkEdgeMemory();
     checkReaderSettings();
+    checkTextPulses();
     checkOnset();
     checkLeadingStroke();
     checkLocalHistory();

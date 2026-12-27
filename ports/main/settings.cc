@@ -27,7 +27,7 @@ void Desk::restoreDisplay() {
     int cadence=setting("refresh",10,20);
     for (int n:refreshOptions) if (n && cadence==n) interval=n;
 #ifdef EEGO_A4_TURN_SETTINGS
-    turnSettings.waveform=a4::Waveform(setting("waveform",0,int(a4::Waveform::WideStart)));
+    turnSettings.waveform=a4::Waveform(setting("waveform",0,int(a4::Waveform::DirectGray)));
     turnSettings.manual=setting("manualGray",0,1);
     if (!setPageTurns(turnSettings)) {
         turnSettings.waveform=a4::Waveform::Standard;
@@ -80,16 +80,19 @@ void Desk::drawSettings(bool reading) {
         auto option=[&](a4::Waveform waveform,const char* label,const char* detail) {
             bool selected=turnSettings.waveform==waveform;
             screen.fill(18,y,516,1);
-            screen.text(Serif(textSize,true),30,y+42,label,492);
-            screen.text(Sans(labelSize),30,y+81,detail,492);
+            screen.text(Serif(textSize,true),30,y+40,label,208);
+            screen.text(Sans(labelSize),235,y+39,detail,297);
             if (selected) screen.fill(30,y+51,nav::measure(Serif(textSize,true),label),4);
-            target(Setting::Waveform,0,y,552,114,int(waveform));
-            y+=114;
+            target(Setting::Waveform,0,y,552,66,int(waveform));
+            y+=66;
         };
-        option(a4::Waveform::Standard,"Standard","Use the regular predictive waveform.");
-        option(a4::Waveform::ShortInk,"Short ink","Shorten pulses on frequently inked dots.");
-        option(a4::Waveform::GrayEdges,"Gray edges","Lighten old strokes under new gray.");
-        option(a4::Waveform::WideStart,"Wide start","Briefly widen new strokes as they appear.");
+        option(a4::Waveform::Standard,"Standard","Predictive turns");
+        option(a4::Waveform::ShortInk,"Short ink","Shorter black pulses");
+        option(a4::Waveform::GrayEdges,"Gray edges","Lift old ink first");
+        option(a4::Waveform::WideStart,"Wide start","Start with thicker type");
+        option(a4::Waveform::Steady,"Steady","Settle edges early");
+        option(a4::Waveform::SoftStart,"Soft start","Deepen solid strokes");
+        option(a4::Waveform::DirectGray,"Direct gray","Go straight to gray");
         screen.fill(18,y,516,2);
         nav::toggle(screen,30,613,492,"Skip scheduled clears while reading",turnSettings.manual);
         target(Setting::ManualClear,0,y,552,100);

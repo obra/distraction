@@ -1,7 +1,7 @@
 #pragma once
 
 namespace a4 {
-enum class Waveform { Standard, ShortInk, GrayEdges, WideStart };
+enum class Waveform { Standard, ShortInk, GrayEdges, WideStart, Steady, SoftStart, DirectGray };
 
 struct Turns {
     Waveform waveform=Waveform::Standard;
