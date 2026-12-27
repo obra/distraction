@@ -980,3 +980,50 @@ the lighting check. The first Direct gray chart showed old lettering
 on gray and thin vertical lines. The second had only 1.2 points of shade
 spread but still 2.6 points of prior text in the upper gray band. The
 absence of an exposure-based field adjustment did not eliminate ghosts.
+
+### Final comparison with recent edge correction
+
+Diagnostic `e1f596239d53` and reader `7cac07411c55` use the same
+display source. On solid gray the longer lift now applies on eight
+of 16 dots over old paper and five over old gray. The default also
+promotes four positions per 16 over recent edges where a shorter lift
+would otherwise apply. The old gray boundary receives the longer lift.
+The real reader keeps the selected waveform and clear cadence.
+
+The text pairs were ordinary, Direct gray, Short ink, Steady, Soft start,
+Short ink, Direct gray, ordinary, Soft start and Steady. All passed.
+Each entry is a median of two. The camera sampled at 30 fps. The lamp
+test selected 58 percent. Median marker gain was roughly 1.16 relative
+to the clean page. The alternative normalization yields substantially
+different times, so the raw results have more uncertainty than the
+sample interval alone. Core contrast is also sensitive to that drift.
+
+| Setting | Readable body | Normalized body | Stable body | Weight change | Final core vs clean |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Ordinary Gray3 | 287 ms | 387 ms | 570 ms | 33.5 | 88.2% |
+| Short ink | 110 ms | 194 ms | 744 ms | 25.4 | 91.5% |
+| Steady | 123 ms | 323 ms | 306 ms | 6.4 | 89.4% |
+| Soft start | 138 ms | 271 ms | 304 ms | 1.6 | 91.5% |
+| Direct gray | 128 ms | 228 ms | 312 ms | 2.4 | 92.7% |
+
+Direct gray had the strongest measured settled core in this sample.
+Its advantage over Short ink was only 1.2 percentage points. There is
+no convincing evidence of a blacker maximum. At the quarter-time
+target of 71.7 ms, Direct gray still showed 22% of the old contrast
+and 68% of the new. No setting crossed the reading threshold by then.
+The large reduction in apparent weight change after readability is
+more promising than any difference in when the text first appears.
+
+The chart test interleaved correction on 4, 0, 8, 4, 8, 0 and 4 dots
+out of 16. The last capture failed the paper stability check. With
+four positions the first two accepted gray returns had 3.0 and 3.6
+points of shade spread and 1.4 and 1.5 points of earlier lettering.
+The eight-position trials left pale boundaries about three points
+lighter than nearby gray. The four-position setting is a compromise.
+Faint text and stripes remain visible on the stress chart.
+
+There were 35 fast presentations, 31 finishing passes and no full clears
+after the three reference pages. The four measured series together
+logged 224 fast presentations with no full clears inside the sequences.
+Each boot restarted with its own clean references. This was not a
+single 224-page endurance test.
