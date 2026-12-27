@@ -37,18 +37,20 @@ struct Reading {
     uint8_t solidFrames=0;
     uint8_t releaseFrames=0;
     struct Balance {
-        unsigned paper=0,middle=0,unfinished=0;
+        unsigned paper=0,middle=0,unfinished=0,shortInk=0;
     } balance;
+    bool shortened=false;
 
-    // Select up to four evenly separated dots in each 4x4 area. Each
-    // selected dot changes by a single white frame, using the two existing
-    // gray lifts. The masks repeat in every byte along the scan line.
+    // The Bayer ordering spreads a fractional change in lift over each
+    // 4x4 area without adding a new transition or a third refresh.
     static uint32_t dots(unsigned count,unsigned at) {
-        constexpr uint8_t rows[][4]={
-            {0,0,0,0}, {0x88,0,0,0}, {0x88,0,0x22,0},
-            {0xaa,0,0x22,0}, {0xaa,0,0xaa,0}
+        constexpr unsigned ranks[][4]={
+            {0,8,2,10}, {12,4,14,6}, {3,11,1,9}, {15,7,13,5}
         };
-        return 0x01010101u*rows[count][at/96%4];
+        uint8_t bits=0;
+        for (unsigned x=0;x<4;++x)
+            if (ranks[at/96%4][x]<count) bits|=0x88>>x;
+        return 0x01010101u*bits;
     }
 #endif
 #ifdef EEGO_A4_STAGE
@@ -176,6 +178,11 @@ struct Reading {
 #endif
         uint32_t white=base & ~edge;
         uint32_t middle=page.edge ? edge & word(history.middle+at) : 0;
+#ifdef EEGO_A4_OPTICS
+        // The unfinished preview still holds black at intended gray dots.
+        uint32_t previousEdges=middle;
+        if (pending && shortened) middle=0;
+#endif
         uint32_t held=redrawGray ? 0 : middle;
         uint32_t wasWhite=word(history.white+at);
         uint32_t scratch=pending ? word(history.erasing+at) : 0;
@@ -197,6 +204,8 @@ struct Reading {
         if (trim && !pending) shorter=middle;
 #ifdef EEGO_A4_OPTICS
         if (solidFrames && !pending) shorter=black;
+        if (balance.shortInk && shortened)
+            fromPaper|=edge & ~wasWhite & ~previousEdges & dots(balance.shortInk,at);
         if (balance.paper) fromPaper&=~(wasWhite & dots(balance.paper,at));
         if (!pending && balance.middle) fromPaper&=~(middle & dots(balance.middle,at));
         // Ink interrupted before the lift can still carry an origin bit.
@@ -277,10 +286,19 @@ struct Reading {
             if (correct) bits.erasing&=~word(history.erasing+at);
 #endif
             remaining|=bits.erasing | (~bits.white & ~bits.middle);
+#ifdef EEGO_A4_OPTICS
+            // Remember which dots were given the full gray primer even
+            // if this page is replaced before the gray lift can run.
+            if (!refining && !pending && balance.shortInk && solidFrames && page.edge)
+                bits.middle=word(page.edge+at);
+#endif
             std::memcpy(history.white+at,&bits.white,4);
             if (page.edge) std::memcpy(history.middle+at,&bits.middle,4);
             std::memcpy(history.erasing+at,&bits.erasing,4);
         }
+#ifdef EEGO_A4_OPTICS
+        if (!refining) shortened=balance.shortInk && solidFrames && !pending;
+#endif
         pending=enabled && !refining && remaining;
     }
 };

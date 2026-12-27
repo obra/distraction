@@ -197,8 +197,8 @@ class Session:
                         ink, release = solid
                         self.link.send(f'solid {ink} {release}', -1)
             if balance is not None:
-                paper, middle, unfinished = balance
-                self.link.send(f'balance {paper} {middle} {unfinished}', -1)
+                paper, middle, unfinished, short_ink = balance
+                self.link.send(f'balance {paper} {middle} {unfinished} {short_ink}', -1)
         self.pose = None
         self.pages = [target(BUILD/'targets', gray, i) for i in range(5)]
         self.profile_id = (gray, first, delay)

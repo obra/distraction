@@ -313,6 +313,49 @@ static void checkBorder() {
     }
 }
 
+static void checkShortHistory() {
+    for (unsigned count:{0,3,6,8,12,16}) {
+        Simulation sim(true);
+        auto& reader=sim.reader;
+        reader.previewFrames=18;
+        reader.redrawGray=2;
+        reader.solidFrames=8;
+        reader.balance.shortInk=count;
+        Page page;
+        auto drive=[&](bool finish) {
+            reader.refining=finish;
+            reader.drive(sim.bus,{page.base.data(),page.edge.data()},
+                         {sim.white.data(),sim.middle.data(),sim.owed.data()},[]{});
+        };
+        page.base.fill(0);
+        drive(false);
+        drive(true);
+        assert(reader.shortened==bool(count));
+        page.edge.fill(255);
+        drive(false);
+        drive(true);
+        unsigned shortLift=0;
+        for (unsigned y=0;y<4;++y)
+            shortLift+=__builtin_popcount(sim.bus.high[96*y]);
+        assert(shortLift==2*count);
+        page.edge.fill(0);
+        page.edge[0]=255;
+        drive(false);
+        assert(reader.shortened==bool(count));
+        page.edge[1]=255;
+        drive(false);
+        // The first byte was primed for gray. Only the second got short ink.
+        assert(sim.owed[0]==0);
+        assert(bool(sim.owed[1])==bool(count));
+        drive(true);
+        assert(!reader.shortened);
+        page.edge.fill(255);
+        drive(false);
+        drive(true);
+        assert(sim.bus.high[2]==0 && sim.bus.low[2]==255);
+    }
+}
+
 static void checkGrayBalance() {
     for (bool interrupted:{false,true}) {
         Simulation sim(true);
@@ -356,6 +399,7 @@ static void checkGrayBalance() {
 }
 
 int main() {
+    checkShortHistory();
     checkGrayBalance();
     checkBorder();
     checkPreparation();

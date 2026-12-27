@@ -155,6 +155,7 @@ struct Trial {
         // requires a full reference before any further differential turn.
         if (state.early && !hit && !reference) return false;
         if (!hit) discard();
+        if (reference) state.shortened=false;
 #ifdef ESP_PLATFORM
         auto& page=*pages[id];
         if (reference) {
@@ -222,6 +223,7 @@ struct Trial {
             a4::reading.solidFrames=0;
             a4::reading.releaseFrames=0;
             a4::reading.balance={};
+            a4::reading.shortened=false;
             a4::reading.paperLift=4;
             a4::reading.redrawGray=0;
             a4::reading.trim=0;
@@ -250,10 +252,12 @@ struct Trial {
             a4::reading.border=a;
         } else if (line.starts_with("balance ")) {
             line.remove_prefix(8);
+            unsigned ink;
             if (current!=-1 || a4::reading.redrawGray!=2 ||
-                !number(a) || !number(b) || !number(n) || !line.empty() ||
-                a>4 || b>4 || n>4) return false;
-            a4::reading.balance={a,b,n};
+                !number(a) || !number(b) || !number(n) || !number(ink) || !line.empty() ||
+                a>4 || b>4 || n>4 || ink>16 ||
+                (ink && (!a4::reading.solidFrames || a4::reading.solidFrames==18))) return false;
+            a4::reading.balance={a,b,n,ink};
         } else if (line.starts_with("solid ")) {
             line.remove_prefix(6);
             if (current!=-1 || a4::reading.redrawGray!=2 || a4::reading.trim ||

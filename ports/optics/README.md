@@ -144,13 +144,16 @@ uses the same spare transition as trim, so set trim to zero. Use 18 and
 zero as the untrimmed control. A pending erase keeps priority over this
 experiment. Precharge probes cannot be combined with it.
 
-An optional final triple selects the numbers of pixels per 4×4 area that
+An optional final group selects the numbers of pixels per 4×4 area that
 change by one frame during the white correction. For example, use
-\`(18, 'round-trip-bars', 3, 2, 0, 1, 8, 0, (1, 2, 1))\`. On a gray target
+\`(18, 'round-trip-bars', 3, 2, 0, 1, 8, 0, (1, 2, 1, 6))\`. On a gray target
 the first count gives the longer lift to some dots over paper. The second
 does the same over settled gray. The third gives the shorter lift to some
 dots over unfinished ink that still carries the paper-origin bit. Each
-count can be zero to four. The experiment uses the existing two lift
+of these counts can be zero to four. The last count, zero to sixteen, gives
+the shorter lift to gray over previously shortened solid strokes. A clear
+or a replacement needing the erase selector breaks that history. Gray
+primers always get their full drive. The experiment uses the existing two lift
 durations and leaves the white erase budget alone.
 
 With policy 2, trim removes zero to eight black frames from a repeated
