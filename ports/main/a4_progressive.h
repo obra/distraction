@@ -26,7 +26,23 @@ struct Target {
 struct Pigment {
     std::array<uint32_t,bytes/4> level[4]{};
 
-    void record(Target page) {
+    static uint32_t nearbyPaper(Target page,unsigned i) {
+        auto paper=[&](unsigned at) {
+            return word(page.base+4*at) & ~word(page.edge+4*at);
+        };
+        // A uniform dark block adds no local contrast. Look for paper
+        // in the same eight-dot group or four scanlines to either side.
+        uint32_t bits=paper(i);
+        bits|=bits>>4;
+        bits|=bits>>2;
+        bits|=bits>>1;
+        uint32_t near=(bits & 0x01010101u)*255;
+        if (i>=96) near|=paper(i-96);
+        if (i+96<bytes/4) near|=paper(i+96);
+        return near;
+    }
+
+    void record(Target page,bool local=false) {
         for (unsigned i=0;i<bytes/4;++i) {
             uint32_t gray=word(page.edge+4*i);
             uint32_t ink=~word(page.base+4*i) & ~gray;
@@ -37,6 +53,11 @@ struct Pigment {
             // Solid ink adds two, gray adds one, paper ages by one.
             // Saturate rather than wrapping on long runs of the same tone.
             uint32_t down=~(ink | gray) & (a | b | c | d);
+            if (local && (ink | gray)) {
+                uint32_t near=nearbyPaper(page,i);
+                ink&=near;
+                gray&=near;
+            }
             uint32_t up=gray & ~(a & b & c & d);
             uint32_t two=ink & ~(b & c & d);
             a|=ink & b & c & d;
@@ -186,6 +207,10 @@ struct Reading {
         // it in the same preview, even if the later gray lift is canceled.
         if (reg==3 && spread && !pending && !refining)
             return {1,uint8_t(0x40|spread),uint8_t(0x80|(preview-spread)),0,0,1,1};
+        // Widening occupies the spare selector. The central stroke and
+        // its gray primer share a single shorter black pulse in that case.
+        if (reg==2 && spread && solidFrames && !pending && !refining)
+            return {1,uint8_t(0x40|solidFrames),uint8_t(preview-solidFrames),0,0,1,1};
         // Test how a stroke's last impulse affects the following erase.
         // Only an uninterrupted turn has a spare selector for solid ink.
         if (reg==3 && solidFrames && !pending && !refining) {
@@ -295,13 +320,13 @@ struct Reading {
 #ifdef EEGO_A4_STAGE
         if (trim && !pending) shorter=middle;
 #ifdef EEGO_A4_OPTICS
-        if (solidFrames && !pending) shorter=black;
+        if (solidFrames && !spread && !pending) shorter=black;
         if (spread && !pending && (white & wasWhite))
             shorter=nearInk(page,at) & white & wasWhite;
         if (forecast.base) {
             uint32_t next=word(forecast.base+at);
             uint32_t gray=word(forecast.edge+at);
-            if (solidFrames) shorter&=next & ~gray;
+            if (solidFrames && !spread) shorter&=next & ~gray;
             // Every old stroke gets the initial erase. Save the remaining
             // debt for paper and gray, including a future gray over ink.
             if (eraseFrames) finish&=next | gray;

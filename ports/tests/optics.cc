@@ -128,12 +128,12 @@ struct Trial {
             state.previewFrames!=18 || state.releaseFrames || state.early || !state.confirmed ||
             (!ordinary && (ink<6 || ink>18 || (paper!=24 && paper!=21 && (paper<8 || paper>18))))) return false;
         if (track && (state.paperLift!=3 || state.delayedPaper || (paper!=24 && !ordinary) ||
-                      spread>4 || lift>8 || (spread && ink!=18) || (ordinary && lift))) return false;
+                      spread>4 || lift>8 || (spread && ink<8) || (ordinary && lift))) return false;
         if (state.pending && (spread!=state.spread || lift!=state.extraLift)) return false;
         if (track && !pigment) {
             pigment=std::make_unique<a4::Pigment>();
             for (unsigned i=0;i<pages.size();++i) target(i);
-            pigment->record(target(current));
+            pigment->record(target(current),true);
         }
         state.pigment=track ? pigment.get() : nullptr;
         state.spread=spread;
@@ -239,7 +239,7 @@ struct Trial {
         sinceClear=reference || sinceClear>=interval()-1 ? 0 : sinceClear+1;
         if (pigment && state.confirmed) {
             if (reference) for (auto& plane:pigment->level) plane.fill(0);
-            pigment->record(target(id));
+            pigment->record(target(id),true);
         }
         current=id;
         ++displayed;

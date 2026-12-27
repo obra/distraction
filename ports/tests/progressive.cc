@@ -471,12 +471,34 @@ static void checkPigment() {
     assert(frames[0]==104 && frames[1]==96 && frames[2]==136 && frames[3]==128);
 }
 
+static void checkLocalHistory() {
+    a4::Pigment pigment;
+    Page page;
+    auto record=[&] { pigment.record({page.base.data(),page.edge.data()},true); };
+    page.base[0]=0x7f;
+    page.base[1]=0;
+    for (unsigned i=0;i<4;++i) record();
+    assert(pigment.level[3][0]==0x0000ff80);
+    page.base.fill(0);
+    for (unsigned i=0;i<10;++i) record();
+    // The earlier ink pattern survives a succession of broad black
+    // and gray pages without darkening the rest of the strip.
+    page.edge.fill(255);
+    for (unsigned i=0;i<10;++i) record();
+    assert(pigment.level[3][0]==0x0000ff80 && !pigment.level[3][1]);
+    page.edge.fill(0);
+    page.base.fill(255);
+    for (unsigned i=0;i<10;++i) record();
+    assert(!pigment.level[3][0]);
+}
+
 static void checkLeadingStroke() {
-    for (unsigned duration:{1,2,3,4}) {
+    for (unsigned duration:{1,2,3,4}) for (unsigned center:{0,8,12,14}) {
         Simulation sim(true);
         auto& reader=sim.reader;
         reader.previewFrames=18;
         reader.spread=duration;
+        reader.solidFrames=center;
         Page page;
         page.base[0]=0x7e;
         page.base[95]=0xfe;
@@ -492,6 +514,7 @@ static void checkLeadingStroke() {
         assert(sim.bus.low[1]==0x80 && sim.bus.low[95]==0x02);
         assert(sim.bus.high[96]==0x80 && sim.bus.low[96]==0x81);
         assert(sim.white[0]==0x7e && !sim.owed[0]);
+        assert(sim.bus.lut[2][1]==(0x40|(center ? center : 18)));
         assert(sim.bus.lut[3][1]==(0x40|duration) && sim.bus.lut[3][2]==(0x80|(18-duration)));
         drive();
         assert(!sim.bus.low[0] && !sim.bus.low[1]);
@@ -579,6 +602,7 @@ static void checkPredictedDepth() {
 int main() {
     checkPigment();
     checkLeadingStroke();
+    checkLocalHistory();
     checkDelayedPaper();
     checkPredictedDepth();
     checkShortHistory();

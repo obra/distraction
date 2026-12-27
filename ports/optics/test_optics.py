@@ -540,7 +540,7 @@ class Protocol(unittest.TestCase):
         balance = gray+'lab 2 edges 3 2\nlab 3 balance '
         depth = ready+'lab 4 depth '
         for invalid in (depth+'5 8 12', depth+'0 5 12', depth+'0 8 7', depth+'0 8 19',
-                        depth+'0 18 24 5 0', depth+'0 8 24 1 0', depth+'0 8 24 0 9',
+                        depth+'0 18 24 5 0', depth+'0 6 24 1 0', depth+'0 8 24 0 9',
                         depth+'0 8 21 0 2', depth+'0 18 24 1',
                         depth+'0 8 12\nlab 5 stage 0\nlab 6 depth 1 8 14',
                         balance+'5 2 0 0', balance+'0 5 0 0', balance+'1 1 5 0', balance+'1 1 0 17',
