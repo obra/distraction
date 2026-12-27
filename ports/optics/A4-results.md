@@ -260,3 +260,104 @@ The test drove the panel at normal power and clock settings throughout.
 Splitting off a visible early pulse would start the perceived turn before
 the request. The measurements do not support the 75% readability goal.
 The normal reader and the scheduled full refresh have not been changed.
+
+## Conditioning solid strokes for the next turn
+
+Diagnostic `73e93cdff2a9`, host `698bd79`, one A4 at 80% frontlight.
+The laptop camera saw the complete display at 30 fps. Four stationary
+captures failed during light selection. All 42 text measurements and
+14 stripe comparisons passed after calibration. The earlier exploratory
+boots crossed a room lighting change and included blurred references.
+They are excluded here. The host now checks movement over the five frames
+of each still. With a dim marker all 36 printed cells and the three white
+margins clear of the bezel must agree with the target.
+
+Each cycle starts with independent cleared references for pages 1 and 0.
+Alternate 1 and 0 four times, timing every return to page 0. Let the
+outgoing page finish its own correction. Measure new ink at 85% of the
+cleared contrast and old lettering at 10% or less for two consecutive
+camera frames. Times below start at USB dispatch and use the first of
+those frames. The table excludes a separate pair of single warm turns.
+The ordinary, predictive and eight-frame rows each include two blocks
+of four. Each other row is one block.
+
+| Drive | n | Readable | Referenced to marks | Old contrast before turn | Final contrast |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Ordinary Gray3, idle | 8 | 298 ms | 302 ms | 99% | 100% |
+| Predictive reader profile | 8 | 123 ms | 123 ms | 101% | 100% |
+| 8 solid frames | 8 | 112 ms | 108 ms | 97% | 95% |
+| 10 solid frames | 4 | 111 ms | 124 ms | 98% | 96% |
+| 12 solid frames | 4 | 116 ms | 116 ms | 98% | 98% |
+| 17 solid frames and one white | 4 | 121 ms | 121 ms | 98% | 98% |
+| 8 solid frames and one white | 4 | 110 ms | 110 ms | 93% | 91% |
+
+All predictive rows used a known target, staging and advance wake.
+Preparation took 138 ms for the reader profile and 148 ms for eight
+solid frames. Wake took 51 ms followed by 100 ms of simulated contact
+before dispatch. From that simulated contact the eight-frame result
+is about 263 ms. The experiment excludes book rendering, prediction
+misses and input handling. No pixel drive started before dispatch.
+
+The 62.3% reduction from 298 to 112 ms includes staging and wake. The
+difference between 123 and 112 ms is smaller than a 33 ms camera frame.
+No turn crossed the 74.5 ms target. For example, at 74 ms one sample
+had 21% old and 78% new contrast. At 107 ms it had 8% and 87%.
+Giving solid ink a reverse pulse cost contrast. New lettering and the
+erase both contribute to the remaining wait.
+
+### Gray after different histories
+
+Shortening solid strokes uses the selector previously available to trim
+repeated gray. Keep 18 black frames on gray. Use a 4×4 pattern to lift
+one more frame on one dot over old paper and two dots over settled
+gray. For interrupted gray with the paper-origin bit, one dot gets a
+shorter lift. These are the three counts `(1, 2, 1)` on this diagnostic.
+Each comparison below uses one set of charts. Values are in percentage
+points of the black-to-white range. A negative line is lighter than
+its neighbors.
+
+| Source of previous vertical stripes | Drive | Gray spread | Boundary line |
+| --- | --- | ---: | ---: |
+| Cleared | Ordinary | 20.56 | 6.94 |
+| Cleared | Predictive | 1.64 | 1.29 |
+| Cleared | 8 solid frames, no fractional lift | 2.43 | 1.41 |
+| Cleared | 8 solid frames, fractional lift | 0.19 | 0.83 |
+| Refined | Predictive | 3.63 | −1.07 |
+| Refined | 8 solid frames, fractional lift | 8.46 | −1.14 |
+| Interrupted | Predictive | 3.89 | 2.58 |
+| Interrupted | 8 solid frames, fractional lift | 7.48 | 2.41 |
+
+The small spread after a clear hides a problem. On the refined return
+the gray over shortened black was 3.15 points too light, while gray
+over white was 4.12 points too dark. The camera still shows boundaries
+in some areas. The three spatial averages alone cannot establish that
+the glass is clean.
+
+### Allowing for the actual solid pulse
+
+Diagnostic `5b9bf82acc1c` tracks whether the previous preview used the
+short black selector. It also retains the intended edge locations until
+the gray lift finishes or a new page takes over. This lets a replacement
+distinguish a dot primed for gray from one given the short black pulse.
+When a clear or unfinished erase prevented the short pulse, this extra
+correction is disabled.
+
+On the same A4 at 80% frontlight, the eight-frame drive used counts
+`(1, 2, 4, n)`. The fourth count means that n of 16 gray dots over
+shortened black get one fewer white frame. Values in this table are
+gray spread in percentage points. The two measurements at nine dots
+are separate repeats.
+
+| Profile | Refined round trip | Interrupted round trip |
+| --- | ---: | ---: |
+| Predictive reader | 2.91 | 3.47 |
+| 0 dots | 8.24 | — |
+| 6 dots | 2.20 | 1.94 |
+| 9 dots | 3.58, 3.15 | 5.12, 4.28 |
+| 12 dots | 6.96 | 7.79 |
+
+Six dots gave the smallest spread in this sweep. The refined tones
+were still 2.64 to 4.84 points dark compared with the cleared page,
+and the interrupted boundary was 1.98 points dark. With nine dots the
+cleared-source measurement alone would have suggested 0.38 points of
+spread, even though both round trips showed much larger errors.
