@@ -153,7 +153,13 @@ control. Change 1 to 4 for Steady, 5 for Soft start or 6 for Direct gray.
 The last zero is unused for these settings. The diagnostic shares their
 drive selection with the reader. Each pair uses the selected setting
 on the way out and back. Use `refined` in place of `text` to compare
-the same settings on crossed gray bars.
+the same settings on crossed gray bars. For a bounded lab sweep, append
+four integers for the isolated edge's black and white pulse lengths,
+then the number of dots per 16 with the longer gray correction over
+paper and over previous gray. For example, `["text","reader",4,0,6,2,12,8]`
+tests a six-frame stroke edge with a two-frame lift. The firmware accepts
+one to eight black frames and at most three white frames, fewer than the
+black frames. Direct gray takes zero white frames in that record.
 
 For these illustrated runs, `final_core` is the last six frames' median
 contrast of isolated solid text, normalized by corner marks and the

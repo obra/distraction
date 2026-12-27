@@ -880,3 +880,46 @@ zero full clears after six setup refreshes. The total across all
 three boots is 197 fast presentations and 170 confirmed corrections
 without a full refresh inside any continuous sequence. This does not
 change the normal reader's scheduled refresh interval.
+
+## Fixed letter outlines and strong solid strokes
+
+The question for this series was whether a readable page stays visually
+still. The A4 used ordinary Gray3 for the baseline and Short ink as the
+predictive control. Each text pair used the same setting on the outgoing
+and incoming sheets. All new settings retained 18 black frames for solid
+text across their two passes. The tests took one reference per sheet
+before the sequence. The illustration is line art on an antialiased
+page. These are USB dispatch times on prepared sample pages. The
+predictive profiles include controller staging and advance wake *before*
+dispatch, as in the earlier history series. They exclude touch duration,
+decoding and layout. A 30 fps camera gives about 33 ms resolution.
+
+The lower marks on the initial alignment were clipped. That trial ended
+after its reference. The subsequent targets put both lower marks 56 rows
+above the bezel. All four marks and the 552 by 712 measurement rectangle
+must pass registration. Body text scores use rows 350 through 635.
+The weight measure compares isolated edge contrast to the simultaneous
+solid strokes relative to the cleared page. Its maximum departure from
+the final six-frame median after readability is reported in percentage
+points. It cannot directly measure the thickness of individual strokes.
+See [the measurement protocol](README.md) for the stability test.
+
+### Initial comparison
+
+Build `df8e1e32ea21` produced 57 consecutive fast presentations,
+49 corrections and zero full clears after the references. One Short ink
+turn failed registration at 1.52 pixels. All other pairs passed.
+
+| Setting | Accepted | Readable body | Stable body | Weight change | Settled core vs clean |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Ordinary Gray3 | 4 | 286 ms | 579 ms | 35.5 | 100% |
+| Short ink | 3 | 107 ms | 741 ms | 26.8 | 105% |
+| Steady | 4 | 111 ms | 345 ms | 12.3 | 105% |
+| Soft start | 4 | 112 ms | 279 ms | 15.0 | 105% |
+| Direct gray | 4 | 410 ms | 544 ms | 6.4 | 106% |
+
+The six-frame Direct gray preview reached new ink in 106 ms but stalled
+with old contrast near 10% until the second drive. On the two crossed
+chart returns its gray over black was 25–26 points too light and its gray
+over white 48 points too dark. Steady and Soft start also had visible
+stripes. A fast reading threshold alone did not identify a clean turn.
