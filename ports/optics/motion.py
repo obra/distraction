@@ -8,7 +8,7 @@ import time
 import cv2 as cv
 import numpy as np
 
-from glass import CORNERS, H, W, follow_marks, marker_rows, Unusable
+from glass import BOTTOM, CORNERS, H, W, follow_marks, marker_rows, Unusable
 
 
 @contextmanager
@@ -43,7 +43,7 @@ def camera(executable, name, crop):
 
 def contrast_masks(old, new, illustration=False):
     # Compare isolated strokes to adjacent paper to suppress lighting gradients.
-    def mask(page, other, top=350, bottom=660, edges=False):
+    def mask(page, other, top=350, bottom=BOTTOM-76, edges=False):
         paper = cv.erode((other == 0).astype(np.uint8), np.ones((5, 5), np.uint8))
         tone = ((page > 0) & (page < .9)) if edges else page > .9
         ink = tone & (paper > 0)

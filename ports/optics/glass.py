@@ -4,14 +4,15 @@ import numpy as np
 
 W, H = 552, 768
 INSET = 64
-CORNERS = [(INSET, 0), (W - 64 - INSET, 0), (W - 64 - INSET, H - 64), (INSET, H - 64)]
+BOTTOM = H-56
+CORNERS = [(INSET, 0), (W - 64 - INSET, 0), (W - 64 - INSET, BOTTOM - 64), (INSET, BOTTOM - 64)]
 DICT = cv.aruco.getPredefinedDictionary(cv.aruco.DICT_4X4_50)
 params = cv.aruco.DetectorParameters()
 params.cornerRefinementMethod = cv.aruco.CORNER_REFINE_SUBPIX
 params.cornerRefinementWinSize = 3
 detector = cv.aruco.ArucoDetector(DICT, params)
 inside = np.zeros((H, W), bool)
-inside[68:-68, 10:-10] = True
+inside[68:BOTTOM-68, 10:-10] = True
 
 
 class Unusable(ValueError):
@@ -108,11 +109,11 @@ def register(image, expected, pose=None):
         # Periodic bars do not uniquely locate the display. Reuse the last
         # printed sheet's plane and recheck all four marks and the target.
         transform, error = np.asarray(pose), None
-    bounds = np.float32([[0, 0], [W-1, 0], [W-1, H-1], [0, H-1]])
+    bounds = np.float32([[0, 0], [W-1, 0], [W-1, BOTTOM-1], [0, BOTTOM-1]])
     box = cv.perspectiveTransform(bounds[None], transform)[0]
     if ((error is not None and error > 2.5) or not cv.isContourConvex(box) or np.any(box < 0)
-            or np.any(box >= image.shape[::-1]) or cv.contourArea(box) < W*H*.55):
-        raise Unusable("Move closer and include the whole flat display")
+            or np.any(box >= image.shape[::-1]) or cv.contourArea(box) < W*BOTTOM*.55):
+        raise Unusable("Move closer and include all four complete markers")
     panel = cv.warpPerspective(image, transform, (W, H), flags=cv.INTER_LINEAR | cv.WARP_INVERSE_MAP)
     # Sample marker interiors away from blurred edges. Interpolate illumination
     # across the sheet using the paper and ink levels at the four corners.
@@ -134,7 +135,7 @@ def register(image, expected, pose=None):
         samples.append((black, white))
     # The four marker centers delimit the surfaces interpolated below.
     u = np.clip((np.arange(W, dtype=np.float32)-31.5-INSET)/(W-64-2*INSET), 0, 1)
-    v = np.clip((np.arange(H, dtype=np.float32)[:, None]-31.5)/(H-64), 0, 1)
+    v = np.clip((np.arange(H, dtype=np.float32)[:, None]-31.5)/(BOTTOM-64), 0, 1)
     levels = np.float32(samples)
     black, white = [(1-v)*((1-u)*a + u*b) + v*((1-u)*d + u*c)
                     for a, b, c, d in levels.T]
@@ -148,6 +149,7 @@ def register(image, expected, pose=None):
     match = np.corrcoef(darkness[inside], expected[inside])[0, 1]
     if not np.isfinite(match) or match < (.85 if (white-black).min() < 55 else .70):
         raise Unusable("Wrong page, poor focus or glare on the text")
+    darkness[BOTTOM:] = 0
     return darkness, dict(match=float(match), corner_error=None if error is None else float(error),
                           contrast=float((white-black).min()), corners=box.tolist(),
                           transform=transform.tolist())

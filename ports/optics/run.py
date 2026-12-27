@@ -12,7 +12,7 @@ import time
 import cv2 as cv
 import numpy as np
 
-from glass import follow_marks, register, residuals, score, stripe_components, stripe_line, stripe_text, target, Unusable
+from glass import BOTTOM, follow_marks, register, residuals, score, stripe_components, stripe_line, stripe_text, target, Unusable
 from simulate import photograph, Pigment
 from motion import camera, contrast_masks, contrasts, motion
 
@@ -162,7 +162,7 @@ class Session:
         if self.live and self.frames:
             # Averaging moving text can lower the reference contrast even
             # when every marker on the averaged image still decodes.
-            corners = np.float32([[[0, 0], [551, 0], [551, 767], [0, 767]]])
+            corners = np.float32([[[0, 0], [551, 0], [551, BOTTOM-1], [0, BOTTOM-1]]])
             poses = [follow_marks(frame, sample, quality['transform']) for _, sample in frames]
             points = [cv.perspectiveTransform(corners, matrix)[0] for matrix in poses]
             drift = float(np.linalg.norm(np.ptp(points, axis=0), axis=1).max())
@@ -174,7 +174,7 @@ class Session:
         self.frame = frame
         self.quality = quality
         name = f'{self.index:03d}-{label}.png'
-        pixels = np.clip(255*(1-normalized), 0, 255).astype(np.uint8)
+        pixels = np.clip(255*(1-normalized[:BOTTOM]), 0, 255).astype(np.uint8)
         if not cv.imwrite(str(self.directory/name), pixels):
             raise OSError(name)
         self.log(type='capture', image=name, **quality)
@@ -408,7 +408,7 @@ class Session:
         held = self.capture('held', page)
         shift = np.linalg.norm(corners-self.quality['corners'], axis=1).max()
         tracked = follow_marks(anchor, self.frame, transform)
-        panel = np.float32([[[0, 0], [551, 0], [551, 767], [0, 767]]])
+        panel = np.float32([[[0, 0], [551, 0], [551, BOTTOM-1], [0, BOTTOM-1]]])
         predicted = cv.perspectiveTransform(panel, tracked)[0]
         error = np.linalg.norm(predicted-self.quality['corners'], axis=1).max()
         if error > 1.5:

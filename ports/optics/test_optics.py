@@ -12,7 +12,7 @@ from unittest.mock import patch
 import cv2 as cv
 import numpy as np
 
-from glass import CORNERS, Unusable, follow_marks, register, residuals, score, stripe_components, stripe_line, stripe_text, target
+from glass import BOTTOM, CORNERS, Unusable, follow_marks, register, residuals, score, stripe_components, stripe_line, stripe_text, target
 from run import BUILD, Link, Session, review, transport
 from motion import contrast_masks, contrasts, motion
 from simulate import Pigment, photograph
@@ -33,6 +33,14 @@ class Registration(unittest.TestCase):
                     self.assertLess(quality['corner_error'], 1.0)
                     self.assertGreater(quality['match'], .9)
                     self.assertEqual(registered.shape, page.shape)
+
+    def test_only_the_margin_below_the_last_mark_can_be_missing(self):
+        page = self.pages[0]
+        image = np.uint8(204-120*page)
+        _, quality = register(image[:BOTTOM], page, np.eye(3))
+        self.assertGreater(quality['match'], .99)
+        with self.assertRaises(Unusable):
+            register(image[:BOTTOM-12], page, np.eye(3))
 
     def test_reject_incomplete_or_wrong_input(self):
         raw = photograph(self.pages[0])

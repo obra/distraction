@@ -68,7 +68,8 @@ bool prepare(Pages& pages,bool gray) {
             // The rounded bezel catches reflections at the outer corners.
             constexpr int inset=64;
             int left=corner==1 || corner==2 ? width-64-inset : inset;
-            int top=corner>=2 ? height-64 : 0;
+            // Leave room for a camera that crops the lower bezel.
+            int top=corner>=2 ? height-64-56 : 0;
             for (int y=0;y<64;++y)
                 for (int x=0;x<64;++x) {
                     int row=y/8,col=x/8;
