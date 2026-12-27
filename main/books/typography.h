@@ -29,23 +29,25 @@ struct Typography {
         constexpr Bounds done = compact ? Bounds{410,2,126,60} : Bounds{504,14,154,80};
         choice(Op::Read,0,done,"Done",true);
         constexpr int preset = compact ? 258 : 482;
+        // Tap the sample to return to that passage from either style tab.
+        choice(Op::Read,0,{0,compact ? 66 : 121,Sheet::width,compact ? 178 : 294},"",false);
         const char* presets[] = {"Compact","Classic","Open"};
         for (int i=0; i<3; ++i) {
             bool selected = adjusted(f,{Op::Preset,size_t(i)},edition)==f;
             choice(Op::Preset,i,{left+i*width/3,preset,width/3,height},presets[i],selected);
         }
         constexpr int tabs = compact ? 328 : 586;
-        panel.fill(left,tabs-1,width,1);
+        evener::ui::rail(panel,left,tabs,width,height,2);
         for (int i=0; i<2; ++i)
             choice(Op::Page,i,{left+i*width/2,tabs,width/2,height},i ? "Page" : "Type",page==i);
-        panel.fill(left,tabs+height-1,width,1);
-        panel.fill(page ? left+width/2 : left,tabs+height-5,width/2,5);
+
 
         constexpr int valuesLeft = compact ? 174 : 216;
         constexpr int available = left+width-valuesLeft;
         auto row = [&](Op op, const char* name, int y, int selected, std::initializer_list<const char*> values) {
             label({left,y,valuesLeft-left,height},name);
             int i = 0, w = available/int(values.size());
+            evener::ui::rail(panel,valuesLeft,y,available,height,values.size());
             for (auto value : values) {
                 choice(op,i,{valuesLeft+w*i,y,w,height},value,selected==i);
                 ++i;
@@ -81,6 +83,7 @@ struct Typography {
         constexpr int sizeY = compact ? 530 : 827, sizeWidth = compact ? 80 : 92;
         constexpr int sizeLeft = left+width-5*sizeWidth;
         label({left,sizeY,sizeLeft-left,height},"Size");
+        evener::ui::rail(panel,sizeLeft,sizeY,5*sizeWidth,height,5);
         // Display the strikes in increasing order, keeping their saved IDs.
         constexpr int order[] = {3,0,1,2,4};
         for (int i=0; i<5; ++i)

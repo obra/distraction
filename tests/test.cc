@@ -394,6 +394,7 @@ static void setupOnThePanel() {
     pageTap(100,980,books::Op::Shelf);
     shelf->mode = books::Mode::Type;
     preview("book-type");
+    pageTap(200,230,books::Op::Read);
     shelf->mode = books::Mode::Shelf;
     assert(tap(Action::Home) == Action::Home);
     assert(tap(Action::Edition) == Action::Edition);

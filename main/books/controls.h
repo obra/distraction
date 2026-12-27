@@ -45,10 +45,11 @@ struct ReadingPage {
             button(view.canReturn ? Op::Return : Op::Shelf,0,left,"");
             label({left,0,mark-left,header},notice.empty() ? (view.page || view.section ? view.chapter : view.title) : notice,false);
             button(Op::ToggleMark,mark,type,"");
-            evener::nav::bookmark(panel,(mark+type)/2,evener::nav::bar/2,view.marked);
-            button(Op::Type,type,menu,"Aa");
+            evener::nav::bookmark(panel,(mark+type)/2,header/2,view.marked);
+            evener::ui::key(panel,type,0,menu-type,header,"Aa");
+            button(Op::Type,type,menu,"");
             button(Op::Menu,menu,width,"");
-            evener::nav::menu(panel);
+            evener::nav::menu(panel,header);
             panel.fill(18,header-4,width-36,2);
         }
         if (end<height) {

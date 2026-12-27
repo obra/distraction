@@ -2,6 +2,7 @@
 #include "device_settings.h"
 #include "light_control.h"
 #include "navigation.h"
+#include "illustration.h"
 
 namespace evener::settings_ui {
 using nav::compact;
@@ -34,7 +35,7 @@ void footer(auto& panel,auto target,int y,const std::string& note,bool readOnly,
     if (!note.empty()) panel.text(Sans(small),inset,baseline,note,column,true);
     else if (!readOnly) {
         int x=width-(compact ? 266 : 294);
-        panel.text(Sans(small,true),x,baseline,label,width-x-left,true);
+        ui::key(panel,x,y,width-x-left,height,label);
         target(action,x,y,width-x,height);
     }
 }
@@ -45,12 +46,13 @@ void root(auto& panel,auto target,const Settings& state,const std::string& from)
     auto slider=[&](Item item,int y,const char* name,int level) {
         auto value=level || item==Item::Warmth ? std::to_string(level)+"%" : "Off";
         int span=plus_font::MeasureText(Sans(small),value.data(),value.size()).width;
-        panel.text(Serif(text),left,y,name,column/2);
+        art::draw(panel,item==Item::Brightness ? art::sun : art::warmth,left,y-text,text+8);
+        panel.text(Serif(text,true),left+2*text,y,name,column/2);
         panel.text(Sans(small),width-left-span,y,value,span);
         int center=y+(compact ? 35 : 54), side=lightScale.inset-lightScale.cap;
-        panel.text(Sans(text,true),0,center+text/3,"−",side,true);
-        panel.text(Sans(text,true),width-side,center+text/3,"+",side,true);
-        lightScale.draw(center,level,[&](int x,int top,int w,int h){ panel.fill(x,top,w,h); });
+        ui::step(panel,side/2,center,false);
+        ui::step(panel,width-side/2,center,true);
+        ui::slider(panel,lightScale.inset,width-lightScale.inset,center,lightScale.position(level));
         target(item,0,y+(compact ? 3 : 12),width,compact ? 75 : 84);
     };
     slider(Item::Brightness,compact ? 137 : 138,"Brightness",state.brightness);
@@ -61,28 +63,29 @@ void root(auto& panel,auto target,const Settings& state,const std::string& from)
     }
     int y=compact ? 367 : 478;
     constexpr int height=compact ? 99 : 114;
-    auto row=[&](Item item,const char* name,const std::string& detail) {
+    auto row=[&](Item item,const art::Print& symbol,const char* name,const std::string& detail) {
         int center=y+height/2, end=width-left-36;
         int span=std::min<int>(end-width/2,plus_font::MeasureText(Sans(small),detail.data(),detail.size()).width);
         panel.fill(inset,y,column,1);
-        panel.text(Serif(text),left,center+text/3,name,end-span-left-12);
+        art::draw(panel,symbol,left,center-(text+8)/2,text+8);
+        panel.text(Serif(text,true),left+2*text,center+text/3,name,end-span-left-2*text-12);
         if (span) panel.text(Sans(small),end-span,center+small/3,detail,span);
         nav::chevron(panel,width-left-15,center,true);
         target(item,0,y,width,height);
         y+=height;
     };
-    row(Item::ReadingControls,"Reading controls",state.immersive ? "Immersive" : "Standard");
-    if (state.readOnly) row(Item::MacConnection,"Mac connection","Read-only");
+    row(Item::ReadingControls,art::book,"Reading controls",state.immersive ? "Immersive" : "Standard");
+    if (state.readOnly) row(Item::MacConnection,art::monitor,"Mac connection","Read-only");
     else {
-        row(Item::Network,"Network",state.network);
+        row(Item::Network,art::network,"Network",state.network);
         if constexpr (!compact) {
-            row(Item::Hubs,"Evener Hubs",state.hub);
+            row(Item::Hubs,art::hubs,"Evener Hubs",state.hub);
             panel.fill(inset,y,column,1);
             nav::toggle(panel,left,y+height/2,column,"Taildrop",state.taildrop);
             target(Item::Taildrop,0,y,width,height);
             y+=height;
         }
-        if (state.crosspoint) row(Item::CrossPoint,"Open CrossPoint","");
+        if (state.crosspoint) row(Item::CrossPoint,art::launch,"Open CrossPoint","");
     }
     auto note=state.readOnly && state.note.empty() ? "Changes last until you close this window." : state.note;
     footer(panel,target,compact ? 664 : 1136,note,state.readOnly,Item::Standby,"Sleep");
@@ -100,7 +103,7 @@ template<class Item>
 void reading(auto& panel,auto target,const Reading& state) {
     nav::heading(panel,"Settings","Reading controls");
     nav::toggle(panel,left,compact ? 128 : 160,width-2*left,"Immersive reading",state.immersive);
-    panel.text(Sans(small),left,compact ? 184 : 226,"Tap the page to show controls.",width-2*left);
+    panel.text(Sans(small),left,compact ? 184 : 226,"Tap the center to show controls.",width-2*left);
     constexpr int divider=compact ? 218 : 282;
     target(Item::Immersive,0,nav::bar,width,divider-nav::bar);
     panel.fill(inset,divider,column,1);
@@ -127,6 +130,7 @@ void reading(auto& panel,auto target,const Reading& state) {
     panel.text(Sans(small),width/2,y,cadence,width/2-inset,true);
     // Zero is Never at the end on A4 and Auto at the start on Plus.
     constexpr int count=std::size(refreshOptions);
+    ui::rail(panel,inset,y+18,column,compact ? 70 : 96,count);
     for (int i=0;i<count;++i) {
         int value=refreshOptions[compact ? (i+1)%count : i], x=inset+i*column/count;
         choice(Item::RefreshEvery,x,y+18,inset+(i+1)*column/count-x,compact ? 70 : 96,
@@ -136,6 +140,7 @@ void reading(auto& panel,auto target,const Reading& state) {
         panel.fill(inset,532,column,1);
         panel.text(Serif(text),left,618,"Sleep after",column);
         constexpr int options=std::size(sleepOptions);
+        ui::rail(panel,inset,636,column,96,options);
         for (int i=0;i<options;++i) {
             int value=sleepOptions[i], x=inset+i*column/options;
             choice(Item::Timeout,x,636,inset+(i+1)*column/options-x,96,

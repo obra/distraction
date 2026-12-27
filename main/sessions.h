@@ -111,8 +111,9 @@ struct SessionList {
             const auto& face = Sans(label,true);
             int size = std::min(measure(face, name), w-8);
             int left = align < 0 ? margin : align > 0 ? right-size : x+(w-size)/2;
-            text(face, left, y+bar/2+label/3, name, size);
-            if (selected) surface.fill(left, y+bar-12, size, 4);
+            if (selected) ui::key(surface,x,y,w,bar,name,true);
+            else if (op==Op::NewSession) ui::key(surface,x,y,w,bar,name);
+            else text(face, left, y+bar/2+label/3, name, size);
             target(x, y, w, bar, Request{op,std::move(ref)});
         };
         constexpr int third = width/3;
@@ -127,6 +128,7 @@ struct SessionList {
                 nav::parent(surface,"Home",tab,top+bar/2);
                 target(0,top,tab,bar,Request{Op::None});
             }
+            ui::rail(surface,width-3*tab,top,2*tab,bar,2);
             control(width-3*tab, top, tab, "Live", Op::Live, 0, !catalog);
             control(width-2*tab, top, tab, "Projects", Op::Projects, 0, catalog);
         }
@@ -177,8 +179,13 @@ struct SessionList {
             if (!item.detail.empty() || !item.status.empty()) {
                 const auto& face = Sans(label, item.highlight);
                 int w = std::min(span/2, measure(face, item.status));
-                text(Sans(label), margin, baseline+line/2, item.detail, column-w-(w ? 16 : 0));
-                if (w) text(face, right-w, baseline+line/2, item.status, w);
+                int badge = w && item.highlight ? w+label : w;
+                text(Sans(label), margin, baseline+line/2, item.detail, column-badge-(w ? 16 : 0));
+                if (badge>w) {
+                    int center=baseline+line/2-label/3-1;
+                    ui::capsule(surface,right-badge,center-line/2,badge,line);
+                    surface.text(face,right-badge,baseline+line/2,item.status,badge,true,true);
+                } else if (w) text(face, right-w, baseline+line/2, item.status, w);
                 baseline += line;
             }
             for (const auto& name : item.name) {

@@ -373,7 +373,7 @@ void Newspaper::draw(Canvas screen,const Issue& issue,const books::Format& type,
     if (bars.header) {
         nav::parent(screen,header.parent);
         int right=listing ? 476 : 398;
-        if (!listing) screen.button({398,0,78,top,"Aa"},false);
+        if (!listing) ui::key(screen,398,0,78,top,"Aa");
         else if (issue.contents==News::Topic && issue.topic && !issue.topic->sections.empty()) {
             right=336;
             Hit hit{right,0,140,top,"Full view"};

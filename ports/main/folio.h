@@ -25,7 +25,7 @@ using Bars = evener::nav::Bars;
 
 struct Canvas {
     int width, height;
-    void fill(int x, int y, int w, int h);
+    void fill(int x, int y, int w, int h, bool ink=true);
     void text(const Face& face, int x, int baseline, std::string_view label, int w,
               bool center = false, bool inverse = false, bool heavier = false);
     void heading(const std::string& label);

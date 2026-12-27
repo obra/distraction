@@ -15,12 +15,8 @@ struct LightControl {
         return std::clamp(((x-inset)*100+span/2)/span,0,100);
     }
 
-    void draw(int y, int level, auto fill) const {
-        int span = width-2*inset;
-        int length = (span*level+50)/100;
-        fill(inset,y-1,span,3);
-        if (length) fill(inset,y-6,length,13);
-        fill(inset+length-8,y-20,17,41);
+    int position(int level) const {
+        return inset+((width-2*inset)*level+50)/100;
     }
 };
 }

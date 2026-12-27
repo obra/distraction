@@ -69,11 +69,15 @@ struct Panel {
         }
     }
 
-    void fill(int x, int y, int w, int h) {
+    void fill(int x, int y, int w, int h, bool ink=true) {
         const int bottom = std::min(Screen::height,y+h), right = std::min(Screen::width,x+w);
         for (int row = std::max(0,y); row < bottom; ++row)
-            for (int col = std::max(0,x); col < right; ++col)
-                pixels[row * Screen::stride + col / 8] |= 0x80 >> (col % 8);
+            for (int col = std::max(0,x); col < right; ++col) {
+                auto& byte = pixels[row * Screen::stride + col / 8];
+                uint8_t bit = 0x80 >> (col % 8);
+                if (ink) byte |= bit;
+                else byte &= ~bit;
+            }
     }
 
     void picture(const InkImage& image, int width, int height, int y) {
@@ -102,8 +106,8 @@ struct Panel {
         plus_font::DrawText(font, surface, value.data(), value.size(), x, baseline, black);
     }
 
-    void text(const plus_font::Font& face, int x, int y, const std::string& value, int w, bool center=false) {
-        type(face,x,y,value,w,center);
+    void text(const plus_font::Font& face, int x, int y, const std::string& value, int w, bool center=false, bool inverse=false) {
+        type(face,x,y,value,w,center,!inverse);
     }
 
     void parent(Action action, const std::string& title) {
@@ -510,11 +514,8 @@ void typography(Panel& p, const books::Format& f, bool edition, bool page, bool 
         p.type(SmallBold(),b.x,b.y+b.h/2+10,name,b.w);
     };
     auto choice = [&](Op op, size_t index, Bounds b, const std::string& title, bool selected) {
-        if (op == Op::Page) p.type(Serif(35,true),b.x,b.y+b.h/2+13,title,b.w,true);
-        else if (op == Op::Read) {
-            p.fill(b.x+3,b.y+5,b.w-6,b.h-10);
-            p.type(Sans(books::sizes[3],true),b.x+6,b.y+b.h/2+9,title,b.w-12,true,false);
-        } else nav::choice(p,b.x,b.y,b.w-(op==Op::Fonts ? 32 : 0),b.h,title,selected);
+        if (op == Op::Read && !title.empty()) ui::key(p,b.x,b.y,b.w,b.h,title);
+        else if (op != Op::Read) nav::choice(p,b.x,b.y,b.w-(op==Op::Fonts ? 32 : 0),b.h,title,selected);
         bool local = edition || op == Op::Page;
         p.controls.push_back({b.x,b.y,b.w,b.h,local ? Action::Typography : Action::Book,{}});
         p.controls.back().book = {op,index};
@@ -873,7 +874,7 @@ void editionPage(Panel& p, const Issue& issue, bool online, SectionIndex& index,
             std::erase_if(p.controls,[](const Button& button) { return button.height<=0; });
         }
         if (bars.header) {
-            p.type(Sans(books::sizes[3],true),504,49,"Aa",80,true);
+            ui::key(p,500,0,88,78,"Aa");
             p.controls.push_back({500,0,88,78,Action::Typography,{}});
             p.controls.back().book = {books::Op::Type};
         }

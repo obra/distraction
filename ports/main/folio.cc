@@ -8,10 +8,10 @@ namespace folio {
 using namespace evener;
 using namespace pocketboard;
 
-void Canvas::fill(int x, int y, int w, int h) {
+void Canvas::fill(int x, int y, int w, int h, bool ink) {
     for (int row=y; row<y+h && row<height; ++row)
         for (int col=x; col<x+w && col<width; ++col)
-            if (row>=0 && col>=0) pixel(col,row,true);
+            if (row>=0 && col>=0) pixel(col,row,ink);
 }
 
 static size_t after(std::string_view text, size_t i) {

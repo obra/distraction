@@ -226,6 +226,7 @@ inline Pager inbox(auto& panel,const Issue& issue,bool loading,auto hit) {
                 nav::choice(panel,x,top,column/2,bar,text,selected);
                 hit(x,top,column/2,bar,action,0);
             };
+            ui::rail(panel,margin,top,column,bar,2);
             choice(News::Unread,margin,"Unread",!issue.all);
             choice(News::All,width/2,"All",issue.all);
         }

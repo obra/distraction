@@ -1,6 +1,7 @@
 #pragma once
 #include "books/layout.h"
 #include "typefaces.h"
+#include "widgets.h"
 #include <algorithm>
 #include <string_view>
 #include <vector>
@@ -194,24 +195,12 @@ inline void parent(auto& panel, const std::string& name, int right=parentWidth, 
 }
 
 inline void choice(auto& panel, int x, int y, int w, int h, const std::string& label, bool selected) {
-    const auto& face = Sans(books::sizes[3],true);
-    panel.text(face,x+5,y+h/2+books::sizes[3]/3+1,label,w-10,true);
-    if (!selected) return;
-    int span = std::min<int>(w-16,12+plus_font::MeasureText(face,label.data(),label.size()).width);
-    panel.fill(x+(w-span)/2,y+h-(compact ? 9 : 12),span,compact ? 4 : 5);
+    if (selected) ui::key(panel,x,y,w,h,label,true);
+    else panel.text(Sans(books::sizes[3],true),x+5,y+h/2+books::sizes[3]/3+1,label,w-10,true);
 }
 
-// A check box is a single on/off setting. Underlines mark one selection
-// within a group of alternatives. Tapping the label toggles the box too.
 inline void toggle(auto& panel, int x, int center, int width, const std::string& name, bool on) {
-    constexpr int size = books::sizes[3];
-    int top = center-size/2;
-    panel.fill(x,top,size,2);
-    panel.fill(x,top+size-2,size,2);
-    panel.fill(x,top,2,size);
-    panel.fill(x+size-2,top,2,size);
-    if (on) panel.fill(x+5,top+5,size-10,size-10);
-    panel.text(Sans(size,true),x+size+15,center+size/3+1,name,width-size-15);
+    ui::rocker(panel,x,center,width,name,on);
 }
 
 inline void bookmark(auto& panel, int centerX, int centerY, bool marked) {
@@ -230,8 +219,11 @@ inline void bookmark(auto& panel, int centerX, int centerY, bool marked) {
     }
 }
 
-inline void menu(auto& panel) {
-    for (int i=-1;i<=1;++i) panel.fill((menuLeft+width)/2-18,bar/2-2+i*11,36,4);
+inline void menu(auto& panel,int height=bar) {
+    constexpr int center=(menuLeft+width)/2;
+    int r=std::min(ui::em+1,(height-16)/2);
+    ui::bezel(panel,center-r,height/2-r-3,2*r,2*r,ui::depth);
+    for (int i=-1;i<=1;++i) ui::capsule(panel,center+i*10-3,height/2-6,6,6);
 }
 
 inline void heading(auto& panel, const std::string& from, const std::string& title) {

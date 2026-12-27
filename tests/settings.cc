@@ -1,4 +1,5 @@
 #include "screen.h"
+#include "settings_ui.h"
 #include <algorithm>
 #include <cassert>
 #include <fstream>
@@ -37,6 +38,10 @@ static void saveDeviceSettings() {
 
 void deviceSettings(const plus_font::Font& font) {
     saveDeviceSettings();
+    for (auto track : {LightControl{552,90,9},settings_ui::lightScale}) {
+        for (int i=0;i<=100;++i)
+            assert(track.select(track.position(i),0,false)==i);
+    }
     DisplaySettings display;
     DeviceSettings day{60,30,10,1};
     assert(display.valid() && display.active(day)==day);

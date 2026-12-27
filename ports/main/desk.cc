@@ -277,8 +277,9 @@ void Desk::type() {
     };
     auto choice=[&](Op op,size_t i,books::Bounds b,const std::string& name,bool selected) {
         Hit hit{b.x,b.y,b.w,b.h,name};
-        if (op==Op::Read) screen.button(hit,true);
-        else if (op==Op::Page) screen.text(Serif(textSize,true),b.x,b.y+b.h/2+10,name,b.w,true);
+        if (op==Op::Read) {
+            if (!name.empty()) ui::key(screen,b.x,b.y,b.w,b.h,name);
+        }
         else if (op==Op::Weight || op==Op::Smooth) {
             nav::toggle(screen,b.x+9,b.y+b.h/2,b.w-18,name,selected);
         } else {
