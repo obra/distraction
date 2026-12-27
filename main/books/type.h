@@ -34,6 +34,7 @@ public:
         return ready;
     }
     const Glyph* lookup(const Block& block, size_t offset, size_t length, int pixels);
+    size_t cached() const { return cache.size(); }
 private:
     FT_Library engine = nullptr;
     struct Face {
@@ -50,5 +51,8 @@ private:
 #endif
     bool publisher;
     std::map<uint64_t,Glyph> cache;
+    // A full cache renders rarer glyphs here instead of evicting the ones
+    // that every page repeats.
+    Glyph overflow;
 };
 }

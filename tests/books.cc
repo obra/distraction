@@ -1,4 +1,5 @@
 #include "books/layout.h"
+#include "books/type.h"
 #include "reading_margins.h"
 #include "../trial/japanese.h"
 #include "books/zip.h"
@@ -186,6 +187,27 @@ int main(int argc, char** argv) {
     japanese.blocks[0].text = "?????";
     layout.compose(japanese,{});
     assert(layout.render(book,japanese,0)->ink != kana->ink);
+    // A full glyph cache evicts its least recent glyph, never the ones a page repeats.
+    {
+        Chapter many;
+        auto& block = many.blocks.emplace_back();
+        books::Fonts fonts(many,"Grotesk",nullptr,{});
+        const books::Glyph* hot = nullptr;
+        size_t found = 0;
+        for (unsigned cp = 0x4e00; found < 900 && cp < 0x8000; ++cp) {
+            size_t at = block.text.size();
+            block.text += char(0xe0|(cp>>12));
+            block.text += char(0x80|((cp>>6)&0x3f));
+            block.text += char(0x80|(cp&0x3f));
+            auto* glyph = fonts.lookup(block,at,3,30);
+            if (!glyph) { block.text.resize(at); continue; }
+            if (!hot) hot = glyph;
+            else if (!(found%100)) assert(fonts.lookup(block,0,3,30) == hot);
+            ++found;
+        }
+        assert(found == 900 && fonts.cached() == 768);
+        assert(fonts.lookup(block,0,3,30) == hot);
+    }
     assert(poem.blocks[1].text == "A & B—C" && poem.blocks[1].align == Align::Right);
     assert(poem.blocks[1].marks.front() & Emphasis);
     assert(poem.blocks[2].align == Align::Center && (poem.blocks[2].marks.back() & Strong));
