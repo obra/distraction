@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="176" height="456">
+  <defs>
+    <pattern id="glaze" width="4" height="4" patternUnits="userSpaceOnUse">
+      <path fill="white" d="M0 0h2v2H0z"/>
+    </pattern>
+    <g id="tile">
+      <path d="M88 5C28 5 19 12 19 74s9 70 69 70 69-8 69-70S148 5 88 5Z"/>
+      <path fill="url(#glaze)" d="M23 66Q23 9 69 9h38q46 0 46 57Q90 35 23 66M36 127Q88 143 140 127Q133 141 88 141T36 127"/>
+      <path fill="none" stroke="white" stroke-width="3" stroke-linecap="round" d="M33 37Q40 14 77 14h35"/>
+    </g>
+  </defs>
+  <use xlink:href="#tile"/>
+  <path stroke="black" stroke-width="4" stroke-linejoin="round" fill="white" d="M37 47Q66 39 88 56Q110 39 139 47V111Q113 104 88 118Q63 104 37 111Z"/>
+  <path fill="white" stroke="black" stroke-width="4" stroke-linejoin="round" d="M44 38Q68 31 88 49Q108 31 132 38V101Q108 96 88 111Q68 96 44 101Z"/>
+  <path stroke="black" stroke-width="5" d="M88 48V113"/>
+  <path d="M107 35h13v35l-6-6-7 6Z"/>
+  <g transform="translate(0 152)">
+    <use xlink:href="#tile"/>
+    <path fill="white" stroke="black" stroke-linejoin="round" stroke-width="4" d="M39 37H126V54H139V104Q139 116 126 116H52Q39 116 39 104Z"/>
+    <path stroke="black" stroke-width="5" stroke-linecap="round" d="M125 50V104M53 53H110M93 70H110M93 83H110M53 100H110"/>
+    <path d="M51 65H84V90H51Z"/>
+    <path fill="white" d="M54 86L65 72L71 80L77 75L81 86Z"/>
+  </g>
+  <g transform="translate(0 304)">
+    <use xlink:href="#tile"/>
+    <g fill="white" stroke="black" stroke-width="5" stroke-linejoin="round">
+      <path d="M69 89C69 48 142 48 142 89Q142 101 131 110L135 124L116 116Q69 122 69 89Z"/>
+      <path d="M34 68C34 21 121 21 121 68Q121 103 71 101L46 111L50 94Q34 86 34 68Z"/>
+    </g>
+    <path stroke="black" stroke-width="6" fill="none" stroke-linecap="round" stroke-linejoin="round" d="M55 58L67 68L55 78M79 78H97"/>
+  </g>
+</svg>

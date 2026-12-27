@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="176" height="456">
+  <defs>
+    <g id="grid" stroke="black" stroke-width="1.7" fill="none">
+      <path d="M0 98H176M8 105H168M8 115H168M18 128H158M33 144H143M83 97L6 128M85 97L23 139M86 97L55 144M88 97V144M90 97L121 144M91 97L153 139M93 97L170 128"/>
+      <path stroke-width="3" d="M6 31V12H25M151 12H170V31M6 127V144H23M153 144H170V127"/>
+    </g>
+    <g id="sun">
+      <path d="M43 57a45 45 0 0 1 90 0Z M43 61h90v7H43Z M46 73h84v5H46Z M50 84h76v3H50Z"/>
+      <path stroke="white" stroke-width="2" d="M40 50H136M40 43H136M48 37H128"/>
+    </g>
+    <g id="leaf">
+      <path d="M86 119L13 84V39L86 73Z" stroke="white" stroke-width="3"/>
+      <path d="M87 105L26 74V24L87 56Z" stroke="white" stroke-width="3"/>
+      <path d="M35 41L77 63M35 51L77 73M35 61L63 76" stroke="white" stroke-width="3"/>
+    </g>
+  </defs>
+  <use xlink:href="#grid"/>
+  <use xlink:href="#sun"/>
+  <use xlink:href="#leaf"/>
+  <use xlink:href="#leaf" transform="translate(176 0) scale(-1 1)"/>
+  <g transform="translate(0 152)">
+    <use xlink:href="#grid"/>
+    <use xlink:href="#sun"/>
+    <path stroke="white" stroke-width="2" d="M1 99V76H17V48H31V84H38V60H56V90H117V77H129V48H141V26H151V71H163V55H175V99Z"/>
+    <path stroke="black" stroke-width="3" d="M21 59V31M145 52V9M150 43V19M171 66V42"/>
+    <path d="M45 59L124 29V100L45 130Z" stroke="white" stroke-width="4"/>
+    <path fill="white" d="M54 66L115 43V52L54 75ZM55 83L80 74V104L55 114Z"/>
+    <path fill="none" stroke="white" stroke-width="3" d="M86 74L115 63M86 85L115 74M86 96L115 85"/>
+  </g>
+  <g transform="translate(0 304)">
+    <use xlink:href="#grid"/>
+    <path stroke="black" stroke-width="3" fill="none" d="M40 70L15 58L109 8L134 20M39 79L15 67M140 37L162 47V60M151 69L162 74V87"/>
+    <path stroke="white" stroke-width="3" d="M34 56L133 9V76L106 89L77 127V103L34 123Z"/>
+    <path stroke="white" stroke-width="7" stroke-linejoin="bevel" fill="none" d="M53 64L76 69L53 96M82 80L111 66"/>
+  </g>
+</svg>

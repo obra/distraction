@@ -30,6 +30,9 @@ lines = [
     "struct Print { int width, height; const char* ink; };",
     *atlas("home.svg", 152, ["books", "edition", "evener"]),
     *atlas("symbols.svg", 32, symbols),
+    *atlas("apple.svg", 152, ["appleBooks", "appleEdition", "appleEvener"]),
+    *atlas("snow.svg", 152, ["snowBooks", "snowEdition", "snowEvener"]),
+    *atlas("insignia.svg", 48, ["masthead", "flourish", "notch"]),
     "}",
 ]
 (root.parent / "main" / "prints.h").write_text("\n".join(lines) + "\n")
