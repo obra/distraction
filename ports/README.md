@@ -186,7 +186,19 @@ Edition. Standard keeps the existing predictive drive. Short ink reduces
 the pulse on frequently inked pixels to ten black frames. Gray edges
 starts previously inked or recently gray pixels under new gray with two
 white frames. Wide start widens strokes for the first three frames.
-The latter three are experimental and may leave faint lettering behind.
+
+Steady, Soft start and Direct gray keep the final outline of each letter.
+All three use 18 black frames on solid ink and 24 white frames to erase.
+For thin edges Steady uses six black frames and two white. Soft start
+uses four black and one white. Direct gray uses three black frames from
+paper, holds repeated gray and lifts old black toward gray on the
+finishing pass. These settings ask for the finishing pass as soon as
+input permits it. A new turn can preempt it. Continuous gray areas
+use separate lifts based on the previous shade so the shapes of older
+letters do not control the new fill.
+
+Short ink remains the predictive control. All six alternatives to
+Standard are experimental and may leave faint lettering behind.
 Their six bits per pixel use about 311 KiB of RAM while selected.
 
 **Skip scheduled clears while reading** is independent of the waveform.

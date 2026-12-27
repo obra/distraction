@@ -923,3 +923,30 @@ with old contrast near 10% until the second drive. On the two crossed
 chart returns its gray over black was 25–26 points too light and its gray
 over white 48 points too dark. Steady and Soft start also had visible
 stripes. A fast reading threshold alone did not identify a clean turn.
+
+### Separating thin edges from flat gray
+
+Build `6dd401e55658` kept the 18-frame opening erase and put gray pixels
+belonging to two-by-two gray squares on a separate drive. It used 6 black
+and 2 white frames for Steady edges, 4 and 1 for Soft start and 2 and 0
+on fresh paper for Direct gray. A delayed white lift handled old black.
+This run compared those profiles with additional edge pulse and gray
+correction settings. Two of 28 text pairs failed registration. The last
+three of nine chart pairs failed lighting checks, ending the sweep.
+There were no full clears during the sequence.
+
+| Setting | Accepted | Readable body | Stable body | Weight change |
+| --- | ---: | ---: | ---: | ---: |
+| Ordinary Gray3 | 4 | 331 ms | 730 ms | 32.7 |
+| Short ink | 4 | 166 ms | 849 ms | 24.7 |
+| Steady | 4 | 166 ms | 371 ms | 9.5 |
+| Soft start | 3 | 170 ms | 387 ms | 5.5 |
+| Direct gray | 4 | 185 ms | 377 ms | 1.4 |
+
+Marker contrast rose by roughly 20% in early turns. Marker-normalized
+timings were substantially slower. Compare profiles within a run and
+treat small differences cautiously. On the first three new settings,
+the spread across previous shades fell to 4.6–5.6 points. Prior text
+was still visible in the gray, with 2.5–2.9 points of top-band residual.
+The drive was using high accumulated exposure to select less white on
+part of the field, preserving the shape of older letters in the mask.
