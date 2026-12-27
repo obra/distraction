@@ -12,7 +12,7 @@ from unittest.mock import patch
 import cv2 as cv
 import numpy as np
 
-from glass import CORNERS, Unusable, follow_marks, register, residuals, score, stripe_line, target
+from glass import CORNERS, Unusable, follow_marks, register, residuals, score, stripe_line, stripe_text, target
 from run import BUILD, Link, Session, review, transport
 from motion import contrast_masks, contrasts, motion
 from simulate import Pigment, photograph
@@ -122,6 +122,14 @@ class Registration(unittest.TestCase):
         line = (old[:, :-1] == 0) & (old[:, 1:] > 0) & (old[:, 1:] < .9)
         bulk[:, 1:] += .08*line
         self.assertAlmostEqual(stripe_line(bulk, new, old, new), .04, places=5)
+
+    def test_old_letters_inside_gray_are_distinct_from_vertical_bands(self):
+        other, text, absent, vertical, page = self.pages
+        held = page + .12*vertical
+        self.assertAlmostEqual(stripe_text(held, page, page, text, other), 0, places=5)
+        held += .03*text
+        self.assertAlmostEqual(stripe_text(held, page, page, text, other), .03, places=5)
+        self.assertLess(abs(stripe_text(held, page, page, absent, other)), .005)
 
     def test_stripes_require_a_valid_pose_and_all_markers(self):
         text, stripes = self.pages[0], self.pages[4].copy()

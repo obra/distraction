@@ -459,3 +459,94 @@ at earlier sheet 1 strokes versus blank paper on both sheets grew from
 about 1.7 to 4.9 points in the six accepted chart PNGs. This is a
 diagnostic from clipped, normalized photos. It motivated a delayed
 erase on surviving paper.
+
+## Delaying the last three frames
+
+Diagnostic `29aab6902341` selected 58% frontlight. To address the dark
+columns over old paper, the shortened black profiles increased the
+fractional lifts on old paper and repeated gray. Their counts were
+`(4, 4, 3, 0)`. The 21-frame experiment also kept a separate mask of
+recently erased strokes for a three-frame lift on the next correction.
+Any intervening ink canceled it. Gray in the forecast kept the normal
+full erase. The simulator checked actual controller masks after a
+wrong prediction and across two interruptions.
+
+The optical run accepted all 32 text measurements, four per setting.
+The first two timing columns use separate regions of the same frames.
+The third checks sensitivity to gain using fixed corner marks. The final
+column is the signed erased-letter contrast in percentage points.
+
+| Frames | Body | Drawing | Body relative to marks | Residual |
+| --- | ---: | ---: | ---: | ---: |
+| Ordinary | 298 ms | 298 ms | 332 ms | +0.68 |
+| Reader 18 and 24 | 127 ms | 120 ms | 153 ms | +0.46 |
+| 8 and 24 | 119 ms | 119 ms | 168 ms | +0.43 |
+| 8 and 18 | 126 ms | 126 ms | 170 ms | +1.02 |
+| 8 and 21 | 117 ms | 117 ms | 158 ms | +0.61 |
+| 10 and 21 | 116 ms | 130 ms | 164 ms | +0.68 |
+| 6 and 24 | 133 ms | 150 ms | 311 ms | +0.48 |
+| 8 and 21, no advance wake | 170 ms | 172 ms | 239 ms | +0.66 |
+
+The fastest median body time saved 61.3%. The earliest individual
+reading was 100 ms. The target was under 74.6 ms. At the first sample
+after the target in the 10 and 21 trials, the medians were 87 ms,
+13% old and 78% new. At six black frames, final text contrast fell
+to 93% of the reference. The camera sampled every 33 ms. The small
+differences between eight and ten frames are below that resolution.
+
+Six full refreshes occurred in setup. The continuous sequence had 81
+fast presentations, 69 refinements and zero full refreshes. Starting
+with 8 and 21, refined and interrupted gray spreads were 2.90 and 1.47
+points. At 8 and 24 they were 1.05 and 1.20. The reader profile gave
+7.43 and 9.66. The final two chart returns at 8 and 21 failed paper
+stability. Even with a low spread across previous tones the camera
+still showed old words within gray bands. The old text can cross a
+whole band without producing a large difference between columns.
+
+### Reverse chart order and test for older letters
+
+Same firmware and 58% frontlight on another boot. After the six setup
+refreshes, all 53 presentations were fast with 42 refinements. Four
+interleaved samples per setting yielded these medians.
+
+| Condition | Body | Drawing | Old text on white, points |
+| --- | ---: | ---: | ---: |
+| Ordinary | 293 ms | 318 ms | +0.70 |
+| Reader | 126 ms | 133 ms | +0.50 |
+| 8 and 24 | 131 ms | 139 ms | +0.35 |
+| 8 and 24 without advance wake | 163 ms | 197 ms | +0.33 |
+| 8 and 24, incorrect forecast for conditioning | 118 ms | 152 ms | +0.40 |
+
+In the 20 raw traces the first crossing was 103 ms. Median marker
+contrast at the end was 122% of its cleared reference. The check
+dividing the signal by that contrast did not cross in 15 of 20 turns.
+In the previous run those values were 110% and 1 of 32. The marker
+and raw body contrast did not track each other reliably. The results
+give no evidence for a small timing advantage from altered pulse lengths.
+
+Pooling the two boots gives eight trials each for ordinary, reader and
+8 and 24. Their raw body medians were 296, 126 and 126 ms. The corresponding
+drawing medians were 306, 129 and 131 ms. The two predictive cases used
+roughly 51 ms of supply wake plus 100 ms of simulated contact *before*
+time zero, even with controller preparation finished. This also leaves
+out the time to choose and rotate a following sheet. A correct prediction
+in this diagnostic is supplied. The real reader has to make that choice.
+
+With the reader first, gray spreads were 4.47 and 5.24 points. At 8 and
+24 they were 0.93 and 0.95. The delayed 8 and 21 setting gave 2.78 and
+the interrupted capture failed the paper check. The middle pair kept
+the same position on both boots. Paper noise rose through both sequences.
+
+A second test scores the first full horizontal gray band. In each
+previous vertical stripe, compare the pixels under sheet 1 letters
+against nearby paper after subtracting the reference and excluding sheet
+0 marks. Use sheet 2 as an undisplayed control. Applied retrospectively
+to the 11 accepted chart PNGs on these two boots, old letters measured
++2.42 to +3.58 points. The control gave −0.26 to −0.03. In particular,
+the 0.93-point result still retained +3.20 points of lettering. A small
+spread across three tones does not establish the absence of old text.
+
+Across all three timed boots there were 207 fast presentations and no
+full refreshes between them within a boot. The setup, resets between
+boots and restoration of the predictive reader are separate. The
+experiments have not changed reader defaults.

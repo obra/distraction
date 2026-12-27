@@ -170,6 +170,12 @@ black strokes against a cleared reference. A sharp engraving does not
 establish that grayscale shading has settled or that a large PNG
 finishes decoding in that time.
 
+Depth charts also report `prior_text` and `absent_text`. Each compares
+earlier lettering to paper within an old column in the first full gray
+band. The latter uses a sheet that was never displayed. Use the pair
+alongside the spread and boundary line to check for older ghosts. The
+test assumes at least one text pair has run before the charts.
+
 ## Timing and gray boundary experiments
 
 The isolated diagnostic accepts a third and fourth option after the lift

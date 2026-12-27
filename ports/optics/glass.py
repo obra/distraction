@@ -192,6 +192,26 @@ def stripe_line(actual, reference, prior, page):
     return float(np.mean(line-shoulders))
 
 
+def stripe_text(actual, reference, page, text, other):
+    """Look for text that predates both charts, within each old vertical stripe."""
+    # The first full gray band covers one line of sheet 1 where sheet 0
+    # mostly showed paper. Compare inside one old column at a time so
+    # different gray levels in adjacent columns cannot imitate letters.
+    band = (page > 0) & (page < .9) & (other == 0)
+    band = cv.erode(band.astype(np.uint8), np.ones((11, 11), np.uint8)).astype(bool)
+    delta = actual-reference
+    differences = []
+    for x in range(32, W-31, 32):
+        area = np.s_[144:180, x+4:x+28]
+        ink = band[area] & (text[area] > .9)
+        paper = band[area] & (text[area] == 0)
+        if ink.sum() >= 10 and paper.sum() >= 50:
+            differences.append(delta[area][ink].mean()-delta[area][paper].mean())
+    if len(differences)<5:
+        raise Unusable("Insufficient lettering within gray")
+    return float(np.mean(differences))
+
+
 def residuals(actual, reference, page, history):
     """Fit old ink on blank paper jointly. Repeated masks cannot identify age."""
     blank = cv.erode((page == 0).astype(np.uint8), np.ones((5, 5), np.uint8)).astype(bool)
