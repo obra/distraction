@@ -550,3 +550,57 @@ Across all three timed boots there were 207 fast presentations and no
 full refreshes between them within a boot. The setup, resets between
 boots and restoration of the predictive reader are separate. The
 experiments have not changed reader defaults.
+
+## History beyond the previous page
+
+The diagnostic uses four bits per pixel to estimate the effect of
+recently displayed content. It records the confirmed target once per
+presentation. It skips staging, failed confirmations and the correction
+pass. Repeated black raises the estimate twice as fast as gray. Paper
+decays it one step per turn. This quantity is a heuristic. It has no
+feedback from the panel. The previous-page masks still handle pending
+erases and interrupted gray primers.
+
+Diagnostic `23dafe601412` tried widening strokes onto immediately
+adjacent previously white paper for the first one to four frames.
+The same 18-frame preview drives the transient edge white for the
+remaining frames. No display pulse starts before the turn command.
+This uses the controller selector that is available only when a
+previous erase is complete. The camera scored the same isolated
+strokes and railway lines as before, with separate cleared references.
+
+| Profile | Accepted | Body | Drawing | Body relative to marks |
+| --- | ---: | ---: | ---: | ---: |
+| Ordinary | 4 | 294 ms | 298 ms | 341 ms |
+| Reader | 3 | 119 ms | 143 ms | 176 ms |
+| Short 8-frame ink | 2 | 106 ms | 123 ms | 156 ms |
+| One leading frame | 2 | 135 ms | 185 ms | 168 ms |
+| Two | 3 | 122 ms | 166 ms | 188 ms |
+| Three | 4 | 102 ms | 114 ms | 163 ms |
+| Four | 3 | 128 ms | 128 ms | 143 ms |
+
+All seven rejected timings failed motion or registration checks.
+The four three-frame turns were 102, 92, 101 and 172 ms. The median
+saved 65.4% compared with ordinary. The difference from the reader
+was below one camera frame. Interpolating the raw contrast traces
+at 75 ms gives 22% old and 76% new for that profile. The actual
+reading times always use measured frames, without interpolation.
+
+In the first chart pass, eight-frame ink with normal erases gave the
+following results. The correction fraction uses the high bit of the
+pixel history to assign some dots a stronger gray lift.
+
+| Extra lift per 16 | Earlier words | Absent words | Spread across former tones |
+| --- | ---: | ---: | ---: |
+| 0 | +3.49 | +0.12 | 2.03 |
+| 2 | +2.64 | +0.04 | 0.01 |
+| 4 | +1.92 | +0.06 | 3.68 |
+| 6 | +1.90 | −0.05 | 7.38 |
+| 0 | +3.12 | +0.08 | 5.04 |
+
+These are single returns in order, in percentage points. The final
+three chart captures failed the paper check, ending this boot. There
+were 73 fast presentations and no full clears after the six setup
+refreshes. Repeated dark fields can raise entire regions above the
+threshold, losing the distinction between old letters and paper.
+The larger corrections then lighten whole sections of the band.

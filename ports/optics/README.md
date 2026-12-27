@@ -176,6 +176,50 @@ band. The latter uses a sheet that was never displayed. Use the pair
 alongside the spread and boundary line to check for older ghosts. The
 test assumes at least one text pair has run before the charts.
 
+## Pixel history and the first frames
+
+The diagnostic also accepts two extra numbers on a depth step. Use
+the extended form throughout one continuous sequence. This example
+alternates reader text controls, widened strokes, and unmodified
+eight-frame ink. The charts compare different amounts of correction.
+
+```python
+profiles = [["depth"] + [
+    ["text", 18, 24, 0, 0, 0],
+    ["text", 18, 24, 0, 3, 0],
+    ["text", 10, 24, 0, 3, 0],
+    ["text", 8, 24, 0, 0, 0],
+] * 4 + [
+    ["refined", 8, 24, 4, 0, 0],
+    ["refined", 8, 24, 4, 0, 4],
+    ["rapid", 8, 24, 4, 0, 6],
+]]
+```
+
+The first extra number selects 0–4 leading black frames. Only paper
+that was already white and touches a solid stroke on the requested
+sheet can receive them. The unused part of those 18 frames erases
+the extra width in the same controller activation. A pending erase
+takes priority. With widening, 8–18 central frames apply to both
+the stroke and its gray primer. Without widening the shorter duration
+is reserved for black with paper in the forecast. Use 24 white frames
+in this experiment. Ordinary controls use all zeroes.
+
+The second number sets the fraction out of 16 of high-exposure gray
+dots that receive four white frames instead of three. Dots already
+getting four can receive six at half that density rounded up. Zero
+disables this extra correction while keeping the estimator active.
+The estimator uses four 52,992-byte planes (211,968 bytes)
+and a threshold of 8 out of 15. It counts one confirmed presentation
+per turn. Black adds two and gray one near paper. Broad dark fields
+hold the count and paper subtracts one. Staging and corrections never
+count as another presentation. This is a model of prior content.
+It does not measure pigment or integrate the actual drive voltage.
+
+The lab stores the five rotated targets separately to avoid doing
+the rotation once per trial measurement. Those target buffers are
+specific to the fixed diagnostic. The reader has its own cache.
+
 ## Timing and gray boundary experiments
 
 The isolated diagnostic accepts a third and fourth option after the lift
