@@ -27,7 +27,12 @@ void Desk::restoreDisplay() {
     int cadence=setting("refresh",10,20);
     for (int n:refreshOptions) if (cadence==n) interval=n;
 #ifdef EEGO_A4_TURN_SETTINGS
+#ifdef EEGO_A4_DIRECT_BLACK_TRIAL
+    // Trial startup leaves the reader's saved waveform available to normal builds.
+    turnSettings.waveform=a4::Waveform::DirectBlack;
+#else
     turnSettings.waveform=a4::Waveform(setting("waveform",int(turnSettings.waveform),int(a4::Waveform::DirectBlack)));
+#endif
     turnSettings.manual=setting("manualGray",0,1);
     if (!setPageTurns(turnSettings)) {
         turnSettings.waveform=a4::Waveform::Standard;
