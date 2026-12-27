@@ -605,6 +605,7 @@ class Protocol(unittest.TestCase):
                         gray+'lab 2 border 1', gray+'lab 2 edges 3 2\nlab 3 border 3',
                         gray+'lab 2 trim 1', gray+'lab 2 edges 3 2\nlab 3 trim 9',
                         ready+'lab 4 reader 4 0 0 8 8', ready+'lab 4 reader 4 9 0 8 8',
+                        ready+'lab 4 reader 4 6 2 8 5 9',
                         ready+'lab 4 reader 6 3 1 8 8', ready+'lab 4 reader 5 4 1 17 0',
                         ready+'lab 4 reader 7', ready+'lab 4 stage 0\nlab 5 reader 4',
                         ready+'lab 4 probe 0 3', ready+'lab 4 wake',

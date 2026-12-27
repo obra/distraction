@@ -200,10 +200,10 @@ struct Reading {
         trim=0;
         if (fixedEdges()) {
             delayMs=0;
-            border=0;
+            extraLift=4;
             // Cover broad gray with the two calibrated lifts. A thin
             // antialiasing edge has its own waveform in the first pass.
-            balance={9,3,0,0};
+            balance={8,5,0,0};
             edgeInk=mode==Waveform::Steady ? 6 : mode==Waveform::SoftStart ? 4 : 3;
             edgeLift=mode==Waveform::Steady ? 2 : mode==Waveform::SoftStart ? 1 : 0;
             return;
@@ -407,9 +407,11 @@ struct Reading {
             }
             uint32_t brief=field & ((wasWhite & ~dots(balance.paper,at)) |
                                    (middle & ~dots(balance.middle,at)));
-            // A broad field must not inherit the shape of older letters.
-            // Use accumulated exposure only on an incoming thin edge over
-            // black. Keep the full lift on the most heavily inked dots.
+            // Recent antialiased edges can persist through intervening
+            // paper. Add at most one white frame on a fraction of them.
+            // Never shorten the field lift based on accumulated ink.
+            if (field && extraLift) brief&=~(pigment->edges(at/4) & ~dots(16-extraLift,at));
+            // Keep the full lift on the most heavily inked strokes.
             uint32_t overInk=edge & ~field & ~settled;
             if (overInk) brief|=overInk & ~pigment->level[3][at/4] & dots(2,at);
             return {black | field | erase,stroke | erase,white,settled,erase | owed | brief};

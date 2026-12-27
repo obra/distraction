@@ -372,8 +372,13 @@ struct Trial {
             if (!line.empty()) {
                 unsigned middle;
                 if (!state.fixedEdges() || !number(b) || !number(n) || !number(gap) ||
-                    !number(middle) || !line.empty() || !b || b>8 || n>3 || n>=b ||
+                    !number(middle) || !b || b>8 || n>3 || n>=b ||
                     gap>16 || middle>16 || (state.mode==a4::Waveform::DirectGray && n)) return false;
+                if (!line.empty()) {
+                    unsigned lift;
+                    if (!number(lift) || !line.empty() || lift>8) return false;
+                    state.extraLift=lift;
+                }
                 state.edgeInk=b;
                 state.edgeLift=n;
                 state.balance={gap,middle,0,0};

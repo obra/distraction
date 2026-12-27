@@ -263,7 +263,7 @@ class Session:
         for pair, (kind, ink, paper, forecast, *pigment) in enumerate(steps, 1):
             if prepared is not None and kind not in ('text', 'staged'):
                 raise ValueError("A source needs a timed return")
-            if len(pigment) not in ((0, 4) if ink=='reader' else (0, 2, 3)):
+            if len(pigment) not in ((0, 4, 5) if ink=='reader' else (0, 2, 3)):
                 raise ValueError("Expected leading pulse, history correction and optional onset")
             drive = ' '.join(map(str, (ink, paper, *pigment)))
             self.profile_id = (1, 18 if ink else 0, 0 if ink=='reader' and paper>=4 else 80)

@@ -694,6 +694,12 @@ static void checkTextPulses() {
         assert(!(lifts & 0x800000));
         memory->level[3][0]=0xffffffff;
         assert(r.plan(target,history,0).erasing==lifts);
+        constexpr unsigned row=3*96;
+        page.edge[row]=page.edge[row+96]=0xc0;
+        assert(r.plan(target,history,row).erasing & 0x80);
+        memory->edgeAge[0][row/4]=0x80;
+        assert(!(r.plan(target,history,row).erasing & 0x80));
+        assert(r.plan(target,history,row).high & 0x80);
     }
 }
 
