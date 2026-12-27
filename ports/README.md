@@ -194,8 +194,9 @@ uses four black and one white. Direct gray uses three black frames from
 paper, holds repeated gray and lifts old black toward gray on the
 finishing pass. These settings ask for the finishing pass as soon as
 input permits it. A new turn can preempt it. Continuous gray areas
-use separate lifts based on the previous shade so the shapes of older
-letters do not control the new fill.
+use separate lifts based on the previous shade, with an extra white
+frame on a fraction of recent gray edges. A dark stroke repeated over
+many pages does not by itself change a flat gray fill.
 
 Short ink remains the predictive control. All six alternatives to
 Standard are experimental and may leave faint lettering behind.

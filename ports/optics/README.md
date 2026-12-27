@@ -160,6 +160,9 @@ paper and over previous gray. For example, `["text","reader",4,0,6,2,12,8]`
 tests a six-frame stroke edge with a two-frame lift. The firmware accepts
 one to eight black frames and at most three white frames, fewer than the
 black frames. Direct gray takes zero white frames in that record.
+An optional fifth integer chooses how many of 16 positions over
+recent gray edges receive the longer lift in a solid gray field. It
+ranges from zero to eight and cannot extend the regular four-frame lift.
 
 For these illustrated runs, `final_core` is the last six frames' median
 contrast of isolated solid text, normalized by corner marks and the

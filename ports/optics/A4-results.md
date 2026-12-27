@@ -950,3 +950,33 @@ the spread across previous shades fell to 4.6–5.6 points. Prior text
 was still visible in the gray, with 2.5–2.9 points of top-band residual.
 The drive was using high accumulated exposure to select less white on
 part of the field, preserving the shape of older letters in the mask.
+
+### Three-frame Direct gray and uniform fields
+
+Build `872edb6eca83` lengthened the thin black edge pulse on Direct gray
+to three frames. It stopped using accumulated black exposure to shorten
+the white drive in a flat gray region. The fixed marks had a higher
+contrast during the measurement sequence than during initial reference
+capture. Median raw and marker-normalized reading times differed widely.
+The table gives both to show why small speed rankings are unreliable.
+
+| Setting | Body | Marker-normalized body | Stable body | Weight change | Core vs clean |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Ordinary Gray3 | 345 ms | 528 ms | 704 ms | 31.5 | 87% |
+| Short ink | 186 ms | 338 ms | 820 ms | 21.9 | 87% |
+| Steady | 188 ms | 522 ms | 397 ms | 6.9 | 89% |
+| Soft start | 210 ms | 457 ms | 383 ms | 3.7 | 88% |
+| Direct gray | 201 ms | 487 ms | 440 ms | 2.0 | 89% |
+
+All four pairs per setting passed. The quarter-time target was 86 ms.
+Interpolating the Direct gray traces there gave median residual old
+contrast of 20% and new contrast of 58%. The required limits are 10%
+and 85%. The 30 fps camera does not resolve small speed differences
+between these candidates.
+
+The firmware logged 57 fast presentations, 49 corrections and zero full
+clears within the sequence. Five chart pairs passed before three failed
+the lighting check. The first Direct gray chart showed old lettering
+on gray and thin vertical lines. The second had only 1.2 points of shade
+spread but still 2.6 points of prior text in the upper gray band. The
+absence of an exposure-based field adjustment did not eliminate ghosts.
