@@ -604,3 +604,79 @@ were 73 fast presentations and no full clears after the six setup
 refreshes. Repeated dark fields can raise entire regions above the
 threshold, losing the distinction between old letters and paper.
 The larger corrections then lighten whole sections of the band.
+
+### Local contrast and shorter stroke centers
+
+Diagnostic `60c458610d02` updates dark counts only near paper, preserving
+older text patterns when an illustration covers a page. It also lets
+the center of the stroke and gray primer receive a shorter drive
+when the widening pulse is active. That pulse occupies the selector
+normally used to trim repeated gray.
+
+| Center and widening frames | Accepted | Body | Drawing |
+| --- | ---: | ---: | ---: |
+| Ordinary | 4 | 313 ms | 330 ms |
+| Reader | 4 | 156 ms | 159 ms |
+| 8 without widening | 4 | 150 ms | 187 ms |
+| 8 and 3 | 4 | 144 ms | 210 ms |
+| 10 and 3 | 4 | 160 ms | 160 ms |
+| 12 and 3 | 4 | 160 ms | 160 ms |
+| 18 and 3 | 3 | 137 ms | 137 ms |
+
+One 18 and 3 trial failed the registration check. The final drawing
+measurements at 8, 10 and 12 central frames did not cross within the
+recording. Each ranks after completed samples in its median. The
+8 and 3 body timings include a 483 ms turn. Shortening the center
+diminished the contrast on real pages. The 18 and 3 setting saved
+56.3% relative to ordinary, compared with 65.4% on the first boot.
+
+After the same six setup refreshes, 69 fast presentations and 60
+corrections completed without a full refresh. The top-band old-letter
+signals were 5.83, 1.88 and 1.98 points at 0, 4 and 6 extra lifts
+per 16. The 4 setting gave 0.25 points of spread but every gray
+region was 4.4–4.7 points darker than the reference. The three
+remaining charts failed the paper check. The trial ended before
+obtaining a second accepted control.
+
+### Combined leading stroke and history correction
+
+Diagnostic `ec899b7044c9` used a three-frame widening pulse with
+18-frame centers and four extra lifts per 16 high-exposure gray dots.
+The same correction pass can give three white frames to old paper at
+exposure level 12, once as the score decays from 15 to zero. The host
+controller test followed that impulse and the intervening holds for 17
+turns. The 58% frontlight and 30 fps camera were unchanged.
+
+Each of the four conditions had five accepted samples. The two optical
+times measure the body and drawing independently. The final column is
+the old-letter signal on white after the page has settled.
+
+| Profile | Body | Drawing | Body relative to marks | Erased text, points |
+| --- | ---: | ---: | ---: | ---: |
+| Ordinary | 283 ms | 283 ms | 302 ms | +0.65 |
+| Reader | 121 ms | 121 ms | 133 ms | +0.51 |
+| Combined, advance wake | 106 ms | 100 ms | 140 ms | +0.12 |
+| Combined, no advance wake | 147 ms | 138 ms | 202 ms | +0.11 |
+
+The reduction from 282.7 to 105.5 ms was 62.7%. The 75% target was
+70.7 ms. Combined turns with advance wake took 100, 106, 107, 114 and
+100 ms. Interpolation at 75 ms gave 14% old and 84% new contrast. The
+fixed corner marks reversed the small lead over the reader. The
+measurements cannot resolve that advantage reliably. Median controller
+preparation rose from 146 to 203 ms and the command reply from 402 to
+428 ms. A 51 ms wake and 100 ms simulated contact preceded the timed
+command. The gray lift followed later. This is a tradeoff for predicted
+turns, with extra processing on the current prototype.
+
+| Vertical source | Lift per 16 | Prior letters | Absent control | Gray spread |
+| --- | ---: | ---: | ---: | ---: |
+| Refined | 4 | +1.24 | +0.14 | 2.48 |
+| Refined | 0 | +2.95 | +0.33 | 1.02 |
+| Refined | 6 | +0.70 | −0.02 | 3.32 |
+| Interrupted | 4 | +1.06 | +0.10 | 1.59 |
+| Interrupted | 0 | +1.94 | +0.18 | 2.57 |
+
+The last chart failed the paper check. A stronger lift can leave
+lettering lighter than its surroundings in the lower bands. The
+first band alone cannot certify the whole page. After setup there
+were 53 fast presentations, 41 corrections and no full clears.

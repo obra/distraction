@@ -216,6 +216,13 @@ hold the count and paper subtracts one. Staging and corrections never
 count as another presentation. This is a model of prior content.
 It does not measure pigment or integrate the actual drive voltage.
 
+With the correction enabled, the diagnostic also gives three white
+frames to paper at level 12 during the existing gray pass, provided no
+erase is pending on that pixel. For a saturated stroke followed by white
+that happens on the third paper turn. These are additional frames after
+the ordinary erase. There is no new controller activation. The earlier
+21-frame split-erase experiment is disabled for these trials.
+
 The lab stores the five rotated targets separately to avoid doing
 the rotation once per trial measurement. Those target buffers are
 specific to the fixed diagnostic. The reader has its own cache.
