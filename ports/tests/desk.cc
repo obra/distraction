@@ -404,8 +404,10 @@ static void checkLongPaper() {
             assert(part.part==issue.offset+1 && part.parts==newspaper.sections.size());
             for (auto& line:part.lines) restored+=line+" ";
         }
-        assert(newspaper.links.size()==1);
-        auto& [hit,request]=newspaper.links.front();
+        assert(newspaper.links.size()==2);
+        assert(newspaper.links.front().second.action==News::Index);
+        assert(newspaper.links.front().first.contains({Key::Tap,408,32}));
+        auto& [hit,request]=newspaper.links.back();
         assert(request.action==News::Topic && request.row==1);
         assert(hit.contains({Key::Tap,450,hit.y+hit.h-16}));
         if (newspaper.forward.action==News::None) break;
@@ -413,6 +415,13 @@ static void checkLongPaper() {
         issue.offset=newspaper.forward.row;
     }
     assert(issue.offset>1 && restored==brief.text);
+    issue.contents=News::Index;
+    issue.briefPage=issue.offset;
+    issue.offset=0;
+    draw();
+    assert(newspaper.links.size()==1);
+    assert(newspaper.links.front().second.action==News::JumpBrief && !newspaper.links.front().second.row);
+    assert(newspaper.back.action==News::Topics);
 
     auto section=std::make_shared<Paper>();
     auto& report=section->sections.emplace_back();

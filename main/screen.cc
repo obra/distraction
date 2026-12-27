@@ -959,12 +959,16 @@ void editionPage(Panel& p, const Issue& issue, bool online, SectionIndex& index,
                 p.controls.push_back({0,0,nav::parentWidth,nav::bar,Action::News,{}});
                 p.controls.back().news = {header.action};
             }
-            if (list) {
+            bool directory=issue.contents==News::Topics;
+            if (directory) {
+                ui::key(p,438,0,150,nav::bar,"Index");
+                target(News::Index,438,0,150,0);
+            } else if (list) {
                 index.stories.locate(issue);
                 ui::key(p,438,0,150,nav::bar,"Full view");
                 target(News::Full,438,0,150,index.stories.resume(issue));
             }
-            p.type(Label(),180,48,notice.empty() ? header.title : notice,list ? 254 : readable ? 316 : 404,true);
+            p.type(Label(),180,48,notice.empty() ? header.title : notice,(list || directory) ? 254 : readable ? 316 : 404,true);
             nav::menu(p);
             p.controls.push_back({588,0,96,80,Action::EditionMenu,{}});
             p.fill(20,78,644,2);
@@ -1068,10 +1072,14 @@ void editionPage(Panel& p, const Issue& issue, bool online, SectionIndex& index,
                 issue.paper ? "No edition published yet" : "Getting the latest edition...",612,true);
             return;
         }
-        if (issue.contents == News::Topics) {
+        if (issue.contents == News::Topics || issue.contents==News::Index) {
             if (index.paper.lock()!=issue.paper) {
                 index.pages=edition_ui::paginate(*issue.paper);
                 index.paper=issue.paper;
+            }
+            if (issue.contents==News::Index) {
+                listFooter(edition_ui::sectionIndex(EditionPanel{p},issue,index.pages));
+                return;
             }
             size_t count = index.pages.size();
             if (!count) p.type(Book(),36,550,"No sections yet",612,true);

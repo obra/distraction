@@ -12,7 +12,7 @@ class Archive;
 class EditionSync;
 enum class News { None, Pair, Cancel, Inbox, Feeds, Saved, Unread, All, Open, Back, Previous, Next, Refresh, Save, ReadNext, NextFeed,
                   Storage, Budget, Sync, Paper, Topics, Stories, Section, Sources, Citation,
-                  Topic, TopicBack, TopicNext, TopicPrevious, Single, Lead, Full };
+                  Topic, TopicBack, TopicNext, TopicPrevious, Single, Lead, Full, Index, JumpBrief };
 struct NewsRequest {
     // A measured list turn names the first row to show. Only a turn
     // beyond the loaded rows needs the service cursor.

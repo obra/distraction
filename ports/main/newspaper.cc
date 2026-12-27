@@ -98,6 +98,13 @@ void Newspaper::briefs(Canvas screen,const Issue& issue) {
         paper=issue.paper;
         sections=edition_ui::paginate(*issue.paper);
     }
+    if (issue.contents==News::Index) {
+        auto pager=edition_ui::sectionIndex(EditionPanel{screen,*this},issue,sections);
+        previous=pager.previous;
+        forward=pager.next;
+        if (!loading) screen.text(Sans(labelSize),160,footer+50,pager.range,232,true);
+        return;
+    }
     previous=issue.offset ? NewsRequest{News::Previous,issue.offset-1} : NewsRequest{News::Lead};
     if (issue.offset+1<sections.size()) forward={News::Next,issue.offset+1};
     if (issue.offset>=sections.size()) {
@@ -370,7 +377,7 @@ void Newspaper::draw(Canvas screen,const Issue& issue,const books::Format& type,
     }
     if (loading) {
         if (listing) {
-            if (issue.contents==News::Topics) briefs(screen,issue);
+            if (issue.contents==News::Topics || issue.contents==News::Index) briefs(screen,issue);
             else stories(screen,issue,online);
         }
         links.clear();
@@ -381,7 +388,11 @@ void Newspaper::draw(Canvas screen,const Issue& issue,const books::Format& type,
         nav::parent(screen,header.parent);
         int right=listing ? 476 : 398;
         if (!listing) ui::key(screen,398,0,78,top,"Aa");
-        else if (issue.contents==News::Topic && issue.topic && !issue.topic->sections.empty()) {
+        else if (issue.contents==News::Topics) {
+            right=336;
+            ui::key(screen,right,0,140,top,"Index");
+            links.push_back({{right,0,140,top,{}},{News::Index}});
+        } else if (issue.contents==News::Topic && issue.topic && !issue.topic->sections.empty()) {
             right=336;
             Hit hit{right,0,140,top,"Full view"};
             ui::key(screen,hit.x,hit.y,hit.w,hit.h,hit.label);
@@ -394,7 +405,7 @@ void Newspaper::draw(Canvas screen,const Issue& issue,const books::Format& type,
     if (bars.header) screen.fill(left,top-4,width,2);
     if (!bars.footer) return;
     if (listing) {
-        if (issue.contents==News::Topics) briefs(screen,issue);
+        if (issue.contents==News::Topics || issue.contents==News::Index) briefs(screen,issue);
         else stories(screen,issue,online);
     }
     screen.fill(left,footer,width,1);

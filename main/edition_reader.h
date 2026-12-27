@@ -71,7 +71,7 @@ inline std::string outlets(const Section& story,const plus_font::Font& face) {
 }
 
 inline std::string briefLink(const Section& story) {
-    auto label=std::to_string(story.unread)+(story.unread==1 ? " story" : " stories");
+    auto label=std::to_string(story.unread)+(story.unread==1 ? " unread story" : " unread stories");
     if (story.dimmed) label+="  ·  Muted";
     return label;
 }
@@ -167,6 +167,7 @@ inline Heading headingFor(const Issue& issue) {
         if (issue.scope=="feed") return {"Feeds",issue.name,News::Feeds};
         return {"Home",issue.directory ? "Feeds" : issue.scope=="all" ? "Inbox" : issue.name,News::None};
     }
+    if (issue.contents==News::Index) return {"Sections","Section index",News::Topics};
     if (issue.contents==News::Sources) return {"Story","Sources",News::Back};
     if (issue.contents!=News::None) {
         if (!issue.topic) return {"Paper",issue.contents==News::Topics ? "Sections" : "Stories",News::Paper};
@@ -187,6 +188,40 @@ struct Pager {
     bool needsConnection=false;
 };
 
+// Map each section to the page containing its first line. Continuations
+// share that target, so the full text remains in the normal reading flow.
+inline Pager sectionIndex(auto view,const Issue& issue,const BriefPages& pages) {
+    constexpr size_t perPage=nav::compact ? 8 : 11;
+    constexpr int height=(footer-top)/perPage;
+    Pager pager;
+    size_t first=issue.offset, total=0;
+    for (size_t p=0;p<pages.size();++p) {
+        for (const auto& part:pages[p]) {
+            if (part.part!=1) continue;
+            size_t row=total++;
+            if (row<first || row>=first+perPage) continue;
+            int y=top+int(row-first)*height, center=y+height/2;
+            if (row!=first) view.rule(y);
+            auto& section=issue.paper->sections[part.row];
+            bool current=p<=issue.briefPage && issue.briefPage<p+part.parts;
+            if (current) view.selection(y,height);
+            auto lines=nav::wrap(section.title,Serif(heading,true),column-40,2);
+            int baseline=center+heading/3-(lines.size()==2 ? line/2 : 0);
+            for (auto& label:lines) {
+                view.text(Serif(heading,true),margin,baseline,label,column-40);
+                baseline+=line;
+            }
+            view.chevron(center);
+            view.row(y,height,{News::JumpBrief,p});
+        }
+    }
+    if (first) pager.previous={News::Previous,first-std::min(first,perPage)};
+    if (first+perPage<total) pager.next={News::Next,first+perPage};
+    if (total) pager.range=std::to_string(first+1)+"–"+std::to_string(std::min(total,first+perPage))+
+                           " of "+std::to_string(total);
+    return pager;
+}
+
 struct InboxRow {
     static constexpr int padding=small/2;
     static constexpr int titleLine=heading+(nav::compact ? 3 : 4);
@@ -197,8 +232,8 @@ struct InboxRow {
     }
     int height() const { return 2*padding+line+titleLine*int(title.size()); }
 
-    void draw(auto& panel,const Story& article,int y,bool all) const {
-        auto detail=article.saved ? "Saved" : article.date;
+    void draw(auto& panel,const Story& article,int y,bool all,bool savedList) const {
+        auto detail=article.saved && !savedList ? "Saved" : article.date;
         int span=std::min(column/3,measure(Sans(small),detail));
         int baseline=y+padding+line/2+small/3;
         int x=margin;
@@ -271,7 +306,7 @@ inline Pager inbox(auto& panel,const Issue& issue,bool loading,auto hit) {
         for (const auto& row:page.rows) {
             int height=row.height()+2*extra;
             if (y!=top) panel.fill(margin,y,column,1);
-            row.draw(panel,issue.rows()[end],y+extra,issue.all);
+            row.draw(panel,issue.rows()[end],y+extra,issue.all,issue.scope=="saved");
             if (!loading) hit(0,y,width,height,News::Open,end);
             y+=height;
             ++end;
@@ -463,7 +498,7 @@ inline void menu(auto view,const Issue& issue,bool online,bool readOnly) {
     };
     item(News::Paper,art::paper,"Paper",issue.paper ? issue.paper->date : "");
     item(News::Topics,art::contents,"Sections",count("topic"));
-    item(News::Stories,art::layers,"Stories",count("story"));
+    item(News::Stories,art::layers,"Featured stories",count("story"));
     item(News::Inbox,art::inbox,"Inbox");
     item(News::Feeds,art::feed,"Feeds");
     item(News::Saved,art::bookmark,"Saved");
@@ -495,8 +530,13 @@ inline Pager list(auto view,const Issue& issue,bool online,StoryPages& stories) 
             int y=top+(footer-top)*row/int(sourceRows);
             int bottom=top+(footer-top)*(row+1)/int(sourceRows);
             if (y!=top) view.rule(y);
-            view.text(Sans(small,true),margin,y+line,credits[i].outlet,column);
-            view.text(Serif(heading,true),margin,y+2*line+heading/3,credits[i].title,column);
+            auto outlet=std::to_string(i+1)+"   "+credits[i].outlet;
+            view.text(Sans(small,true),margin,y+small+5,outlet,column);
+            int baseline=y+small+heading+11;
+            for (auto& title:wrap(credits[i].title,Serif(heading,true),2)) {
+                view.text(Serif(heading,true),margin,baseline,title,column);
+                baseline+=heading+4;
+            }
             view.row(y,bottom-y,{News::Citation,i});
         }
     } else {
@@ -521,6 +561,7 @@ inline Pager list(auto view,const Issue& issue,bool online,StoryPages& stories) 
     if (first) pager.previous={News::Previous,previous};
     else if (!sources && scoped && !issue.pages.empty() && (online || issue.pages.size()==1))
         pager.previous={News::TopicPrevious};
+    if (more) pager.range=std::to_string(first+1)+"–"+std::to_string(end)+" · "+std::to_string(total)+" loaded";
     if (end<total) pager.next={News::Next,end};
     else if (more && online) pager.next={News::TopicNext};
     else if (more) pager.needsConnection=true;

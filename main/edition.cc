@@ -268,6 +268,7 @@ static bool paperTurn(const Issue& issue, News action) {
     }
     return (action == News::TopicBack && issue.topic) || action == News::Lead ||
            action == News::Paper || action == News::Topics || action == News::Stories ||
+           action == News::Index || action == News::JumpBrief ||
            action == News::Section || (issue.front && (action == News::Previous || action == News::Next)) ||
            (issue.scope == "sources" && !issue.article && action == News::Back);
 }
@@ -277,6 +278,17 @@ static bool paperTurn(const Issue& issue, News action) {
 static void turnPaper(Issue& issue, NewsRequest request) {
     auto action = request.action;
     bool reverse=action==News::Section && issue.reversingTo(request.row);
+    if (action==News::Index && issue.contents==News::Topics) {
+        issue.briefPage=issue.offset;
+        issue.contents=News::Index;
+        issue.offset=0;
+        return;
+    }
+    if (action==News::JumpBrief && issue.contents==News::Index) {
+        issue.contents=News::Topics;
+        issue.offset=request.row;
+        return;
+    }
     if (action==News::Sources || (action==News::Back && issue.contents==News::Sources)) {
         issue.contents = action==News::Sources ? News::Sources : News::None;
         issue.offset = 0;

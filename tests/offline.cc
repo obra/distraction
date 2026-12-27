@@ -432,6 +432,15 @@ int main(int argc, char** argv) {
                 rows.push_back(b.news.row);
         return rows;
     };
+    tap(Action::News,News::Index);
+    preview("section-index");
+    assert(app.view()->contents==News::Index && rowsFor(News::JumpBrief).size()>1);
+    tap(Action::News,News::JumpBrief,1);
+    assert(app.view()->contents==News::Topics && app.view()->offset==1);
+    tap(Action::News,News::Index);
+    tap(Action::News,News::Topics);
+    assert(app.view()->offset==1);
+    tap(Action::News,News::Previous);
     // World and Sport have cited sources but no ranked stream.
     assert(rowsFor(News::Section).empty());
     assert(rowsFor(News::Topic)==std::vector<size_t>({2,3,4}));
