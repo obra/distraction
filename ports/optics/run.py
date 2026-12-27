@@ -114,7 +114,8 @@ class Link:
         reply = self.request(self.seq, message)
         self.connected = True
         self.seq += 1
-        if page is not None and int(reply['page']) != page:
+        self.page = int(reply['page'])
+        if page is not None and self.page != page:
             raise RuntimeError("Wrong page returned")
         if message=='idle' and reply['pending']!='0':
             raise RuntimeError("Unfinished refinement")
@@ -239,6 +240,55 @@ class Session:
         print("Clean repeat, 95th percentile paper difference %.3f" % noise['noise'])
         if noise['noise']>.055 or abs(noise['black_to_white'])>.01:
             raise Unusable("Unstable control. Check lighting and focus")
+        return repeat
+
+    def depth_cycle(self, clean, steps):
+        # Take every clear before the sequence. Never reset pigment history
+        # between settings, including when the forecast is deliberately wrong.
+        self.profile(1, 18, 80, 3, 2, 2, 1)
+        page, old = self.pages[:2]
+        masks = contrast_masks(old, page)
+        reference = contrasts(self.frame, self.quality['transform'], masks)
+        prior = self.reference(1)
+        previous = contrasts(self.frame, self.quality['transform'], masks)
+        if any(step[0] in ('refined', 'rapid') for step in steps):
+            self.pose = self.quality['transform']
+            chart = self.reference(4)
+            self.pose = None
+        self.link.send('depth 1 18 24')
+        self.link.send('turn 0', 0)
+        self.link.send('idle', 0)
+        rejected = 0
+        for pair, (kind, ink, paper, forecast) in enumerate(steps, 1):
+            self.profile_id = (1, 18 if ink else 0, 80)
+            self.edges = (ink, paper, forecast) if ink else ()
+            self.link.send(f'depth {forecast} {ink} {paper}')
+            try:
+                if kind in ('refined', 'rapid'):
+                    self.pose = self.quality['transform']
+                    self.measure(pattern=True, round_trip=kind=='refined', clean=chart,
+                                 after=f'depth 3 {ink} {paper}')
+                elif kind in ('text', 'staged') and self.link.page==0:
+                    source = self.link.send('turn 1', 1)
+                    if bool(int(source['pending'])) != bool(ink):
+                        raise RuntimeError("Unexpected drive during conditioning")
+                    self.link.send('idle', 1)
+                    self.link.send(f'depth 1 {ink} {paper}', 1)
+                    original = self.capture('conditioned', old)
+                    self.log(type='source', pair=pair, edges=self.edges, **score(original, prior, page, old))
+                    condition = 'cycle-staged' if kind=='staged' else 'cycle-wake' if ink else 'cycle'
+                    self.turn(condition, original, masks, previous, [], pair, clean, reference)
+                else:
+                    raise ValueError("Expected text pairs followed by chart pairs")
+                rejected = 0
+            except Unusable as exc:
+                self.log(type='rejected', pair=pair, condition=kind, edges=self.edges, reason=str(exc))
+                rejected += 1
+                if rejected >= 3:
+                    raise
+                if self.link.page==1:
+                    self.link.send('turn 0', 0)
+                    self.link.send('idle', 0)
 
     def cycle(self, condition):
         # A full reference resets the pigment history under test. Use the
@@ -369,7 +419,7 @@ class Session:
         for refined in (True, False, False, True):
             self.measure(pattern=True, round_trip=refined, clean=clean)
 
-    def measure(self, pattern=False, settled=False, round_trip=False, clean=None):
+    def measure(self, pattern=False, settled=False, round_trip=False, clean=None, after=None):
         if round_trip and (not pattern or settled):
             raise ValueError("A round trip needs an uncleared intermediate chart")
         gray, first, delay = self.profile_id
@@ -389,6 +439,8 @@ class Session:
                 self.link.send('idle', 3)
         else:
             self.link.send('burst 2 1 8 40', 1)
+        if after is not None:
+            self.link.send(after, 3)
         staged = round_trip and clean is not None
         if staged:
             self.link.send('stage 4', 3)
@@ -475,7 +527,10 @@ def on_boot(port, version, directory, name, crop, profiles, observer=None, level
             return
         with camera(BUILD/'a4-camera', name, crop) as frames:
             session.frames = frames
-            session.align(levels)
+            clean = session.align(levels)
+            if len(profiles)==1 and profiles[0][0]=='depth':
+                session.depth_cycle(clean, profiles[0][1:])
+                return
             rejected = 0
             for first, condition, *edges in profiles:
                 session.profile(1, first, 80, *edges)

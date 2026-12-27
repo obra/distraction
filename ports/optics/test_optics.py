@@ -331,6 +331,39 @@ class Protocol(unittest.TestCase):
                 self.assertAlmostEqual(r['source_contrast'], 1, places=2)
                 self.assertAlmostEqual(r['read_ms'], 90, delta=1)
 
+    def test_depth_changes_without_a_clear(self):
+        with tempfile.TemporaryDirectory() as out, transport(None) as streams:
+            options = argparse.Namespace(port=None, camera=None, version='simulator')
+            session = Session(streams, options, Path(out))
+            session.profile(1, 0, 80)
+            clean = session.reference(0)
+            new, old, _, _, chart = [photograph(p, 8) for p in session.pages]
+            def snapshots():
+                yield [(0, old)]*5
+                yield [(0, chart)]*5
+                for staged in (False, True):
+                    yield [(0, old)]*5
+                    if staged:
+                        yield [(0, old)]*5
+                    start = session.link.sent
+                    yield [(start+t, old if t<90 else new) for t in range(-90, 1050, 30)]
+                    yield [(0, new)]*5
+                yield [(0, chart)]*5
+                yield [(0, chart)]*5
+            session.frames = snapshots().__next__
+            session.depth_cycle(clean, [('text', 0, 0, 0), ('text', 8, 12, 2),
+                                        ('refined', 8, 12, 4), ('rapid', 8, 12, 4)])
+            session.link.send('finish')
+            records = [json.loads(s) for s in (Path(out)/'events.jsonl').read_text().splitlines()]
+            acks = [e for e in records if e['type']=='ack']
+            first = next(i for i,e in enumerate(acks) if e['command']=='turn 0')
+            self.assertFalse(any(e['command'].startswith('reference') for e in acks[first:]))
+            turns = [e for e in acks[first:] if e['command'].startswith('turn ')]
+            self.assertEqual([int(t['page']) for t in turns], [0, 1, 0, 1, 0, 3, 4, 3, 4])
+            self.assertEqual([int(t['hit']) for t in turns], [0, 0, 0, 0, 1, 0, 1, 0, 0])
+            self.assertEqual([e['edges'] for e in records if e['type']=='optical'], [[], [8, 12, 2]])
+            self.assertEqual([e['source'] for e in records if e['type']=='measurement'], ['refined', 'rapid'])
+
     def test_visible_precharge_is_excluded(self):
         with tempfile.TemporaryDirectory() as out, transport(None) as streams:
             options = argparse.Namespace(port=None, camera=None, version='simulator')
