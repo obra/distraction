@@ -976,7 +976,7 @@ void editionPage(Panel& p, const Issue& issue, bool online, SectionIndex& index,
             p.type(Label(),180,48,notice.empty() ? header.title : notice,(list || directory) ? 254 : readable ? 316 : 404,true);
             nav::menu(p);
             p.controls.push_back({588,0,96,80,Action::EditionMenu,{}});
-            ui::rule(p,20,78,644);
+            ui::rule(p,20,nav::bar-4,644);
         }
         if (readable && !bars.footer) return;
         if (!readable) pages = 0;

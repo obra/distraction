@@ -33,7 +33,7 @@ inline void sessionPreview(auto& surface, const Session& session) {
     constexpr int margin = nav::inset*2, width = nav::width-2*margin;
     constexpr int label = books::sizes[3], title = books::sizes[0];
     int y = nav::bar+2*title;
-    auto& face = Serif(title,true);
+    auto& face = ui::title(surface.theme,title);
     for (const auto& line : nav::headline(session.title,face,width)) {
         surface.text(face,margin,y,line,width);
         y += title+6;
@@ -71,8 +71,7 @@ struct SessionList {
         }
     };
 
-    Row row(size_t i, int span) const {
-        auto& face = Serif(title,true);
+    Row row(size_t i, int span, const plus_font::Font& face) const {
         if (state.section == Operation::Projects) {
             const auto& item = state.projects[i];
             std::string summary;
@@ -188,7 +187,8 @@ struct SessionList {
         for (size_t i=0; i<count; ++i) if (ref(i)==state.listAnchor) anchor=i;
         int space = footer-first-(notice.empty() ? 0 : label*3/2);
         int column = span-(catalog ? 30 : 0);
-        nav::ListPage<Row> page(count,anchor,space,[&](size_t i){ return row(i,column); });
+        auto& headline=ui::title(surface.theme,title);
+        nav::ListPage<Row> page(count,anchor,space,[&](size_t i){ return row(i,column,headline); });
         int extra = page.padding(count,label/3);
         int y = first;
         size_t index = page.start;
@@ -209,7 +209,7 @@ struct SessionList {
                 baseline += line;
             }
             for (const auto& name : item.name) {
-                text(Serif(title,true), margin, baseline+titleLine/2, name, column);
+                text(headline, margin, baseline+titleLine/2, name, column);
                 baseline += titleLine;
             }
             if (!item.preview.empty()) text(Sans(label,catalog && item.highlight), margin, baseline+line/2, item.preview, column);

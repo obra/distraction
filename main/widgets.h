@@ -68,7 +68,8 @@ inline void rule(auto& panel,int x,int y,int w) {
         panel.fill(x,y-3,w,1);
         panel.fill(x,y+1,w,2);
         panel.fill(x+w/2-16,y-3,32,6,false);
-        lozenge(panel,x+w/2,y,6);
+        // The passage can begin four pixels below the rule.
+        lozenge(panel,x+w/2,y-1,4);
         lozenge(panel,x+w/2-11,y,2);
         lozenge(panel,x+w/2+11,y,2);
     }

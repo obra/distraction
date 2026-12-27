@@ -188,7 +188,8 @@ static void setupOnThePanel() {
     projects.projects={{"a","Atlas",{{"laptop","/work/Atlas"}},2},
                        {"b","Atlas",{{"laptop","/personal/Atlas"}},1}};
     SessionList catalog{projects,true,true,0,{}};
-    auto work=catalog.row(0,620), personal=catalog.row(1,620);
+    auto& projectFace=ui::title(Theme::Apple,SessionList::title);
+    auto work=catalog.row(0,620,projectFace), personal=catalog.row(1,620,projectFace);
     assert(work.name!=personal.name && !work.preview.empty() && !personal.preview.empty());
     Paper sections;
     for (int count : {12,50}) {
@@ -362,7 +363,12 @@ static void setupOnThePanel() {
     assert(pixels[100*Screen::stride+2]==0xf8 && image->ink==ink);
     screen.display.night = 0;
     shelf->mode = books::Mode::Reading;
-    draw();
+    for (uint8_t id:{1,2,0}) {
+        screen.appearance.id=id;
+        draw();
+        auto first=books::Layout::contentTop(false)*Screen::stride;
+        assert(std::equal(ink.begin()+first,ink.begin()+100*Screen::stride,pixels.begin()+first));
+    }
     // The chapter counter can reset but the book progress line cannot.
     auto widthRead = [&] {
         draw();
