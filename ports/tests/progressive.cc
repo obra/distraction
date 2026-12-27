@@ -654,15 +654,16 @@ static void checkTextPulses() {
         drive();
         assert(r.ready() && sim.white[0]==0xb3);
         drive();
-        assert(r.due(r.since) && sim.middle[0]==0x1e && pulse(32)==Pulse{});
+        assert(r.due(r.since) && sim.middle[0]==(mode==Waveform::DirectGray ? 0x16 : 0x1e) && pulse(32)==Pulse{});
         bool direct=mode==Waveform::DirectGray;
-        auto solid=pulse(128),erase=pulse(64);
-        assert(!solid.white && !erase.black);
+        auto erase=pulse(64);
+        assert((pulse(128)==Pulse{18,0} && erase==Pulse{0,18}));
         if (direct) {
-            assert((pulse(16)==Pulse{6,0} && pulse(8)==Pulse{0,6}));
-            assert((pulse(4)==Pulse{} && pulse(2)==Pulse{4,0}));
+            assert((pulse(16)==Pulse{2,0} && pulse(8)==Pulse{}));
+            assert((pulse(4)==Pulse{} && pulse(2)==Pulse{2,0}));
         } else {
-            assert(pulse(16).white==3 && pulse(16).black==(mode==Waveform::Steady ? 15u : 11u));
+            Pulse expected=mode==Waveform::Steady ? Pulse{6,2} : Pulse{4,1};
+            assert(pulse(16)==expected && pulse(8)==expected);
         }
         // A second turn before the correction must not drive white
         // paper twice or discard the remainder of the erase.
@@ -671,8 +672,18 @@ static void checkTextPulses() {
         r.refining=true;
         drive();
         assert(!r.pending && !sim.owed[0]);
-        assert(solid.black+pulse(128).black==18 && erase.white+pulse(64).white==24);
+        assert(pulse(128)==Pulse{} && erase.white+pulse(64).white==24);
         assert(pulse(32)==Pulse{} && pulse(16)==Pulse{});
+        assert(pulse(8).white==(direct ? 4u : 0u));
+        assert(sim.middle[0]==0x1e);
+        page.edge[3]=page.edge[99]=1;
+        page.edge[4]=page.edge[100]=128;
+        page.edge[95]=page.edge[191]=1;
+        page.edge[96]=page.edge[192]=128;
+        assert(a4::Reading::grayField(page.edge.data(),0)==0x01000000);
+        assert(a4::Reading::grayField(page.edge.data(),4)==128);
+        assert(!a4::Reading::grayField(page.edge.data(),92));
+        assert(a4::Reading::grayField(page.edge.data(),96)==0x01000000);
     }
 }
 

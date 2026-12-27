@@ -91,7 +91,7 @@ void Desk::drawSettings(bool reading) {
         option(a4::Waveform::GrayEdges,"Gray edges","Lift old ink first");
         option(a4::Waveform::WideStart,"Wide start","Start with thicker type");
         option(a4::Waveform::Steady,"Steady","Settle edges early");
-        option(a4::Waveform::SoftStart,"Soft start","Deepen solid strokes");
+        option(a4::Waveform::SoftStart,"Soft start","Softer letter edges");
         option(a4::Waveform::DirectGray,"Direct gray","Go straight to gray");
         screen.fill(18,y,516,2);
         nav::toggle(screen,30,613,492,"Skip scheduled clears while reading",turnSettings.manual);
