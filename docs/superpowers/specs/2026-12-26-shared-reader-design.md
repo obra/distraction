@@ -6,6 +6,12 @@ The two touch readers should work the same way. A reader switching devices shoul
 
 Use shared controllers for navigation and tap targets as well as for the common screen layouts. Let the available pixels and font strikes determine the number of lines. Sharing only typography would leave two versions of every interaction. Jesse chose shared controllers. Move common behavior out of each frontend, retaining adapters for the platform-specific rendering, voice, keyboard, networking and power. Start with the common screens below, retaining device-specific setup, safety dialogs and specialized controls.
 
+## Themes
+
+Apple, Snow Crash and Diamond Age share navigation, control bounds and page gestures. The canvas carries the theme so each picker card can render the actual controls with its own style in a single frame. Shared widgets draw the outlines, depth, dividers and selection marks. Home uses one-bit illustrations packed from the original artwork in `art/`. No screen needs a second framebuffer for theme selection.
+
+Each reader stores one theme independently of night mode and the two apps’ reading preferences. Evener measures list headings with the same face it draws. In Books and Edition, themed controls stay outside the visible passage. The simulator tests check the first rows below the book header and compare the same Edition passage across themes.
+
 ## Behavior
 
 - Home shows Books, Edition and Evener in that order, with details drawn from current state. Never issue a network or disk request to decorate Home. Give settings and receiving files clear access. Keep CrossPoint behind Settings. Show hardware-only features honestly in the simulator.

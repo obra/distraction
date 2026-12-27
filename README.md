@@ -2,9 +2,13 @@
 
 Distraction is experimental firmware for the **Metalio E-Ink 4 Plus** (ESP32-S31). Pick a book, catch up on the news, or check in on a coding session. The side keys turn pages in all three apps. In Books and Edition, tap **Aa** to preview a new reading style on the current passage. Each app remembers its own reading style. [Immersive reading](books.md#tune-the-page) hides the toolbars and lets you choose the side and vertical margins independently. [Night mode and full refresh frequency](firmware.md#device-settings) apply across the Plus.
 
-![Home with shortcuts to Library, Sections and Projects on the EEGO A4 and Metalio Plus](docs/home.png)
+Open **Settings → Themes** on the EEGO A4 or Metalio Plus. Choose **Apple** for rounded keys and shaded icons, **Snow Crash** for stencil lettering and angular controls, or **Diamond Age** for engraved illustrations and fine borders.
 
-*Both sizes rendered with sample data. Tap an app name or its preview to return to it. When a shortcut appears, tap its button to go straight to the Library, Sections or the other Evener list.*
+![Home on the EEGO A4 in Apple, Snow Crash and Diamond Age](docs/themes.png)
+
+*Rendered with sample data. Compare [Home on the Plus](docs/themes-plus.png), [Settings on the A4](docs/themes-settings.png) and [the Edition reading controls](docs/themes-controls.png).*
+
+Tap an app name or its preview to return to it. When a shortcut appears, tap its button to go straight to the Library, Sections or the other Evener list.
 
 - **[Books](books.md)** opens DRM-free EPUBs from a microSD card. Try *The Tidal Railway*, an illustrated story built into the reader, without a card or a network. [Taildrop](transfers.md) can send books and fonts to the reader over Wi-Fi.
 - **[Edition](edition.md)** opens a newspaper. Page from the lead into **Sections**. Read full briefs, then browse a story list or turn through illustrated stories and posts in order. [Sync](edition-offline.md) saves articles and queues read decisions on the card. Use [Edition `1b8d6ba`](https://github.com/obra/edition/tree/1b8d6baf90ba9bdc468bb191c98d31414a6fbf19) or a newer build with the [reader API](https://github.com/obra/edition/blob/1b8d6baf90ba9bdc468bb191c98d31414a6fbf19/docs/offline-reader.md).
