@@ -240,6 +240,41 @@ class Registration(unittest.TestCase):
 
 
 class Protocol(unittest.TestCase):
+    def test_idle_at_usb_packet_boundary(self):
+        # On the A4 a full USB packet can remain buffered until the next
+        # short packet. Never repeat a command to retrieve its reply.
+        idle = b'LAB 21 ok page=3 drives=10 pending=0 ms=751 hit=0 power_ms=500\r\n'
+        self.assertEqual(len(idle), 64)
+        for counter in (22, 1):
+            read, write = os.pipe()
+            with os.fdopen(read, 'rb') as stream, os.fdopen(write, 'wb', buffering=0) as device:
+                class Console:
+                    def write(self, packet):
+                        for line in packet.splitlines():
+                            if line == b'lab 0 status':
+                                device.write(self.pending + f'LAB 0 ready version=simulator next={self.next}\r\n'.encode())
+                                self.pending = b''
+                            elif line == b'lab 21 idle' and self.next == 21:
+                                self.pending, self.next = idle, counter
+                            else:
+                                raise AssertionError(line)
+                        return len(packet)
+
+                    def flush(self):
+                        if self.pending:
+                            device.close()
+
+                console = Console()
+                console.pending, console.next = b'', 21
+                link = Link((stream, console), 'simulator', lambda **event: None)
+                if counter == 22:
+                    self.assertEqual(link.send('idle', 3)['drives'], '10')
+                    self.assertEqual(link.seq, 22)
+                else:
+                    with self.assertRaises(RuntimeError):
+                        link.send('idle', 3)
+                    self.assertFalse(link.connected)
+
     def test_settled_stripes_use_a_cleared_source(self):
         with tempfile.TemporaryDirectory() as out, transport(None) as streams:
             options = argparse.Namespace(port=None, camera=None, version='simulator')
