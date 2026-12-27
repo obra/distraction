@@ -361,3 +361,58 @@ were still 2.64 to 4.84 points dark compared with the cleared page,
 and the interrupted boundary was 1.98 points dark. With nine dots the
 cleared-source measurement alone would have suggested 0.38 points of
 spread, even though both round trips showed much larger errors.
+
+### Interrupted corrections
+
+On a second boot of `5b9bf82acc1c`, counts `(1, 4, 4, 5)` narrowed the
+refined spread to 0.47 and 1.21 points, compared with 2.93 on the reader
+profile. Interrupted spreads were 3.57 and 3.61 versus 3.21. Four dots
+instead of five gave 2.19 after refinement and 2.45 after interruption.
+The cleared-source result at five dots was 1.62.
+
+The eight turns at five dots took a median 114 ms to reach readable
+text. Four ordinary turns took 290 ms and four predictive controls
+129 ms. The predicted page took 193 ms to prepare. These measurements
+are from the same 80% frontlight and the same simulated contact protocol.
+
+The spatial pattern for lifting four dots over old gray selected the
+same four dots that were supposed to get a shorter lift after interruption.
+The planned correction changed their saved origin bits before the white
+pulse happened. On the next turn the driver consulted those bits and
+skipped the adjustment. A controller transfer test reproduced this loss.
+
+Diagnostic `b6a1b8afc71e` uses the actual black primer locations even
+across multiple interruptions. With the third count at zero the
+interrupted spread was 3.40 points. At four dots, gray over gray was
+6.31 points dark and the spread was 3.01. The predictive control gave
+3.68. The two-dot capture failed the lighting check. Movement and lost
+registration ended that run before the repeat could be measured.
+
+### Full flashes and eight consecutive turns
+
+In the individual chart sweeps the log shows a fast vertical presentation,
+a fast horizontal presentation and a gray correction. The runner then
+requested a clean copy of the same horizontal chart. Each reference
+produced two full refresh calls, including a blank page, so a black
+flash really could occur between two identical-looking charts. The
+next comparison also displayed clean alignment and source pages.
+
+Host `50800d4` and diagnostic `b6a1b8afc71e` ran `stripe-cycle` with
+`(18, 'stripe-cycle', 3, 2, 0, 1, 8, 0, (1, 4, 2, 5))` on the same A4.
+After the two setup references, the recorded sequence had eight fast
+presentations, six confirmed gray refinements and zero full refreshes.
+The two inner vertical pages were interrupted. Each remaining page
+got a correction. Gray regions initially turn black, so that correction
+can be conspicuous on a chart even with no full clear.
+
+Against the one shared horizontal reference, the first refined spread
+was 5.62 points and the interrupted spreads were 5.13 and 5.36.
+The camera measured 6.89 to 7.48 points of paper noise and rejected
+the last return for lighting or paper drift. The per-chart numbers
+cannot be compared directly to those with separate clears. Faint
+vertical bands are still visible. The shared run verified the refresh
+sequence but did not validate a ghost-free setting.
+
+All the new profiles remain in the optical diagnostic. The ordinary
+reader's waveform and periodic full refresh are unchanged. The latest
+diagnostic ran the stripe sequence only. Its text latency is unmeasured.
