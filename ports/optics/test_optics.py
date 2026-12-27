@@ -12,7 +12,7 @@ from unittest.mock import patch
 import cv2 as cv
 import numpy as np
 
-from glass import CORNERS, Unusable, follow_marks, register, residuals, score, stripe_line, stripe_text, target
+from glass import CORNERS, Unusable, follow_marks, register, residuals, score, stripe_components, stripe_line, stripe_text, target
 from run import BUILD, Link, Session, review, transport
 from motion import contrast_masks, contrasts, motion
 from simulate import Pigment, photograph
@@ -130,6 +130,15 @@ class Registration(unittest.TestCase):
         held += .03*text
         self.assertAlmostEqual(stripe_text(held, page, page, text, other), .03, places=5)
         self.assertLess(abs(stripe_text(held, page, page, absent, other)), .005)
+
+    def test_light_stroke_and_dark_edges_in_lower_gray_bands(self):
+        page, earlier, _, stripes, gray = self.pages
+        ghost = -.027*(page > .9) + .042*((earlier > 0) & (earlier < .9))
+        held = gray + .10*stripes + cv.GaussianBlur(ghost, (7, 7), 1.15)
+        fit = stripe_components(held, gray, self.pages)
+        np.testing.assert_allclose(fit, [-.027, 0, 0, .042, 0], atol=1e-5)
+        with self.assertRaises(Unusable):
+            stripe_components(held, gray, [page, page, page, stripes, gray])
 
     def test_stripes_require_a_valid_pose_and_all_markers(self):
         text, stripes = self.pages[0], self.pages[4].copy()

@@ -12,7 +12,7 @@ import time
 import cv2 as cv
 import numpy as np
 
-from glass import follow_marks, register, residuals, score, stripe_line, stripe_text, target, Unusable
+from glass import follow_marks, register, residuals, score, stripe_components, stripe_line, stripe_text, target, Unusable
 from simulate import photograph, Pigment
 from motion import camera, contrast_masks, contrasts, motion
 
@@ -468,6 +468,7 @@ class Session:
         if pattern and gray:
             metrics['stripe_line'] = stripe_line(held, clean, old[0], expected)
             if after is not None:
+                metrics['stroke_fit'] = stripe_components(held, clean, self.pages)
                 metrics['prior_text'] = stripe_text(held, clean, expected, self.pages[1], self.pages[0])
                 metrics['absent_text'] = stripe_text(held, clean, expected, self.pages[2], self.pages[0])
         ages = residuals(held, clean, expected, old)

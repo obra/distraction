@@ -212,6 +212,33 @@ def stripe_text(actual, reference, page, text, other):
     return float(np.mean(differences))
 
 
+def stripe_components(actual, reference, pages):
+    """Estimate earlier solid and edge traces across five complete gray bands."""
+    last, earlier, absent, _, page = pages
+    y, x = np.indices(page.shape)
+    area = ((page > 0) & (page < .9) & (y >= 144) & (y < 612) &
+            (x > 32) & (x < 512) & (x%32 >= 6) & (x%32 < 26) &
+            (y%36 >= 6) & (y%36 < 30))
+    # Blur the predictors to approximate camera sampling. The fifth
+    # coefficient uses a page never displayed in this sequence.
+    predictors = []
+    for source in (last, earlier):
+        predictors.extend([source > .9, (source > 0) & (source < .9)])
+    predictors.append(absent)
+    columns = [cv.GaussianBlur(p.astype(np.float32), (7, 7), 1.15)[area] for p in predictors]
+    data = np.column_stack([*columns, (actual-reference)[area]])
+    # Remove a separate offset in each chart cell so that a change in
+    # shade between stripes cannot by itself look like an old stroke.
+    cells = x[area]//32 + 16*(y[area]//108)
+    for cell in np.unique(cells):
+        selected = cells == cell
+        data[selected] -= data[selected].mean(axis=0)
+    fit, _, rank, _ = np.linalg.lstsq(data[:, :-1], data[:, -1], rcond=None)
+    if rank < len(columns):
+        raise Unusable("Indistinguishable prior strokes in gray")
+    return fit.tolist()
+
+
 def residuals(actual, reference, page, history):
     """Fit old ink on blank paper jointly. Repeated masks cannot identify age."""
     blank = cv.erode((page == 0).astype(np.uint8), np.ones((5, 5), np.uint8)).astype(bool)
