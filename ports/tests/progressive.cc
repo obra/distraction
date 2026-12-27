@@ -524,6 +524,54 @@ static void checkAgingPaper() {
     }
 }
 
+static void checkOnset() {
+    using Onset=a4::Reading::Onset;
+    for (auto mode:{Onset::Fresh,Onset::Short,Onset::Release}) {
+        Simulation sim(true);
+        auto& reader=sim.reader;
+        a4::Pigment pigment;
+        reader.pigment=&pigment;
+        reader.previewFrames=18;
+        reader.paperLift=3;
+        reader.redrawGray=2;
+        reader.onset=mode;
+        reader.spread=mode==Onset::Short ? 0 : 2;
+        reader.solidFrames=mode==Onset::Short ? 10 : 0;
+        // Saturated retained black, departing black, old paper beside
+        // two gray pixels of different histories, new and repeated ink.
+        Page page;
+        page.base[0]=0x7c;
+        page.edge[0]=0x18;
+        sim.white[0]=0x3f;
+        pigment.level[3][0]=0xf1;
+        auto drive=[&] {
+            reader.drive(sim.bus,{page.base.data(),page.edge.data()},
+                         {sim.white.data(),sim.middle.data(),sim.owed.data()},[]{});
+        };
+        reader.transfer=a4::Reading::Transfer::Loading;
+        drive();
+        assert(reader.ready() && sim.white[0]==0x3f && !reader.pending);
+        drive();
+        assert(reader.pending && sim.white[0]==0x64 && sim.owed[0]==0x58);
+        auto& lut=sim.bus.lut[3];
+        if (mode==Onset::Fresh) {
+            assert(sim.bus.high[0]==0x5b && sim.bus.low[0]==0x44);
+            assert(lut[1]==0x42 && lut[2]==0x90);
+        } else if (mode==Onset::Short) {
+            assert(sim.bus.high[0]==0x5a && sim.bus.low[0]==0x41);
+            assert(lut[1]==0x4a && !lut[2] && lut[3]==8);
+        } else {
+            assert(sim.bus.high[0]==0x4b && sim.bus.low[0]==0x50);
+            assert(lut[1]==0x82 && lut[2]==0x50);
+        }
+        // Interrupt before the lift. An outstanding erase always owns
+        // the fourth transition, even if the pixel is still saturated.
+        drive();
+        assert(lut[1]==0x86 && sim.bus.low[0]==0x40);
+        assert(sim.bus.high[0]==0x9b && !sim.owed[0]);
+    }
+}
+
 static void checkLeadingStroke() {
     for (unsigned duration:{1,2,3,4}) for (unsigned center:{0,8,12,14}) {
         Simulation sim(true);
@@ -633,6 +681,7 @@ static void checkPredictedDepth() {
 
 int main() {
     checkPigment();
+    checkOnset();
     checkLeadingStroke();
     checkLocalHistory();
     checkAgingPaper();

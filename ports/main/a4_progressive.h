@@ -97,6 +97,8 @@ struct Reading {
     Target forecast{};
     const Pigment* pigment=nullptr;
     unsigned spread=0,extraLift=0;
+    enum class Onset { Normal, Fresh, Short, Release };
+    Onset onset=Onset::Normal;
     uint8_t eraseFrames=0;
     // A final three-frame erase can follow a turn later on unchanged
     // paper. This plane is independent of an interrupted gray correction.
@@ -143,10 +145,13 @@ struct Reading {
         return neighbors([&](unsigned i) { return plane[i]; },at);
     }
 #ifdef EEGO_A4_OPTICS
-    static uint32_t nearInk(Target page,unsigned at) {
-        auto solid=[&](unsigned i) { return uint8_t(~(page.base[i] | page.edge[i])); };
+    uint32_t nearInk(Target page,unsigned at) const {
+        auto ink=[&](unsigned i) {
+            return uint8_t(onset==Onset::Fresh ? ~page.base[i] | page.edge[i] :
+                           ~(page.base[i] | page.edge[i]));
+        };
         uint8_t mask[4];
-        for (unsigned i=0;i<4;++i) mask[i]=neighbors(solid,at+i);
+        for (unsigned i=0;i<4;++i) mask[i]=neighbors(ink,at+i);
         return word(mask);
     }
 #endif
@@ -209,6 +214,10 @@ struct Reading {
 #endif
 #ifdef EEGO_A4_STAGE
 #ifdef EEGO_A4_OPTICS
+        // Give stubborn dots under incoming gray a short white impulse
+        // before priming them. Never borrow the unfinished erase slot.
+        if (reg==3 && onset==Onset::Release && !pending && !refining)
+            return {1,uint8_t(0x80|spread),uint8_t(0x40|(preview-spread)),0,0,1,1};
         // Only fresh paper next to a stroke gets this brief pulse. Remove
         // it in the same preview, even if the later gray lift is canceled.
         if (reg==3 && spread && !pending && !refining)
@@ -329,9 +338,21 @@ struct Reading {
 #ifdef EEGO_A4_STAGE
         if (trim && !pending) shorter=middle;
 #ifdef EEGO_A4_OPTICS
-        if (solidFrames && !spread && !pending) shorter=black;
-        if (spread && !pending && (white & wasWhite))
-            shorter=nearInk(page,at) & white & wasWhite;
+        if (!pending && onset!=Onset::Normal) {
+            uint32_t dark=pigment->level[3][at/4];
+            // Repeated black already at high exposure needs no drive.
+            // Keep this separate from held gray in the published masks.
+            uint32_t retained=black & dark & ~wasWhite & ~word(history.middle+at);
+            black&=~retained;
+            if (onset==Onset::Fresh) {
+                uint32_t fresh=white & wasWhite & ~dark;
+                if (fresh) shorter=nearInk(page,at) & fresh;
+            } else if (onset==Onset::Short) shorter=black & dark;
+            else shorter=edge & dark;
+        } else if (!pending) {
+            if (solidFrames && !spread) shorter=black;
+            if (spread && (white & wasWhite)) shorter=nearInk(page,at) & white & wasWhite;
+        }
         if (forecast.base) {
             uint32_t next=word(forecast.base+at);
             uint32_t gray=word(forecast.edge+at);
@@ -350,7 +371,7 @@ struct Reading {
             fromPaper|=previousEdges & dots(balance.unfinished,at);
 #endif
 #endif
-        return {~(white | held | shorter) | erased,erased | owed | shorter,white,held,finish | fromPaper};
+        return {((black | edge) & ~(held | shorter)) | erased,erased | owed | shorter,white,held,finish | fromPaper};
     }
 
     void upload(auto& bus,Target page,History history) {

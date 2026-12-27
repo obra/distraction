@@ -223,6 +223,24 @@ that happens on the third paper turn. These are additional frames after
 the ordinary erase. There is no new controller activation. The earlier
 21-frame split-erase experiment is disabled for these trials.
 
+An optional third number controls the opening of the preview. In
+each nonzero mode, confirmed black at level eight or above holds on
+a request for black. A pending erase takes priority over the entire
+opening. These examples use a two-dot correction during refinement.
+
+| Step | Opening |
+| --- | --- |
+| `["text",18,24,0,3,2,0]` | Standard three-frame widening |
+| `["text",18,24,0,3,2,1]` | Widen next to solid or gray onto paper below level eight |
+| `["text",10,24,0,0,2,2]` | Use ten black frames on high-exposure solids, eighteen elsewhere |
+| `["text",18,24,0,2,2,3]` | Start high-exposure gray with two white frames, then sixteen black |
+
+Modes 1 and 3 take one to four initial frames out of eighteen.
+Mode 2 takes eight to seventeen solid frames and requires zero
+widening. The forecast does not control the shortened pulse in this
+mode. All three leave the full white erase unchanged and drive no
+pixels before the turn.
+
 The lab stores the five rotated targets separately to avoid doing
 the rotation once per trial measurement. Those target buffers are
 specific to the fixed diagnostic. The reader has its own cache.

@@ -260,8 +260,8 @@ class Session:
         self.link.send('idle', 0)
         rejected = 0
         for pair, (kind, ink, paper, forecast, *pigment) in enumerate(steps, 1):
-            if len(pigment) not in (0, 2):
-                raise ValueError("Expected leading pulse and history correction")
+            if len(pigment) not in (0, 2, 3):
+                raise ValueError("Expected leading pulse, history correction and optional onset")
             drive = ' '.join(map(str, (ink, paper, *pigment)))
             self.profile_id = (1, 18 if ink else 0, 80)
             self.edges = (ink, paper, forecast, *pigment) if ink else ()

@@ -120,7 +120,7 @@ struct Trial {
         return {data.data(),data.data()+a4::bytes};
     }
 
-    bool depth(unsigned id,unsigned ink,unsigned paper,bool track,unsigned spread,unsigned lift) {
+    bool depth(unsigned id,unsigned ink,unsigned paper,bool track,unsigned spread,unsigned lift,unsigned onset) {
         auto& state=a4::reading;
         bool ordinary=!ink && !paper;
         bool standard=ink==18 && paper==24;
@@ -129,13 +129,19 @@ struct Trial {
             (!ordinary && (ink<6 || ink>18 || (paper!=24 && paper!=21 && (paper<8 || paper>18))))) return false;
         if (track && (state.paperLift!=3 || state.delayedPaper || (paper!=24 && !ordinary) ||
                       spread>4 || lift>8 || (spread && ink<8) || (ordinary && lift))) return false;
-        if (state.pending && (spread!=state.spread || lift!=state.extraLift)) return false;
+        using Onset=a4::Reading::Onset;
+        if (onset>unsigned(Onset::Release)) return false;
+        auto opening=Onset(onset);
+        if (onset && (!track || (opening==Onset::Short ?
+                       (spread || ink<8 || ink>=18) : (!standard || !spread)))) return false;
+        if (state.pending && (spread!=state.spread || lift!=state.extraLift || opening!=state.onset)) return false;
         if (track && !pigment) {
             pigment=std::make_unique<a4::Pigment>();
             for (unsigned i=0;i<pages.size();++i) target(i);
             pigment->record(target(current),true);
         }
         state.pigment=track ? pigment.get() : nullptr;
+        state.onset=opening;
         state.spread=spread;
         state.extraLift=lift;
         unsigned erase=paper>=21 ? 0 : paper;
@@ -154,7 +160,7 @@ struct Trial {
         state.trim=ink==18 && !spread ? 2 : 0;
         state.balance=ordinary || (ink==18 && !spread) ? a4::Reading::Balance{} : a4::Reading::Balance{4,4,3,0};
         state.forecast={};
-        if (!ordinary && !standard) state.forecast=target(id);
+        if (!onset && !ordinary && !standard) state.forecast=target(id);
         return true;
     }
 
@@ -288,6 +294,7 @@ struct Trial {
             continuous=false;
             a4::reading.forecast={};
             a4::reading.pigment=nullptr;
+            a4::reading.onset=a4::Reading::Onset::Normal;
             a4::reading.spread=a4::reading.extraLift=0;
             pigment.reset();
             for (auto& data:targets) data.clear();
@@ -348,9 +355,10 @@ struct Trial {
             line.remove_prefix(6);
             if (!number(a) || !number(b) || !number(n)) return false;
             bool track=!line.empty();
-            unsigned spread=0,lift=0;
-            if (track && (!number(spread) || !number(lift) || !line.empty())) return false;
-            if (!depth(a,b,n,track,spread,lift)) return false;
+            unsigned spread=0,lift=0,onset=0;
+            if (track && (!number(spread) || !number(lift))) return false;
+            if (!line.empty() && (!number(onset) || !line.empty())) return false;
+            if (!depth(a,b,n,track,spread,lift,onset)) return false;
         } else if (line.starts_with("probe ")) {
             line.remove_prefix(6);
             if (!number(a) || !number(b) || !line.empty() || b>2 || !stage(a,b)) return false;
