@@ -1,4 +1,5 @@
 #include "screen.h"
+#include "sessions.h"
 #include "edition_reader.h"
 #include "panel_pixels.h"
 #include "mono_frame.h"
@@ -182,6 +183,13 @@ static void setupOnThePanel() {
     plus_font::Font font;
     assert(font.Open(plus_font_data, plus_font_data_size));
     deviceSettings(font);
+    Reading projects;
+    projects.section=Operation::Projects;
+    projects.projects={{"a","Atlas",{{"laptop","/work/Atlas"}},2},
+                       {"b","Atlas",{{"laptop","/personal/Atlas"}},1}};
+    SessionList catalog{projects,true,true,0,{}};
+    auto work=catalog.row(0,620), personal=catalog.row(1,620);
+    assert(work.name!=personal.name && !work.preview.empty() && !personal.preview.empty());
     Paper sections;
     for (int count : {12,50}) {
         auto& brief=sections.sections.emplace_back();
@@ -203,6 +211,11 @@ static void setupOnThePanel() {
         assert(end<=edition_ui::footer);
     }
     for (int i=0;i<2;++i) assert(text[i]==sections.sections[i].text);
+    assert(edition_ui::indexStart(pages,pages.size()-1)==0);
+    while (sections.sections.size()<=edition_ui::sectionsPerPage)
+        sections.sections.push_back(sections.sections[1]);
+    auto longPaper=edition_ui::paginate(sections);
+    assert(edition_ui::indexStart(longPaper,longPaper.size()-1)==edition_ui::sectionsPerPage);
     EditionLayout layout;
     for (unsigned row=0;row<20;++row) layout.positions.emplace_back(row*60,20,0,0);
     layout.starts = {0,17};
@@ -1462,6 +1475,8 @@ Then compare the stored profile on a cold boot.)"}};
     draw();
     assert(screen.scroll(1) == Action::Reader && screen.command().op == Operation::Older);
     auto current=pixels;
+    assert(loadingTranscript(Operation::Refresh,*reading));
+    assert(!loadingTranscript(Operation::Open,*reading));
     screen.waiting(font,pixels.data(),"Earlier messages…",true);
     assert(screen.controls().empty());
     assert(std::equal(current.begin()+Screen::stride*210,current.begin()+Screen::stride*1024,

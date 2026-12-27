@@ -483,8 +483,9 @@ void Desk::conversationPage() {
     if (!transcript.partial()) screen.fill(18,683,int(516*(transcript.page+1)/transcript.count),4);
     if (transcript.previous()) screen.button({0,686,184,82,transcript.backLabel()},false);
     if (wire.readOnly() || reader.view()->conversation->previewOnly) {
-        auto counter=transcript.counter(true);
-        screen.text(Sans(labelSize),reply.x,41,counter,reply.w,true);
+        bool split=transcript.partial() && transcript.count>1;
+        if (split) screen.text(Sans(labelSize),reply.x,26,transcript.window(),reply.w,true);
+        screen.text(Sans(labelSize),reply.x,split ? 51 : 41,transcript.counter(true),reply.w,true);
     } else screen.button(reply,false);
     if (transcript.next()) screen.button({368,686,184,82,transcript.forwardLabel()},false);
 }
@@ -884,10 +885,10 @@ void Desk::draw() {
     if (hubRead.valid()) {
         auto state=reader.view();
         bool chat=opening.op==Operation::Open || (opening.op!=Operation::Back && state->conversation);
-        if (opening.op==Operation::Older || opening.op==Operation::Newer) {
+        if (auto message=loadingTranscript(opening.op,*state)) {
             books::Publication book;
             screen.sheet(*transcriptLayout.render(book,messages,transcript.page));
-            nav::waiting(screen,opening.op==Operation::Older ? "Earlier messages…" : "Newer messages…");
+            nav::waiting(screen,message);
             return;
         }
         nav::waiting(screen,chat ? "Opening conversation…" : "Opening sessions…");

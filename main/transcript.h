@@ -11,6 +11,14 @@ inline void conversationActions(const Reading& state, auto link) {
     link("Sessions",Operation::Back);
 }
 
+inline const char* loadingTranscript(Operation op,const Reading& state) {
+    if (!state.conversation) return nullptr;
+    if (op==Operation::Older) return "Earlier messages…";
+    if (op==Operation::Newer) return "Newer messages…";
+    if (op==Operation::Refresh) return "Latest messages…";
+    return nullptr;
+}
+
 // A Hub window spans several display pages. Step within the window before
 // requesting another one, entering an adjacent window at its near edge.
 struct TranscriptPages {
@@ -30,12 +38,12 @@ struct TranscriptPages {
     bool partial() const { return older || newer; }
     const char* backLabel() const { return !page && older ? "Earlier" : "Previous"; }
     const char* forwardLabel() const { return page+1==count && newer ? "Newer" : "Next"; }
+    const char* window() const { return newer ? "History" : "Latest"; }
     std::string counter(bool compact) const {
         auto position=std::to_string(page+1)+" / "+std::to_string(count);
         if (!partial()) return position;
-        std::string window=newer ? "History" : "Latest";
-        if (count==1) return window;
-        return compact ? position : window+"   ·   Page "+position;
+        if (count==1) return window();
+        return compact ? position : std::string(window())+"   ·   Page "+position;
     }
 
     Operation turn(int steps) {

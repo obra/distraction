@@ -440,9 +440,8 @@ int browse(SDL_Window* window, SDL_Renderer* renderer, SDL_Texture* texture, boo
                              screen.command().op!=Operation::Open) ? "Opening sessions…" : "Opening conversation…";
                 auto selected = loading==Action::Reader && screen.command().op==Operation::Open ?
                                 state.reading->session(screen.command().ref) : nullptr;
-                auto op=screen.command().op;
-                bool turning=loading==Action::Reader && (op==Operation::Older || op==Operation::Newer);
-                if (turning) message=op==Operation::Older ? "Earlier messages…" : "Newer messages…";
+                auto turning=loading==Action::Reader ? loadingTranscript(screen.command().op,*state.reading) : nullptr;
+                if (turning) message=turning;
                 screen.waiting(font,pixels.data(),message,turning || (loading==Action::News && passage),selected);
                 waiting=true;
                 present(renderer,texture,pixels,surface);

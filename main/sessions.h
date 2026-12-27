@@ -87,7 +87,11 @@ struct SessionList {
                 auto& target=item.targets.front();
                 auto parent=target.cwd.substr(0,target.cwd.rfind('/'));
                 auto folder=parent.substr(parent.rfind('/')+1);
-                if (!folder.empty() && folder!=name) name=folder+" / "+name;
+                if (!folder.empty() && folder!=name) {
+                    name=folder+" / "+name;
+                    if (item.targets.size()==1 && location==target.source+"  /  "+folder)
+                        location=target.source;
+                }
             }
             return {std::move(location), "", std::move(summary), nav::headline(name,face,span), item.attention>0};
         }
