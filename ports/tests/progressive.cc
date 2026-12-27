@@ -568,6 +568,59 @@ static void checkEdgeMemory() {
     assert(!pigment->edges(0));
 }
 
+static void checkReaderSettings() {
+    using a4::Waveform;
+    a4::Turns options;
+    assert(options.due(9,10,true) && !options.due(8,10,true));
+    options.manual=true;
+    assert(!options.due(500,10,true) && options.due(9,10,false));
+
+    Simulation sim(true);
+    auto& reader=sim.reader;
+    auto memory=std::make_unique<a4::Pigment>();
+    Page page;
+    page.base[0]=0x7f;
+    auto target=a4::Target{page.base.data(),page.edge.data()};
+    auto drive=[&] {
+        reader.drive(sim.bus,target,{sim.white.data(),sim.middle.data(),sim.owed.data()},[]{});
+    };
+    reader.configure(Waveform::ShortInk,memory.get());
+    for (int i=0;i<4;++i) reader.presented(target,i==0);
+    assert(memory->level[3][0]==0x80);
+    reader.transfer=a4::Reading::Transfer::Loading;
+    drive();
+    assert(reader.ready() && !memory->level[1][0]);
+    drive();
+    assert(sim.bus.low[0]==0x80 && sim.bus.lut[3][1]==0x4a);
+    reader.presented(target,false);
+    assert(memory->level[1][0]==0x80);
+    reader.refining=true;
+    drive();
+    reader.refining=false;
+    assert(memory->level[1][0]==0x80);
+    reader.presented(target,true);
+    assert(!memory->level[3][0] && memory->level[1][0]==0x80);
+    reader.confirmed=false;
+    reader.presented(target,false);
+    assert(!memory->level[1][0] && !memory->level[2][0]);
+    reader.confirmed=true;
+
+    reader.configure(Waveform::GrayEdges,memory.get());
+    page.edge[0]=0x40;
+    reader.presented(target,true);
+    reader.transfer=a4::Reading::Transfer::Loading;
+    drive();
+    assert((sim.bus.low[0]&0x40) && sim.bus.lut[3][1]==0x82 && sim.bus.lut[3][2]==0x50);
+    reader.configure(Waveform::WideStart,memory.get());
+    assert(!reader.ready());
+    page.edge[0]=0;
+    drive();
+    assert((sim.bus.low[0]&0x40) && sim.bus.lut[3][1]==0x43 && sim.bus.lut[3][2]==0x8f);
+    reader.configure(Waveform::Standard,nullptr);
+    assert(!reader.pigment && reader.trim==2 && reader.border==1 && !reader.pending);
+    assert(reader.waveform(true,3)[1]==0x50);
+}
+
 static void checkOnset() {
     using Onset=a4::Reading::Onset;
     for (auto mode:{Onset::Fresh,Onset::Short,Onset::Release}) {
@@ -726,6 +779,7 @@ static void checkPredictedDepth() {
 int main() {
     checkPigment();
     checkEdgeMemory();
+    checkReaderSettings();
     checkOnset();
     checkLeadingStroke();
     checkLocalHistory();

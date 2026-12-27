@@ -18,6 +18,7 @@
 #include <atomic>
 #endif
 #include <mutex>
+#include <memory>
 #include <EegoDeviceId.h>
 #include <EegoUnlitUnits.h>
 #include <gsl/EegoA4GslFirmware.h>
@@ -438,6 +439,21 @@ bool idleForBooks() {
 
 #ifdef EEGO_A4_PREDICT
 static bool predictNext=false;
+static a4::Turns pageTurns;
+static std::unique_ptr<a4::Pigment> exposure;
+
+bool setPageTurns(a4::Turns settings) {
+    if (settings.waveform!=a4::Waveform::Standard && !exposure) {
+        exposure.reset(new(std::nothrow) a4::Pigment);
+        if (!exposure) return false;
+    }
+    if (settings.waveform!=pageTurns.waveform) {
+        a4::reading.configure(settings.waveform,exposure.get());
+        predictNext=false;
+    }
+    pageTurns=settings;
+    return true;
+}
 #ifdef EEGO_A4_PICTURE_CHECK
 static unsigned hits=0;
 unsigned stagedTurns() { return hits; }
@@ -516,7 +532,13 @@ void present(bool full,int interval,void (*prepare)(void*),void* context,[[maybe
 #if FREEINK_DEVICE_EEGO_A4
     const bool forced=full;
 #endif
+#ifdef EEGO_A4_PREDICT
+    // Skip only the cadence on gray reading pages. Explicit clears and
+    // unconfirmed transfers still force the controller to seed the panel.
+    full = full || pageTurns.due(turns,interval,reading && grayPage);
+#else
     full = full || turns>=interval-1;
+#endif
 #ifdef EEGO_A4_PANEL_CHECK
     pulses=0;
     auto start=esp_timer_get_time();
@@ -559,7 +581,11 @@ void present(bool full,int interval,void (*prepare)(void*),void* context,[[maybe
     prior = current;
     turns = full ? 0 : turns+1;
 #ifdef EEGO_A4_PREDICT
-    predictNext=reading && turns<interval-1;
+    if (reading && grayPage)
+        a4::reading.presented({panel.getFrameBuffer(),grayPlanes+frameSize},full || !turn);
+    // Keep memory available for rollback until a setting has been saved.
+    if (!a4::reading.pigment) exposure.reset();
+    predictNext=reading && !pageTurns.due(turns,interval,grayPage);
 #endif
 }
 
