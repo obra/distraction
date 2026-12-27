@@ -455,3 +455,62 @@ failed refresh confirmation, three minutes of inactivity or 30 minutes
 elapsed terminate the trial. A request beyond 400 page presentations
 also stops it. A USB loss can leave the current bounded burst running
 until it completes. A lost acknowledgment ends the host run without retry.
+
+## Black endpoints and night reading on the A4
+
+Use the same one-boot optical build, host targets and camera helper as above.
+For a reading trial, use the predictive reader build and choose **Settings →
+Reading controls → Page turns → Direct black**. The normal default is Direct
+gray. Direct black inverts reading pages in Books and Edition, retaining
+illustrations and middle gray. Return to Direct gray to leave night reading.
+
+The experimental planner uses nominal positions of 0, 14 and 18 for paper,
+gray and ink. On the foreground pass a new solid pixel gets the difference
+from the current position, except that gray going to black can wait for the
+four-frame pass. New gray starts at black and lifts by four. Gray that stays
+gray holds. Unchanged black and white get zero drive. A replacement page
+starts from the most recently confirmed positions. The extra signed history
+costs 414 KiB in the reader and records only completed differential pulses
+since an SDK reference. Loss of confirmation requires recovery. Balanced
+frame counts do not establish physical charge balance or panel lifetime.
+The optical levels, letter weight and long-term retention need physical tests.
+
+Run the offline checks after the A4 host suite generates the targets.
+
+```sh
+build-host/optics/bin/python -B ports/optics/test_contrast.py
+build-host/optics/bin/python -B ports/optics/contrast.py --out build-host/night-rehearsal
+```
+
+For hardware call `run.on_boot(port, version, directory, name, crop, [],
+study=contrast.run)` on the installer's open handle in a fresh diagnostic
+boot. A partial of `contrast.run` with `align_only=True` stops after two
+alignment pictures. The installer's normal finish command returns to the
+fallback. Keep the screen stationary and fully in frame under steady ambient
+light. Start with the frontlight off. The helper requests exposure lock after
+36 frames. If unsupported, use `lock=False` only for relative measurements
+and treat comparisons across different illumination levels as exploratory.
+Only rectified display images are saved. Files ending in `-raw.png` retain
+camera luma before brightness normalization. They are not calibrated optical
+reflectance. Repeat the measurement if illumination or alignment changes.
+
+The isolated diagnostic uses fixed records, the existing voltages and the
+saved VCOM. Each of seven probe banks runs on the same two charts in both
+directions. The first compares 36 black frames and a white tail with eight
+black frames on retained ink. The next keeps the tail and holds retained
+ink. Then come 36 black alone, white first, 18 black, two groups of nine
+and 14 black. The 37-frame comparison window is padded with holds. This
+isolates the pulses from the production reader's other timing and LUT
+differences. Only the first bank repeats retained black, for at most two
+transitions. There are explicit reference clears between experiment groups.
+
+Inspect `events.jsonl` for the USB acknowledgments, controller timing, idle
+power-off delay and optical traces. The text trace checks old lettering,
+time to legibility and edge-weight stability. In `contrast.json` compare
+fresh and held black, relative span versus the full reference, retention
+drift and old lettering after the staged turn and rapid turns. The lamp
+sequence uses 12% and 32% for each channel separately. Compare black/white
+camera ratios for writing under load and observing with light off, switching
+the light on without refreshing, and doing both. A higher ratio indicates
+lighter apparent black relative to white. Verify across runs before inferring
+a supply problem. Only electrical measurements can confirm a rail change.

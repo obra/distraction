@@ -528,7 +528,7 @@ def review(link, inspect):
         inspect('cleared')
 
 
-def on_boot(port, version, directory, name, crop, profiles, observer=None, levels=()):
+def on_boot(port, version, directory, name, crop, profiles, observer=None, levels=(), study=None):
     """Continue on the installer's open USB stream. Reopening can reset an A4."""
     port.timeout = .25
     deadline = time.monotonic()+13
@@ -546,6 +546,8 @@ def on_boot(port, version, directory, name, crop, profiles, observer=None, level
     options = argparse.Namespace(port='active', camera=name, version=version)
     session = Session((port, port), options, directory)
     try:
+        if study is not None:
+            return study(session, crop)
         if observer is not None:
             review(session.link, observer)
             return

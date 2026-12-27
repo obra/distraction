@@ -239,6 +239,7 @@ struct Trial {
         if (!hit) discard();
         if (reference) state.shortened=false;
         if (night) {
+            state.powerOffAfterMs=0;
             if (reference) {
                 if (++references>6) return false;
                 state.configure(a4::Waveform::DirectBlack,nullptr,night.get());
@@ -463,10 +464,15 @@ struct Trial {
             if (!number(a) || !number(b) || !number(n) || !number(gap) || !line.empty() ||
                 a>=pages.size() || b>=pages.size() || a==b || n<2 || n>9 ||
                 displayed+n>400 || (gap!=40 && gap!=600)) return false;
+            // The unattended burst has no physical key queue. Keep the
+            // refinement interruptible until the next synthetic key arrives.
+            auto delay=a4::reading.delayMs;
+            if (night && gap==40) a4::reading.delayMs=80;
             for (unsigned i=0;i<n;++i) {
                 if (i && !wait(gap)) return false;
                 if (!show(i%2 ? b : a,false)) return false;
             }
+            a4::reading.delayMs=delay;
         } else if (line=="idle") {
             if (!wait(750) || a4::reading.pending) return false;
         } else if (line=="finish") {
@@ -474,8 +480,10 @@ struct Trial {
         } else return false;
         ++serial;
         last=now();
-        std::printf("LAB %u ok page=%d drives=%u pending=%d ms=%u hit=%d\n",serial,current,displayed,
+        std::printf("LAB %u ok page=%d drives=%u pending=%d ms=%u hit=%d",serial,current,displayed,
                     int(a4::reading.pending),unsigned(last-begin),int(hit));
+        if (night) std::printf(" power_ms=%u",a4::reading.powerOffAfterMs);
+        std::putchar('\n');
         return true;
     }
 };

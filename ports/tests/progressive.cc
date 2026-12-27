@@ -860,6 +860,39 @@ static void checkPredictedDepth() {
     }
 }
 
+void checkContrastChart() {
+    using Probe=a4::Reading::Probe;
+    Plane white{},middle{},scratch{};
+    Panel panel;
+    Page chart;
+    chart.base.fill(0x33);
+    for (unsigned n=1;n<=unsigned(Probe::Brief);++n) {
+        a4::Reading reader;
+        reader.probe=Probe(n);
+        white.fill(0x55);
+        reader.drive(panel,{chart.base.data(),chart.edge.data()},
+                     {white.data(),middle.data(),scratch.data()},[]{});
+        assert(!reader.pending && white==chart.base);
+        assert(panel.high[0]==0x66 && panel.low[0]==0xaa);
+        for (const auto& record:panel.lut) {
+            unsigned frames=0;
+            for (int k=1;k<=4;++k) frames+=record[k]&63;
+            assert(frames==37);
+        }
+        assert(panel.lut[3][1]==(n==1 ? 0x48 : 37));
+        constexpr unsigned ink[]={0,36,36,36,36,18,18,14};
+        unsigned black=0,lift=0;
+        for (int i=1;i<=4;++i) {
+            auto step=panel.lut[2][i];
+            if ((step>>6)==1) black+=step&63;
+            if ((step>>6)==2) lift+=step&63;
+        }
+        assert(black==ink[n] && lift==(n<=2 || n==4));
+        assert((panel.lut[2][1]==0x81)==(reader.probe==Probe::Lead));
+        assert(panel.lut[4][1]==(0x80|ink[n]));
+    }
+}
+
 void checkDirectBlack() {
     auto source=pages(true);
     for (auto& page:source)
@@ -934,6 +967,7 @@ void checkDirectBlack() {
 }
 
 int main() {
+    checkContrastChart();
     checkDirectBlack();
     checkPigment();
     checkEdgeMemory();

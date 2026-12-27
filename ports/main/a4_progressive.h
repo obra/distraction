@@ -146,6 +146,7 @@ struct Reading {
     // each comparison so the order of the pulses is the only timing change.
     enum class Probe { Off, Reference, Tail, Solid, Lead, Short, Split, Brief };
     Probe probe=Probe::Off;
+    unsigned powerOffAfterMs=0;
     std::array<uint8_t,49> probeWaveform(unsigned reg) const {
         constexpr uint8_t span=37;
         if (reg==4) {

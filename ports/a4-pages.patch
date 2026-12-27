@@ -188,3 +188,9 @@
      const bool cleanup = _cleanupPage;
 +#endif
      if (cleanup) showGray3(bus, /*inverted=*/true, twoGrays);
+@@ -757,2 +865,5 @@
+   if (!_screenOn || _basePending || millis() - _lastRefreshMs < IDLE_POWER_OFF_MS) return;
++#ifdef EEGO_A4_OPTICS
++  a4::reading.powerOffAfterMs = millis() - _lastRefreshMs;
++#endif
+   bus.cmd(CMD_POWER_OFF);
