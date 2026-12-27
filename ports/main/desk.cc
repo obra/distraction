@@ -1088,6 +1088,16 @@ bool Desk::input(Input input) {
     }
 #endif
 #if FREEINK_DEVICE_EEGO_A4
+    // A track owns horizontal motion from press to lift. A short drag
+    // outside a track is neither a tap nor a page turn.
+    if (input.releaseX>=0) {
+        if (view==View::Settings) return settingInput(input);
+        if (view==View::Books && menu && !bookList() && input.y>=books::PageDial::top) {
+            input.x=input.releaseX;
+            input.key=Key::Tap;
+        }
+    }
+    if (input.key==Key::Drag) return false;
     if (input.key==Key::SwipeUp || input.key==Key::SwipeDown ||
         input.key==Key::SwipeLeft || input.key==Key::SwipeRight) {
         if (view==View::Type && !bookList()) {

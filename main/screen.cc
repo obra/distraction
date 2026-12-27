@@ -1847,6 +1847,21 @@ Action Screen::scroll(int steps) {
     return Action::Reader;
 }
 
+Action Screen::drag(int x,int y,int dx,int dy,Profile& request) {
+    if (std::abs(dx)>=24 && std::abs(dx)>=2*std::abs(dy)) {
+        for (const auto& b:buttons) {
+            if (y<b.y || y>=b.y+b.height || x<b.x || x>=b.x+b.width) continue;
+            if (b.book.op==books::Op::Seek) return touch(std::clamp(x+dx,0,width-1),y,request);
+            if (b.action==Action::Brightness || b.action==Action::Warmth) {
+                auto scale=settings_ui::lightScale;
+                if (!scale.onTrack(x)) return Action::None;
+                return touch(scale.clamp(x+dx),y,request);
+            }
+        }
+    }
+    return pull(books::pull(width,height,x,y,dx,dy));
+}
+
 Action Screen::pull(books::Pull direction) {
     if (readingPage && direction==books::Pull::Up) {
         revealed={};

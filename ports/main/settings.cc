@@ -74,7 +74,7 @@ void Desk::drawSettings(bool reading) {
     };
 #ifdef EEGO_A4_TURN_SETTINGS
     if (view==View::Turns) {
-        nav::heading(screen,"Reading","Page turns");
+        nav::heading(screen,"Reading","Gray refresh");
         screen.text(Sans(labelSize),30,103,"For antialiased pages in Books and Edition.",492);
         int y=116;
         auto option=[&](a4::Waveform waveform,const char* label,const char* detail) {
@@ -107,7 +107,7 @@ void Desk::drawSettings(bool reading) {
         settings_ui::reading<Setting>(screen,target,{immersive,wire.readOnly(),interval,note,int(left),int(right)});
 #ifdef EEGO_A4_TURN_SETTINGS
         if (note.empty()) {
-            screen.text(Sans(labelSize,true),30,728,"Page turns",180);
+            screen.text(Sans(labelSize,true),30,728,"Gray refresh",180);
             nav::chevron(screen,188,720,true);
             target(Setting::PageTurns,0,674,260,94);
         }
@@ -131,6 +131,12 @@ bool Desk::settingInput(Input tap) {
     };
     for (const auto& t:settingTargets) {
         if (tap.x<t.x || tap.x>=t.x+t.w || tap.y<t.y || tap.y>=t.y+t.h) continue;
+        if (tap.releaseX>=0) {
+            if (t.item!=Setting::Brightness && t.item!=Setting::Warmth) return false;
+            auto scale=settings_ui::lightScale;
+            if (!scale.onTrack(tap.x)) return false;
+            tap.x=scale.clamp(tap.releaseX);
+        }
         switch (t.item) {
         case Setting::Immersive:
             if (store("immersive",!immersive)) immersive=!immersive;

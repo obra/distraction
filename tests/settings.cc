@@ -175,6 +175,10 @@ void deviceSettings(const plus_font::Font& font) {
         assert(false && "Missing light control");
     };
     // The track spans x=142 to x=542, with fine adjustments on either side.
+    draw();
+    assert(screen.drag(142,192,300,0,profile)==Action::Brightness && screen.settings.brightness==75);
+    assert(screen.drag(442,192,200,0,profile)==Action::Brightness && screen.settings.brightness==100);
+    assert(screen.drag(620,192,-500,0,profile)==Action::None && screen.settings.brightness==100);
     adjust(Action::Brightness,242);
     assert(screen.settings.brightness==25);
     adjust(Action::Brightness,60);

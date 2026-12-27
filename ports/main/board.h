@@ -6,7 +6,7 @@
 #endif
 
 namespace pocketboard {
-enum class Key { None, Up, Down, Left, Right, Confirm, Back, Power, Tap, Slide, Release, Both, SwipeLeft, SwipeRight, SwipeUp, SwipeDown };
+enum class Key { None, Up, Down, Left, Right, Confirm, Back, Power, Tap, Slide, Release, Both, Drag, SwipeLeft, SwipeRight, SwipeUp, SwipeDown };
 
 #if !FREEINK_DEVICE_X4
 struct PageTurns {
@@ -23,6 +23,7 @@ struct Input {
 #if !FREEINK_DEVICE_X4
     PageTurns turns{};
 #endif
+    int releaseX = -1;
 };
 
 bool begin();

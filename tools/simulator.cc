@@ -86,7 +86,7 @@ struct Pointer {
         pressed=false;
         int dx=event.button.x-x, dy=event.button.y-y;
         if (!dragged && std::abs(dx)<=24 && std::abs(dy)<=24) return screen.touch(x,y,profile);
-        return screen.pull(books::pull(Screen::width,Screen::height,x,y,dx,dy));
+        return screen.drag(x,y,dx,dy,profile);
     }
 };
 

@@ -15,6 +15,9 @@ struct LightControl {
         return std::clamp(((x-inset)*100+span/2)/span,0,100);
     }
 
+    bool onTrack(int x) const { return x>=inset-cap && x<=width-inset+cap; }
+    int clamp(int x) const { return std::clamp(x,inset,width-inset); }
+
     int position(int level) const {
         return inset+((width-2*inset)*level+50)/100;
     }

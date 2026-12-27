@@ -59,6 +59,7 @@ void root(auto& panel,auto target,const Settings& state,const std::string& from)
     slider(Item::Warmth,compact ? 260 : 280,"Warmth",state.warmth);
     if constexpr (!compact) {
         nav::toggle(panel,left,423,column,"Night mode",state.night);
+        panel.text(Sans(small),width/2,423+small/3,state.night ? "Night light settings" : "Day light settings",width/2-left,true);
         target(Item::NightMode,0,378,width,100);
     }
     int y=compact ? 367 : 478;

@@ -150,6 +150,7 @@ public:
     }
     Action touch(int x, int y, Profile& request);
     Action scroll(int steps);
+    Action drag(int x,int y,int dx,int dy,Profile& request);
     Action pull(books::Pull direction);
     bool earlierPage() const { return paging && transcript.page > 0; }
     bool laterPage() const { return paging && transcript.page+1 < transcript.count; }

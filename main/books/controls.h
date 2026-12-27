@@ -59,8 +59,13 @@ struct ReadingPage {
                 target(bounds,op,0);
             };
             if (view.previous) turn(Op::Previous,0,"Previous");
-            if (view.next) turn(Op::Next,width-edge,"Next");
-            label(number,std::to_string(view.page+1)+" / "+std::to_string(view.pages),false);
+            if (view.next) turn(Op::Next,width-edge,view.page+1==view.pages ? "Next chapter" : "Next");
+            auto count=std::to_string(view.page+1)+" / "+std::to_string(view.pages);
+            if (view.sections>1) {
+                auto chapter="Ch "+std::to_string(view.section+1)+" · "+count;
+                if (evener::nav::measure(evener::Sans(sizes[3]),chapter)<=number.w) count=chapter;
+            }
+            label(number,count,false);
             panel.fill(18,footer+2,width-36,1);
             // Chapters reflow independently. Weight spine items equally so a
             // chapter transition never resets the progress line.

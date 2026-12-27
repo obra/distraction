@@ -122,6 +122,7 @@ public:
         if (!fingers) {
             auto event=sliding ? Input{Key::Release} : cancelled ? Input{} :
                        (sideways || vertical) ? Input{swipe,start.x,start.y} : start;
+            if (sideways && !cancelled) event.releaseX=start.releaseX;
             *this={};
             return event;
         }
@@ -140,7 +141,7 @@ public:
             if (std::abs(dy)<24 && dx<24) return {};
             bool edge=start.x<44 || start.x>=508;
             sliding=edge && std::abs(dy)>dx;
-            sideways=!edge && start.y>=66 && start.y<686 && dx>std::abs(dy);
+            sideways=(!edge || start.y>=686) && start.y>=66 && dx>std::abs(dy);
             vertical=!edge && std::abs(dy)>dx;
             if (!sliding && !sideways && !vertical) {
                 cancelled=true;
@@ -155,8 +156,11 @@ public:
             auto pull=books::pull(552,768,start.x,start.y,point.x-start.x,-dy);
             if (pull==books::Pull::Up) swipe=Key::SwipeUp;
             if (pull==books::Pull::Down) swipe=Key::SwipeDown;
-        } else if (dx>=80 && dx>=2*std::abs(dy))
-            swipe=point.x<start.x ? Key::SwipeLeft : Key::SwipeRight;
+        } else if (dx>=24 && dx>=2*std::abs(dy)) {
+            start.releaseX=point.x;
+            swipe=dx<80 || start.y>=686 ? Key::Drag :
+                  point.x<start.x ? Key::SwipeLeft : Key::SwipeRight;
+        }
         return {};
     }
 };
