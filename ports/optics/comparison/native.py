@@ -21,7 +21,15 @@ bool EpubReaderActivity::benchmarkEpub(const char* directory) {
   epub->setupCacheDir();
   pagesUntilFullRefresh = 1;
   renderBook();
-  if (!section || section->pageCount < 14 || section->currentPage != 0) return false;
+  if (!section) return false;
+  const unsigned initial = section->pageCount;
+  while (section->isBuilding()) {
+    display.controllerIdle();
+    if (!section->buildSomeMore(BUILD_PAGES_PER_CHUNK)) return false;
+  }
+  logSerial.printf("BOOK layout %u %u\\n", initial, unsigned(section->pageCount));
+  if (section->pageCount < 14 || section->currentPage != 0) return false;
+  renderBook();
   pagesUntilFullRefresh = 50;
   for (unsigned i = 1; i <= 12; ++i) {
     const auto since = millis();
