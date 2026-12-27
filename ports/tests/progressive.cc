@@ -661,6 +661,8 @@ static void checkTextPulses() {
         if (direct) {
             assert((pulse(16)==Pulse{3,0} && pulse(8)==Pulse{}));
             assert((pulse(4)==Pulse{} && pulse(2)==Pulse{3,0}));
+            assert(sim.owed[0]&8);
+            memory->level[3][0]|=8;
         } else {
             Pulse expected=mode==Waveform::Steady ? Pulse{6,2} : Pulse{4,1};
             assert(pulse(16)==expected && pulse(8)==expected);
@@ -687,7 +689,9 @@ static void checkTextPulses() {
         r.refining=false;
         auto target=a4::Target{page.base.data(),page.edge.data()};
         auto history=a4::History{sim.white.data(),sim.middle.data(),sim.owed.data()};
+        page.edge[2]=page.edge[98]=0xc0;
         auto lifts=r.plan(target,history,0).erasing;
+        assert(!(lifts & 0x800000));
         memory->level[3][0]=0xffffffff;
         assert(r.plan(target,history,0).erasing==lifts);
     }
