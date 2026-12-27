@@ -120,7 +120,7 @@ struct Reading {
     bool splitPaper=false;
     struct Balance {
         unsigned paper=0,middle=0,unfinished=0,shortInk=0;
-    } balance;
+    } balance{};
     bool shortened=false;
     bool trackPrimer() const { return balance.shortInk || balance.unfinished; }
 
