@@ -298,9 +298,13 @@ static void exerciseHub(uint16_t port) {
 
 #if FREEINK_DEVICE_EEGO_A4
 static bool sampleMatches(const std::vector<uint8_t>& page) {
-    auto start=66*width/8;
-    auto end=180*width/8;
-    return std::equal(pixels.begin()+start,pixels.begin()+end,page.begin()+start);
+    // The drawer can skip the headline or the white space under a plate.
+    // Match real rows on the active page regardless of the sample offset.
+    auto first=pixels.begin()+66*width/8;
+    auto end=pixels.begin()+180*width/8;
+    if (std::none_of(first,end,[](uint8_t b){return b;})) return false;
+    auto match=std::search(page.begin(),page.end(),first,end);
+    return match!=page.end() && (match-page.begin())%(width/8)==0;
 }
 
 static books::Format savedStyle(const char* key) {

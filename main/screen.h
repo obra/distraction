@@ -122,7 +122,10 @@ struct EditionLayout {
         auto after = std::upper_bound(positions.begin(), positions.end(), anchor,
             [](size_t byte, const Position& pos) { return byte < pos.offset; });
         size_t count = after-positions.begin();
-        return count>3 ? count-3 : 0;
+        size_t start=count>3 ? count-3 : 0;
+        size_t prose=start;
+        while (prose<lines.size() && lines[prose].style==Style::Heading) ++prose;
+        return prose<positions.size() ? prose : start;
     }
 };
 

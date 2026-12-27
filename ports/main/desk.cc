@@ -265,15 +265,22 @@ void Desk::type() {
     const bool paper=origin==View::Edition;
     const auto& f=paper ? newsType : bookType;
     readingTargets.clear();
-    screen.text(Serif(titleSize,true),18,44,paper ? "Edition" : "Books",180);
+    if (!note.empty()) screen.text(Sans(labelSize),18,41,note,374);
+    else screen.text(Serif(titleSize,true),18,44,paper ? "Edition" : "Books",180);
     screen.fill(18,63,516,2);
     auto page=paper ? newspaper.sheet(f) : bookView.sheet;
     if (page) {
-        int first=books::Layout::contentTop(immersive);
-        if (paper && !newspaper.page && !newspaper.anchor.section) first+=newspaper.imageHeight;
-        books::Typography::preview(screen,*page,first,!note.empty(),drawer);
+        int first=books::Layout::contentTop(immersive,f.verticalMargin);
+        if (paper && !newspaper.page && !newspaper.anchor.section) {
+            first+=newspaper.imageHeight;
+            for (const auto& line:newspaper.layout.pages.front().lines) {
+                if (newspaper.chapter.blocks[line.block].style==books::Style::Subheading) continue;
+                first=std::max(first,line.y-f.pixels());
+                break;
+            }
+        }
+        books::Typography::preview(screen,*page,first,false,drawer);
     }
-    if (!note.empty()) screen.text(Sans(labelSize),18,books::Typography::lip(drawer)-21,note,516,true);
     auto label=[&](books::Bounds b,const char* name) {
         screen.text(Serif(labelSize,true),b.x,b.y+b.h/2+8,name,b.w);
     };

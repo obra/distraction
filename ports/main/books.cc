@@ -61,7 +61,7 @@ void Desk::bookAction(Op action,size_t index,std::span<const bool> turns) {
             else if (action!=Op::Read) bookmark();
         }
         if (bookView.mode==Mode::Type && !bookView.fontReady)
-            note="Font unavailable. Using Source Serif.";
+            note="Using Source Serif fallback";
         if (bookType!=bookView.format) {
             bookType=bookView.format;
             if (bookView.mode==Mode::Type) {

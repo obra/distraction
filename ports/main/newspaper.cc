@@ -268,12 +268,11 @@ void Newspaper::read(Canvas screen,const Issue& issue,const books::Format& type,
         if (item && citation && article.empty()) returnTo=anchor;
         anchor={};
         if (!item && citation && !article.empty()) anchor=returnTo;
-
         publication=current;
         article=id;
         section=issue.section;
         parts=item ? divide(item->text) : std::vector<size_t>{0,0};
-        if (issue.enterAtEnd) anchor={parts.size()-2,SIZE_MAX,0};
+        if (issue.enterAtEnd && (!item || issue.contents==News::Topic)) anchor={parts.size()-2,SIZE_MAX,0};
     }
     if (!same || layout.pages.empty() || layout.pages.front().start.section!=anchor.section || imageHeight!=height) {
         imageHeight=height;

@@ -207,6 +207,9 @@ static void setupOnThePanel() {
     for (unsigned row=0;row<20;++row) layout.positions.emplace_back(row*60,20,0,0);
     layout.starts = {0,17};
     assert(layout.sampleStart()==0);
+    layout.lines.resize(3);
+    layout.lines[0].style=layout.lines[1].style=Style::Heading;
+    assert(layout.sampleStart()==2);
     layout.anchor=16*60+31;
     auto excerpt=layout.sampleStart();
     assert(excerpt>=14 && excerpt<=16);

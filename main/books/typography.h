@@ -20,14 +20,19 @@ struct Typography {
         for (const auto& picture : page.pictures)
             if (picture.top<first+rows && picture.bottom+rows<Sheet::height)
                 first = std::max(first,picture.bottom);
-        rows = std::min(rows,Sheet::height-first-1);
-        if (rows<=0) return;
-        auto ink = page.ink.begin()+(first+rows)*Sheet::stride;
-        while (rows>(compact ? 76 : 218) && std::any_of(ink,ink+Sheet::stride,[](uint8_t b){return b!=0;})) {
-            ink -= Sheet::stride;
-            --rows;
-        }
-        panel.sheet(page,first,compact ? 66 : 121,rows);
+        auto marked=[&](int y) {
+            auto ink=page.ink.begin()+y*Sheet::stride;
+            return std::any_of(ink,ink+Sheet::stride,[](uint8_t b){return b!=0;});
+        };
+        // A plate can leave a large gap before the first line. Spend the
+        // limited sample area on whole lines, including at the largest size.
+        int start=first;
+        while (first<Sheet::height && !marked(first)) ++first;
+        first=std::max(start,first-5);
+        rows=std::min(rows,Sheet::height-first);
+        if (first+rows<Sheet::height)
+            while (rows>0 && marked(first+rows)) --rows;
+        if (rows>0) panel.sheet(page,first,compact ? 66 : 121,rows);
     }
 
     static void draw(auto& panel, const Format& f, bool edition, Drawer drawer, bool immersive, auto label, auto choice) {
@@ -85,6 +90,15 @@ struct Typography {
         for (int i=0; i<2; ++i)
             choice(Op::Page,i,{left+i*width/2,tabs,width/2,height},i ? "Page" : "Type",page==i);
         if (page) {
+            // Show both margins together even on a page whose opening
+            // picture or short last paragraph hides the vertical change.
+            if (immersive) {
+                int x=done.x-66;
+                panel.fill(x,7,40,50);
+                panel.fill(x+2,9,36,46,false);
+                int h=5+3*f.margin, v=5+4*f.verticalMargin;
+                for (int y=v;y<50-v;y+=5) panel.fill(x+h,7+y,40-2*h,2);
+            }
             int top = immersive ? (compact ? 393 : 676) : (compact ? 406 : 692);
             int gap = immersive ? (compact ? 62 : 90) : (compact ? 70 : 103);
             row(Op::Margin,immersive ? "Left/right" : "Margins",top,f.margin,{"Slim","Normal","Wide"});

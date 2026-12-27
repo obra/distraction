@@ -777,7 +777,7 @@ void drawArticle(Panel& p, const EditionLayout& layout, const Section* section, 
     size_t first = preview ? layout.sampleStart() : layout.starts[page];
     size_t end = !preview && page+1<layout.starts.size() ? layout.starts[page+1] : layout.positions.size();
     int top = articleTop(layout);
-    int sampleY = 119 + (layout.immersive ? top-books::Layout::contentTop(true) : 0);
+    int sampleY = 119;
     for (size_t i=first; i<end; ++i) {
         const auto& pos = layout.positions[i];
         int y = preview ? sampleY : top+pos.top;
@@ -841,7 +841,7 @@ void editionPage(Panel& p, const Issue& issue, bool online, SectionIndex& index,
                              std::to_string(std::hash<std::string>{}(article.text));
             if (issue.front && issue.contents!=News::Topic && layout.key.starts_with("paper/"))
                 origin = {layout.key,layout.anchor};
-            last=issue.enterAtEnd && layout.key!=key;
+            last=issue.enterAtEnd && issue.contents==News::Topic && layout.key!=key;
             composeArticle(p,layout,f,key,article.title,article.text,nullptr,page,origin,imageHeight,immersive);
         } else {
             auto key = "paper/"+issue.paper->date+"/"+std::to_string(issue.section)+"/"+section->title+
