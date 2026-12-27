@@ -268,11 +268,12 @@ void Newspaper::read(Canvas screen,const Issue& issue,const books::Format& type,
         if (item && citation && article.empty()) returnTo=anchor;
         anchor={};
         if (!item && citation && !article.empty()) anchor=returnTo;
-        else if (!item && issue.endOfLead && issue.brief()->kind=="lead") anchor.block=SIZE_MAX;
+
         publication=current;
         article=id;
         section=issue.section;
         parts=item ? divide(item->text) : std::vector<size_t>{0,0};
+        if (issue.enterAtEnd) anchor={parts.size()-2,SIZE_MAX,0};
     }
     if (!same || layout.pages.empty() || layout.pages.front().start.section!=anchor.section || imageHeight!=height) {
         imageHeight=height;
@@ -314,14 +315,21 @@ void Newspaper::navigation(Canvas screen,const Issue& issue,bool online,Bars bar
     if (bars.footer) screen.text(Sans(labelSize),160,footer+50,progress,232,true);
     if (page || anchor.section) {
         if (bars.footer) screen.button({0,footer,176,82,"Previous"},false);
+    } else {
+        previous=edition_ui::beforeStory(issue,online);
+        if (bars.footer && !item && issue.brief()->kind=="lead" && count>1) {
+            screen.button({0,footer,176,82,"Sections"},false);
+            links.push_back({{0,footer,176,82,{}},{News::Topics}});
+        }
     }
     if (page+1<count || anchor.section+2<parts.size()) {
         if (bars.footer) screen.button({376,footer,176,82,"Next"},false);
     } else {
-        if (bars.footer && item && issue.contents==News::Sources) {
-            Hit sources{376,footer,176,82,"Sources"};
-            screen.button(sources,false);
-            links.push_back({sources,{News::Back}});
+        if (bars.footer && item && issue.contents!=News::Topic) {
+            Hit backTo{376,footer,176,82,issue.contents==News::Sources ? "Sources" :
+                       issue.front ? "Back to story" : "Back to list"};
+            screen.button(backTo,false);
+            links.push_back({backTo,{News::Back}});
         }
         forward=edition_ui::afterStory(issue,online);
         if (bars.footer && issue.topic && !issue.topic->next.empty() && forward.action==News::None &&
@@ -392,7 +400,7 @@ void Newspaper::draw(Canvas screen,const Issue& issue,const books::Format& type,
     }
     screen.fill(left,footer,width,1);
     if (previous.action!=News::None)
-        screen.button({0,footer,176,82,previous.action==News::Lead ? "Lead" : "Previous"},false);
+        screen.button({0,footer,176,82,previous.action==News::Lead ? "Lead" : listing ? "Previous" : "Prev story"},false);
     if (forward.action!=News::None) {
         auto next=forward.action==News::Topics ? "Sections" : forward.action==News::Next ||
                   forward.action==News::TopicNext ? "Next" : forward.action==back.action ? "Story list" : "Next story";

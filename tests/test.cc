@@ -616,7 +616,11 @@ static void setupOnThePanel() {
     state.immersive=true;
     draw();
     assert(screen.scroll(-1)==Action::News && screen.news().action==News::Full && screen.news().row==1);
+    paper->section=1;
+    draw();
+    assert(screen.scroll(1)==Action::News && screen.news().action==News::Full && !screen.news().row);
     state.immersive=false;
+    paper->section=0;
     draw();
     assert(screen.scroll(-1)==Action::News && screen.news().action==News::Full && screen.news().row==1);
     assert(std::count_if(screen.controls().begin(),screen.controls().end(),[](const Button& b) {

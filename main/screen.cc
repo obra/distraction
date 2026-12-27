@@ -834,23 +834,25 @@ void editionPage(Panel& p, const Issue& issue, bool online, SectionIndex& index,
     }
     if (readable) {
         const Section* section = issue.article ? nullptr : issue.brief();
+        bool last=false;
         if (issue.article) {
             const auto& article = *issue.article;
             const auto key = "article/"+article.id+"/"+article.title+"/"+
                              std::to_string(std::hash<std::string>{}(article.text));
             if (issue.front && issue.contents!=News::Topic && layout.key.starts_with("paper/"))
                 origin = {layout.key,layout.anchor};
+            last=issue.enterAtEnd && layout.key!=key;
             composeArticle(p,layout,f,key,article.title,article.text,nullptr,page,origin,imageHeight,immersive);
         } else {
             auto key = "paper/"+issue.paper->date+"/"+std::to_string(issue.section)+"/"+section->title+
                        "/"+section->kind+"/"+std::to_string(section->credits.size())+
                        "/"+std::to_string(std::hash<std::string>{}(section->text));
-            bool last = issue.endOfLead && layout.key.empty();
+            last=issue.enterAtEnd && layout.key!=key;
             composeArticle(p,layout,f,key,section->title,section->text,section,page,origin,imageHeight,immersive);
-            if (last && !layout.positions.empty()) {
-                page = layout.shown = layout.starts.size()-1;
-                layout.anchor = layout.positions[layout.starts[page]].offset;
-            }
+        }
+        if (last && !layout.positions.empty()) {
+            page = layout.shown = layout.starts.size()-1;
+            layout.anchor = layout.positions[layout.starts[page]].offset;
         }
         if (editing) {
             drawArticle(p,layout,section,page,true,issue.article.get(),drawer);
@@ -860,6 +862,7 @@ void editionPage(Panel& p, const Issue& issue, bool online, SectionIndex& index,
         pages = layout.starts.size();
         if (photo && !page) p.picture(*photo,imageWidth,imageHeight,articleTop(layout));
         drawArticle(p,layout,section,page,false,issue.article.get());
+        layout.previous = !issue.busy && !page ? edition_ui::beforeStory(issue,online) : NewsRequest{};
         layout.forward = !issue.busy && page+1==pages ? edition_ui::afterStory(issue,online) : NewsRequest{};
         if (bars.hidden() && !issue.busy) return;
         if (immersive) {
@@ -981,10 +984,12 @@ void editionPage(Panel& p, const Issue& issue, bool online, SectionIndex& index,
                 p.type(Sans(books::sizes[3],true),20,readingFooter+49,"Previous",204,true);
                 p.controls.push_back({0,readingFooter,220,80,Action::PageBack,{}});
             }
+            bool prior=layout.previous.action!=News::None;
+            if (prior) link(layout.previous.action,"Prev story",0,readingFooter,220,false,layout.previous.row);
             if (single || (issue.topic && !issue.article)) {
-                if (page==0 && single) {
+                if (!prior && page==0 && single) {
                     if (issue.article->read) p.type(Label(),20,readingFooter+49,"Read",190);
-                } else if (!page) p.type(Label(),20,readingFooter+49,coverage(*section),218);
+                } else if (!prior && !page) p.type(Label(),20,readingFooter+49,coverage(*section),218);
                 if (more) nextPage();
                 else if (layout.forward.action==News::Full)
                     link(News::Full,"Next story",444,readingFooter,240,false,layout.forward.row);
@@ -996,7 +1001,7 @@ void editionPage(Panel& p, const Issue& issue, bool online, SectionIndex& index,
                 if (more) nextPage();
                 else link(News::Back,sources ? "Sources" : issue.front ? "Back to story" : "Back to list",438,readingFooter,246);
             } else {
-                if (!page) {
+                if (!prior && !page) {
                     if (lead && more) link(News::Topics,"Sections",0,readingFooter,220);
                     else if (issue.local && section->credits.empty() && !section->sources.empty())
                         link(News::Sources,"Sources",0,readingFooter,220);
@@ -1809,8 +1814,9 @@ Action Screen::scroll(int steps) {
                 return Action::PageNext;
             }
         }
-        if (articlePages && steps < 0 && article.forward.action!=News::None) {
-            newsRequest = article.forward;
+        auto turn=steps>0 ? article.previous : article.forward;
+        if (articlePages && turn.action!=News::None) {
+            newsRequest = turn;
             return Action::News;
         }
         const auto action = steps > 0 ? News::Previous : News::Next;

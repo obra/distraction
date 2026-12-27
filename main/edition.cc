@@ -276,6 +276,7 @@ static bool paperTurn(const Issue& issue, News action) {
 // A panel tap can finish immediately while the worker is inside HTTP or FAT.
 static void turnPaper(Issue& issue, NewsRequest request) {
     auto action = request.action;
+    bool reverse=action==News::Section && issue.reversingTo(request.row);
     if (action==News::Sources || (action==News::Back && issue.contents==News::Sources)) {
         issue.contents = action==News::Sources ? News::Sources : News::None;
         issue.offset = 0;
@@ -295,6 +296,7 @@ static void turnPaper(Issue& issue, NewsRequest request) {
             issue.offset = issue.section;
         } else if (request.row < issue.topic->sections.size()) {
             issue.contents = News::None;
+            issue.enterAtEnd = reverse;
             issue.section = request.row;
         }
         issue.error.clear();
@@ -309,7 +311,7 @@ static void turnPaper(Issue& issue, NewsRequest request) {
         for (size_t i=0; i<issue.section; ++i)
             if (paper->sections[i].kind == "story") ++offset;
     }
-    auto index = action == News::Back ? issue.section : request.row;
+    auto index = action == News::Back || (action==News::Stories && !issue.topic) ? issue.section : request.row;
     auto local = issue.local;
     issue = {};
     issue.paired = issue.front = true;
@@ -317,7 +319,8 @@ static void turnPaper(Issue& issue, NewsRequest request) {
     issue.paper = std::move(paper);
     issue.offset = offset;
     if (action == News::Section || action == News::Back) issue.briefPage = briefPage;
-    issue.endOfLead = action == News::Lead;
+    issue.enterAtEnd = action == News::Lead || reverse;
+    if (action==News::Stories && issue.paper && index<issue.paper->sections.size()) issue.section=index;
     if (action == News::Topics || action == News::Stories) issue.contents = action;
     else if (issue.paper && index < issue.paper->sections.size()) issue.section = index;
 }
@@ -934,7 +937,14 @@ void Edition::readStory(Issue& issue, NewsRequest request, bool online) {
 #endif
     if (request.action!=News::Citation) {
         if (issue.article && issue.contents!=News::Topic) return;
-        if (request.action==News::Full && (!issue.topic || request.row==issue.topic->sections.size())) {
+        bool previousBatch=request.action==News::Full && request.row==NewsRequest::adjacentBatch;
+        bool reverse=previousBatch || issue.reversingTo(request.row);
+        if (previousBatch) {
+            auto prior=issue.topic;
+            openTopic(issue,{News::TopicPrevious},online);
+            if (!issue.topic || issue.topic==prior || issue.topic->sections.empty()) return;
+            request.row=issue.topic->sections.size()-1;
+        } else if (request.action==News::Full && (!issue.topic || request.row==issue.topic->sections.size())) {
             auto prior = issue.topic;
             openTopic(issue,{prior ? News::TopicNext : News::Topic,request.row},online);
             if (!issue.topic || issue.topic==prior) return;
@@ -945,6 +955,7 @@ void Edition::readStory(Issue& issue, NewsRequest request, bool online) {
         issue.image.reset();
         issue.stories.clear();
         issue.local = bool(cache);
+        issue.enterAtEnd = reverse;
         issue.section = request.row;
         issue.offset = issue.section;
         issue.contents = News::None;
@@ -952,6 +963,7 @@ void Edition::readStory(Issue& issue, NewsRequest request, bool online) {
         // A missing body still has a headline and snippet to page past.
         request.row = 0;
     }
+    if (request.action==News::Citation) issue.enterAtEnd=false;
     if (!issue.brief() || request.row>=issue.brief()->credits.size()) return;
     const auto& section = *issue.brief();
     Story source;

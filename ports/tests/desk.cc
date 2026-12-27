@@ -481,7 +481,7 @@ static void checkLongPaper() {
     for (int i=0;i<80;++i) article->text+="The wind has eased. ";
     article->text+="\n";
     while (article->text.size()<Archive::maxText) article->text+="w\n";
-    issue.endOfLead=true;
+    issue.enterAtEnd=true;
     issue.contents=News::None;
     draw();
     issue.article=article;

@@ -304,6 +304,19 @@ inline Pager inbox(auto& panel,const Issue& issue,bool loading,auto hit) {
 
 // The side keys and the visible footer advance through the same sequence.
 // Preserve the distinction between a single article and a cluster.
+inline NewsRequest beforeStory(const Issue& issue,bool online) {
+    if (issue.article && issue.contents!=News::Topic) return {};
+    if (issue.topic) {
+        if (issue.section) return {News::Full,issue.section-1};
+        if (!issue.pages.empty() && (online || issue.pages.size()==1))
+            return {News::Full,NewsRequest::adjacentBatch};
+    } else if (issue.paper && issue.section && issue.brief() && issue.brief()->kind=="story" &&
+               issue.paper->sections[issue.section-1].kind=="story") {
+        return {News::Section,issue.section-1};
+    }
+    return {};
+}
+
 inline NewsRequest afterStory(const Issue& issue,bool online) {
     auto next=issue.section+1;
     if (issue.topic && (!issue.article || issue.contents==News::Topic)) {
@@ -494,7 +507,7 @@ inline Pager list(auto view,const Issue& issue,bool online,StoryPages& stories) 
         previous=stories.previous;
         int y=top;
         for (const auto& row:stories.rows) {
-            if (scoped && row.index==stories.resume(issue)) view.selection(y,row.height);
+            if (row.index==(scoped ? stories.resume(issue) : issue.section)) view.selection(y,row.height);
             row.draw(view,y,y==top);
             bool article=issue.publication()->sections[row.index].kind=="article";
             view.row(y,row.height,{article ? News::Single : News::Section,row.index});

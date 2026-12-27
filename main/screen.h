@@ -109,7 +109,7 @@ struct EditionLayout {
     // avoids allocating a string, marks and citations for each short line.
     std::string bodyMarks;
     size_t bodyStart = 0;
-    NewsRequest forward{};
+    NewsRequest previous{}, forward{};
     int imageHeight = 0;
     bool immersive = false;
     std::vector<Position> positions;

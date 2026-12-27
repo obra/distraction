@@ -63,7 +63,11 @@ struct Issue {
     std::shared_ptr<const Paper> paper, topic;
     size_t topicIndex = 0, briefPage = 0;
     const Paper* publication() const { return topic ? topic.get() : paper.get(); }
-    bool front = false, endOfLead = false;
+    bool front = false, enterAtEnd = false;
+    bool reversingTo(size_t index) const {
+        return front && (contents==News::None || (article && contents==News::Topic)) &&
+               section && index==section-1;
+    }
     News contents = News::None;
     size_t section = 0;
     const Section* brief() const {

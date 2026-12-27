@@ -485,6 +485,16 @@ int main(int argc, char** argv) {
     app.work(true,15);
     assert(app.view()->pages.size()==1 && app.view()->section==0 && app.view()->article);
     assert(app.view()->article->id==firstUnseen);
+    draw();
+    assert(screen.scroll(1)==Action::News);
+    app.submit(screen.news());
+    app.work(true,15);
+    assert(app.view()->pages.empty() && app.view()->section==49 && app.view()->article);
+    draw();
+    assert(screen.scroll(-1)==Action::News);
+    app.submit(screen.news());
+    app.work(true,15);
+    assert(app.view()->article && app.view()->article->id==firstUnseen);
     tap(Action::News,News::Back);
     state.tailnet.stage=Stage::Offline;
     state.wifi.connected=false;
@@ -515,7 +525,17 @@ int main(int argc, char** argv) {
         assert(app.view()->contents==News::Topic && !app.view()->article);
         tap(Action::News,News::Full,i);
         assert(app.view()->section==i && bool(app.view()->article)==single);
-        if (i<2) advance();
+        if (i<2) {
+            advance();
+            auto last=pixels;
+            draw();
+            assert(screen.scroll(1)==Action::News);
+            app.submit(screen.news());
+            app.work(false,16);
+            draw();
+            assert(app.view()->section==i && pixels==last);
+            advance();
+        }
         else tap(Action::News,single ? News::Back : News::TopicBack);
     }
     assert(app.view()->contents==News::Topic && app.view()->topic->sections.size()==3);
