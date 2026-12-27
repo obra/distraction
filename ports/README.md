@@ -180,6 +180,21 @@ The reader stores centered, dithered image rows in `/.distraction/pictures/` on 
 
 For the one-boot reader use `-DEEGO_A4_TRIAL=ON -DEEGO_A4_PREDICT=ON -DEEGO_A4_PICTURE_CHECK=OFF` with the panel, optics and USB input diagnostics off. The reader starts with anti-aliasing enabled. Only the immediate next page goes to controller RAM. Both image planes must match before a fast turn can use it.
 
+In the predictive reader open **Settings → Reading controls → Page turns**.
+The underlined choice applies to antialiased pages in both Books and
+Edition. Standard keeps the existing predictive drive. Short ink reduces
+the pulse on frequently inked pixels to ten black frames. Gray edges
+starts previously inked or recently gray pixels under new gray with two
+white frames. Wide start widens strokes for the first three frames.
+The latter three are experimental and may leave faint lettering behind.
+Their six bits per pixel use about 311 KiB of RAM while selected.
+
+**Skip scheduled clears while reading** is independent of the waveform.
+It starts off. When enabled, the normal full refresh interval still
+applies to menus and monochrome pages. Tap the page count to clear a
+gray page manually. Switching displays or recovering from a failed
+refresh can still cause a full clear. The A4 saves both choices locally.
+
 To repeat the isolated test, enable `EEGO_A4_PICTURE_CHECK` in that trial configuration and build the app. This diagnostic substitutes a generated seven-section illustrated EPUB for the sample. It runs before networking and autosave, displays its medians for 35 seconds and restarts into the fallback. It uses the SD cache for the reopen check. The two turn sequences both use the embedded book with no SD cache so they isolate page preparation and controller staging. The interrupt test abandons a partial PNG before retrying it. Use the regular build for reading.
 
 On one physical A4, build `601775620e4f` produced the following times in milliseconds. The three matching sections skipped a non-linear insert. All three direct turns missed and all three prepared turns hit both the page cache and controller. The rendered pixels matched for every comparison.

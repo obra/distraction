@@ -61,6 +61,15 @@ void pocketboard::clear() {
 #endif
 }
 static int brightness, warmth;
+#if FREEINK_DEVICE_EEGO_A4
+static a4::Turns chosenTurns;
+static bool allowTurns=true;
+bool pocketboard::setPageTurns(a4::Turns next) {
+    if (!allowTurns) return false;
+    chosenTurns=next;
+    return true;
+}
+#endif
 void pocketboard::light(int value,int temperature) { brightness=value; warmth=temperature; }
 static bool expectSleep=false;
 void pocketboard::sleep() { assert(expectSleep); expectSleep=false; }
@@ -92,7 +101,12 @@ std::string folio::load(const char* name) {
     auto it=records.find(name);
     return it==records.end() ? std::string{} : it->second;
 }
-bool folio::save(const char* name,const std::string& data) { records[name]=data; return true; }
+static bool writable=true;
+bool folio::save(const char* name,const std::string& data) {
+    if (!writable) return false;
+    records[name]=data;
+    return true;
+}
 #if FREEINK_DEVICE_EEGO_A4
 static books::Arrivals delivered;
 books::Arrivals folio::takeArrivals() {
@@ -1478,7 +1492,43 @@ int main(int argc,char** argv) {
         tap({Key::Tap,415,703});
         assert(desk.takeClear() && !desk.takeClear());
         render("display");
+        assert(chosenTurns.waveform==a4::Waveform::Standard && !chosenTurns.manual);
+        auto controls=pixels;
+        tap({Key::Tap,100,708});
+        assert(pixels!=controls);
+        auto standard=pixels;
+        tap({Key::Tap,94,287});
+        assert(chosenTurns.waveform==a4::Waveform::ShortInk && pixels!=standard);
+        tap({Key::Tap,200,404});
+        assert(chosenTurns.waveform==a4::Waveform::GrayEdges);
+        tap({Key::Tap,410,521});
+        assert(chosenTurns.waveform==a4::Waveform::WideStart);
+        tap({Key::Tap,130,155});
+        assert(chosenTurns.waveform==a4::Waveform::Standard && pixels==standard);
+        allowTurns=false;
+        tap({Key::Tap,94,287});
+        assert(chosenTurns.waveform==a4::Waveform::Standard);
+        allowTurns=true;
+        tap({Key::Tap,70,720});
+        tap({Key::Tap,94,287});
+        tap({Key::Tap,120,615});
+        assert(chosenTurns.manual);
+        render("page-turns");
+        writable=false;
+        tap({Key::Tap,200,404});
+        assert(chosenTurns.waveform==a4::Waveform::ShortInk && chosenTurns.manual);
+        writable=true;
+        tap({Key::Tap,70,720});
+        tap({Key::Tap,120,615});
+        assert(!chosenTurns.manual);
+        tap({Key::Tap,120,615});
+        tap({Key::Back});
+        assert(desk.refreshEvery()==5);
+        tap({Key::Tap,100,708});
+        tap({Key::Tap,50,30});
+        chosenTurns={};
         Desk quiet({w,height},root);
+        assert(chosenTurns.waveform==a4::Waveform::ShortInk && chosenTurns.manual);
         quiet.draw();
         assert(quiet.refreshEvery()==5);
         assert(!quiet.input({Key::Slide,2,-60}));
