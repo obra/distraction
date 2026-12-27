@@ -218,6 +218,22 @@ class Protocol(unittest.TestCase):
             turn = next(e for e in events if e.get('command')=='turn 4')
             self.assertEqual(int(turn['drives']), 3)
 
+    def test_eight_stripe_turns_share_one_clean_chart(self):
+        with tempfile.TemporaryDirectory() as out, transport(None) as streams:
+            options = argparse.Namespace(port=None, camera=None, version='simulator')
+            session = Session(streams, options, Path(out))
+            session.profile(1, 18, 80, 3, 2, 0, 1, 8, 0, (1, 4, 2, 5))
+            session.stripe_cycle()
+            session.link.send('finish')
+            events = list(map(json.loads, (Path(out)/'events.jsonl').read_text().splitlines()))
+            turns = [e for e in events if e['type']=='ack' and e.get('command','').startswith('turn ')]
+            self.assertEqual([e['page'] for e in turns], ['3', '4']*4)
+            self.assertTrue(all(e['pending']=='1' for e in turns))
+            self.assertEqual([e['hit'] for e in turns[1::2]], ['1','0','0','1'])
+            self.assertEqual(events[-1]['drives'], '9')
+            self.assertEqual([e['source'] for e in events if e['type']=='measurement'],
+                             ['refined','rapid','rapid','refined'])
+
     def test_timed_staging_with_simulated_camera(self):
         with tempfile.TemporaryDirectory() as out, transport(None) as streams:
             options = argparse.Namespace(port=None, camera=None, version='simulator')

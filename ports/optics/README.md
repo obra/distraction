@@ -84,7 +84,14 @@ Use `settled-bars` to start from a cleared copy of the vertical bars after
 an idle period. This costs three presentations and isolates retained gray
 from the temporary black strokes of an interrupted preview.
 
-Use \`round-trip-bars\` to go from horizontal bars to vertical bars and
+Use `stripe-cycle` immediately after alignment to minimize black flashes.
+The runner captures one clean horizontal chart and makes eight differential
+turns without any intervening clear. It stages the first and last returns
+after refinement and interrupts the two inner pairs. The shared reference
+allows direct comparisons across the four returns. Each pair carries
+history from the preceding pairs.
+
+Use `round-trip-bars` to go from horizontal bars to vertical bars and
 back. The vertical page gets an idle interval to finish its correction.
 This preserves the effect of the previous horizontal page, which a
 cleared vertical reference would erase.
@@ -93,8 +100,9 @@ The sampler passes only that rectangle and host-clock capture timestamps
 to a two-second memory buffer. Use matching firmware and host targets.
 The marks sit 64 pixels inward from the left and right edges. The runner
 checks each complete 6×6 pattern and three white margins. The remaining
-margin lies in the shadow of the top or bottom bezel. It rejects individual optical failures and stops on three
-consecutive failures. A transport or panel error stops immediately.
+margin lies in the shadow of the top or bottom bezel. The runner rejects
+individual optical failures and stops on three consecutive failures.
+A transport or panel error stops immediately.
 
 Each optical trace lists milliseconds from USB dispatch, old text contrast
 and new text contrast. Measure isolated body strokes against nearby paper
@@ -105,8 +113,8 @@ This proxy has roughly one video frame of sampling uncertainty. Inspect the
 settled page and the entire trace separately for residual ink and flicker.
 
 If the unlit page fails the marker checks, pass an optional sequence such
-as \`levels=(0, 15, 25, 35, 45)\` to \`on_boot\` on diagnostics that support
-the \`light\` command. This measures the same clear reference at each level,
+as `levels=(0, 15, 25, 35, 45)` to `on_boot` on diagnostics that support
+the `light` command. This measures the same clear reference at each level,
 chooses the highest minimum corner contrast among valid samples, then
 rechecks that level and paper stability. The lamp is fixed during timing. The camera checks
 the four corners across all five frames of each still. Movement beyond
@@ -129,7 +137,7 @@ profiles += [(0, 'settled-bars'), (18, 'bars', 3, 2, 2, 1)]
 ```
 
 To measure the carryover from solid text into the following turn, use
-\`cycle\`, \`cycle-staged\` or \`cycle-wake\`. The first uses the rested panel,
+`cycle`, `cycle-staged` or `cycle-wake`. The first uses the rested panel,
 the second also loads the next page, and the third wakes it before the
 command. After two cleared references the camera measures the four returns
 from page 1 to page 0 in eight alternating turns. Each trace includes its
@@ -137,7 +145,7 @@ pair number and the old text's median pre-command contrast relative to its
 cleared reference. Compare this value with the baseline and check both
 pages for loss of contrast before counting a faster erase as an improvement.
 
-For example, \`(18, 'cycle-wake', 3, 2, 0, 1, 12, 1)\` drives solid ink black
+For example, `(18, 'cycle-wake', 3, 2, 0, 1, 12, 1)` drives solid ink black
 for 12 frames and white for one, then holds for five. The last two values
 select 8–18 black frames and zero or one white within 18 frames total. This
 uses the same spare transition as trim, so set trim to zero. Use 18 and
@@ -146,7 +154,7 @@ experiment. Precharge probes cannot be combined with it.
 
 An optional final group selects the numbers of pixels per 4×4 area that
 change by one frame during the white correction. For example, use
-\`(18, 'round-trip-bars', 3, 2, 0, 1, 8, 0, (1, 2, 1, 6))\`. On a gray target
+`(18, 'round-trip-bars', 3, 2, 0, 1, 8, 0, (1, 2, 1, 6))`. On a gray target
 the first count gives the longer lift to some dots over paper. The second
 does the same over settled gray. The third gives the shorter lift to some
 dots over the unfinished gray primer, regardless of the canceled lift. Each

@@ -360,17 +360,27 @@ class Session:
         print('profile', self.profile_id, condition, 'optical', timing['read_ms'],
               'ms, history', history, flush=True)
 
-    def measure(self, pattern=False, settled=False, round_trip=False):
+    def stripe_cycle(self):
+        # Reuse the alignment sheet's pose. Every return after the first
+        # carries the preceding turn's pigment history into the next pair.
+        if self.live:
+            self.pose = self.quality['transform']
+        clean = self.reference(4)
+        for refined in (True, False, False, True):
+            self.measure(pattern=True, round_trip=refined, clean=clean)
+
+    def measure(self, pattern=False, settled=False, round_trip=False, clean=None):
         if round_trip and (not pattern or settled):
             raise ValueError("A round trip needs an uncleared intermediate chart")
         gray, first, delay = self.profile_id
         page = 4 if pattern else 0
         history = [3] if pattern else [1, 2]
-        if pattern and self.live:
+        if pattern and self.live and clean is None:
             self.reference(0)
             self.pose = self.quality['transform']
         source = 3 if pattern and settled else page
-        self.link.send(f'reference {source}', source)
+        if clean is None:
+            self.link.send(f'reference {source}', source)
         if pattern and settled:
             self.link.send('idle', source)
         elif pattern:
@@ -379,7 +389,12 @@ class Session:
                 self.link.send('idle', 3)
         else:
             self.link.send('burst 2 1 8 40', 1)
+        staged = round_trip and clean is not None
+        if staged:
+            self.link.send('stage 4', 3)
         last = self.link.send(f'turn {page}', page)
+        if bool(int(last['hit'])) != staged:
+            raise RuntimeError("Unexpected staged chart selection")
         if bool(int(last['pending'])) != (first not in DIRECT):
             raise RuntimeError("Requested waveform did not run")
         self.link.send('idle', page)
@@ -389,7 +404,8 @@ class Session:
             simulated = Pigment().experiment([self.pages[i] for i in ids], gray, first, 40 if round_trip else delay)
         expected = self.pages[page]
         held = self.capture('held', expected, simulated)
-        clean = self.reference(page)
+        if clean is None:
+            clean = self.reference(page)
         old = [self.pages[i] for i in history]
         metrics = score(held, clean, old[0], expected)
         if metrics['noise'] > .075 or abs(metrics['paper_shift']) > .08:
@@ -464,7 +480,9 @@ def on_boot(port, version, directory, name, crop, profiles, observer=None, level
             for first, condition, *edges in profiles:
                 session.profile(1, first, 80, *edges)
                 try:
-                    if condition.startswith('cycle'):
+                    if condition=='stripe-cycle':
+                        session.stripe_cycle()
+                    elif condition.startswith('cycle'):
                         session.cycle(condition)
                     elif condition in ('bars','settled-bars','round-trip-bars'):
                         session.measure(pattern=True, settled=condition=='settled-bars',
