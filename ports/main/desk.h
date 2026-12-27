@@ -62,6 +62,9 @@ public:
     bool takeClear() { bool requested=clean; clean=false; return requested; }
 #endif
     void sleep();
+#ifdef DISTRACTION_NATIVE
+    bool timeSample(const char* label);
+#endif
 #ifdef EEGO_A4_PICTURE_CHECK
     void pictureCheck();
 #endif
