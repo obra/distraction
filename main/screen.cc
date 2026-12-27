@@ -959,10 +959,14 @@ void editionPage(Panel& p, const Issue& issue, bool online, SectionIndex& index,
                 p.controls.push_back({0,0,nav::parentWidth,nav::bar,Action::News,{}});
                 p.controls.back().news = {header.action};
             }
-            bool directory=issue.contents==News::Topics;
+            if ((issue.contents==News::Topics || issue.contents==News::Index) && index.paper.lock()!=issue.paper) {
+                index.pages=edition_ui::paginate(*issue.paper);
+                index.paper=issue.paper;
+            }
+            bool directory=issue.contents==News::Topics && !index.pages.empty();
             if (directory) {
                 ui::key(p,438,0,150,nav::bar,"Index");
-                target(News::Index,438,0,150,0);
+                target(News::Index,438,0,150,edition_ui::indexStart(index.pages,issue.offset));
             } else if (list) {
                 index.stories.locate(issue);
                 ui::key(p,438,0,150,nav::bar,"Full view");
@@ -1073,10 +1077,6 @@ void editionPage(Panel& p, const Issue& issue, bool online, SectionIndex& index,
             return;
         }
         if (issue.contents == News::Topics || issue.contents==News::Index) {
-            if (index.paper.lock()!=issue.paper) {
-                index.pages=edition_ui::paginate(*issue.paper);
-                index.paper=issue.paper;
-            }
             if (issue.contents==News::Index) {
                 listFooter(edition_ui::sectionIndex(EditionPanel{p},issue,index.pages));
                 return;

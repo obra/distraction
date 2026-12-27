@@ -94,9 +94,9 @@ int main(int argc, char** argv) {
         Post post;
         post.id = "28";
         post.version = "harbor";
-        std::string newsletter="High ";
+        std::string newsletter="Harbor report ";
         for (int i=0;i<200;++i) newsletter+="\u034f \u00ad";
-        newsletter+=" tide\n\nRe\u00adentry";
+        newsletter+=" High tide\n\nRe\u00adentry";
         post.bytes = newsletter.size();
         assert(library.append(post,0,newsletter) && library.commit());
         assert(library.updatePaper(R"({"library_id":"daily","generation":"issue","sections":[
@@ -119,14 +119,14 @@ int main(int argc, char** argv) {
             return opening.view();
         };
         auto inlineSource=step(News::Citation,tidalSource);
-        assert(inlineSource->article && inlineSource->article->text=="High tide\n\nRe\u00adentry");
+        assert(inlineSource->article && inlineSource->article->text=="Harbor report\n\nHigh tide\n\nRe\u00adentry");
         assert(edition_ui::headingFor(*inlineSource).parent=="Story");
         assert(step(News::Back)->contents==News::None && !opening.view()->article);
         assert(step(News::Sources)->contents==News::Sources);
         auto list=step(News::Next,edition_ui::sourceRows);
         assert(list->offset && list->offset<=tidalSource && tidalSource<list->offset+edition_ui::sourceRows);
         auto source=step(News::Citation,tidalSource);
-        assert(source->article && source->article->text=="High tide\n\nRe\u00adentry");
+        assert(source->article && source->article->text=="Harbor report\n\nHigh tide\n\nRe\u00adentry");
         assert(edition_ui::headingFor(*source).parent=="Sources");
         auto returned=step(News::Back);
         assert(!returned->article && returned->contents==News::Sources && returned->offset==list->offset);
@@ -170,6 +170,30 @@ int main(int argc, char** argv) {
         }
         assert(false && "Expected offline control");
     };
+    {
+        Edition live(wire,server,"reader.invalid",owner);
+        live.submit({News::Paper});
+        live.work(true,1);
+        live.submit({News::Topics});
+        live.submit({News::Topic,2});
+        live.work(false,2);
+        auto failed=live.view();
+        assert(failed->contents==News::Topics && !failed->error.empty() && failed->topicIndex==2);
+        Screen reader;
+        reader.openEdition();
+        state.issue=failed;
+        reader.draw(font,pixels.data(),state);
+        auto& buttons=reader.controls();
+        auto retry=std::find_if(buttons.begin(),buttons.end(),[](auto& b) {
+            return b.news.action==News::Topic && b.news.row==2;
+        });
+        assert(retry!=buttons.end());
+        Profile profile;
+        assert(reader.touch(retry->x+10,retry->y+10,profile)==Action::News);
+        live.submit(reader.news());
+        live.work(true,3);
+        assert(live.view()->topic && live.view()->topicIndex==2 && live.view()->error.empty());
+    }
     tap(Action::Edition);
     tap(Action::EditionMenu);
     tap(Action::News,News::Storage);

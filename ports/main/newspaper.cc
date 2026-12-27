@@ -94,10 +94,6 @@ void Newspaper::feeds(Canvas screen,const Issue& issue) {
 }
 
 void Newspaper::briefs(Canvas screen,const Issue& issue) {
-    if (paper.lock()!=issue.paper) {
-        paper=issue.paper;
-        sections=edition_ui::paginate(*issue.paper);
-    }
     if (issue.contents==News::Index) {
         auto pager=edition_ui::sectionIndex(EditionPanel{screen,*this},issue,sections);
         previous=pager.previous;
@@ -375,6 +371,10 @@ void Newspaper::draw(Canvas screen,const Issue& issue,const books::Format& type,
         layout.fullPage=immersive;
         read(screen,issue,type,online,bars);
     }
+    if (listing && (issue.contents==News::Topics || issue.contents==News::Index) && paper.lock()!=issue.paper) {
+        paper=issue.paper;
+        sections=edition_ui::paginate(*issue.paper);
+    }
     if (loading) {
         if (listing) {
             if (issue.contents==News::Topics || issue.contents==News::Index) briefs(screen,issue);
@@ -388,10 +388,10 @@ void Newspaper::draw(Canvas screen,const Issue& issue,const books::Format& type,
         nav::parent(screen,header.parent);
         int right=listing ? 476 : 398;
         if (!listing) ui::key(screen,398,0,78,top,"Aa");
-        else if (issue.contents==News::Topics) {
+        else if (issue.contents==News::Topics && !sections.empty()) {
             right=336;
             ui::key(screen,right,0,140,top,"Index");
-            links.push_back({{right,0,140,top,{}},{News::Index}});
+            links.push_back({{right,0,140,top,{}},{News::Index,edition_ui::indexStart(sections,issue.offset)}});
         } else if (issue.contents==News::Topic && issue.topic && !issue.topic->sections.empty()) {
             right=336;
             Hit hit{right,0,140,top,"Full view"};

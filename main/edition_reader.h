@@ -132,6 +132,7 @@ inline void briefs(auto view,const Issue& issue,const std::vector<Brief>& parts)
         bool sources=issue.local && !story.sources.empty();
         bool opens=story.topicID || sources;
         auto label=story.topicID ? briefLink(story) : sources ? "Brief sources" : "Brief only";
+        if (story.topicID && !issue.error.empty() && issue.topicIndex==part.row) label="Retry stories";
         int baseline=y-small*2/3;
         int available=column;
         if (part.parts>1) {
@@ -188,10 +189,20 @@ struct Pager {
     bool needsConnection=false;
 };
 
+constexpr size_t sectionsPerPage=nav::compact ? 8 : 11;
+
+inline size_t indexStart(const BriefPages& pages,size_t current) {
+    size_t count=0;
+    for (size_t page=0;page<pages.size() && page<=current;++page) {
+        for (const auto& part:pages[page]) if (part.part==1) ++count;
+    }
+    return count ? (count-1)/sectionsPerPage*sectionsPerPage : 0;
+}
+
 // Map each section to the page containing its first line. Continuations
 // share that target, so the full text remains in the normal reading flow.
 inline Pager sectionIndex(auto view,const Issue& issue,const BriefPages& pages) {
-    constexpr size_t perPage=nav::compact ? 8 : 11;
+    constexpr size_t perPage=sectionsPerPage;
     constexpr int height=(footer-top)/perPage;
     Pager pager;
     size_t first=issue.offset, total=0;

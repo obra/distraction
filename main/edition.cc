@@ -31,8 +31,11 @@ void articleText(std::string& text) {
             continue;
         }
         if (i>=2 && text.compare(i-2,2,"\u00ad")==0) i-=2;
-        bool gap=i && end<text.size() && text[i-1]!=' ' && text[i-1]!='\n' && text[end]!='\n';
-        text.replace(i,end-i,gap ? " " : "");
+        while (i && (text[i-1]==' ' || text[i-1]=='\t')) --i;
+        // The padding separates a preview from the body. Preserve that
+        // boundary without guessing where prose or advertising ends.
+        bool gap=i && end<text.size() && text[i-1]!='\n' && text[end]!='\n';
+        text.replace(i,end-i,gap ? "\n\n" : "");
     }
     if (text.empty()) text="No readable text in this feed item.";
 }
@@ -278,10 +281,11 @@ static bool paperTurn(const Issue& issue, News action) {
 static void turnPaper(Issue& issue, NewsRequest request) {
     auto action = request.action;
     bool reverse=action==News::Section && issue.reversingTo(request.row);
+    if (issue.contents==News::Topics) issue.error.clear();
     if (action==News::Index && issue.contents==News::Topics) {
         issue.briefPage=issue.offset;
         issue.contents=News::Index;
-        issue.offset=0;
+        issue.offset=request.row;
         return;
     }
     if (action==News::JumpBrief && issue.contents==News::Index) {
@@ -416,6 +420,10 @@ bool Edition::readPaper(Issue& issue, NewsRequest request, bool online) {
     } else if (request.action == News::Topic || request.action == News::TopicNext ||
                request.action == News::TopicPrevious) {
         openTopic(issue,request,online);
+        if (request.action==News::Topic && issue.contents==News::Topics && !issue.error.empty()) {
+            issue.topicIndex=request.row;
+            issue.error=online ? "Load failed" : "Offline";
+        }
     } else if (request.action == News::Citation || request.action == News::Single ||
                request.action == News::Full) {
         // Opening a citation keeps its parent and list offset. Back closes
