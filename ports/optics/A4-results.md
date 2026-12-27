@@ -722,3 +722,64 @@ Across the five diagnostic boots, including the discarded repeat,
 the logs record 263 fast presentations, 213 confirmed corrections and
 zero full refreshes within continuous sequences. Each boot had six
 setup refreshes. The ordinary reader retains its own refresh policy.
+
+## Starting the drive from accumulated exposure
+
+Diagnostic `19363a367531` used four runs of each profile interleaved
+on one boot. The 58% frontlight, 30 fps camera, reference pages and
+thresholds were the same as in the previous history trial. All 24 text
+pairs and six chart returns passed. The timer starts on the USB command
+to change pages. All prepared profiles used advance wake, about 51 ms
+followed by 100 ms of simulated contact. No pixels were driven before
+dispatch. The drawing is railway line art on the antialiased text page.
+
+A repeated black dot at exposure eight or higher can hold through the
+opening. The spare selector can widen strokes onto paper below level
+eight, abbreviate the black pulse on high-exposure dots, or start
+high-exposure dots under new gray with white. An outstanding erase
+takes the spare selector on an interrupted turn. The controller still
+uses ordinary power, frame clock and voltage settings.
+
+| Profile | Body | Drawing | Body relative to marks | Preparation |
+| --- | ---: | ---: | ---: | ---: |
+| Ordinary Gray3 | 295 ms | 298 ms | 330 ms | — |
+| Predictive reader | 118 ms | 127 ms | 141 ms | 146 ms |
+| Widen three frames, lift five | 111 ms | 111 ms | 166 ms | 209 ms |
+| Widen only on fresher paper, lift two | 128 ms | 97 ms | 161 ms | 223 ms |
+| Ten black frames on high exposure, lift two | 110 ms | 123 ms | 140 ms | 164 ms |
+| Two white frames before black on gray, no extra lift | 127 ms | 117 ms | 135 ms | 164 ms |
+
+The shortest new median saved 62.8% against ordinary. Its individual
+readings were 103, 135, 110 and 110 ms. Interpolating those four traces
+at the 73.8 ms target gave medians of 21.5% old contrast and 71.4% new.
+A measured frame and its successor must both have at most 10% old and
+at least 85% new contrast. No turn qualified at the target. The ordering
+changes when dividing by the contrast of the fixed marks, and the gap
+to the reader is below one camera frame.
+
+The white-first chart gave 0.99 points of spread across previous shades
+and 2.10 points of earlier text in the top band. The first control
+without extra lift had 2.46 points of spread and 3.50 points of text.
+The interrupted white-first return had 2.90 and 2.64 points respectively.
+Faint lettering remained in multiple bands. After the six setup refreshes
+there were 61 fast presentations, 52 corrections and no full refreshes.
+
+### Looking for pale letters and dark edges
+
+The upper band alone can hide a problem. To separate old centers from
+their antialiased edges, fit the difference from the cleared chart in
+five complete horizontal gray bands. Use the middle of each crossing
+with a vertical stripe, removing that cell's average first. The model
+uses solid and gray masks from both prior text pages and one absent
+page, each blurred with a 1.15 pixel Gaussian to approximate the camera.
+Coefficients are sensitive to blur and registration. They describe
+association with these masks and do not directly measure individual
+pigment particles.
+
+On the white-first return the fitted signals of the two solid masks
+were about −0.8 and −0.3 points. The corresponding gray edges were
++2.0 and +3.9 points, with −0.1 for the absent page. This retrospective
+fit uses the saved normalized photographs, which clip at paper and ink.
+A local gray edge alternating with paper adds one then subtracts one
+from its four-bit estimate. It never reaches the threshold for the
+extra drive even if it occurs on every other page.
