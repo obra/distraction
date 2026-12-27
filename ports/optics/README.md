@@ -254,6 +254,22 @@ target. They omit the level-twelve paper lift and six-frame gray option.
 * `["text",8,24,0,0,4,5]` gives high-exposure or recently gray
   dots under new solid ink eight black frames and one white, then holds.
 
+By default a text pair conditions page 1 and shows page 0 with the
+same drive. To isolate an easy-to-erase source, put a `source` step
+immediately before `text` or `staged`. For example, the following
+uses shortened high-exposure strokes on page 1 and the reader drive
+on the timed page 0.
+
+```python
+profiles = [["depth", ["source",8,24,0,0,4,5], ["text",18,24,0,0,0,0]]]
+```
+
+The two settings are logged as `source_edges` and `edges`. Check source
+contrast as well as the timing. An improvement confined to an easier
+source cannot establish a speedup for continuous reading. A text pair
+following a chart can refresh recent stroke history without a clear.
+Keep such pairs separate from uninterrupted text in timing comparisons.
+
 The lab stores the five rotated targets separately to avoid doing
 the rotation once per trial measurement. Those target buffers are
 specific to the fixed diagnostic. The reader has its own cache.

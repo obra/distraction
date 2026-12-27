@@ -259,7 +259,10 @@ class Session:
         self.link.send('turn 0', 0)
         self.link.send('idle', 0)
         rejected = 0
+        prepared = None
         for pair, (kind, ink, paper, forecast, *pigment) in enumerate(steps, 1):
+            if prepared is not None and kind not in ('text', 'staged'):
+                raise ValueError("A source needs a timed return")
             if len(pigment) not in (0, 2, 3):
                 raise ValueError("Expected leading pulse, history correction and optional onset")
             drive = ' '.join(map(str, (ink, paper, *pigment)))
@@ -271,16 +274,23 @@ class Session:
                     self.pose = self.quality['transform']
                     self.measure(pattern=True, round_trip=kind=='refined', clean=chart,
                                  after=f'depth 3 {drive}')
-                elif kind in ('text', 'staged') and self.link.page==0:
-                    source = self.link.send('turn 1', 1)
-                    if bool(int(source['pending'])) != bool(ink):
-                        raise RuntimeError("Unexpected drive during conditioning")
-                    self.link.send('idle', 1)
+                elif kind in ('text', 'staged', 'source'):
+                    self.pose = None
+                    if prepared is None:
+                        source = self.link.send('turn 1', 1)
+                        if bool(int(source['pending'])) != bool(ink):
+                            raise RuntimeError("Unexpected drive during conditioning")
+                        self.link.send('idle', 1)
+                        prepared = self.edges
+                    if kind=='source':
+                        continue
+                    source_edges, prepared = prepared, None
                     self.link.send(f'depth 1 {drive}', 1)
                     original = self.capture('conditioned', old)
                     self.log(type='source', pair=pair, edges=self.edges, **score(original, prior, page, old))
                     condition = 'cycle-staged' if kind=='staged' else 'cycle-wake' if ink else 'cycle'
-                    self.turn(condition, original, masks, previous, [], pair, clean, reference)
+                    self.turn(condition, original, masks, previous, [], pair, clean, reference,
+                              source_edges=source_edges)
                 else:
                     raise ValueError("Expected text pairs followed by chart pairs")
                 rejected = 0
@@ -292,6 +302,9 @@ class Session:
                 if self.link.page==1:
                     self.link.send('turn 0', 0)
                     self.link.send('idle', 0)
+
+        if prepared is not None:
+            raise ValueError("Missing return after source")
 
     def cycle(self, condition):
         # A full reference resets the pigment history under test. Use the
@@ -340,7 +353,8 @@ class Session:
             original = self.capture('settled', old)
         self.turn(condition, original, masks, previous, prior_turns)
 
-    def turn(self, condition, original, masks, previous, prior_turns, pair=None, clean=None, reference=None):
+    def turn(self, condition, original, masks, previous, prior_turns, pair=None, clean=None,
+             reference=None, source_edges=None):
         _, first, _ = self.profile_id
         page, old, older = self.pages[:3]
         rapid = condition.startswith('burst')
@@ -405,7 +419,7 @@ class Session:
         history = residuals(held, clean, page, [old, older])
         timing = motion(frames, start, transform, masks, previous, reference, anchor)
         source = np.median([prior for t, prior, _ in timing['trace'] if t < 0])
-        self.log(type='optical', profile=self.profile_id, edges=self.edges,
+        self.log(type='optical', profile=self.profile_id, edges=self.edges, source_edges=source_edges,
                  condition=condition, stage_ms=preparation, wake_ms=wake,
                  prior_turns=prior_turns, pair=pair, source_contrast=float(source),
                  shift=float(shift), tracking_error=float(error), rapid=rapid,

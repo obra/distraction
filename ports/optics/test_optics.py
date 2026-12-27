@@ -381,7 +381,8 @@ class Protocol(unittest.TestCase):
                 yield [(0, chart)]*5
                 yield [(0, chart)]*5
             session.frames = snapshots().__next__
-            session.depth_cycle(clean, [('text', 0, 0, 0), ('text', 18, 24, 2, 3, 0, 1),
+            session.depth_cycle(clean, [('text', 0, 0, 0), ('source', 8, 24, 0, 0, 4, 5),
+                                        ('text', 18, 24, 2, 3, 0, 1),
                                         ('refined', 18, 24, 4, 2, 4, 4), ('rapid', 8, 24, 4, 0, 4, 5)])
             session.link.send('finish')
             records = [json.loads(s) for s in (Path(out)/'events.jsonl').read_text().splitlines()]
@@ -392,6 +393,8 @@ class Protocol(unittest.TestCase):
             self.assertEqual([int(t['page']) for t in turns], [0, 1, 0, 1, 0, 3, 4, 3, 4])
             self.assertEqual([int(t['hit']) for t in turns], [0, 0, 0, 0, 1, 0, 1, 0, 0])
             self.assertEqual([e['edges'] for e in records if e['type']=='optical'], [[], [18, 24, 2, 3, 0, 1]])
+            self.assertEqual([e['source_edges'] for e in records if e['type']=='optical'],
+                             [[], [8, 24, 0, 0, 4, 5]])
             self.assertEqual([e['source'] for e in records if e['type']=='measurement'], ['refined', 'rapid'])
 
     def test_visible_precharge_is_excluded(self):
