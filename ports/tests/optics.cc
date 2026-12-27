@@ -130,9 +130,10 @@ struct Trial {
         if (track && (state.paperLift!=3 || state.delayedPaper || (paper!=24 && !ordinary) ||
                       spread>4 || lift>8 || (spread && ink<8) || (ordinary && lift))) return false;
         using Onset=a4::Reading::Onset;
-        if (onset>unsigned(Onset::Release)) return false;
+        if (onset>unsigned(Onset::Ease)) return false;
         auto opening=Onset(onset);
-        if (onset && (!track || (opening==Onset::Short ?
+        bool shortInk=opening==Onset::Short || opening==Onset::Ease;
+        if (onset && (!track || (shortInk ?
                        (spread || ink<8 || ink>=18) : (!standard || !spread)))) return false;
         if (state.pending && (spread!=state.spread || lift!=state.extraLift || opening!=state.onset)) return false;
         if (track && !pigment) {
@@ -244,7 +245,10 @@ struct Trial {
         discard();
         sinceClear=reference || sinceClear>=interval()-1 ? 0 : sinceClear+1;
         if (pigment && state.confirmed) {
-            if (reference) for (auto& plane:pigment->level) plane.fill(0);
+            if (reference) {
+                for (auto& plane:pigment->level) plane.fill(0);
+                for (auto& plane:pigment->edgeAge) plane.fill(0);
+            }
             pigment->record(target(id),true);
         }
         current=id;

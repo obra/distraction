@@ -382,7 +382,7 @@ class Protocol(unittest.TestCase):
                 yield [(0, chart)]*5
             session.frames = snapshots().__next__
             session.depth_cycle(clean, [('text', 0, 0, 0), ('text', 18, 24, 2, 3, 0, 1),
-                                        ('refined', 8, 24, 4, 0, 4), ('rapid', 8, 24, 4, 0, 4)])
+                                        ('refined', 18, 24, 4, 2, 4, 4), ('rapid', 8, 24, 4, 0, 4, 5)])
             session.link.send('finish')
             records = [json.loads(s) for s in (Path(out)/'events.jsonl').read_text().splitlines()]
             acks = [e for e in records if e['type']=='ack']
@@ -548,7 +548,7 @@ class Protocol(unittest.TestCase):
         ink = gray+'lab 2 edges 3 2\nlab 3 solid '
         balance = gray+'lab 2 edges 3 2\nlab 3 balance '
         depth = ready+'lab 4 depth '
-        for invalid in (depth+'0 18 24 0 0 1', depth+'0 18 24 1 0 4',
+        for invalid in (depth+'0 18 24 0 0 1', depth+'0 18 24 1 0 6', depth+'0 18 24 0 0 5',
                         depth+'0 18 24 2 0 2', depth+'0 8 24 1 0 3',
                         depth+'0 18 24 2 0 3\nlab 5 turn 0\nlab 6 depth 1 18 24 2 0 1',
                         depth+'5 8 12', depth+'0 5 12', depth+'0 8 7', depth+'0 8 19',

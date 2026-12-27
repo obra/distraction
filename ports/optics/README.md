@@ -241,6 +241,19 @@ widening. The forecast does not control the shortened pulse in this
 mode. All three leave the full white erase unchanged and drive no
 pixels before the turn.
 
+Modes 4 and 5 retain two additional bits per pixel (105,984 bytes)
+for recent gray edges. Local gray sets three, nearby solid ink clears
+it, broad ink holds it and paper counts down. This catches an edge that
+alternates with paper and never reaches the four-bit exposure threshold.
+Both modes promote a fraction of old edges from three to four white
+frames using the history at preview time, before recording the new
+target. They omit the level-twelve paper lift and six-frame gray option.
+
+* `["text",18,24,0,2,4,4]` starts high-exposure or recently gray
+  dots under new gray with two white frames, followed by sixteen black.
+* `["text",8,24,0,0,4,5]` gives high-exposure or recently gray
+  dots under new solid ink eight black frames and one white, then holds.
+
 The lab stores the five rotated targets separately to avoid doing
 the rotation once per trial measurement. Those target buffers are
 specific to the fixed diagnostic. The reader has its own cache.

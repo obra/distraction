@@ -3,6 +3,7 @@
 #include "layout.h"
 #include <cassert>
 #include <cstdio>
+#include <memory>
 #include <vector>
 
 namespace {
@@ -421,7 +422,7 @@ static void checkGrayBalance() {
 }
 
 static void checkPigment() {
-    a4::Pigment pigment;
+    auto pigment=std::make_unique<a4::Pigment>();
     Page sheet;
     int samples[32]{};
     for (unsigned turn=0;turn<96;++turn) {
@@ -429,13 +430,13 @@ static void checkPigment() {
         uint32_t gray=turn>=10 && turn<80 ? 0x41008212u : 0;
         std::memcpy(sheet.base.data(),&white,4);
         std::memcpy(sheet.edge.data(),&gray,4);
-        pigment.record({sheet.base.data(),sheet.edge.data()});
+        pigment->record({sheet.base.data(),sheet.edge.data()});
         for (unsigned bit=0;bit<32;++bit) {
             auto mask=1u<<bit;
             int change=gray & mask ? 1 : white & mask ? -1 : 2;
             samples[bit]=std::clamp(samples[bit]+change,0,15);
             int value=0;
-            for (unsigned j=0;j<4;++j) if (pigment.level[j][0] & mask) value|=1<<j;
+            for (unsigned j=0;j<4;++j) if (pigment->level[j][0] & mask) value|=1<<j;
             assert(value==samples[bit]);
         }
     }
@@ -445,7 +446,7 @@ static void checkPigment() {
     reader.previewFrames=18;
     reader.paperLift=3;
     reader.redrawGray=2;
-    reader.pigment=&pigment;
+    reader.pigment=pigment.get();
     reader.extraLift=4;
     reader.refining=reader.pending=true;
     Page band;
@@ -456,7 +457,7 @@ static void checkPigment() {
         unsigned at=96*row;
         sim.owed[at]=sim.owed[at+1]=255;
         uint8_t older[]={255,0,255,0};
-        pigment.level[3][at/4]=a4::word(older);
+        pigment->level[3][at/4]=a4::word(older);
     }
     reader.drive(sim.bus,{band.base.data(),band.edge.data()},
                  {sim.white.data(),sim.middle.data(),sim.owed.data()},[]{});
@@ -472,40 +473,40 @@ static void checkPigment() {
 }
 
 static void checkLocalHistory() {
-    a4::Pigment pigment;
+    auto pigment=std::make_unique<a4::Pigment>();
     Page page;
-    auto record=[&] { pigment.record({page.base.data(),page.edge.data()},true); };
+    auto record=[&] { pigment->record({page.base.data(),page.edge.data()},true); };
     page.base[0]=0x7f;
     page.base[1]=0;
     for (unsigned i=0;i<4;++i) record();
-    assert(pigment.level[3][0]==0x0000ff80);
+    assert(pigment->level[3][0]==0x0000ff80);
     page.base.fill(0);
     for (unsigned i=0;i<10;++i) record();
     // The earlier ink pattern survives a succession of broad black
     // and gray pages without darkening the rest of the strip.
     page.edge.fill(255);
     for (unsigned i=0;i<10;++i) record();
-    assert(pigment.level[3][0]==0x0000ff80 && !pigment.level[3][1]);
+    assert(pigment->level[3][0]==0x0000ff80 && !pigment->level[3][1]);
     page.edge.fill(0);
     page.base.fill(255);
     for (unsigned i=0;i<10;++i) record();
-    assert(!pigment.level[3][0]);
+    assert(!pigment->level[3][0]);
 }
 
 static void checkAgingPaper() {
-    a4::Pigment pigment;
+    auto pigment=std::make_unique<a4::Pigment>();
     Simulation sim(true);
     auto& reader=sim.reader;
     reader.previewFrames=18;
     reader.redrawGray=2;
     reader.paperLift=3;
-    reader.pigment=&pigment;
+    reader.pigment=pigment.get();
     reader.extraLift=4;
     Page page;
     page.base[0]=0x7f;
     page.base[1]=0;
     a4::Target target{page.base.data(),page.edge.data()};
-    for (unsigned i=0;i<10;++i) pigment.record(target,true);
+    for (unsigned i=0;i<10;++i) pigment->record(target,true);
     page.base[0]=255;
     auto drive=[&](bool finish) {
         reader.refining=finish;
@@ -514,7 +515,7 @@ static void checkAgingPaper() {
     sim.white[0]=0x7f;
     for (unsigned turn=1;turn<=17;++turn) {
         drive(false);
-        pigment.record(target,true);
+        pigment->record(target,true);
         drive(true);
         // Only the first correction completes an active erase. Two
         // turns later the short lift touches just the former stroke.
@@ -524,13 +525,56 @@ static void checkAgingPaper() {
     }
 }
 
+static void checkEdgeMemory() {
+    auto pigment=std::make_unique<a4::Pigment>();
+    Page page;
+    auto record=[&] { pigment->record({page.base.data(),page.edge.data()},true); };
+    // The edge in an alternating line of text never exceeds level one.
+    for (int i=0;i<16;++i) {
+        page.edge[0]=i%2 ? 0 : 0x81;
+        record();
+    }
+    assert(!pigment->level[3][0] && pigment->edges(0)==0x81);
+    page.base[0]=0x7f;
+    record();
+    assert(pigment->edges(0)==1);
+    for (auto mode:{a4::Reading::Onset::Contours,a4::Reading::Onset::Ease}) {
+        Simulation sim(true);
+        auto& reader=sim.reader;
+        reader.onset=mode;
+        reader.pigment=pigment.get();
+        reader.previewFrames=18;
+        reader.paperLift=3;
+        reader.redrawGray=2;
+        reader.extraLift=8;
+        bool ease=mode==a4::Reading::Onset::Ease;
+        reader.solidFrames=ease ? 8 : 0;
+        reader.spread=ease ? 0 : 2;
+        Page target;
+        if (ease) target.base[0]=0xfc;
+        else target.edge[0]=3;
+        reader.drive(sim.bus,{target.base.data(),target.edge.data()},
+                     {sim.white.data(),sim.middle.data(),sim.owed.data()},[]{});
+        assert(sim.bus.low[0]==1 && sim.bus.high[0]==2);
+        auto& pulse=sim.bus.lut[3];
+        assert(pulse[1]==(ease ? 0x48 : 0x82));
+        assert(pulse[2]==(ease ? 0x81 : 0x50));
+        if (!ease) assert(sim.owed[0]==2);
+    }
+    record();
+    assert(!pigment->edges(0));
+    page.edge.fill(255);
+    record();
+    assert(!pigment->edges(0));
+}
+
 static void checkOnset() {
     using Onset=a4::Reading::Onset;
     for (auto mode:{Onset::Fresh,Onset::Short,Onset::Release}) {
         Simulation sim(true);
         auto& reader=sim.reader;
-        a4::Pigment pigment;
-        reader.pigment=&pigment;
+        auto pigment=std::make_unique<a4::Pigment>();
+        reader.pigment=pigment.get();
         reader.previewFrames=18;
         reader.paperLift=3;
         reader.redrawGray=2;
@@ -543,7 +587,7 @@ static void checkOnset() {
         page.base[0]=0x7c;
         page.edge[0]=0x18;
         sim.white[0]=0x3f;
-        pigment.level[3][0]=0xf1;
+        pigment->level[3][0]=0xf1;
         auto drive=[&] {
             reader.drive(sim.bus,{page.base.data(),page.edge.data()},
                          {sim.white.data(),sim.middle.data(),sim.owed.data()},[]{});
@@ -681,6 +725,7 @@ static void checkPredictedDepth() {
 
 int main() {
     checkPigment();
+    checkEdgeMemory();
     checkOnset();
     checkLeadingStroke();
     checkLocalHistory();

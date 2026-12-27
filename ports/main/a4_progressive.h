@@ -25,6 +25,10 @@ struct Target {
 // together so publishing a confirmed turn fits inside the correction delay.
 struct Pigment {
     std::array<uint32_t,bytes/4> level[4]{};
+    // Gray alternating with paper never accumulates in the exposure
+    // counter. Remember the last local edge for three paper updates.
+    std::array<uint32_t,bytes/4> edgeAge[2]{};
+    uint32_t edges(unsigned i) const { return edgeAge[0][i] | edgeAge[1][i]; }
 
     static uint32_t nearbyPaper(Target page,unsigned i) {
         auto paper=[&](unsigned at) {
@@ -58,11 +62,19 @@ struct Pigment {
             auto& d=level[3][i];
             // Solid ink adds two, gray adds one, paper ages by one.
             // Saturate rather than wrapping on long runs of the same tone.
-            uint32_t down=~(ink | gray) & (a | b | c | d);
+            uint32_t paper=~(ink | gray);
+            uint32_t down=paper & (a | b | c | d);
             if (local && (ink | gray)) {
                 uint32_t near=nearbyPaper(page,i);
                 ink&=near;
                 gray&=near;
+            }
+            if (local) {
+                auto& lo=edgeAge[0][i];
+                auto& hi=edgeAge[1][i];
+                uint32_t age=paper & (lo | hi);
+                hi=((hi ^ (age & ~lo)) & ~ink) | gray;
+                lo=((lo ^ age) & ~ink) | gray;
             }
             uint32_t up=gray & ~(a & b & c & d);
             uint32_t two=ink & ~(b & c & d);
@@ -97,8 +109,9 @@ struct Reading {
     Target forecast{};
     const Pigment* pigment=nullptr;
     unsigned spread=0,extraLift=0;
-    enum class Onset { Normal, Fresh, Short, Release };
+    enum class Onset { Normal, Fresh, Short, Release, Contours, Ease };
     Onset onset=Onset::Normal;
+    bool trackEdges() const { return onset==Onset::Contours || onset==Onset::Ease; }
     uint8_t eraseFrames=0;
     // A final three-frame erase can follow a turn later on unchanged
     // paper. This plane is independent of an interrupted gray correction.
@@ -216,7 +229,7 @@ struct Reading {
 #ifdef EEGO_A4_OPTICS
         // Give stubborn dots under incoming gray a short white impulse
         // before priming them. Never borrow the unfinished erase slot.
-        if (reg==3 && onset==Onset::Release && !pending && !refining)
+        if (reg==3 && (onset==Onset::Release || onset==Onset::Contours) && !pending && !refining)
             return {1,uint8_t(0x80|spread),uint8_t(0x40|(preview-spread)),0,0,1,1};
         // Only fresh paper next to a stroke gets this brief pulse. Remove
         // it in the same preview, even if the later gray lift is canceled.
@@ -230,8 +243,9 @@ struct Reading {
         // Only an uninterrupted turn has a spare selector for solid ink.
         if (reg==3 && solidFrames && !pending && !refining) {
             uint8_t ink=0x40|solidFrames;
-            uint8_t release=releaseFrames ? 0x80|releaseFrames : 0;
-            uint8_t hold=preview-solidFrames-releaseFrames;
+            uint8_t length=onset==Onset::Ease ? 1 : releaseFrames;
+            uint8_t release=length ? 0x80|length : 0;
+            uint8_t hold=preview-solidFrames-length;
             return {1,ink,release,hold,0,1,1};
         }
 #endif
@@ -303,7 +317,7 @@ struct Reading {
         if (refining && previewFrames==18) {
             uint32_t lift=edge & ~held;
 #ifdef EEGO_A4_OPTICS
-            if (pigment && extraLift) {
+            if (pigment && extraLift && !trackEdges()) {
                 // Promote a fraction of heavily inked gray from three to
                 // four white frames, or from four to six at half density.
                 uint32_t dark=lift & pigment->level[3][at/4];
@@ -344,7 +358,13 @@ struct Reading {
             // Keep this separate from held gray in the published masks.
             uint32_t retained=black & dark & ~wasWhite & ~word(history.middle+at);
             black&=~retained;
-            if (onset==Onset::Fresh) {
+            if (trackEdges()) {
+                uint32_t old=pigment->edges(at/4);
+                // Assign extra white only to earlier edges. Save this
+                // before the new page contributes its own gray dots.
+                fromPaper&=~(old & ~dots(16-extraLift,at));
+                shorter=(onset==Onset::Ease ? black : edge) & (dark | old);
+            } else if (onset==Onset::Fresh) {
                 uint32_t fresh=white & wasWhite & ~dark;
                 if (fresh) shorter=nearInk(page,at) & fresh;
             } else if (onset==Onset::Short) shorter=black & dark;
