@@ -473,7 +473,8 @@ void composer(Panel& panel, const DraftView& ui, const Reading& view, size_t* pa
 
 void setting(Panel& panel, Action action, const std::string& title, int x, int y, int w,
              std::string value = {}, bool selected = false) {
-    nav::choice(panel,x,y,w,78,title,selected);
+    if (action==Action::EditionMenu || action==Action::SessionMenu) ui::key(panel,x,y,w,78,title);
+    else nav::choice(panel,x,y,w,78,title,selected);
     panel.controls.push_back({x,y,w,78,action,std::move(value)});
 }
 
@@ -617,7 +618,10 @@ void bookPage(Panel& p, const books::View& view, const Snapshot& state, books::D
     }
     p.type(Serif(35,true),nav::parentWidth,52,"Books",nav::width-2*nav::parentWidth,true);
     if (shelf && (!state.readOnly || view.card)) link(Op::Refresh,"Rescan",512,0,155);
-    else if (view.mode==Mode::Menu) link(Op::Read,"Close",512,0,155);
+    else if (view.mode==Mode::Menu) {
+        ui::key(p,512,0,155,nav::bar,"Close");
+        area(Op::Read,512,0,155,nav::bar);
+    }
     p.fill(nav::inset,nav::bar-4,nav::width-2*nav::inset,2);
     if (view.mode == Mode::Menu) {
         p.type(Label(),36,166,"NOW READING",260);
@@ -682,7 +686,7 @@ void bookPage(Panel& p, const books::View& view, const Snapshot& state, books::D
 
 struct EditionPanel {
     Panel& panel;
-    void disclosure(int x,int y) { nav::chevron(panel,x,y,true); }
+    auto& canvas() { return panel; }
     void selection(int y,int height) { panel.fill(5,y+10,5,height-20); }
     void chevron(int y) { nav::chevron(panel,nav::width-nav::inset-18,y,true); }
     void bookmark(int y,bool marked) { nav::bookmark(panel,nav::width-nav::inset-14,y,marked); }
@@ -954,7 +958,8 @@ void editionPage(Panel& p, const Issue& issue, bool online, SectionIndex& index,
             }
             if (list) {
                 index.stories.locate(issue);
-                link(News::Full,"Full view",438,0,150,false,index.stories.resume(issue));
+                ui::key(p,438,0,150,nav::bar,"Full view");
+                target(News::Full,438,0,150,index.stories.resume(issue));
             }
             p.type(Label(),180,48,notice.empty() ? header.title : notice,list ? 254 : readable ? 316 : 404,true);
             nav::menu(p);
@@ -1847,7 +1852,11 @@ Action Screen::pull(books::Pull direction) {
         editingEdition=true;
         return Action::Typography;
     }
-    if (!adjustingType) return Action::None;
+    if (!adjustingType) {
+        if (direction==books::Pull::Left || direction==books::Pull::Right)
+            return scroll(direction==books::Pull::Left ? -1 : 1);
+        return Action::None;
+    }
     if (direction==books::Pull::Down) {
         if (booksVisible()) {
             bookRequest={books::Op::Read};

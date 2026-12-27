@@ -234,9 +234,9 @@ bool Desk::checkLive() {
     size_t second=0;
     if (newspaper.forward.action==evener::News::Next) {
         second=newspaper.forward.row;
-        press({Key::Down});
+        drag(432,392,120,392);
         if (!wait(loaded) || !second || second>=stories || edition->view()->offset!=second) return false;
-        press({Key::Up});
+        drag(120,392,432,392);
         if (!wait(loaded) || edition->view()->offset) return false;
     }
     press({Key::Tap,510,32});

@@ -2,6 +2,7 @@
 #include "edition.h"
 #include "markdown.h"
 #include "navigation.h"
+#include "illustration.h"
 #include "typefaces.h"
 #include <algorithm>
 
@@ -140,11 +141,11 @@ inline void briefs(auto view,const Issue& issue,const std::vector<Brief>& parts)
             view.text(Sans(small),width-margin-length,baseline,count,length);
         }
         const auto& face=Sans(small,opens);
-        view.text(face,margin,baseline,label,available-32);
         if (opens) {
-            view.disclosure(margin+std::min(measure(face,label),available-32)+12,baseline-small/3);
+            int w=std::min(measure(face,label)+small*2+6,available);
+            ui::key(view.canvas(),margin-3,y-Brief::actionHeight,w,Brief::actionHeight,label);
             view.row(start,y-start,{story.topicID ? News::Topic : News::Sources,part.row});
-        }
+        } else view.text(face,margin,baseline,label,available);
     }
 }
 
@@ -417,32 +418,53 @@ struct StoryPages {
 // The adapters only paint a line, draw a rule and register a tap.
 inline void menu(auto view,const Issue& issue,bool online,bool readOnly) {
     int y=top;
-    auto item=[&](News action,const std::string& label) {
-        view.rule(y);
-        int baseline=y+menuRow/2+heading/3;
-        view.text(Serif(heading,true),margin,baseline,label,column-40);
-        if (action==News::Save) view.bookmark(y+menuRow/2,issue.article->saved);
-        else if (action!=News::ReadNext || !issue.front) view.chevron(y+menuRow/2);
+    News here=issue.directory ? News::Feeds : issue.scope=="saved" ? News::Saved :
+              issue.scope=="feed" ? News::Feeds : News::Inbox;
+    if (issue.front) {
+        if (issue.topic || issue.contents==News::Topics) here=News::Topics;
+        else if (issue.contents==News::Stories || (issue.brief() && issue.brief()->kind=="story")) here=News::Stories;
+        else here=News::Paper;
+    }
+    auto item=[&](News action,const art::Print& icon,const std::string& label,const std::string& detail="") {
+        auto& canvas=view.canvas();
+        constexpr int size=small+10, start=margin+size+margin, right=width-margin-40;
+        int center=y+menuRow/2;
+        if (action==News::Inbox || action==News::Storage || y==top)
+            canvas.fill(margin,y,column,3);
+        else canvas.fill(start,y,right-start,1);
+        art::draw(canvas,icon,margin,center-size/2,size);
+        int span=std::min(column/2,measure(Sans(small),detail));
+        view.text(Serif(heading,true),start,center+heading/3,label,right-start-span-8);
+        if (span) view.text(Sans(small),right-span,center+small/3,detail,span);
+        if (action==here) view.selection(y,menuRow);
+        if (action==News::Save) view.bookmark(center,issue.article->saved);
+        else if (action!=News::ReadNext || !issue.front) view.chevron(center);
         view.row(y,menuRow,{action});
         y+=menuRow;
     };
-    item(News::Paper,"Paper");
-    item(News::Topics,"Sections");
-    item(News::Stories,"Stories");
-    item(News::Inbox,"Inbox");
-    item(News::Feeds,"Feeds");
-    item(News::Saved,"Saved");
-    item(News::Storage,"Sync");
+    auto count=[&](const char* kind) {
+        if (!issue.paper) return std::string{};
+        auto n=std::count_if(issue.paper->sections.begin(),issue.paper->sections.end(),
+                             [&](const Section& s){return s.kind==kind;});
+        return n ? std::to_string(n) : std::string{};
+    };
+    item(News::Paper,art::paper,"Paper",issue.paper ? issue.paper->date : "");
+    item(News::Topics,art::contents,"Sections",count("topic"));
+    item(News::Stories,art::layers,"Stories",count("story"));
+    item(News::Inbox,art::inbox,"Inbox");
+    item(News::Feeds,art::feed,"Feeds");
+    item(News::Saved,art::bookmark,"Saved");
+    item(News::Storage,art::sync,"Sync",issue.offline.syncing ? "Syncing" : "");
     if (issue.article && !readOnly) {
         const auto& article=*issue.article;
-        if (!issue.front) item(News::ReadNext,article.read ? "Next article" : "Read & next");
-        else if (!article.read) item(News::ReadNext,"Mark read");
-        if (online) item(News::Save,article.saved ? "Unsave" : "Save");
+        if (!issue.front) item(News::ReadNext,art::check,article.read ? "Next article" : "Read & next");
+        else if (!article.read) item(News::ReadNext,art::check,"Mark read");
+        if (online) item(News::Save,art::bookmark,article.saved ? "Unsave" : "Save");
     } else if (!issue.article && issue.front && issue.contents==News::None && issue.brief()) {
         const auto& brief=*issue.brief();
         auto count=brief.credits.size();
         if (!count && issue.local) count=brief.sources.size();
-        if (count) item(News::Sources,"Sources ("+std::to_string(count)+")");
+        if (count) item(News::Sources,art::hubs,"Sources ("+std::to_string(count)+")");
     }
 }
 

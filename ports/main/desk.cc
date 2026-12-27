@@ -952,7 +952,7 @@ void Desk::draw() {
 #if FREEINK_DEVICE_EEGO_A4
     if (menu && !bookList()) {
         nav::heading(screen,view==View::Review ? "Draft" : "Home",view==View::Books ? "Books" : view==View::Evener ? "Evener" : title);
-        screen.button({400,0,152,nav::bar,"Close"},false);
+        ui::key(screen,400,0,152,nav::bar,"Close");
     } else {
         auto from = view==View::Library ? (bookView.folder.empty() ? "Home" : "Up") :
                     view==View::Books ? "Book" : view==View::Type ? "Type" :
@@ -1107,7 +1107,10 @@ bool Desk::input(Input input) {
             return true;
         }
         if (view==View::Evener && reading()) return conversationInput(input);
-        if (!paging()) return false;
+        const bool list=bookList() || !sessionHits.empty() ||
+                        (view==View::Edition && edition && edition->view()->paired &&
+                         !edition->view()->storage && !edition->navigating());
+        if (!paging() && (!list || menu || entry!=Entry::None)) return false;
         input.key=input.key==Key::SwipeLeft ? Key::Down : Key::Up;
     }
     if (input.turns.count) {

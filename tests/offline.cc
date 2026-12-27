@@ -282,6 +282,18 @@ int main(int argc, char** argv) {
         }
         assert(false && "Expected reading control");
     };
+    assert(screen.pull(books::Pull::Up)==Action::Typography);
+    draw();
+    preview("edition-quick");
+    auto quick=pixels;
+    auto leadStyle=screen.editionStyle;
+    style(books::Op::Size,4);
+    draw();
+    assert(screen.editionStyle.size==4 && pixels!=quick);
+    style(books::Op::Size,leadStyle.size);
+    assert(screen.pull(books::Pull::Down)==Action::Typography);
+    draw();
+    assert(screen.editionStyle==leadStyle && pixels==leadPixels);
     style(books::Op::Type);
     preview("edition-type");
     style(books::Op::Size,4);

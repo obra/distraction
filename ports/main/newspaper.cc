@@ -10,7 +10,7 @@ constexpr int top=66, footer=686, left=18, width=516;
 struct EditionPanel {
     Canvas screen;
     Newspaper& newspaper;
-    void disclosure(int x,int y) { nav::chevron(screen,x,y,true); }
+    auto& canvas() { return screen; }
     void selection(int y,int height) { screen.fill(5,y+10,5,height-20); }
     void chevron(int y) { nav::chevron(screen,nav::width-nav::inset-18,y,true); }
     void bookmark(int y,bool marked) { nav::bookmark(screen,nav::width-nav::inset-14,y,marked); }
@@ -37,7 +37,7 @@ void Newspaper::menu(Canvas screen,const Issue& issue,bool online,bool readOnly)
     links.clear();
     nav::parent(screen,"Home");
     screen.text(Serif(titleSize,true),152,44,"Edition",248,true);
-    screen.button({400,0,152,top,"Close"},false);
+    ui::key(screen,400,0,152,top,"Close");
     edition_ui::menu(EditionPanel{screen,*this},issue,online,readOnly);
 }
 
@@ -377,7 +377,7 @@ void Newspaper::draw(Canvas screen,const Issue& issue,const books::Format& type,
         else if (issue.contents==News::Topic && issue.topic && !issue.topic->sections.empty()) {
             right=336;
             Hit hit{right,0,140,top,"Full view"};
-            screen.button(hit,false);
+            ui::key(screen,hit.x,hit.y,hit.w,hit.h,hit.label);
             storyPages.locate(issue);
             links.push_back({hit,{News::Full,storyPages.resume(issue)}});
         }

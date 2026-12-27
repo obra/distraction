@@ -336,8 +336,9 @@ int browse(SDL_Window* window, SDL_Renderer* renderer, SDL_Texture* texture, boo
             mouse.button.x=endX;
             mouse.button.y=endY;
             auto action=pointer.read(screen,mouse,unused);
-            if (action!=Action::Typography && action!=Action::Reveal) return false;
+            if (action==Action::None) return false;
             step(action);
+            finish();
             return true;
         };
         if (!drag(342,1150,342,710) || pixels==lead || !drag(540,970,100,970) ||
@@ -375,9 +376,11 @@ int browse(SDL_Window* window, SDL_Renderer* renderer, SDL_Texture* texture, boo
             return failed("return to story list");
         auto stories=state.issue->topic->sections.size();
         size_t second=0;
-        if (choose(Action::News,Operation::None,News::Next)) {
+        if (std::any_of(screen.controls().begin(),screen.controls().end(),
+                        [](const Button& b){return b.news.action==News::Next;})) {
+            if (!drag(490,580,110,580)) return failed("story list swipe");
             second=state.issue->offset;
-            if (!second || second>=stories || !choose(Action::News,Operation::None,News::Previous) ||
+            if (!second || second>=stories || !drag(110,580,490,580) ||
                 state.issue->offset) return failed("story list paging");
         }
         if (!back(Action::News) || state.issue->contents!=News::Topics) return failed("return to sections");
