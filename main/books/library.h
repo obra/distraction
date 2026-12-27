@@ -18,9 +18,12 @@ inline Format editionDefaults() {
 inline Format adjusted(Format f, Request request, bool edition) {
     auto [op, n] = request;
     if (op == Op::Preset && n < 3) {
-        auto font = f.font;
-        f = edition ? editionDefaults() : Format{};
-        f.font = font;
+        auto preset = edition ? editionDefaults() : Format{};
+#if FREEINK_DEVICE_EEGO_A4
+        preset.darkText = f.darkText;
+#endif
+        preset.font = f.font;
+        f = std::move(preset);
         if (n == 0) {
             f.size = edition ? 3 : 0;
             f.margin = f.leading = f.paragraph = 0;

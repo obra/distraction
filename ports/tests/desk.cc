@@ -1012,6 +1012,10 @@ static void checkInk() {
         auto display=darker.format;
         display.darkText=true;
         assert(reopened.catalog("",book.progress(),Format{.darkText=true}).format==display);
+        for (bool edition:{false,true}) for (size_t n=0;n<3;++n) {
+            auto preset=adjusted(display,{Op::Preset,n},edition);
+            assert(adjusted(preset,{Op::Smooth,1},edition).darkText);
+        }
     }
 }
 
