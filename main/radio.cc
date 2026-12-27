@@ -1114,7 +1114,10 @@ void newsAction(Action action, NewsRequest request) {
         edition->interrupt();
         readingNews = false;
     }
-    else if (action == Action::News) edition->submit(request);
+    else if (action == Action::News) {
+        readingNews = true;
+        edition->submit(request);
+    }
     if (workerStarted) xTaskNotifyGive(radioTask);
 }
 

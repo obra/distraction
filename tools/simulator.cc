@@ -315,6 +315,8 @@ int browse(SDL_Window* window, SDL_Renderer* renderer, SDL_Texture* texture, boo
             !choose(Action::Reader,Operation::Projects) || state.reading->section!=Operation::Projects) return failed("Projects");
         if (!checkEvenerList(reader,targets,navigate)) return failed("project paging and return");
         std::cout<<"Plus: "<<messages<<" messages. Latest and return paths passed.\n";
+        if (!back(Action::Home) || !choose(Action::Reader,Operation::Live) ||
+            state.reading->section!=Operation::Live) return failed("Home to Live");
         if (!back(Action::Home) || !choose(Action::Edition) || !state.issue->paper) return failed("Edition lead");
         // Short leads often fit the entire Plus panel at the default size.
         auto format=screen.editionStyle;
@@ -359,6 +361,9 @@ int browse(SDL_Window* window, SDL_Renderer* renderer, SDL_Texture* texture, boo
         state.immersive=false;
         screen.editionStyle=format;
         paint();
+        if (!back(Action::Home) || !choose(Action::News,Operation::None,News::Topics) ||
+            state.issue->contents!=News::Topics || !back(Action::News)) return failed("Home to Sections");
+        std::cout<<"Plus: Home shortcuts to Live and Sections passed.\n";
         if (!choose(Action::EditionMenu) || !back(Action::EditionMenu) || screen.editionMenuVisible() ||
             !choose(Action::Typography) || !back(Action::Typography) ||
             !choose(Action::EditionMenu) || !choose(Action::News,Operation::None,News::Topics) ||

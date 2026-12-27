@@ -164,6 +164,10 @@ bool Desk::checkLive() {
     if (reader.view()->section!=Operation::Projects || !checkEvenerList(reader,targets,navigate)) return false;
     std::cout<<"Evener: "<<chat->messages.size()<<" messages. Latest and return paths passed.\n";
     press({Key::Back});
+    press({Key::Tap,440,635});
+    if (!wait([&]{return !hubRead.valid();}) || view!=View::Evener ||
+        reader.view()->section!=Operation::Live) return false;
+    press({Key::Back});
     press({Key::Tap,140,340});
     if (!wait([&]{return reading() || !edition->view()->error.empty();}) || !edition->view()->paper) {
         std::cerr<<"Could not open the live paper.\n";
@@ -199,6 +203,12 @@ bool Desk::checkLive() {
     if (!revealed.hidden()) return false;
     immersive=saved;
     draw();
+    press({Key::Back});
+    if (view!=View::Home) return false;
+    press({Key::Tap,440,434});
+    if (view!=View::Edition || edition->view()->contents!=evener::News::Topics) return false;
+    press({Key::Back});
+    std::cout<<"A4: Home shortcuts to Live and Sections passed.\n";
     press({Key::Tap,510,32});
     press({Key::Tap,120,180}); // Sections
     if (edition->view()->contents!=evener::News::Topics) {

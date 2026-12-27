@@ -486,7 +486,8 @@ void home(Panel& p, const Snapshot& state) {
         book.title = "Received   /   "+state.incoming->file;
     std::string status = state.tailnet.stage == Stage::Online ? "Online" : "Offline";
     if (state.battery >= 0) status += "   "+std::to_string(state.battery)+"%";
-    Home page{state.books ? &book : nullptr,state.issue.get(),state.reading.get(),status,{},state.readOnly};
+    Home page{state.books ? &book : nullptr,state.issue.get(),state.reading.get(),status,{},state.readOnly,
+              state.books && state.books->sheet && state.books->mode!=books::Mode::Shelf};
     page.render([&](auto& face,int x,int y,const auto& text,int w){ p.type(face,x,y,text,w); },
                 p,
                 [&](Destination to,int x,int y,int w,int h) {
@@ -495,6 +496,10 @@ void home(Panel& p, const Snapshot& state) {
         case Destination::Books: hit.action=Action::Books; break;
         case Destination::Edition: hit.action=Action::Edition; break;
         case Destination::Evener: hit.action=Action::Evener; break;
+        case Destination::Library: hit.action=Action::Book; hit.book={books::Op::Shelf}; break;
+        case Destination::Sections: hit.action=Action::News; hit.news={News::Topics}; break;
+        case Destination::Projects: hit.action=Action::Reader; hit.op=Operation::Projects; break;
+        case Destination::Live: hit.action=Action::Reader; hit.op=Operation::Live; break;
         case Destination::Settings: hit.action=Action::Settings; break;
         case Destination::Receive: hit.action=Action::Book; hit.book={books::Op::Receive}; break;
         case Destination::Sleep: hit.action=Action::Standby; break;
@@ -1873,6 +1878,7 @@ Action Screen::touch(int x, int y, Profile& request) {
         if (b.action!=Action::SessionMenu) sessionMenu=false;
         switch (b.action) {
             case Action::Reader:
+                if (homeVisible()) page=Page::Status;
                 if (b.op == Operation::Back && displayed && !displayed->starting()) {
                     if (bookmarks.size() >= 32) bookmarks.erase(bookmarks.begin());
                     bookmarks[displayed->instance.empty() ? displayed->session.ref : displayed->instance] = transcript.page;
@@ -1885,6 +1891,7 @@ Action Screen::touch(int x, int y, Profile& request) {
             case Action::Evener: page = Page::Status; break;
             case Action::Books: page = Page::Books; break;
             case Action::Book:
+                if (homeVisible() && b.book.op==books::Op::Shelf) page=Page::Books;
                 if (b.book.op == books::Op::Receive) {
                     receiveFromHome = page == Page::Home;
                     page = Page::Books;
@@ -1905,7 +1912,11 @@ Action Screen::touch(int x, int y, Profile& request) {
             case Action::Edition: openEdition(); break;
             case Action::PageBack: return scroll(1);
             case Action::PageNext: return scroll(-1);
-            case Action::News: editionMenu = false; newsRequest = b.news; break;
+            case Action::News:
+                if (homeVisible()) openEdition();
+                editionMenu = false;
+                newsRequest = b.news;
+                break;
             case Action::ReadingControls: page=Page::ReadingControls; break;
             case Action::MacConnection: page=Page::MacConnection; break;
             case Action::Settings:

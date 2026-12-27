@@ -8,7 +8,7 @@
 #include "illustration.h"
 
 namespace evener {
-enum class Destination { Books, Edition, Evener, Settings, Receive, Sleep };
+enum class Destination { Books, Edition, Evener, Settings, Receive, Sleep, Library, Sections, Projects, Live };
 
 struct Home {
     struct RecentBook {
@@ -18,8 +18,8 @@ struct Home {
                 title = book.title;
                 detail = book.chapter;
                 if (book.pages) {
-                    if (!detail.empty()) detail += "    /    ";
-                    detail += "Page " + std::to_string(book.page+1) + " of " + std::to_string(book.pages);
+                    detail = std::to_string(book.page+1)+" / "+std::to_string(book.pages)+
+                             (detail.empty() ? "" : "    "+detail);
                 }
             } else if (!book.rows.empty() && book.rows.front().recent) {
                 if (title != book.rows.front().title) detail = book.rows.front().detail;
@@ -33,7 +33,7 @@ struct Home {
     const Reading* reading;
     std::string status;
     std::string notice{};
-    bool readOnly=false;
+    bool readOnly=false, resumeBook=false;
 
     // The target is emitted with its row so an unavailable app never leaves
     // an active area behind, even when the remaining rows fill a taller panel.
@@ -57,12 +57,15 @@ struct Home {
         int count = 1 + int(book!=nullptr) + int(issue!=nullptr);
         int row = 0;
         auto app = [&](Destination to, const art::Print& print, const std::string& kicker, const char* name,
-                       const std::string& title, const std::string& extra) {
+                       const std::string& title, const std::string& extra, Destination shortcut, const char* key) {
             int y = first + row*(last-first)/count;
             if (row) fill(g,y,w-2*g,1);
             int bottom = first + (++row)*(last-first)/count;
             int center = (y+bottom)/2;
-            art::draw(panel,print,artLeft,center-artWidth*print.height/(2*print.width),artWidth);
+            int size=key && nav::compact ? 136 : artWidth;
+            int height=size*print.height/print.width;
+            int keyHeight=key ? g*5/2 : 0;
+            art::draw(panel,print,artLeft+(artWidth-size)/2,center-(height+keyHeight)/2,size);
             bool more = bottom-y >= 9*g && !extra.empty();
             auto lines = nav::wrap(title,label,column,nav::compact ? 2 : 3);
             int base = center - (int(lines.size())-1)*g/2 - (more ? 3*g/4 : 0);
@@ -75,10 +78,17 @@ struct Home {
                 line+=g+2;
             }
             if (more) text(label,g,line+g/3,extra,column);
-            target(to,0,y,w,bottom-y);
+            // The engraving and its key form one secondary target. Keep
+            // the entire row for the app until the shortcut can be used.
+            target(to,0,y,key ? artLeft : w,bottom-y);
+            if (key) {
+                ui::key(panel,artLeft,center+(height-keyHeight)/2,artWidth,keyHeight,key);
+                target(shortcut,artLeft,y,w-artLeft,bottom-y);
+            }
         };
-        if (book) app(Destination::Books,art::books,book->title.empty() ? "LIBRARY" : "RECENT","Books",
-                      book->title.empty() ? "Open your library" : book->title,book->detail);
+        if (book) app(Destination::Books,art::books,resumeBook ? "CONTINUE" : book->title.empty() ? "LIBRARY" : "RECENT","Books",
+                      book->title.empty() ? "Open your library" : book->title,book->detail,
+                      Destination::Library,resumeBook ? "Library" : nullptr);
         if (issue) {
             auto paper = issue->paper.get();
             auto brief = issue->front ? issue->brief() : nullptr;
@@ -87,14 +97,20 @@ struct Home {
                 [](const Section& item){ return item.kind=="topic"; })) : "";
             app(Destination::Edition,art::edition,paper && !paper->date.empty() ? paper->date : "NEWSPAPER","Edition",
                 !issue->paired ? "Pair with Edition" : headline.empty() ? "Open the paper" : headline,
-                !paper ? "" : sectionCount + (sectionCount=="1" ? " section" : " sections"));
+                !paper ? "" : sectionCount + (sectionCount=="1" ? " section" : " sections"),
+                Destination::Sections,paper && issue->paired && !issue->storage && !issue->busy &&
+                sectionCount!="0" ? "Sections" : nullptr);
         }
         const Session* recent = reading && reading->conversation ? &reading->conversation->session :
                                 reading && !reading->sessions.empty() ? &reading->sessions.front() : nullptr;
+        bool projects=reading && reading->section==Operation::Projects;
+        bool switchList=reading && reading->paired && !reading->busy && !reading->picker &&
+                        !reading->conversation && (!reading->sessions.empty() || projects);
         app(Destination::Evener,art::evener,recent && recent->group==Operation::Attention && !recent->offline ?
             "NEEDS YOU" : "SESSIONS","Evener",recent ? recent->title :
-            reading && reading->paired ? "Live and projects" : "Pair with your Hub",
-            recent ? recent->project + (recent->reason.empty() ? "" : "    /    "+recent->reason) : "");
+            projects ? "Projects" : reading && reading->paired ? "Live and projects" : "Pair with your Hub",
+            recent ? recent->project + (recent->reason.empty() ? "" : "    /    "+recent->reason) : "",
+            projects ? Destination::Live : Destination::Projects,switchList ? (projects ? "Live" : "Projects") : nullptr);
         fill(g,last,w-2*g,3);
         if (!notice.empty()) text(label,g,last+g,notice,w-2*g);
         auto utility = [&](Destination to, const art::Print& symbol, const std::string& name, bool end) {

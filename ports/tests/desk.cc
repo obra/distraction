@@ -4,6 +4,7 @@
 #include "../../tests/revealed_page.h"
 #if FREEINK_DEVICE_EEGO_A4
 #include "../../tests/evener_lists.h"
+#include "../../tests/reading_desk.h"
 #include "sessions.h"
 #endif
 #include <cassert>
@@ -955,6 +956,24 @@ static void checkSessionLists() {
     using namespace evener;
     width=552;
     Canvas panel{width,768};
+    {
+        ReadingDesk desk;
+        Home::RecentBook recent;
+        recent.remember(desk.book);
+        Home home{&recent,&desk.issue,&desk.hub,"Online",{},false,true};
+        pixels.assign(width*768/8,0);
+        std::vector<Hit> hits;
+        home.render([&](auto& face,int x,int y,const auto& label,int w){panel.text(face,x,y,label,w);},
+                    panel,[&](Destination to,int x,int y,int w,int h) {
+            for (const auto& prior:hits)
+                assert(x>=prior.x+prior.w || y>=prior.y+prior.h || x+w<=prior.x || y+h<=prior.y);
+            if (to==Destination::Library || to==Destination::Sections || to==Destination::Projects)
+                assert(x>width/2 && w>=100 && h>=80);
+            hits.push_back({x,y,w,h,{}});
+        });
+        assert(hits.size()==8);
+        snapshot("552home-active");
+    }
     for (auto section:{Operation::Live,Operation::Projects}) {
         auto state=sampleList(section);
         if (section==Operation::Live) {

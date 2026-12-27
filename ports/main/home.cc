@@ -19,7 +19,7 @@ std::string connection(Stage stage) {
 void Desk::home() {
     auto issue=edition ? edition->view() : nullptr;
     auto state=reader.view();
-    Home page{&recentBook,issue.get(),state.get(),connection(network.stage),note,wire.readOnly()};
+    Home page{&recentBook,issue.get(),state.get(),connection(network.stage),note,wire.readOnly(),resumeBook};
     homeHits.clear();
     page.render([&](auto& face,int x,int y,const auto& label,int w){ screen.text(face,x,y,label,w); },
                 screen,
@@ -39,6 +39,10 @@ void Desk::home() {
                 break;
             case Destination::Edition: show(View::Edition); break;
             case Destination::Evener: show(View::Evener); break;
+            case Destination::Library: show(View::Library); break;
+            case Destination::Sections: show(View::Edition); news(News::Topics); break;
+            case Destination::Projects: show(View::Evener); session(Operation::Projects); break;
+            case Destination::Live: show(View::Evener); session(Operation::Live); break;
             case Destination::Settings: show(View::Settings); break;
             case Destination::Receive: show(View::Files); break;
             case Destination::Sleep: sleep(); break;

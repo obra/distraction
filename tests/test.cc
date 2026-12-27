@@ -8,6 +8,7 @@
 #include "generated/app_assets.h"
 #include "revealed_page.h"
 #include "evener_lists.h"
+#include "reading_desk.h"
 #include "generated/body/font.h"
 #include <algorithm>
 #include <fstream>
@@ -264,6 +265,28 @@ static void setupOnThePanel() {
     assert(atHome(80,895)==Action::Evener);
     assert(atHome(98,1152)==Action::Settings);
     assert(atHome(510,1152)==Action::Book);
+    assert(atHome(610,250)==Action::Books && atHome(610,570)==Action::Edition);
+    {
+        auto prior=state;
+        ReadingDesk desk;
+        state.books=std::make_shared<books::View>(desk.book);
+        state.issue=std::make_shared<Issue>(desk.issue);
+        state.reading=std::make_shared<Reading>(desk.hub);
+        preview("home-active");
+        assert(screen.touch(560,300,request)==Action::Book && screen.book().op==books::Op::Shelf);
+        assert(screen.booksVisible());
+        screen.openHome();
+        draw();
+        assert(screen.touch(560,590,request)==Action::News && screen.news().action==News::Topics);
+        assert(screen.editionVisible());
+        screen.openHome();
+        draw();
+        assert(screen.touch(560,940,request)==Action::Reader && screen.command().op==Operation::Projects);
+        assert(!screen.homeVisible());
+        screen.openHome();
+        state=prior;
+        draw();
+    }
     assert(atHome(160,33)==Action::None);
     screen.waiting(font,pixels.data(),"Opening paper…",false);
     assert(screen.controls().empty());
