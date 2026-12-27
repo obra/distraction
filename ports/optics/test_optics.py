@@ -44,7 +44,7 @@ class Registration(unittest.TestCase):
 
     def test_reject_incomplete_or_wrong_input(self):
         raw = photograph(self.pages[0])
-        cases = (raw[:, 210:], np.full_like(raw, 150), 120 + raw//10,
+        cases = (raw[:, 270:], np.full_like(raw, 150), 120 + raw//10,
                  cv.GaussianBlur(raw, (41, 41), 9), photograph(self.pages[2]))
         for frame in cases:
             with self.assertRaises(Unusable):
@@ -564,6 +564,21 @@ class Protocol(unittest.TestCase):
                 link.send('idle', 0)
             self.assertEqual(int(link.send('finish')['drives']), 13)
 
+    def test_reader_trials_keep_one_reference_and_use_staged_returns(self):
+        with transport(None) as streams:
+            link = Link(streams, 'simulator', lambda **event: None)
+            link.send('waveform 1 18 80', -1)
+            link.send('reference 0', 0)
+            for mode in [1, 4, 5, 6, 1, 6]:
+                link.send(f'reader {mode}', 0)
+                link.send('turn 1', 1)
+                link.send('idle', 1)
+                link.send('stage 0', 1)
+                turn = link.send('turn 0', 0)
+                self.assertEqual((turn['hit'], turn['pending']), ('1', '1'))
+                link.send('idle', 0)
+            self.assertEqual(link.send('finish')['drives'], '13')
+
     def test_fails_closed(self):
         def run(lines):
             return subprocess.run([BUILD/'a4-optics'], input=lines, text=True,
@@ -589,6 +604,7 @@ class Protocol(unittest.TestCase):
                         gray+'lab 2 edges 3 2\nlab 3 trim 2\nlab 4 solid 12 0',
                         gray+'lab 2 border 1', gray+'lab 2 edges 3 2\nlab 3 border 3',
                         gray+'lab 2 trim 1', gray+'lab 2 edges 3 2\nlab 3 trim 9',
+                        ready+'lab 4 reader 7', ready+'lab 4 stage 0\nlab 5 reader 4',
                         ready+'lab 4 probe 0 3', ready+'lab 4 wake',
                         ready+'lab 4 probe 0 1\nlab 5 turn 2',
                         ready+'lab 4 stage 0\nlab 5 wake\nlab 6 wake',
