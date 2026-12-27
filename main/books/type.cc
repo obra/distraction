@@ -129,7 +129,7 @@ const Glyph* Fonts::lookup(const Block& b, size_t offset, size_t length, int pix
             auto coverage = bitmap.buffer[y*bitmap.pitch+x];
             if (coverage>=110) glyph.mask[bit/8] |= 128>>(bit%8);
 #if FREEINK_DEVICE_EEGO_A4
-            if (smooth && coverage>=48 && coverage<176) glyph.gray[bit/8] |= 128>>(bit%8);
+            if (smooth && coverage>=48 && coverage<(darkText ? 144 : 176)) glyph.gray[bit/8] |= 128>>(bit%8);
 #endif
         }
     return &cache.emplace(key,std::move(glyph)).first->second;

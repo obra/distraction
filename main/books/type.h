@@ -25,6 +25,9 @@ public:
     ~Fonts();
     Fonts(const Fonts&) = delete;
     bool ready = false, smooth = false;
+#if FREEINK_DEVICE_EEGO_A4
+    bool darkText = false;
+#endif
     bool reusable() const {
 #ifdef EVENER_PACKED_ASSETS
         // Release the large Japanese supplement at chapter boundaries

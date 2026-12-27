@@ -30,3 +30,26 @@ for path in Path("fonts/a4").glob("*.ntf.zlib"):
         assert y <= top and top + h <= y + height
         assert ink(before) == ink(after), (path, chr(cp))
 assert packed_size < original_size
+
+
+def strike(filename):
+    return decode(zlib.decompress(filename.read_bytes()))
+
+
+# A darker edge may promote gray to solid ink only where the base glyph
+# already contains ink. This preserves the silhouette and spacing.
+for path in Path("fonts/a4").glob("Edge*.ntf.zlib"):
+    suffix = path.name.removeprefix("Edge")
+    spec, edges = strike(path)
+    dark_spec, dark = strike(path.with_name("Dark" + suffix))
+    _, base = strike(path.with_name(suffix))
+    assert spec == dark_spec
+    promoted = 0
+    for normal, shade, solid in zip(edges, dark, base, strict=True):
+        assert normal[0] == shade[0] == solid[0]
+        assert normal[5] == shade[5] == solid[5]
+        assert ink(shade) <= ink(normal)
+        changed = ink(normal) - ink(shade)
+        assert changed <= ink(solid)
+        promoted += len(changed)
+    assert promoted, path
