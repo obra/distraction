@@ -489,11 +489,11 @@ inline void menu(auto view,const Issue& issue,bool online,bool readOnly) {
         constexpr int size=small+10, start=margin+size+margin, right=width-margin-40;
         int center=y+menuRow/2;
         if (action==News::Inbox || action==News::Storage || y==top)
-            canvas.fill(margin,y,column,3);
-        else canvas.fill(start,y,right-start,1);
-        art::draw(canvas,icon,margin,center-size/2,size);
+            ui::rule(canvas,margin,y,column);
+        else ui::separator(canvas,start,y,right-start);
+        ui::symbol(canvas,icon,margin,center,size);
         int span=std::min(column/2,measure(Sans(small),detail));
-        view.text(Serif(heading,true),start,center+heading/3,label,right-start-span-8);
+        view.text(ui::title(canvas.theme,heading),start,center+heading/3,label,right-start-span-8);
         if (span) view.text(Sans(small),right-span,center+small/3,detail,span);
         if (action==here) view.selection(y,menuRow);
         if (action==News::Save) view.bookmark(center,issue.article->saved);

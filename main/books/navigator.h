@@ -20,7 +20,7 @@ struct PageDial {
     static void draw(auto& panel,const View& view) {
         constexpr int margin=evener::nav::inset, center=Sheet::height-(ReadingPage::compact ? 37 : 54);
         constexpr int baseline=top+ui::em+11;
-        panel.fill(margin,top,Sheet::width-2*margin,2);
+        ui::rule(panel,margin,top,Sheet::width-2*margin);
         if (!enabled(view)) {
             panel.text(evener::Sans(ui::em),margin,(Sheet::height+top)/2+ui::em/3,
                        view.error.empty() ? view.title : view.error,Sheet::width-2*margin,true);
@@ -56,7 +56,12 @@ inline void spine(auto& panel,int x,int center,const Row& item) {
     panel.fill(x+4,y+h-4,w-6,2,false);
     // A typographic bookplate stays recognizable even when a card has no covers.
     int size=w-20;
-    art::draw(panel,art::rosette,x+14,center-size/2-3,size);
+    if (panel.theme==evener::Theme::SnowCrash)
+        ui::slashes(panel,x+14,center-12,18,(size-4)/10);
+    else if (panel.theme==evener::Theme::DiamondAge) {
+        ui::lozenge(panel,x+14+size/2,center-3,size/2);
+        ui::lozenge(panel,x+14+size/2,center-3,size/4,false);
+    } else art::draw(panel,art::rosette,x+14,center-size/2-3,size);
     panel.fill(x+14,y+8,size,2);
     panel.fill(x+14,y+h-13,size,2);
 }
@@ -69,6 +74,6 @@ inline void menuIcon(auto& panel,Op op,int x,int center) {
     }
     auto& symbol=op==Op::Contents ? art::contents : op==Op::ToggleMark ? art::bookmark :
                  op==Op::Marks ? art::layers : op==Op::Return ? art::returnTo : art::shelf;
-    art::draw(panel,symbol,x,center-size/2,size);
+    ui::symbol(panel,symbol,x,center,size);
 }
 }

@@ -50,7 +50,7 @@ struct ReadingPage {
             button(Op::Type,type,menu,"");
             button(Op::Menu,menu,width,"");
             evener::nav::menu(panel,header);
-            panel.fill(18,header-4,width-36,2);
+            evener::ui::rule(panel,18,header-4,width-36);
         }
         if (end<height) {
             auto turn = [&](Op op, int x, const char* name) {

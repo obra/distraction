@@ -96,16 +96,21 @@ struct Home {
                 panel.text(strong,10,base-5*g/4,"0"+std::to_string(row),2*g,true,true);
                 text(strong,left+g+10,base-5*g/4,kicker,column-g-10);
             } else text(strong,left,base-5*g/4,kicker,column);
-            text(heading,left,base+3*g/4,name,column);
-            nav::chevron(panel,left+nav::measure(heading,name)+g/2,base+g/4,true);
-            if (panel.theme==Theme::DiamondAge && !nav::compact)
-                art::draw(panel,art::flourish,left,y+15,column-12);
+            if (panel.theme==Theme::SnowCrash) {
+                auto& titleArt=to==Destination::Books ? art::booksTitle :
+                               to==Destination::Edition ? art::editionTitle : art::evenerTitle;
+                art::draw(panel,titleArt,left,base-2*g/3,8*g);
+            } else {
+                text(heading,left,base+3*g/4,name,column);
+                nav::chevron(panel,left+nav::measure(heading,name)+g/2,base+g/4,true);
+            }
             int line = base+2*g;
             for (const auto& part : lines) {
                 text(label,left,line,part,column);
                 line+=g+2;
             }
-            if (more) text(label,left,line+g/3,extra,column);
+            if (more) text(panel.theme==Theme::DiamondAge ? Serif(small,false,true) : label,
+                           left,line+g/3,extra,column);
             // The illustration always opens the app. Reserve the lower
             // right corner for a shortcut only when its key is visible.
             target(to,0,y,key ? artLeft : w,bottom-y);

@@ -137,7 +137,7 @@ struct SessionList {
             nav::parent(surface,"Projects",third,top+bar/2);
             target(0,top,third,bar,Request{Op::Projects});
             int w = width-2*third;
-            text(Serif(title,true), third, top+bar/2+label/3, state.project.name, w);
+            text(ui::title(surface.theme,title), third, top+bar/2+label/3, state.project.name, w);
             if (!location.empty()) text(Sans(label),margin,tabs-8,location,span);
         } else {
             const int tab = home ? width/4 : third;
@@ -179,7 +179,7 @@ struct SessionList {
             }
         }
 
-        surface.fill(margin, first, span, 3);
+        ui::rule(surface,margin,first,span);
         const size_t count = catalog ? state.projects.size() : state.sessions.size();
         auto ref = [&](size_t i) -> const std::string& {
             return catalog ? state.projects[i].key : state.sessions[i].ref;
@@ -194,7 +194,7 @@ struct SessionList {
         size_t index = page.start;
         for (const auto& item : page.rows) {
             int h = item.height()+2*extra;
-            if (y>first) surface.fill(margin, y, span, 1);
+            if (y>first) ui::separator(surface,margin,y,span);
             int baseline = y+extra+padding+label/3;
             if (!item.detail.empty() || !item.status.empty()) {
                 const auto& face = Sans(label, item.highlight);
@@ -203,7 +203,7 @@ struct SessionList {
                 text(Sans(label), margin, baseline+line/2, item.detail, column-badge-(w ? 16 : 0));
                 if (badge>w) {
                     int center=baseline+line/2-label/3-1;
-                    ui::capsule(surface,right-badge,center-line/2,badge,line);
+                    ui::keyFace(surface,right-badge,center-line/2,badge,line);
                     surface.text(face,right-badge,baseline+line/2,item.status,badge,true,true);
                 } else if (w) text(face, right-w, baseline+line/2, item.status, w);
                 baseline += line;

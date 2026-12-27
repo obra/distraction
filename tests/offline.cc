@@ -144,7 +144,7 @@ int main(int argc, char** argv) {
         state.issue = app.view();
         screen.draw(font,pixels.data(),state);
     };
-    auto preview = [&](const char* name) {
+    auto preview = [&](const std::string& name) {
         if (!std::getenv("EDITION_PREVIEWS")) return;
         draw();
         std::ofstream out(std::string(std::getenv("EDITION_PREVIEWS"))+"/"+name+".pbm",std::ios::binary);
@@ -322,6 +322,15 @@ int main(int argc, char** argv) {
     draw();
     assert(screen.editionStyle==leadStyle && pixels==leadPixels);
     style(books::Op::Type);
+    draw();
+    auto previewPixels=pixels;
+    for (uint8_t id:{1,2,0}) {
+        screen.appearance.id=id;
+        draw();
+        preview("theme-paper-"+std::to_string(id));
+        assert(std::equal(previewPixels.begin()+121*Screen::stride,previewPixels.begin()+385*Screen::stride,
+                          pixels.begin()+121*Screen::stride));
+    }
     preview("edition-type");
     style(books::Op::Size,4);
     style(books::Op::Read);

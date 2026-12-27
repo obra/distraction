@@ -14,7 +14,7 @@ struct EditionPanel {
     void selection(int y,int height) { screen.fill(5,y+10,5,height-20); }
     void chevron(int y) { nav::chevron(screen,nav::width-nav::inset-18,y,true); }
     void bookmark(int y,bool marked) { nav::bookmark(screen,nav::width-nav::inset-14,y,marked); }
-    void rule(int y) { screen.fill(left,y,width,1); }
+    void rule(int y) { ui::separator(screen,left,y,width); }
     void text(const Face& face,int x,int y,const std::string& label,int w) {
         screen.text(face,x,y,label,w);
     }
@@ -36,7 +36,7 @@ bool Newspaper::visible(const Issue& issue) {
 void Newspaper::menu(Canvas screen,const Issue& issue,bool online,bool readOnly) {
     links.clear();
     nav::parent(screen,"Home");
-    screen.text(Serif(titleSize,true),152,44,"Edition",248,true);
+    screen.text(ui::title(screen.theme,titleSize),152,44,"Edition",248,true);
     ui::key(screen,400,0,152,top,"Close");
     edition_ui::menu(EditionPanel{screen,*this},issue,online,readOnly);
 }
@@ -402,7 +402,7 @@ void Newspaper::draw(Canvas screen,const Issue& issue,const books::Format& type,
         screen.text(Sans(labelSize),152,42,issue.error.empty() ? header.title : issue.error,right-152,true);
         nav::menu(screen);
     }
-    if (bars.header) screen.fill(left,top-4,width,2);
+    if (bars.header) ui::rule(screen,left,top-4,width);
     if (!bars.footer) return;
     if (listing) {
         if (issue.contents==News::Topics || issue.contents==News::Index) briefs(screen,issue);

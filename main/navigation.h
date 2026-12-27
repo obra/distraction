@@ -193,14 +193,19 @@ inline void chevron(auto& panel, int x, int center, bool forward) {
 }
 
 inline void parent(auto& panel, const std::string& name, int right=parentWidth, int center=bar/2) {
-    chevron(panel,inset,center,false);
     constexpr int left = inset+(compact ? 23 : 27);
-    panel.text(Sans(books::sizes[3],true),left,center+books::sizes[3]/3,name,right-left-2);
+    bool reverse=panel.theme==Theme::SnowCrash;
+    if (reverse) {
+        int h=2*ui::em;
+        ui::plate(panel,6,center-h/2,right-10,h,h/4);
+        for (int i=0;i<11;++i) panel.fill(inset+i,center-i,1,i*2+1,false);
+    } else chevron(panel,inset,center,false);
+    panel.text(ui::title(panel.theme,ui::em),left,center+ui::em/3,name,right-left-(reverse ? 10 : 2),false,reverse);
 }
 
 inline void choice(auto& panel, int x, int y, int w, int h, const std::string& label, bool selected) {
     if (selected) ui::key(panel,x,y,w,h,label,true);
-    else panel.text(Sans(books::sizes[3],true),x+5,y+h/2+books::sizes[3]/3+1,label,w-10,true);
+    else panel.text(ui::title(panel.theme,ui::em),x+5,y+h/2+ui::em/3+1,label,w-10,true);
 }
 
 inline void toggle(auto& panel, int x, int center, int width, const std::string& name, bool on) {
@@ -226,6 +231,11 @@ inline void bookmark(auto& panel, int centerX, int centerY, bool marked) {
 inline void menu(auto& panel,int height=bar) {
     constexpr int center=(menuLeft+width)/2;
     int r=std::min(ui::em+1,(height-16)/2);
+    if (panel.theme==Theme::SnowCrash) {
+        ui::plate(panel,center-r,height/2-r,2*r,2*r,r/2);
+        for (int i=-1;i<=1;++i) panel.fill(center-10,height/2+i*7-1,20,3,false);
+        return;
+    }
     ui::bezel(panel,center-r,height/2-r-3,2*r,2*r,ui::depth);
     for (int i=-1;i<=1;++i) ui::capsule(panel,center+i*10-3,height/2-6,6,6);
 }

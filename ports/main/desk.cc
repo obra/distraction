@@ -265,8 +265,8 @@ void Desk::type() {
     const auto& f=paper ? newsType : bookType;
     readingTargets.clear();
     if (!note.empty()) screen.text(Sans(labelSize),18,41,note,374);
-    else screen.text(Serif(titleSize,true),18,44,paper ? "Edition" : "Books",180);
-    screen.fill(18,63,516,2);
+    else screen.text(ui::title(screen.theme,titleSize),18,44,paper ? "Edition" : "Books",180);
+    ui::rule(screen,18,63,516);
     auto page=paper ? newspaper.sheet(f) : bookView.sheet;
     if (page) {
         int first=books::Layout::contentTop(immersive,f.verticalMargin);
@@ -281,7 +281,7 @@ void Desk::type() {
         books::Typography::preview(screen,*page,first,false,drawer);
     }
     auto label=[&](books::Bounds b,const char* name) {
-        screen.text(Serif(labelSize,true),b.x,b.y+b.h/2+8,name,b.w);
+        screen.text(ui::title(screen.theme,labelSize),b.x,b.y+b.h/2+8,name,b.w);
     };
     auto choice=[&](Op op,size_t i,books::Bounds b,const std::string& name,bool selected) {
         Hit hit{b.x,b.y,b.w,b.h,name};
@@ -989,9 +989,11 @@ void Desk::draw() {
             if (row.book==books::Op::ToggleMark) ui::rocker(screen,screen.width-90,y+47,80,"",bookView.marked);
             else if (menu || bookList()) nav::chevron(screen,screen.width-42,y+47,true);
             if (active && (!menu || focus)) screen.fill(9,y+13,5,65);
-            if (i>begin) screen.fill(24,y-1,screen.width-48,1);
+            if (i>begin) ui::separator(screen,24,y-1,screen.width-48);
             active=false;
+            auto& rowFace=ui::title(screen.theme,textSize);
 #else
+            auto& rowFace=Serif(textSize,true);
             if (active) screen.fill(12,y,screen.width-24,91);
 #endif
             int left=25, right=screen.width-25;
@@ -1006,7 +1008,7 @@ void Desk::draw() {
                 left+=62;
             }
 #endif
-            screen.text(Serif(textSize,true),left,y+(row.detail.empty() ? 56 : 38),row.title,right-left,false,active);
+            screen.text(rowFace,left,y+(row.detail.empty() ? 56 : 38),row.title,right-left,false,active);
             screen.text(Sans(labelSize),left,y+73,row.detail,right-left,false,active);
         }
 #if FREEINK_DEVICE_EEGO_A4

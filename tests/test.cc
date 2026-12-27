@@ -453,8 +453,12 @@ static void setupOnThePanel() {
     assert(screen.pull(books::Pull::Down)==Action::Book && screen.book().op==books::Op::Read);
     shelf->mode = books::Mode::Menu;
     shelf->error.clear();
+    for (uint8_t id:{1,2,0}) {
+        screen.appearance.id=id;
+        preview("theme-menu-"+std::to_string(id));
+        pageTap(100,470,books::Op::Type);
+    }
     preview("book-menu");
-    pageTap(100,470,books::Op::Type);
     pageTap(100,570,books::Op::Contents);
     pageTap(100,680,books::Op::ToggleMark);
     pageTap(100,780,books::Op::Marks);
@@ -465,8 +469,12 @@ static void setupOnThePanel() {
     pageTap(670,1150,books::Op::Seek);
     assert(screen.book().index==1);
     shelf->mode = books::Mode::Type;
+    for (uint8_t id:{1,2,0}) {
+        screen.appearance.id=id;
+        preview("theme-type-"+std::to_string(id));
+        pageTap(200,230,books::Op::Read);
+    }
     preview("book-type");
-    pageTap(200,230,books::Op::Read);
     shelf->mode = books::Mode::Shelf;
     assert(tap(Action::Home) == Action::Home);
     assert(tap(Action::Edition) == Action::Edition);
@@ -1003,6 +1011,11 @@ static void setupOnThePanel() {
     auto liveSessions = *reading;
     for (auto section : {Operation::Live, Operation::Projects}) {
         *reading = sampleList(section);
+        if (section==Operation::Live) for (uint8_t id:{1,2,0}) {
+            screen.appearance.id=id;
+            preview("theme-sessions-"+std::to_string(id));
+            assert(screen.scroll(-1)==Action::Reader && screen.command().op==Operation::Next);
+        }
         preview(section==Operation::Live ? "live-rows" : "project-rows");
         auto op = section==Operation::Live ? Operation::Open : Operation::Project;
         std::vector<Button> rows;

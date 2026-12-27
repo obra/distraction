@@ -33,7 +33,7 @@ inline void plate(auto& panel,int x,int y,int w,int h,int r,bool ink=true) {
     r=std::min({r,w/2,h/2});
     if (panel.theme==Theme::Apple) {
         capsule(panel,x,y,w,2*r,ink);
-        capsule(panel,x,y+h-2*r,w,2*r,ink);
+        if (h>2*r) capsule(panel,x,y+h-2*r,w,2*r,ink);
     } else {
         for (int i=0;i<r;++i) {
             int a=panel.theme==Theme::SnowCrash ? 0 : r-i;
@@ -74,6 +74,27 @@ inline void rule(auto& panel,int x,int y,int w) {
     }
 }
 
+inline void separator(auto& panel,int x,int y,int w) {
+    if (panel.theme==Theme::SnowCrash) {
+        for (int i=0;i<w;i+=12) panel.fill(x+i,y,std::min(8,w-i),1);
+    } else if (panel.theme==Theme::DiamondAge) {
+        panel.fill(x+6,y,w-12,1);
+        lozenge(panel,x+3,y,3);
+        lozenge(panel,x+w-4,y,3);
+    } else panel.fill(x,y,w,1);
+}
+
+inline void symbol(auto& panel,const art::Print& image,int x,int center,int size) {
+    if (panel.theme==Theme::DiamondAge) {
+        art::draw(panel,image,x,center-size/2,size);
+        return;
+    }
+    int pad=em/3;
+    plate(panel,x-pad,center-size/2-pad,size+2*pad,size+2*pad,
+          panel.theme==Theme::Apple ? (size+2*pad)/3 : pad);
+    art::draw(panel,image,x,center-size/2,size,false);
+}
+
 inline void keyFace(auto& panel,int x,int y,int w,int h,bool ink=true) {
     if (panel.theme==Theme::Apple) capsule(panel,x,y,w,h,ink);
     else plate(panel,x,y,w,h,h/4,ink);
@@ -99,7 +120,10 @@ inline void key(auto& panel,int x,int y,int w,int h,const std::string& text,bool
     int width=std::min(w-6,span+em*2);
     int top=y+(h-height-(down ? 0 : depth))/2;
     int left=x+(w-width)/2;
-    if (down) keyFace(panel,left,top,width,height);
+    if (down && panel.theme==Theme::Apple) {
+        keyFace(panel,left,top,width,height);
+        for (int i=height/2;i<width-height/2;i+=4) panel.fill(left+i,top+3,2,1,false);
+    } else if (down) keyFace(panel,left,top,width,height);
     else bezel(panel,left,top,width,height,depth);
     if (width>=span+em+8 && panel.theme==Theme::DiamondAge) {
         lozenge(panel,left+em/2,top+height/2,3,!down);
@@ -111,7 +135,10 @@ inline void key(auto& panel,int x,int y,int w,int h,const std::string& text,bool
 // A rail groups adjacent choices without reducing any of the touch cells.
 inline void rail(auto& panel,int x,int y,int w,int h,int count) {
     int height=std::min(h-4,em*2+12);
-    bezel(panel,x,y+(h-height)/2,w,height);
+    if (panel.theme==Theme::SnowCrash) {
+        panel.fill(x,y+(h-height)/2,w,2);
+        panel.fill(x,y+(h+height)/2-2,w,2);
+    } else bezel(panel,x,y+(h-height)/2,w,height);
     for (int i=1;i<count;++i) {
         int divider=x+i*w/count-1;
         panel.fill(divider,y+(h-height)/2,2,stroke+4);
@@ -155,7 +182,7 @@ inline void rocker(auto& panel,int x,int center,int width,const std::string& nam
     if (panel.theme==Theme::DiamondAge) lozenge(panel,knob+h/2,center,h/2-4,!on);
     else keyFace(panel,knob+5,y+5,h-10,h-10,!on);
     if (on) panel.fill(x+h/2-1,center-5,3,10,false);
-    if (!name.empty()) panel.text(Sans(em,true),x+w+12,center+em/3+1,name,width-w-12);
+    if (!name.empty()) panel.text(title(panel.theme,em),x+w+12,center+em/3+1,name,width-w-12);
 }
 
 inline void step(auto& panel,int x,int center,bool plus) {

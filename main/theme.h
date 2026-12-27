@@ -27,6 +27,9 @@ inline void frame(auto& panel,int top,int bottom) {
     } else {
         panel.fill(12,y,w-24,1);
         panel.fill(12,y+h,w-24,1);
+        int ornament=nav::compact ? 96 : 144;
+        panel.fill((w-ornament)/2,y,ornament,1,false);
+        art::draw(panel,art::flourish,(w-ornament)/2,y-ornament*24/304,ornament);
         for (int x:{12,w-13}) {
             panel.fill(x,y,1,h);
             for (int side:{-1,1}) {
@@ -52,7 +55,7 @@ inline void masthead(auto& panel,const std::string& status) {
         return;
     }
     if (panel.theme==Theme::DiamondAge) {
-        art::draw(panel,art::flourish,g,6,11*g);
+        art::draw(panel,art::flourish,g,2,10*g);
         panel.text(title(panel.theme,books::sizes[4]),g,3*g+3,"Distraction",w-10*g);
         panel.text(label,w-g-right,5*g/2,status,right);
         return;

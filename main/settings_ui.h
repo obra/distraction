@@ -60,7 +60,7 @@ inline void macConnection(auto& panel) {
 // actions and storage, including which settings can be changed in a preview.
 template<class Item>
 void footer(auto& panel,auto target,int y,const std::string& note,bool readOnly,Item action,const char* label) {
-    panel.fill(inset,y,column,2);
+    ui::rule(panel,inset,y,column);
     int height=books::Sheet::height-y, baseline=y+height/2+small/3;
     if (!note.empty()) panel.text(Sans(small),inset,baseline,note,column,true);
     else if (!readOnly) {
@@ -91,7 +91,7 @@ void root(auto& panel,auto target,const Settings& state,const std::string& from)
     slider(Item::Warmth,compact ? 260 : 280,"Warmth",state.warmth);
     if constexpr (!compact) {
         nav::toggle(panel,left,423,column,"Night mode",state.night);
-        panel.text(Sans(small),width/2,423+small/3,state.night ? "Night light settings" : "Day light settings",width/2-left,true);
+        panel.text(Sans(small),width/2,423+small/3,state.night ? "Night settings" : "Daytime settings",width/2-left,true);
         target(Item::NightMode,0,378,width,100);
     }
     int y=compact ? 367 : 478;
@@ -99,8 +99,8 @@ void root(auto& panel,auto target,const Settings& state,const std::string& from)
     auto row=[&](Item item,const art::Print& symbol,const char* name,const std::string& detail) {
         int center=y+height/2, end=width-left-36;
         int span=std::min<int>(end-width/2,plus_font::MeasureText(Sans(small),detail.data(),detail.size()).width);
-        panel.fill(inset,y,column,1);
-        art::draw(panel,symbol,left,center-(text+8)/2,text+8);
+        ui::separator(panel,inset,y,column);
+        ui::symbol(panel,symbol,left,center,text+8);
         panel.text(ui::title(panel.theme,text),left+2*text,center+text/3,name,end-span-left-2*text-12);
         if (span) panel.text(Sans(small),end-span,center+small/3,detail,span);
         nav::chevron(panel,width-left-15,center,true);
@@ -113,7 +113,7 @@ void root(auto& panel,auto target,const Settings& state,const std::string& from)
         row(Item::Network,art::network,"Network",state.network);
         if constexpr (!compact) {
             row(Item::Hubs,art::hubs,"Evener Hubs",state.hub);
-            panel.fill(inset,y,column,1);
+            ui::separator(panel,inset,y,column);
             nav::toggle(panel,left,y+height/2,column,"Taildrop",state.taildrop);
             target(Item::Taildrop,0,y,width,height);
             y+=height;

@@ -513,11 +513,11 @@ void home(Panel& p, const Snapshot& state) {
 void typography(Panel& p, const books::Format& f, bool edition, books::Drawer drawer, bool immersive, bool fontReady = true) {
     using books::Bounds;
     using books::Op;
-    p.type(Serif(42,true),30,67,edition ? "Edition" : "Books",206);
-    p.fill(30,106,624,3);
+    p.type(ui::title(p.theme,42),30,67,edition ? "Edition" : "Books",206);
+    ui::rule(p,30,106,624);
     if (!fontReady) p.type(Label(),30,books::Typography::lip(drawer)-20,"Source Serif is filling in for this section.",624,true);
     auto label = [&](Bounds b, const char* name) {
-        p.type(SmallBold(),b.x,b.y+b.h/2+10,name,b.w);
+        p.type(ui::title(p.theme,ui::em),b.x,b.y+b.h/2+10,name,b.w);
     };
     auto choice = [&](Op op, size_t index, Bounds b, const std::string& title, bool selected) {
         if (!title.empty()) {
@@ -617,13 +617,13 @@ void bookPage(Panel& p, const books::View& view, const Snapshot& state, books::D
         nav::parent(p,shelf ? "Up" : view.mode==Mode::Fonts ? "Type" : "Book");
         area(shelf ? Op::Parent : view.mode==Mode::Fonts ? Op::Type : Op::Read,0,0,nav::parentWidth,nav::bar);
     }
-    p.type(Serif(35,true),nav::parentWidth,52,"Books",nav::width-2*nav::parentWidth,true);
+    p.type(ui::title(p.theme,35),nav::parentWidth,52,"Books",nav::width-2*nav::parentWidth,true);
     if (shelf && (!state.readOnly || view.card)) link(Op::Refresh,"Rescan",512,0,155);
     else if (view.mode==Mode::Menu) {
         ui::key(p,512,0,155,nav::bar,"Close");
         area(Op::Read,512,0,155,nav::bar);
     }
-    p.fill(nav::inset,nav::bar-4,nav::width-2*nav::inset,2);
+    ui::rule(p,nav::inset,nav::bar-4,nav::width-2*nav::inset);
     if (view.mode == Mode::Menu) {
         p.type(Label(),36,166,"NOW READING",260);
         p.type(Label(),316,166,"Chapter "+number(view.section,view.sections),332,true);
@@ -635,10 +635,10 @@ void bookPage(Panel& p, const books::View& view, const Snapshot& state, books::D
         int y = 424;
         books::menuItems(view,[&](Op op, const char* name) {
             books::menuIcon(p,op,40,y+51);
-            p.type(Bold(),102,y+64,name,op==Op::ToggleMark ? 450 : 482);
+            p.type(ui::title(p.theme,30),102,y+64,name,op==Op::ToggleMark ? 450 : 482);
             if (op==Op::ToggleMark) ui::rocker(p,564,y+51,90,"",view.marked);
             else nav::chevron(p,617,y+51,true);
-            p.fill(36,y+101,612,1);
+            ui::separator(p,36,y+101,612);
             area(op,24,y,636,102);
             y += 102;
         });
@@ -655,11 +655,11 @@ void bookPage(Panel& p, const books::View& view, const Snapshot& state, books::D
     int y = 237;
     for (size_t i=0; i<view.rows.size(); ++i) {
         auto& row = view.rows[i];
-        p.fill(36,y,612,1);
+        ui::separator(p,36,y,612);
         if (shelf) books::spine(p,42,y+66,row);
         else p.type(Label(),36,y+77,std::to_string(view.offset+i+1),66,true);
         if (row.recent) p.fill(36,y,612,4);
-        p.type(Bold(),132,y+60,row.title,464);
+        p.type(ui::title(p.theme,30),132,y+60,row.title,464);
         p.type(Label(),132,y+102,row.detail,464);
         nav::chevron(p,617,y+66,true);
         area(Op::Select,24,y,636,132,i);
@@ -691,7 +691,7 @@ struct EditionPanel {
     void selection(int y,int height) { panel.fill(5,y+10,5,height-20); }
     void chevron(int y) { nav::chevron(panel,nav::width-nav::inset-18,y,true); }
     void bookmark(int y,bool marked) { nav::bookmark(panel,nav::width-nav::inset-14,y,marked); }
-    void rule(int y) { panel.fill(20,y,644,1); }
+    void rule(int y) { ui::separator(panel,20,y,644); }
     void text(const plus_font::Font& face, int x, int y, const std::string& label, int width) {
         panel.type(face,x,y,label,width);
     }
@@ -824,7 +824,7 @@ void editionPage(Panel& p, const Issue& issue, bool online, SectionIndex& index,
     if (menu) {
         pages = 0;
         p.parent(Action::Home,"Home");
-        p.type(Serif(35,true),nav::parentWidth,52,"Edition",nav::width-2*nav::parentWidth,true);
+        p.type(ui::title(p.theme,35),nav::parentWidth,52,"Edition",nav::width-2*nav::parentWidth,true);
         setting(p,Action::EditionMenu,"Close",526,0,146);
         edition_ui::menu(EditionPanel{p},issue,online,readOnly);
         return;
@@ -910,8 +910,8 @@ void editionPage(Panel& p, const Issue& issue, bool online, SectionIndex& index,
     if (issue.storage) {
         const auto& info = issue.offline;
         link(News::Back,"Edition",0,0,nav::parentWidth);
-        p.type(Serif(35,true),nav::parentWidth,52,"Sync",nav::width-2*nav::parentWidth,true);
-        p.fill(nav::inset,nav::bar-4,nav::width-2*nav::inset,2);
+        p.type(ui::title(p.theme,35),nav::parentWidth,52,"Sync",nav::width-2*nav::parentWidth,true);
+        ui::rule(p,nav::inset,nav::bar-4,nav::width-2*nav::inset);
         p.type(Title(),35,251,std::to_string(info.available)+(info.available == 1 ? " post" : " posts"));
         auto used = (info.bytes+1048575)/1048576;
         auto amount = info.budget ? std::to_string(used)+" of "+std::to_string(info.budget)+" MiB used" : "Sync off";
@@ -976,7 +976,7 @@ void editionPage(Panel& p, const Issue& issue, bool online, SectionIndex& index,
             p.type(Label(),180,48,notice.empty() ? header.title : notice,(list || directory) ? 254 : readable ? 316 : 404,true);
             nav::menu(p);
             p.controls.push_back({588,0,96,80,Action::EditionMenu,{}});
-            p.fill(20,78,644,2);
+            ui::rule(p,20,78,644);
         }
         if (readable && !bars.footer) return;
         if (!readable) pages = 0;
@@ -1036,7 +1036,7 @@ void editionPage(Panel& p, const Issue& issue, bool online, SectionIndex& index,
             nav::menu(p);
             p.controls.push_back({588,0,96,nav::bar,Action::EditionMenu,{}});
         }
-        p.fill(nav::inset,nav::bar-4,nav::width-2*nav::inset,2);
+        ui::rule(p,nav::inset,nav::bar-4,nav::width-2*nav::inset);
         pages = 0;
         if (!issue.paired) {
             if (issue.code.empty()) {
