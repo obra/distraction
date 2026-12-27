@@ -503,27 +503,28 @@ void home(Panel& p, const Snapshot& state) {
     });
 }
 
-void typography(Panel& p, const books::Format& f, bool edition, bool page, bool immersive, bool fontReady = true) {
+void typography(Panel& p, const books::Format& f, bool edition, books::Drawer drawer, bool immersive, bool fontReady = true) {
     using books::Bounds;
     using books::Op;
     p.type(Serif(42,true),30,67,edition ? "Edition" : "Books",206);
     p.fill(30,106,624,3);
-    p.fill(30,429,624,2);
-    if (!fontReady) p.type(Label(),30,471,"Source Serif is filling in for this section.",624,true);
+    if (!fontReady) p.type(Label(),30,books::Typography::lip(drawer)-20,"Source Serif is filling in for this section.",624,true);
     auto label = [&](Bounds b, const char* name) {
         p.type(SmallBold(),b.x,b.y+b.h/2+10,name,b.w);
     };
     auto choice = [&](Op op, size_t index, Bounds b, const std::string& title, bool selected) {
-        if (op == Op::Read && !title.empty()) ui::key(p,b.x,b.y,b.w,b.h,title);
-        else if (op != Op::Read) nav::choice(p,b.x,b.y,b.w-(op==Op::Fonts ? 32 : 0),b.h,title,selected);
+        if (!title.empty()) {
+            if (op == Op::Read || (op==Op::Page && drawer==books::Drawer::Quick)) ui::key(p,b.x,b.y,b.w,b.h,title);
+            else nav::choice(p,b.x,b.y,b.w-(op==Op::Fonts ? 32 : 0),b.h,title,selected);
+        }
         bool local = edition || op == Op::Page;
         p.controls.push_back({b.x,b.y,b.w,b.h,local ? Action::Typography : Action::Book,{}});
         p.controls.back().book = {op,index};
     };
-    books::Typography::draw(p,f,edition,page,immersive,label,choice);
+    books::Typography::draw(p,f,edition,drawer,immersive,label,choice);
 }
 
-void bookPage(Panel& p, const books::View& view, const Snapshot& state, bool pageOptions, bool fromHome, nav::Bars bars) {
+void bookPage(Panel& p, const books::View& view, const Snapshot& state, books::Drawer drawer, bool fromHome, nav::Bars bars) {
     using books::Op;
     using books::Mode;
     auto area = [&](Op op, int x, int y, int w, int h, size_t index = 0) {
@@ -599,8 +600,8 @@ void bookPage(Panel& p, const books::View& view, const Snapshot& state, bool pag
         return;
     }
     if (view.mode == Mode::Type) {
-        if (view.sheet) books::Typography::preview(p,*view.sheet,books::Layout::contentTop(state.immersive),!view.fontReady);
-        typography(p,view.format,false,pageOptions,state.immersive,view.fontReady);
+        if (view.sheet) books::Typography::preview(p,*view.sheet,books::Layout::contentTop(state.immersive),!view.fontReady,drawer);
+        typography(p,view.format,false,drawer,state.immersive,view.fontReady);
         return;
     }
     bool shelf = view.mode == Mode::Shelf;
@@ -762,7 +763,7 @@ void composeArticle(Panel& p, EditionLayout& layout, const books::Format& f, con
 }
 
 void drawArticle(Panel& p, const EditionLayout& layout, const Section* section, size_t page, bool preview,
-                 const Story* source = nullptr) {
+                 const Story* source = nullptr, books::Drawer drawer = books::Drawer::Type) {
     const auto& f = layout.format;
     size_t first = preview ? layout.sampleStart() : layout.starts[page];
     size_t end = !preview && page+1<layout.starts.size() ? layout.starts[page+1] : layout.positions.size();
@@ -781,7 +782,7 @@ void drawArticle(Panel& p, const EditionLayout& layout, const Section* section, 
             const auto& line = i<layout.lines.size() ? layout.lines[i] : body;
             int px = readingFace(p.font,line.style,0,false,&f).spec().pixels;
             if (preview) {
-                if (y+px+10>420) break;
+                if (y+px+10>books::Typography::lip(drawer)-14) break;
                 // Positions restart at the top on each page. Join those
                 // pages without losing the paragraph gaps within a page.
                 sampleY += i+1<end && layout.positions[i+1].top>pos.top
@@ -796,7 +797,7 @@ void drawArticle(Panel& p, const EditionLayout& layout, const Section* section, 
 
 void editionPage(Panel& p, const Issue& issue, bool online, SectionIndex& index, EditionLayout& layout,
                  size_t& page, size_t& pages, ArticlePosition& origin, const books::Format& f,
-                 bool& editing, bool pageOptions, bool& menu, bool readOnly, bool immersive, nav::Bars bars) {
+                 bool& editing, books::Drawer drawer, bool& menu, bool readOnly, bool immersive, nav::Bars bars) {
     bool readable = issue.paired && !issue.storage &&
                     (issue.article || (issue.front && issue.contents==News::None && issue.brief()));
     bool sectionList = issue.front && issue.paper && issue.contents!=News::None;
@@ -843,8 +844,8 @@ void editionPage(Panel& p, const Issue& issue, bool online, SectionIndex& index,
             }
         }
         if (editing) {
-            drawArticle(p,layout,section,page,true,issue.article.get());
-            typography(p,f,true,pageOptions,immersive);
+            drawArticle(p,layout,section,page,true,issue.article.get(),drawer);
+            typography(p,f,true,drawer,immersive);
             return;
         }
         pages = layout.starts.size();
@@ -1283,6 +1284,7 @@ void Screen::draw(const plus_font::Font& font, uint8_t* pixels, const Snapshot& 
 void Screen::compose(const plus_font::Font& font, uint8_t* pixels, const Snapshot& state) {
     buttons.clear();
     browsing = paging = false;
+    readingPage = adjustingType = false;
     std::memset(pixels, 0, bytes);
     Panel panel{font, pixels, buttons, bool(display.night)};
     const auto& wifi = state.wifi;
@@ -1313,15 +1315,19 @@ void Screen::compose(const plus_font::Font& font, uint8_t* pixels, const Snapsho
         return;
     }
     if (booksVisible() && state.books) {
-        fullPage = state.immersive && state.books->mode==books::Mode::Reading && state.books->sheet;
-        bookPage(panel, *state.books, state, pageOptions, receiveFromHome, fullPage ? revealed : nav::Bars{true,true});
+        readingPage = state.books->mode==books::Mode::Reading && state.books->sheet;
+        adjustingType = state.books->mode==books::Mode::Type;
+        fullPage = state.immersive && readingPage;
+        bookPage(panel, *state.books, state, drawer, receiveFromHome, fullPage ? revealed : nav::Bars{true,true});
         return;
     }
     if (page == Page::Edition && state.issue) {
         editionPage(panel, *state.issue, online, sections, article, articlePage, articlePages, sourceOrigin,
-                    editionStyle, editingEdition, pageOptions, editionMenu, state.readOnly,
+                    editionStyle, editingEdition, drawer, editionMenu, state.readOnly,
                     state.immersive, state.immersive ? revealed : nav::Bars{true,true});
-        fullPage = state.immersive && articlePages && !editingEdition && !editionMenu && !state.issue->busy;
+        adjustingType = editingEdition;
+        readingPage = articlePages && !editingEdition && !editionMenu && !state.issue->busy;
+        fullPage = state.immersive && readingPage;
         return;
     }
     if (paired && view->loadingModels) {
@@ -1825,6 +1831,32 @@ Action Screen::scroll(int steps) {
     return Action::Reader;
 }
 
+Action Screen::pull(books::Pull direction) {
+    if (readingPage && direction==books::Pull::Up) {
+        revealed={};
+        drawer=books::Drawer::Quick;
+        if (booksVisible()) {
+            bookRequest={books::Op::Type};
+            return Action::Book;
+        }
+        editingEdition=true;
+        return Action::Typography;
+    }
+    if (!adjustingType) return Action::None;
+    if (direction==books::Pull::Down) {
+        if (booksVisible()) {
+            bookRequest={books::Op::Read};
+            return Action::Book;
+        }
+        editingEdition=false;
+        return Action::Typography;
+    }
+    auto next=books::slide(drawer,direction);
+    if (next==drawer) return Action::None;
+    drawer=next;
+    return Action::Reveal;
+}
+
 Action Screen::touch(int x, int y, Profile& request) {
     if (fullPage) {
         bool link=std::any_of(buttons.begin(),buttons.end(),[&](const Button& b) {
@@ -1857,7 +1889,7 @@ Action Screen::touch(int x, int y, Profile& request) {
                     receiveFromHome = page == Page::Home;
                     page = Page::Books;
                 }
-                if (b.book.op == books::Op::Type) pageOptions = false;
+                if (b.book.op == books::Op::Type) drawer = books::Drawer::Type;
                 bookRequest = b.book;
                 if (b.book.op==books::Op::Seek)
                     bookRequest.index=books::PageDial::destination(x,b.book.index);
@@ -1865,9 +1897,9 @@ Action Screen::touch(int x, int y, Profile& request) {
             case Action::Typography:
                 if (b.book.op == books::Op::Type) {
                     editingEdition = true;
-                    pageOptions = false;
+                    drawer = books::Drawer::Type;
                 } else if (b.book.op == books::Op::Read) editingEdition = false;
-                else if (b.book.op == books::Op::Page) pageOptions = b.book.index != 0;
+                else if (b.book.op == books::Op::Page) drawer = books::Drawer(b.book.index);
                 else editionStyle = books::adjusted(editionStyle,b.book,true);
                 break;
             case Action::Edition: openEdition(); break;

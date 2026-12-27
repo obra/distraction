@@ -1672,6 +1672,20 @@ int main(int argc,char** argv) {
         press({Key::Tap,82,484}); // Serif
         assert(sampleMatches(second));
         render("book-type");
+        press({Key::SwipeDown});
+        assert(next.reading() && pixels==second);
+        press({Key::SwipeUp});
+        render("book-quick");
+        auto quick=pixels;
+        press({Key::SwipeLeft});
+        assert(pixels!=quick && !next.reading());
+        press({Key::SwipeRight});
+        assert(sampleMatches(second));
+        press({Key::Tap,276,231});
+        assert(pixels==quick);
+        press({Key::Tap,215,125});
+        assert(next.reading() && pixels==second);
+        press({Key::Tap,431,32});
         press({Key::Tap,494,560}); // Largest size
         press({Key::Tap,110,640}); // Darker fonts
         assert(savedStyle("bookType").heavier && !savedStyle("bookType").smooth);

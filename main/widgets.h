@@ -52,6 +52,18 @@ inline void rail(auto& panel,int x,int y,int w,int h,int count) {
     }
 }
 
+// A stippled cast shadow keeps the sheet distinct from the text on a
+// binary panel. The handle is drawn in the same cell that changes height.
+inline void drawer(auto& panel,int top) {
+    constexpr int w=books::Sheet::width, r=em;
+    for (int i=0;i<4;++i)
+        for (int x=r+(i%2)*3;x<w-r;x+=6) panel.fill(x,top-11+3*i,1+i/2,1+i/2);
+    capsule(panel,0,top,w,2*r);
+    capsule(panel,stroke,top+stroke,w-2*stroke,2*r,false);
+    panel.fill(0,top+r,w,r+stroke,false);
+    capsule(panel,w/2-2*em,top+em/2,4*em,stroke*4);
+}
+
 inline void rocker(auto& panel,int x,int center,int width,const std::string& name,bool on) {
     constexpr int h=em+10, w=2*h;
     int y=center-h/2;

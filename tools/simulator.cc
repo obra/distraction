@@ -38,7 +38,9 @@ bool click(const Screen& screen, Action action, Operation op = Operation::None, 
         event.button.button = SDL_BUTTON_LEFT;
         event.button.x = button.x + button.width/2;
         event.button.y = button.y + button.height/2;
-        return SDL_PushEvent(&event) == 1;
+        if (SDL_PushEvent(&event)!=1) return false;
+        event.type=SDL_MOUSEBUTTONUP;
+        return SDL_PushEvent(&event)==1;
     }
     return false;
 }
@@ -63,6 +65,31 @@ void present(SDL_Renderer* renderer, SDL_Texture* texture, const std::vector<uin
 }
 
 // The card folder stays read-only. Reading positions live in this process.
+// Resolve each contact once. A drag that reverses or falls short of the
+// threshold must never click through to the link or setting under it.
+struct Pointer {
+    bool pressed=false, dragged=false;
+    int x=0, y=0;
+
+    Action read(Screen& screen,const SDL_Event& event,Profile& profile) {
+        if (event.type==SDL_MOUSEBUTTONDOWN && event.button.button==SDL_BUTTON_LEFT) {
+            x=event.button.x;
+            y=event.button.y;
+            pressed=true;
+            dragged=false;
+        }
+        if (pressed && event.type==SDL_MOUSEMOTION)
+            dragged |= std::abs(event.motion.x-x)>24 || std::abs(event.motion.y-y)>24;
+        if (event.type==SDL_KEYDOWN || event.type==SDL_MOUSEWHEEL ||
+            (event.type==SDL_WINDOWEVENT && event.window.event==SDL_WINDOWEVENT_FOCUS_LOST)) pressed=false;
+        if (!pressed || event.type!=SDL_MOUSEBUTTONUP || event.button.button!=SDL_BUTTON_LEFT) return Action::None;
+        pressed=false;
+        int dx=event.button.x-x, dy=event.button.y-y;
+        if (!dragged && std::abs(dx)<=24 && std::abs(dy)<=24) return screen.touch(x,y,profile);
+        return screen.pull(books::pull(Screen::width,Screen::height,x,y,dx,dy));
+    }
+};
+
 int simulateBooks(SDL_Renderer* renderer, SDL_Texture* texture, const std::string& folder, bool test) {
     if (!folder.empty() && !std::filesystem::is_directory(folder)) return 1;
     Screen screen;
@@ -74,6 +101,7 @@ int simulateBooks(SDL_Renderer* renderer, SDL_Texture* texture, const std::strin
     Snapshot state;
     state.books = std::make_shared<books::View>(library.catalog(folder,{}));
     screen.draw(font,pixels.data(),state);
+    Pointer pointer;
     if (!click(screen,Action::Books)) return 1;
     int step = 0;
     auto start = SDL_GetTicks64();
@@ -81,11 +109,9 @@ int simulateBooks(SDL_Renderer* renderer, SDL_Texture* texture, const std::strin
         SDL_Event event;
         if (!SDL_WaitEventTimeout(&event,100)) continue;
         if (event.type == SDL_QUIT) return test ? 1 : 0;
-        Action action = Action::None;
-        if (event.type == SDL_MOUSEBUTTONDOWN && event.button.button == SDL_BUTTON_LEFT) {
-            Profile request;
-            action = screen.touch(event.button.x,event.button.y,request);
-        } else if (event.type == SDL_KEYDOWN) {
+        Profile request;
+        Action action=pointer.read(screen,event,request);
+        if (event.type == SDL_KEYDOWN) {
             auto code = event.key.keysym.sym;
             if (code == SDLK_ESCAPE) return test ? 1 : 0;
             if (code == SDLK_UP || code == SDLK_PAGEUP) action = screen.scroll(1);
@@ -296,6 +322,26 @@ int browse(SDL_Window* window, SDL_Renderer* renderer, SDL_Texture* texture, boo
         state.immersive=true;
         paint();
         auto lead=pixels;
+        auto drag=[&](int x,int y,int endX,int endY) {
+            Pointer pointer;
+            SDL_Event mouse{};
+            mouse.type=SDL_MOUSEBUTTONDOWN;
+            mouse.button.button=SDL_BUTTON_LEFT;
+            mouse.button.x=x;
+            mouse.button.y=y;
+            if (pointer.read(screen,mouse,unused)!=Action::None) return false;
+            mouse.type=SDL_MOUSEBUTTONUP;
+            mouse.button.x=endX;
+            mouse.button.y=endY;
+            auto action=pointer.read(screen,mouse,unused);
+            if (action!=Action::Typography && action!=Action::Reveal) return false;
+            step(action);
+            return true;
+        };
+        if (!drag(342,1150,342,710) || pixels==lead || !drag(540,970,100,970) ||
+            !drag(100,630,540,630) || !drag(342,442,342,900) || pixels!=lead)
+            return failed("reading drawer and immersive return");
+        std::cout<<"Plus: quick drawer, both tabs and immersive return passed.\n";
         auto corner=screen.touch(676,12,unused);
         if (corner==Action::PageNext) {
             paint();
@@ -359,6 +405,7 @@ int browse(SDL_Window* window, SDL_Renderer* renderer, SDL_Texture* texture, boo
         return 0;
     }
 
+    Pointer pointer;
     while (true) {
         SDL_Event event{};
         SDL_WaitEventTimeout(&event,40);
@@ -392,10 +439,11 @@ int browse(SDL_Window* window, SDL_Renderer* renderer, SDL_Texture* texture, boo
             continue;
         }
         Action action=Action::None;
-        if (back) action=backAction(screen,state,unused);
-        else if (event.type==SDL_MOUSEBUTTONDOWN && event.button.button==SDL_BUTTON_LEFT)
-            action=screen.touch(event.button.x,event.button.y,unused);
-        else if (event.type==SDL_MOUSEWHEEL && event.wheel.y)
+        if (back) {
+            pointer={};
+            action=backAction(screen,state,unused);
+        } else action=pointer.read(screen,event,unused);
+        if (event.type==SDL_MOUSEWHEEL && event.wheel.y)
             action=screen.scroll(event.wheel.y>0 ? 1 : -1);
         else if (event.type==SDL_KEYDOWN) {
             auto code=event.key.keysym.sym;

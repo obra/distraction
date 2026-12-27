@@ -8,6 +8,7 @@
 #include "edition.h"
 #if FREEINK_DEVICE_EEGO_A4
 #include "newspaper.h"
+#include "reading_drawer.h"
 #include "home.h"
 #include "transcript.h"
 #endif
@@ -152,7 +153,7 @@ private:
     bool settingInput(pocketboard::Input input);
     void restoreDisplay();
     bool adjustLight(pocketboard::Input input);
-    bool pageOptions=false;
+    books::Drawer drawer=books::Drawer::Type;
     std::vector<std::pair<Hit,books::Request>> readingTargets;
     bool styleInput(pocketboard::Input input);
     void home();

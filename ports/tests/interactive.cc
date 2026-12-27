@@ -171,6 +171,21 @@ bool Desk::checkLive() {
     }
     immersive=true;
     draw();
+    auto drag=[&](int x,int y,int endX,int endY) {
+        Contact finger;
+        finger.update(1,{Key::Tap,x,y});
+        finger.update(1,{Key::Tap,endX,endY});
+        press(finger.update(0,{}));
+    };
+    drag(276,720,276,450);
+    if (view!=View::Type || drawer!=books::Drawer::Quick) return false;
+    drag(400,600,100,600);
+    if (drawer!=books::Drawer::Page) return false;
+    drag(100,480,400,480);
+    if (drawer!=books::Drawer::Type) return false;
+    drag(276,232,276,570);
+    if (!reading() || !revealed.hidden() || newspaper.page) return false;
+    std::cout<<"A4: quick drawer, both tabs and immersive return passed.\n";
     if (newspaper.layout.pages.size()>1) {
         press({Key::Tap,540,12});
         if (!revealed.hidden() || newspaper.page!=1) return false;

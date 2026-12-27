@@ -132,7 +132,7 @@ void Desk::show(View target) {
         bookAction(books::Op::Shelf);
     }
     if (view==View::Type) {
-        pageOptions=false;
+        drawer=books::Drawer::Type;
         if (origin==View::Books) bookAction(books::Op::Type);
     }
     if (view==View::Books && bookView.mode==books::Mode::Type) bookAction(books::Op::Read);
@@ -271,27 +271,24 @@ void Desk::type() {
     if (page) {
         int first=books::Layout::contentTop(immersive);
         if (paper && !newspaper.page && !newspaper.anchor.section) first+=newspaper.imageHeight;
-        books::Typography::preview(screen,*page,first,!note.empty());
+        books::Typography::preview(screen,*page,first,!note.empty(),drawer);
     }
-    if (!note.empty()) screen.text(Sans(labelSize),18,238,note,516,true);
-    screen.fill(18,250,516,1);
+    if (!note.empty()) screen.text(Sans(labelSize),18,books::Typography::lip(drawer)-21,note,516,true);
     auto label=[&](books::Bounds b,const char* name) {
         screen.text(Serif(labelSize,true),b.x,b.y+b.h/2+8,name,b.w);
     };
     auto choice=[&](Op op,size_t i,books::Bounds b,const std::string& name,bool selected) {
         Hit hit{b.x,b.y,b.w,b.h,name};
-        if (op==Op::Read) {
-            if (!name.empty()) ui::key(screen,b.x,b.y,b.w,b.h,name);
-        }
-        else if (op==Op::Weight || op==Op::Smooth) {
-            nav::toggle(screen,b.x+9,b.y+b.h/2,b.w-18,name,selected);
-        } else {
-            int width=op==Op::Fonts ? hit.w-26 : hit.w;
-            screen.choice({hit.x,hit.y,width,hit.h,name},selected);
+        if (!name.empty()) {
+            if (op==Op::Read || (op==Op::Page && drawer==books::Drawer::Quick))
+                ui::key(screen,b.x,b.y,b.w,b.h,name);
+            else if (op==Op::Weight || op==Op::Smooth)
+                nav::toggle(screen,b.x+9,b.y+b.h/2,b.w-18,name,selected);
+            else nav::choice(screen,b.x,b.y,b.w-(op==Op::Fonts ? 26 : 0),b.h,name,selected);
         }
         readingTargets.push_back({std::move(hit),{op,i}});
     };
-    books::Typography::draw(screen,f,paper,pageOptions,immersive,label,choice);
+    books::Typography::draw(screen,f,paper,drawer,immersive,label,choice);
 }
 
 bool Desk::styleInput(Input input) {
@@ -300,7 +297,7 @@ bool Desk::styleInput(Input input) {
     for (auto& [hit,request]:readingTargets) {
         if (!hit.contains(input)) continue;
         if (request.op==books::Op::Read) show(origin);
-        else if (request.op==books::Op::Page) pageOptions=request.index!=0;
+        else if (request.op==books::Op::Page) drawer=books::Drawer(request.index);
         else if (origin==View::Books) bookAction(request.op,request.index);
         else {
             note.clear();
@@ -1091,7 +1088,24 @@ bool Desk::input(Input input) {
     }
 #endif
 #if FREEINK_DEVICE_EEGO_A4
-    if (input.key==Key::SwipeLeft || input.key==Key::SwipeRight) {
+    if (input.key==Key::SwipeUp || input.key==Key::SwipeDown ||
+        input.key==Key::SwipeLeft || input.key==Key::SwipeRight) {
+        if (view==View::Type && !bookList()) {
+            if (input.key==Key::SwipeDown) { show(origin); return true; }
+            auto next=books::slide(drawer,input.key==Key::SwipeLeft ? books::Pull::Left :
+                                   input.key==Key::SwipeRight ? books::Pull::Right : books::Pull::Up);
+            if (next==drawer) return false;
+            drawer=next;
+            return true;
+        }
+        if (input.key==Key::SwipeDown) return false;
+        if (input.key==Key::SwipeUp) {
+            if (!paging()) return false;
+            origin=view;
+            show(View::Type);
+            drawer=books::Drawer::Quick;
+            return true;
+        }
         if (view==View::Evener && reading()) return conversationInput(input);
         if (!paging()) return false;
         input.key=input.key==Key::SwipeLeft ? Key::Down : Key::Up;

@@ -151,6 +151,14 @@ int main() {
         assert(touch.update(0,{}).key==Key::None);
         return lifted.key;
     };
+    assert(drag(260,487)==Key::SwipeDown);
+    touch.update(1,{Key::Tap,276,710});
+    touch.update(1,{Key::Tap,262,470});
+    assert(touch.update(0,{}).key==Key::SwipeUp);
+    touch.update(1,{Key::Tap,276,710});
+    touch.update(1,{Key::Tap,262,470});
+    touch.update(1,{Key::Tap,276,710});
+    assert(touch.update(0,{}).key==Key::None);
     assert(drag(85,312)==Key::SwipeLeft);
     assert(drag(405,301)==Key::SwipeRight);
     touch.update(1,{Key::Tap,270,300});

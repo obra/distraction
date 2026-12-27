@@ -2,6 +2,7 @@
 
 #include "device_settings.h"
 #include "navigation.h"
+#include "reading_drawer.h"
 #include "network.h"
 #include "transcript.h"
 #include "edition_reader.h"
@@ -149,6 +150,7 @@ public:
     }
     Action touch(int x, int y, Profile& request);
     Action scroll(int steps);
+    Action pull(books::Pull direction);
     bool earlierPage() const { return paging && transcript.page > 0; }
     bool laterPage() const { return paging && transcript.page+1 < transcript.count; }
     size_t replacement() const { return selectedWord; }
@@ -174,7 +176,9 @@ public:
 private:
     void compose(const plus_font::Font& font, uint8_t* pixels, const Snapshot& state);
     bool sessionMenu = false;
-    bool pageOptions = false, editingEdition = false, editionMenu = false;
+    books::Drawer drawer = books::Drawer::Type;
+    bool editingEdition = false, editionMenu = false;
+    bool readingPage = false, adjustingType = false;
     NewsRequest newsRequest;
     books::Request bookRequest;
     bool hasHome = false, receiveFromHome = false;

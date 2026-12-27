@@ -383,6 +383,14 @@ static void setupOnThePanel() {
     pageTap(539,32,books::Op::Type);
     pageTap(85,1182,books::Op::Previous);
     assert(screen.touch(590,1182,request) == Action::None);
+    assert(screen.pull(books::Pull::Up)==Action::Book && screen.book().op==books::Op::Type);
+    shelf->mode=books::Mode::Type;
+    preview("book-quick");
+    assert(screen.pull(books::Pull::Left)==Action::Reveal);
+    draw();
+    assert(screen.pull(books::Pull::Right)==Action::Reveal);
+    draw();
+    assert(screen.pull(books::Pull::Down)==Action::Book && screen.book().op==books::Op::Read);
     shelf->mode = books::Mode::Menu;
     shelf->error.clear();
     preview("book-menu");

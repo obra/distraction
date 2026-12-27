@@ -1,5 +1,6 @@
 #pragma once
 #include "board.h"
+#include "../../main/reading_drawer.h"
 #include <algorithm>
 #include <cstdint>
 #include <cmath>
@@ -112,7 +113,7 @@ public:
 // until release even if the finger strays into a link or reverses direction.
 class Contact {
     Input start;
-    bool down=false, sliding=false, sideways=false, cancelled=false;
+    bool down=false, sliding=false, sideways=false, vertical=false, cancelled=false;
     Key swipe=Key::None;
 public:
     bool touching() const { return down || cancelled; }
@@ -120,7 +121,7 @@ public:
     Input update(int fingers,Input point) {
         if (!fingers) {
             auto event=sliding ? Input{Key::Release} : cancelled ? Input{} :
-                       sideways ? Input{swipe} : start;
+                       (sideways || vertical) ? Input{swipe,start.x,start.y} : start;
             *this={};
             return event;
         }
@@ -135,12 +136,13 @@ public:
             }
         }
         int dy=start.y-point.y, dx=std::abs(start.x-point.x);
-        if (!sliding && !sideways) {
+        if (!sliding && !sideways && !vertical) {
             if (std::abs(dy)<24 && dx<24) return {};
             bool edge=start.x<44 || start.x>=508;
             sliding=edge && std::abs(dy)>dx;
             sideways=!edge && start.y>=66 && start.y<686 && dx>std::abs(dy);
-            if (!sliding && !sideways) {
+            vertical=!edge && std::abs(dy)>dx;
+            if (!sliding && !sideways && !vertical) {
                 cancelled=true;
                 return {};
             }
@@ -149,7 +151,11 @@ public:
         // Decide on lift. A short drag or a swipe pulled back over a link
         // must neither turn the page nor activate the link.
         swipe=Key::None;
-        if (dx>=80 && dx>=2*std::abs(dy))
+        if (vertical) {
+            auto pull=books::pull(552,768,start.x,start.y,point.x-start.x,-dy);
+            if (pull==books::Pull::Up) swipe=Key::SwipeUp;
+            if (pull==books::Pull::Down) swipe=Key::SwipeDown;
+        } else if (dx>=80 && dx>=2*std::abs(dy))
             swipe=point.x<start.x ? Key::SwipeLeft : Key::SwipeRight;
         return {};
     }
