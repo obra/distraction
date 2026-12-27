@@ -14,7 +14,11 @@ extern "C" bool verifyRollbackLater() { return true; }
 
 namespace comparison {
 #ifdef CROSSPOINT_COMPARISON
+#ifdef A4_PORT_PROBE
+constexpr const char* name = "port";
+#else
 constexpr const char* name = "crosspoint";
+#endif
 static int receive() { return logSerial.available() ? logSerial.read() : -1; }
 static void idle() { display.controllerIdle(); delay(1); }
 #define RESULT logSerial.printf
@@ -70,7 +74,19 @@ static void run() {
         int hit=0;
         int64_t first=0;
 #ifdef CROSSPOINT_COMPARISON
+#ifdef A4_PORT_PROBE
+        if (load) {
+            auto* planes = display.nextGrayPage(bytes);
+            if (!gray || !planes) break;
+            std::memcpy(planes,page,bytes);
+            std::memcpy(planes+bytes,blank,bytes);
+            std::memcpy(planes+2*bytes,mask,bytes);
+            display.controllerIdle();
+        } else {
+        unsigned before = a4PreloadHits;
+#else
         if (load) break;
+#endif
         display.setReaderRefresh(true);
         std::memcpy(display.getFrameBuffer(),page,bytes);
         auto mode=full ? HalDisplay::HALF_REFRESH : HalDisplay::FAST_REFRESH;
@@ -82,7 +98,14 @@ static void run() {
             display.cleanupGrayscaleBuffers(display.getFrameBuffer());
         } else display.displayBuffer(mode,false);
         display.setReaderRefresh(false);
+#ifdef A4_PORT_PROBE
+        hit = a4PreloadHits == before+1;
+        }
+#endif
         first=esp_timer_get_time();
+#ifdef A4_PORT_PROBE
+        display.controllerIdle();
+#endif
 #else
         using namespace pocketboard;
         clear();

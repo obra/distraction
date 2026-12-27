@@ -72,3 +72,13 @@ main.write_text(init.replace('''    display.begin();
       const bool removed = Storage.removeDir(folder) && !Storage.exists(folder);
       logSerial.printf("BOOK end %d %d\\n", int(ok), int(removed));
     } else logSerial.printf("BOOK unavailable\\n");'''))
+
+if 'A4_PORT_PROBE' in init:
+    src = activity.read_text()
+    src = src.replace('    auto start = esp_timer_get_time();\n    if (!pageTurnLocked',
+                      '''    extern unsigned a4PreloadHits;
+    const auto beforeHits = a4PreloadHits;
+    auto start = esp_timer_get_time();
+    if (!pageTurnLocked''')
+    activity.write_text(src.replace('i, elapsed, int(predicted),',
+                                    'i, elapsed, int(predicted && a4PreloadHits==beforeHits+1),'))
