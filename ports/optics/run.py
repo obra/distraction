@@ -268,12 +268,14 @@ class Session:
             drive = ' '.join(map(str, (ink, paper, *pigment)))
             self.profile_id = (1, 18 if ink else 0, 80)
             self.edges = (ink, paper, forecast, *pigment) if ink else ()
-            self.link.send(f'depth {forecast} {drive}')
+            reader = ink=='reader'
+            command = f'reader {paper}' if reader else f'depth {forecast} {drive}'
+            self.link.send(command)
             try:
                 if kind in ('refined', 'rapid'):
                     self.pose = self.quality['transform']
                     self.measure(pattern=True, round_trip=kind=='refined', clean=chart,
-                                 after=f'depth 3 {drive}')
+                                 after=None if reader else f'depth 3 {drive}', check_text=reader)
                 elif kind in ('text', 'staged', 'source'):
                     self.pose = None
                     if prepared is None:
@@ -285,7 +287,8 @@ class Session:
                     if kind=='source':
                         continue
                     source_edges, prepared = prepared, None
-                    self.link.send(f'depth 1 {drive}', 1)
+                    if not reader:
+                        self.link.send(f'depth 1 {drive}', 1)
                     original = self.capture('conditioned', old)
                     self.log(type='source', pair=pair, edges=self.edges, **score(original, prior, page, old))
                     condition = 'cycle-staged' if kind=='staged' else 'cycle-wake' if ink else 'cycle'
@@ -436,7 +439,7 @@ class Session:
         for refined in (True, False, False, True):
             self.measure(pattern=True, round_trip=refined, clean=clean)
 
-    def measure(self, pattern=False, settled=False, round_trip=False, clean=None, after=None):
+    def measure(self, pattern=False, settled=False, round_trip=False, clean=None, after=None, check_text=False):
         if round_trip and (not pattern or settled):
             raise ValueError("A round trip needs an uncleared intermediate chart")
         gray, first, delay = self.profile_id
@@ -481,7 +484,7 @@ class Session:
             raise Unusable("Lighting or paper level changed during measurement")
         if pattern and gray:
             metrics['stripe_line'] = stripe_line(held, clean, old[0], expected)
-            if after is not None:
+            if check_text or after is not None:
                 metrics['stroke_fit'] = stripe_components(held, clean, self.pages)
                 metrics['prior_text'] = stripe_text(held, clean, expected, self.pages[1], self.pages[0])
                 metrics['absent_text'] = stripe_text(held, clean, expected, self.pages[2], self.pages[0])

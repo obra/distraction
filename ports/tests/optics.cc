@@ -291,6 +291,7 @@ struct Trial {
             gray=a;
             discard();
             current=-1;
+            a4::reading.mode=a4::Waveform::Standard;
             a4::reading.pending=false;
             a4::reading.enabled=(b!=0 && b<17) || b==18;
             a4::reading.previewFrames=b;
@@ -355,6 +356,17 @@ struct Trial {
             if (current!=-1 || a4::reading.redrawGray!=2 || a4::reading.solidFrames ||
                 !number(a) || !line.empty() || a>8) return false;
             a4::reading.trim=a;
+        } else if (line.starts_with("reader ")) {
+            line.remove_prefix(7);
+            if (!number(a) || !line.empty() || a>unsigned(a4::Waveform::DirectGray) ||
+                !gray || current<0 || staged>=0 || !a4::reading.confirmed || a4::reading.pending) return false;
+            if (!pigment) {
+                pigment=std::make_unique<a4::Pigment>();
+                for (unsigned i=0;i<pages.size();++i) target(i);
+                pigment->record(target(current),true);
+            }
+            continuous=true;
+            a4::reading.configure(a4::Waveform(a),pigment.get());
         } else if (line.starts_with("depth ")) {
             line.remove_prefix(6);
             if (!number(a) || !number(b) || !number(n)) return false;
@@ -362,6 +374,10 @@ struct Trial {
             unsigned spread=0,lift=0,onset=0;
             if (track && (!number(spread) || !number(lift))) return false;
             if (!line.empty() && (!number(onset) || !line.empty())) return false;
+            if (a4::reading.mode!=a4::Waveform::Standard) {
+                if (a4::reading.pending || staged>=0) return false;
+                a4::reading.configure(a4::Waveform::Standard,nullptr);
+            }
             if (!depth(a,b,n,track,spread,lift,onset)) return false;
         } else if (line.starts_with("probe ")) {
             line.remove_prefix(6);
