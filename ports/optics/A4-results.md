@@ -416,3 +416,46 @@ sequence but did not validate a ghost-free setting.
 All the new profiles remain in the optical diagnostic. The ordinary
 reader's waveform and periodic full refresh are unchanged. The latest
 diagnostic ran the stripe sequence only. Its text latency is unmeasured.
+
+## Conditioning black and white together
+
+Diagnostic `e83992fa548d` with runner `e3575a4`. At the current room
+lighting, 80% frontlight failed calibration before the first measurement.
+The second boot selected 65%. On that boot the three setup sheets
+accounted for six full refreshes. After setup the log shows 73 fast
+presentations, 63 refinements and zero full refreshes. All 27 body-text
+timings passed. There were three observations per setting. The USB
+command requested an already rendered page of *The last train* with
+a railway illustration and anti-aliased type. The 30 fps camera scored
+the body text alone. The quarter-time target on this boot was 78.4 ms.
+
+| Black and white frames | Readable | Marker corrected | Erased text residual, points |
+| --- | ---: | ---: | ---: |
+| Ordinary Gray3, no preparation | 313 ms | 347 ms | +0.83 |
+| Reader 18 and 24 | 128 ms | 153 ms | +0.63 |
+| 8 and 24 | 127 ms | 140 ms | +0.46 |
+| 8 and 16 | 129 ms | 174 ms | +1.44 |
+| 8 and 12 | 116 ms | 147 ms | +2.16 |
+| 8 and 12, wrong following sheet | 143 ms | 178 ms | +2.27 |
+| 8 and 12, no advance wake | 177 ms | 214 ms | +2.31 |
+| 18 and 12 | 131 ms | 164 ms | +2.38 |
+| 6 and 10 | 131 ms | 198 ms | +2.42 |
+
+The eight-frame experiments used 164 ms for staging, then 51 ms to
+wake and 100 ms of simulated contact except on the no-wake controls.
+The diagnostic computed the forecast mask separately before staging.
+The fastest median saved 62.9% but left over four times the erased
+text contrast of the 8 and 24 setting. Its median first sample at or
+after the target, 83 ms, retained 15% old contrast with 77% new.
+It needed at most 10% old and at least 85% new. No sample met the goal.
+
+The horizontal chart still showed the old vertical bands. Refined and
+interrupted spreads were 3.71 and 5.51 points for the reader, 4.87 and
+4.31 for 8 and 12, and 5.93 and 5.66 for 8 and 24. Three subsequent
+captures failed the paper stability check and stopped the run. The
+disturbance was concentrated on continuously white areas. In body rows
+350–649 at least three pixels inside those areas, the mean difference
+at earlier sheet 1 strokes versus blank paper on both sheets grew from
+about 1.7 to 4.9 points in the six accepted chart PNGs. This is a
+diagnostic from clipped, normalized photos. It motivated a delayed
+erase on surviving paper.

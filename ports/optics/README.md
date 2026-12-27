@@ -148,8 +148,14 @@ its own next sheet, even when a correction is interrupted.
 
 Shorter black strokes (6–17 frames) apply only to black that will become
 paper. Shorter erases (8–18 frames) apply to paper headed for solid ink.
-Other erases finish their 24 frames on the correction pass. Verify
-`source` records and pre-command contrast along with the timed return.
+Other erases finish their 24 frames on the correction pass. The
+21-frame option gives 18 white frames in the preview and three in
+the lift. Paper headed for gray still receives 24. A separate mask
+remembers where a second three-frame lift could help. It runs on the
+next correction only if the pixel has remained paper. The controller
+simulator checks cancellation and interruption of this last lift.
+
+Verify `source` records and pre-command contrast along with the timed return.
 A faint starting page or visible future letters invalidate a speedup.
 The setup collects all cleared copies together. After the first `depth`
 command check the log for zero full refreshes through `finish`. The lab
@@ -308,7 +314,8 @@ order. Repetition prevents assigning a unique age to identical masks.
 ## Stop conditions
 
 The firmware accepts numbered commands for fixed targets and bounded
-profiles only. New profiles require a reference. No voltage registers or
+profiles only. The first depth setting requires a reference. Later
+depth settings preserve panel history. No voltage registers or
 arbitrary waveform bytes are exposed. Physical input, invalid commands,
 failed refresh confirmation, three minutes of inactivity or 30 minutes
 elapsed terminate the trial. A request beyond 400 page presentations
