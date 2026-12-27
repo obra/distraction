@@ -16,7 +16,7 @@ Open **Home → Books**. Read the included *The Tidal Railway* or browse a micro
 | Tap the bookmark beside **Aa** | Add or remove a bookmark. A filled bookmark marks a saved page. |
 | Tap the bookmark row in **•••** | Change the bookmark and see its new state without leaving the menu |
 | Tap underlined text | Follow an internal link. Use **‹ Return** at the top left to get back to your passage. |
-| Tap the **Jump in chapter** ruler in **•••** | Go straight to a page in a multi-page chapter. Tap **‹ Return** to undo the jump. |
+| Use **••• → Jump in chapter** | Tap a point on the ruler. On A4 and in both simulators you can also drag and lift to choose a page. Tap **‹ Return** to undo the jump. |
 | **Contents** | Jump to a chapter or a linked passage |
 | **Reading settings** | Tap **Aa** or open **••• → Reading settings**. Preview the passage you’re reading, then tap **Done** to resume. |
 | **Library** | Return to your shelf |
@@ -55,7 +55,7 @@ Put TTF, OTF or TTC files in a folder named `Fonts` at the root of the microSD c
 
 The picker lists up to 59 files with names up to 120 bytes. Each section can load up to eight publisher faces, 2.5 MiB per file and 3.5 MiB combined. Local CSS URLs resolve from their own stylesheet. The reader does not contact font servers. The Japanese fallback includes kana, half-width forms and both JIS X 0208 kanji levels. Coverage beyond those sets depends on the selected face.
 
-Books keeps text locations, bookmarks and reading settings in internal NVS. Each location refers to a spine item, paragraph and byte offset. This lets the reader reflow text without relying on a fixed page number. Replacing a file at the same path can invalidate old locations. The page count applies to the current chapter. The progress line estimates your place in the whole book by giving each item in the spine equal weight. Front matter and notes can each count as an item. Open **•••** to see your place in the chapter.
+Books keeps text locations, bookmarks and reading settings in internal NVS. Each location refers to a spine item, paragraph and byte offset. This lets the reader reflow text without relying on a fixed page number. Replacing a file at the same path can invalidate old locations. The page count applies to the current chapter. When space permits, **Ch** gives the chapter number. **Next chapter** appears on its final page when another chapter follows. The progress line estimates your place in the whole book by giving each item in the spine equal weight. Front matter and notes can each count as an item. Open **•••** to see your place in the chapter.
 
 The shelf promotes up to three recent books. The history budget is 2,000 bytes for up to 16 recent books and 32 marks per book. Long paths or many marks reduce the number of older records that fit. The device coalesces rapid page turns for two seconds before requesting a save. Abrupt power loss can lose recent turns. No history is written to the card or sent to a server. Internal storage is shared with the recovery firmware.
 

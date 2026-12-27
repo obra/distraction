@@ -180,7 +180,7 @@ The reader stores centered, dithered image rows in `/.distraction/pictures/` on 
 
 For the one-boot reader use `-DEEGO_A4_TRIAL=ON -DEEGO_A4_PREDICT=ON -DEEGO_A4_PICTURE_CHECK=OFF` with the panel, optics and USB input diagnostics off. The reader starts with anti-aliasing enabled. Only the immediate next page goes to controller RAM. Both image planes must match before a fast turn can use it.
 
-In the predictive reader open **Settings → Reading controls → Page turns**.
+In the predictive reader open **Settings → Reading controls → Gray refresh**.
 The selected setting applies to antialiased pages in both Books and
 Edition. Direct gray is the default unless you have saved a choice.
 Black preview draws the edges in black before refining them. Short ink reduces
@@ -204,7 +204,7 @@ to Black preview track six bits per pixel and use about 311 KiB of RAM
 while selected. These waveforms are experimental and may leave faint traces.
 
 Choose **Settings → Reading controls → Full refresh → Never** to disable
-scheduled clears across the A4. With a numbered interval, **Page turns →
+scheduled clears across the A4. With a numbered interval, **Gray refresh →
 Skip scheduled clears while reading** exempts only grayscale reading pages.
 This switch starts off. The A4 saves these choices locally. You can still
 tap the page count or choose **Clear screen** for a manual refresh.
