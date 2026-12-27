@@ -152,7 +152,7 @@ struct Trial {
         state.solidFrames=ink==18 ? 0 : ink;
         state.eraseFrames=erase;
         state.trim=ink==18 && !spread ? 2 : 0;
-        state.balance=ink==18 || ordinary ? a4::Reading::Balance{} : a4::Reading::Balance{4,4,3,0};
+        state.balance=ordinary || (ink==18 && !spread) ? a4::Reading::Balance{} : a4::Reading::Balance{4,4,3,0};
         state.forecast={};
         if (!ordinary && !standard) state.forecast=target(id);
         return true;

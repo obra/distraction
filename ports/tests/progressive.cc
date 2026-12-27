@@ -492,6 +492,38 @@ static void checkLocalHistory() {
     assert(!pigment.level[3][0]);
 }
 
+static void checkAgingPaper() {
+    a4::Pigment pigment;
+    Simulation sim(true);
+    auto& reader=sim.reader;
+    reader.previewFrames=18;
+    reader.redrawGray=2;
+    reader.paperLift=3;
+    reader.pigment=&pigment;
+    reader.extraLift=4;
+    Page page;
+    page.base[0]=0x7f;
+    page.base[1]=0;
+    a4::Target target{page.base.data(),page.edge.data()};
+    for (unsigned i=0;i<10;++i) pigment.record(target,true);
+    page.base[0]=255;
+    auto drive=[&](bool finish) {
+        reader.refining=finish;
+        reader.drive(sim.bus,target,{sim.white.data(),sim.middle.data(),sim.owed.data()},[]{});
+    };
+    sim.white[0]=0x7f;
+    for (unsigned turn=1;turn<=17;++turn) {
+        drive(false);
+        pigment.record(target,true);
+        drive(true);
+        // Only the first correction completes an active erase. Two
+        // turns later the short lift touches just the former stroke.
+        assert(sim.bus.high[0]==(turn==1 || turn==3 ? 0x80 : 0));
+        assert(sim.bus.low[0]==(turn==1 ? 0x80 : 0));
+        assert(sim.bus.lut[2][1]==0x83 && sim.bus.lut[4][1]==0x86);
+    }
+}
+
 static void checkLeadingStroke() {
     for (unsigned duration:{1,2,3,4}) for (unsigned center:{0,8,12,14}) {
         Simulation sim(true);
@@ -603,6 +635,7 @@ int main() {
     checkPigment();
     checkLeadingStroke();
     checkLocalHistory();
+    checkAgingPaper();
     checkDelayedPaper();
     checkPredictedDepth();
     checkShortHistory();

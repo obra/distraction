@@ -42,6 +42,12 @@ struct Pigment {
         return near;
     }
 
+    uint32_t agingPaper(unsigned i) const {
+        // A saturated stroke reaches twelve on its third paper turn.
+        // Select one level so unchanged paper cannot be driven forever.
+        return level[3][i] & level[2][i] & ~(level[1][i] | level[0][i]);
+    }
+
     void record(Target page,bool local=false) {
         for (unsigned i=0;i<bytes/4;++i) {
             uint32_t gray=word(page.edge+4*i);
@@ -294,7 +300,10 @@ struct Reading {
                 uint32_t dark=lift & pigment->level[3][at/4];
                 uint32_t longer=dark & scratch & ~dots(16-extraLift,at);
                 uint32_t longest=dark & ~scratch & ~dots(16-(extraLift+1)/2,at);
-                return {(lift & scratch & ~longer) | longest | owed,
+                // Use the existing short lift on lingering paper. An
+                // active erase already pays its own white remainder.
+                uint32_t paper=white & ~owed & pigment->agingPaper(at/4);
+                return {(lift & scratch & ~longer) | longest | owed | paper,
                         (lift & ~scratch) | longer | owed,white,edge,0};
             }
             if (delayedPaper) {
