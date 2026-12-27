@@ -659,8 +659,8 @@ static void checkTextPulses() {
         auto erase=pulse(64);
         assert((pulse(128)==Pulse{18,0} && erase==Pulse{0,18}));
         if (direct) {
-            assert((pulse(16)==Pulse{2,0} && pulse(8)==Pulse{}));
-            assert((pulse(4)==Pulse{} && pulse(2)==Pulse{2,0}));
+            assert((pulse(16)==Pulse{3,0} && pulse(8)==Pulse{}));
+            assert((pulse(4)==Pulse{} && pulse(2)==Pulse{3,0}));
         } else {
             Pulse expected=mode==Waveform::Steady ? Pulse{6,2} : Pulse{4,1};
             assert(pulse(16)==expected && pulse(8)==expected);
@@ -684,6 +684,12 @@ static void checkTextPulses() {
         assert(a4::Reading::grayField(page.edge.data(),4)==128);
         assert(!a4::Reading::grayField(page.edge.data(),92));
         assert(a4::Reading::grayField(page.edge.data(),96)==0x01000000);
+        r.refining=false;
+        auto target=a4::Target{page.base.data(),page.edge.data()};
+        auto history=a4::History{sim.white.data(),sim.middle.data(),sim.owed.data()};
+        auto lifts=r.plan(target,history,0).erasing;
+        memory->level[3][0]=0xffffffff;
+        assert(r.plan(target,history,0).erasing==lifts);
     }
 }
 
