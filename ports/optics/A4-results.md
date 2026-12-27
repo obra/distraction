@@ -783,3 +783,100 @@ fit uses the saved normalized photographs, which clip at paper and ink.
 A local gray edge alternating with paper adds one then subtracts one
 from its four-bit estimate. It never reaches the threshold for the
 extra drive even if it occurs on every other page.
+
+### Separate memory for antialiased edges
+
+Diagnostic `c1f186f5cec3` kept two more bits per pixel for recent local
+gray edges. Total diagnostic history is six 52,992-byte planes, 310.5
+KiB. It selected the opening and any extra edge lift from the history
+before the turn. The ordinary and predictive controls retain their own
+profiles. The power and timing protocol was unchanged.
+
+| Profile | Body | Drawing | Old text below 10% | Body relative to marks |
+| --- | ---: | ---: | ---: | ---: |
+| Ordinary Gray3 | 286 ms | 319 ms | 286 ms | 319 ms |
+| Predictive reader | 126 ms | 157 ms | 124 ms | 157 ms |
+| Ten black frames on high exposure | 126 ms | 142 ms | 109 ms | 146 ms |
+| One white first, lift two on edges | 134 ms | 151 ms | 111 ms | 134 ms |
+| Two white first, lift four on edges | 122 ms | 140 ms | 116 ms | 140 ms |
+| Eight black then one white on prior ink or edges | 136 ms | 205 ms | 100 ms | 170 ms |
+
+All 24 timed pairs passed. Four measurements per condition put the
+quarter-time target at 71.5 ms. The short black and white pulse
+reduced median starting contrast to 91% of the reference and final
+contrast to 93%. An earlier erase did not improve readability since
+the arriving page was weaker too.
+
+Of eight chart returns the last two failed the lighting or paper check.
+With two white frames first and no extra lift the top-band residual
+was 1.40 points and the gray spread 1.76. The corresponding stroke
+coefficients for solid and edge were −0.3 and −0.7 on the last page,
+0.0 and +1.8 on the earlier page and +0.1 on the absent page. Four
+extra lifts reduced that upper-band value to 1.24 while the spread
+increased to 6.37. Vertical stripes were clearly visible. The interrupted
+return gave 2.38 and 3.32. Successive charts age the history of the old
+letters, so these measurements are order dependent. There were 65 fast
+presentations and 56 corrections without full clears after the six
+setup refreshes.
+
+The ten-frame opening was measured on both boots. Pooling just those
+two boots, with eight samples per profile, the ordinary body median
+was 291.7 ms, the reader 123.1 and ten frames 120.8. The raw reduction
+was 58.6% against ordinary, short of the 72.9 ms target. The 2.3 ms
+difference from the reader is much smaller than a 33.3 ms camera frame.
+Median stage time was 165 ms against 148 ms for the reader, followed
+by 414 versus 406 ms of foreground command execution. These are
+prepared optical trials and exclude publication layout, image decode
+and physical input. The reader defaults remain unchanged.
+
+### Changing the outgoing pulse separately
+
+The last boot of `c1f186f5cec3` used host runner `813ebd9`. A source
+step lets the light drive (eight black then one white on recently
+inked dots) appear only on the outgoing sheet. The widening drive
+uses three leading frames and five lifts per sixteen. All but one
+of 24 timed pairs passed registration. The other pair was rejected
+for a 1.80 pixel discrepancy. The numbers are raw medians. Two
+drawing traces never crossed the threshold and count after the
+finite readings. Nine of 23 body traces failed to cross when
+normalized to the corner marks. Median marker gain was 1.19. This
+boot is unsuitable for ranking small speed differences.
+
+| Outgoing | Incoming | Pairs | Starting contrast | Old text below 10% | Readable body |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Ordinary | Ordinary | 4 | 97% | 286 ms | 309 ms |
+| Reader | Reader | 4 | 98% | 123 ms | 145 ms |
+| Light | Reader | 3 | 85% | 115 ms | 150 ms |
+| Reader | Widen | 4 | 98% | 118 ms | 135 ms |
+| Light | Widen | 4 | 86% | 89 ms | 170 ms |
+| Light | Light | 4 | 88% | 105 ms | 150 ms |
+
+The weaker outgoing page made old text easier to remove but did not
+produce an earlier readable page on either incoming drive. No accepted
+text pair in these three runs reached a quarter of its own ordinary
+median. The fastest individual result was 94 ms on the previous
+widening profile.
+
+This boot also alternated chart returns with five extra text pairs,
+excluded from the speed comparison above. All six chart returns passed
+the paper check. Each used two initial white frames on selected dots.
+
+| Gray primer selection | Extra lifts per 16 | Prior lettering in top band | Spread | Fitted earlier solid | Fitted earlier edge |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| High exposure | 0 | +1.87 | 2.82 | −1.05 | +2.63 |
+| Include recent edges | 0 | +0.94 | 2.97 | −2.17 | −0.52 |
+| Include recent edges | 2 | +0.18 | 2.97 | −3.09 | −2.10 |
+| Include recent edges, interrupted | 0 | +1.16 | 2.74 | −1.07 | +0.98 |
+| Include recent edges | 0 | −0.15 | 3.11 | −3.77 | −2.37 |
+| High exposure | 0 | −0.10 | 3.67 | −4.27 | −0.11 |
+
+All entries after the lift count are percentage points. The first and
+last controls drifted in opposite directions on the top-band and
+whole-chart metrics. A nearly zero top-band score coexisted with
+legible pale lettering below. Treat these as ordered observations.
+No profile established invisible ghosting. Counting the drive logs on
+this boot gives 71 fast presentations, 62 confirmed corrections and
+zero full clears after six setup refreshes. The total across all
+three boots is 197 fast presentations and 170 confirmed corrections
+without a full refresh inside any continuous sequence. This does not
+change the normal reader's scheduled refresh interval.
