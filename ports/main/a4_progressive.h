@@ -36,6 +36,8 @@ struct Reading {
 #ifdef EEGO_A4_OPTICS
     uint8_t solidFrames=0;
     uint8_t releaseFrames=0;
+    Target forecast{};
+    uint8_t eraseFrames=0;
     struct Balance {
         unsigned paper=0,middle=0,unfinished=0,shortInk=0;
     } balance;
@@ -121,6 +123,15 @@ struct Reading {
 #endif
         uint8_t preview=previewFrames ? previewFrames : gray ? 12 : 8;
         uint8_t rest=(gray ? 24 : monoFrames)-preview;
+#ifdef EEGO_A4_OPTICS
+        // An erase can stop early only on paper headed for solid ink.
+        // All other erases finish their 24 frames during the next pass.
+        if (eraseFrames) {
+            rest=24-eraseFrames;
+            if (reg==4 && !refining)
+                return {1,uint8_t(0x80|eraseFrames),uint8_t(preview-eraseFrames),0,0,1,1};
+        }
+#endif
 #ifdef EEGO_A4_STAGE
 #ifdef EEGO_A4_OPTICS
         // Test how a stroke's last impulse affects the following erase.
@@ -200,6 +211,7 @@ struct Reading {
         }
         if (refining) return {black | owed,(edge & ~held) | owed,white,edge,0};
         uint32_t erased=white & ~wasWhite;
+        uint32_t finish=erased;
         // The scratch bit describes erase debt on paper and origin on
         // a new gray edge. A replacement uses the confirmed white mask
         // to prevent an origin bit from shortening a fresh erase.
@@ -210,6 +222,14 @@ struct Reading {
         if (trim && !pending) shorter=middle;
 #ifdef EEGO_A4_OPTICS
         if (solidFrames && !pending) shorter=black;
+        if (forecast.base) {
+            uint32_t next=word(forecast.base+at);
+            uint32_t gray=word(forecast.edge+at);
+            if (solidFrames) shorter&=next & ~gray;
+            // Every old stroke gets the initial erase. Save the remaining
+            // debt for paper and gray, including a future gray over ink.
+            if (eraseFrames) finish&=next | gray;
+        }
         if (balance.shortInk && shortened)
             fromPaper|=edge & ~wasWhite & ~previousEdges & dots(balance.shortInk,at);
         if (balance.paper) fromPaper&=~(wasWhite & dots(balance.paper,at));
@@ -220,7 +240,7 @@ struct Reading {
             fromPaper|=previousEdges & dots(balance.unfinished,at);
 #endif
 #endif
-        return {~(white | held | shorter) | erased,erased | owed | shorter,white,held,erased | fromPaper};
+        return {~(white | held | shorter) | erased,erased | owed | shorter,white,held,finish | fromPaper};
     }
 
     void upload(auto& bus,Target page,History history) {

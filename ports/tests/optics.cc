@@ -2,6 +2,8 @@
 // targets and exercises the command protocol without opening a serial port.
 #include "a4_progressive.h"
 #include "board.h"
+#include "board_input.h"
+#include <vector>
 #include "layout.h"
 #include <algorithm>
 #include <charconv>
@@ -100,6 +102,41 @@ struct Trial {
     int staged=-1;
     bool hit=false,woke=false;
     bool gray=false,stopped=false;
+    bool continuous=false;
+    std::vector<uint8_t> future;
+
+    bool depth(unsigned id,unsigned ink,unsigned paper) {
+        auto& state=a4::reading;
+        bool ordinary=!ink && !paper;
+        bool standard=ink==18 && paper==24;
+        if (!gray || current<0 || staged>=0 || id>=pages.size() || state.redrawGray!=2 ||
+            state.previewFrames!=18 || state.releaseFrames || state.early || !state.confirmed ||
+            (!ordinary && (ink<6 || ink>18 || (paper!=24 && (paper<8 || paper>18))))) return false;
+        unsigned erase=paper==24 ? 0 : paper;
+        if (state.pending && (ordinary || state.eraseFrames!=erase || state.solidFrames!=(ink==18 ? 0 : ink)))
+            return false;
+        continuous=true;
+        state.enabled=!ordinary;
+        state.solidFrames=ink==18 ? 0 : ink;
+        state.eraseFrames=erase;
+        state.trim=ink==18 ? 2 : 0;
+        state.balance=standard || ordinary || ink==18 ? a4::Reading::Balance{} : a4::Reading::Balance{1,2,2,0};
+        state.forecast={};
+        if (!ordinary && !standard) {
+            future.resize(2*a4::bytes);
+            auto base=future.data(),edge=base+a4::bytes;
+            std::fill_n(base,a4::bytes,255);
+            std::fill_n(edge,a4::bytes,0);
+            rotateMask(base,pages[id]->ink.data(),0,0,height,true);
+            rotateMask(edge,pages[id]->gray.data(),0,0,height);
+            state.forecast={base,edge};
+        }
+        return true;
+    }
+
+    // Continuous trials end at the diagnostic drive limit. Forced resets
+    // on a lost panel confirmation still terminate the test.
+    unsigned interval() const { return continuous ? 401 : 10; }
     uint64_t start=now(),last=start;
 
     bool service() {
@@ -131,8 +168,8 @@ struct Trial {
 
     bool stage(unsigned id,unsigned early=0) {
         if (!gray || current<0 || id>=pages.size() || int(id)==current || staged>=0 ||
-            sinceClear>=9 || a4::reading.pending || !a4::reading.confirmed) return false;
-        if (early && (displayed>=399 || a4::reading.previewFrames!=18 || a4::reading.solidFrames)) return false;
+            sinceClear>=interval()-1 || a4::reading.pending || !a4::reading.confirmed) return false;
+        if (early && (continuous || displayed>=399 || a4::reading.previewFrames!=18 || a4::reading.solidFrames)) return false;
         a4::reading.early=early;
         if (early) ++displayed;
 #ifdef ESP_PLATFORM
@@ -167,15 +204,15 @@ struct Trial {
             clear();
             pagePixels(page.ink.data(),gray ? page.gray.data() : nullptr,0,0,height);
         }
-        present(reference,10,nullptr,nullptr,true);
+        present(reference,interval(),nullptr,nullptr,true);
         if (hit && state.transfer!=a4::Reading::Transfer::Normal) return false;
 #else
         ++ticks;
-        state.pending=!reference && state.enabled && sinceClear<9;
+        state.pending=!reference && state.enabled && sinceClear<interval()-1;
         state.since=ticks;
 #endif
         discard();
-        sinceClear=reference || sinceClear>=9 ? 0 : sinceClear+1;
+        sinceClear=reference || sinceClear>=interval()-1 ? 0 : sinceClear+1;
         current=id;
         ++displayed;
         return state.confirmed;
@@ -220,6 +257,9 @@ struct Trial {
             a4::reading.enabled=(b!=0 && b<17) || b==18;
             a4::reading.previewFrames=b;
             a4::reading.delayMs=gap;
+            continuous=false;
+            a4::reading.forecast={};
+            a4::reading.eraseFrames=0;
             a4::reading.solidFrames=0;
             a4::reading.releaseFrames=0;
             a4::reading.balance={};
@@ -269,6 +309,9 @@ struct Trial {
             if (current!=-1 || a4::reading.redrawGray!=2 || a4::reading.solidFrames ||
                 !number(a) || !line.empty() || a>8) return false;
             a4::reading.trim=a;
+        } else if (line.starts_with("depth ")) {
+            line.remove_prefix(6);
+            if (!number(a) || !number(b) || !number(n) || !line.empty() || !depth(a,b,n)) return false;
         } else if (line.starts_with("probe ")) {
             line.remove_prefix(6);
             if (!number(a) || !number(b) || !line.empty() || b>2 || !stage(a,b)) return false;

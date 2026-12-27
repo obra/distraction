@@ -420,7 +420,43 @@ static void checkGrayBalance() {
     }
 }
 
+static void checkPredictedDepth() {
+    for (unsigned light:{8,12,18}) {
+        Simulation sim(true);
+        auto& reader=sim.reader;
+        reader.previewFrames=18;
+        reader.redrawGray=2;
+        reader.paperLift=3;
+        reader.solidFrames=8;
+        reader.eraseFrames=light;
+        Page next,page;
+        // Three black dots and three erases head for paper, black and
+        // gray respectively. The last two dots stay paper or turn gray.
+        sim.white[0]=0xe3;
+        page.base[0]=0x1f;
+        page.edge[0]=0x01;
+        next.base[0]=0x93;
+        next.edge[0]=0x24;
+        reader.forecast={next.base.data(),next.edge.data()};
+        auto drive=[&](bool finish) {
+            reader.refining=finish;
+            reader.drive(sim.bus,{page.base.data(),page.edge.data()},
+                         {sim.white.data(),sim.middle.data(),sim.owed.data()},[]{});
+        };
+        drive(false);
+        assert(sim.bus.high[0]==0x7d && sim.bus.low[0]==0x9c);
+        assert(sim.bus.lut[2][1]==0x52 && sim.bus.lut[3][1]==0x48);
+        assert(sim.bus.lut[4][1]==(0x80|light) && sim.bus.lut[4][2]==18-light);
+        assert(sim.white[0]==0x1e && (sim.owed[0]&0x1c)==0x14);
+        drive(true);
+        assert(sim.bus.high[0]==0x15 && sim.bus.low[0]==0x14);
+        assert(sim.bus.lut[4][1]==(0x80|(24-light)));
+        assert(!reader.pending && !sim.owed[0]);
+    }
+}
+
 int main() {
+    checkPredictedDepth();
     checkShortHistory();
     checkCanceledLift();
     checkGrayBalance();

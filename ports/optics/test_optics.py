@@ -456,6 +456,25 @@ class Protocol(unittest.TestCase):
                 self.assertEqual(reply['drives'], '1')
             link.send('finish')
 
+    def test_prediction_chooses_drive_without_displaying_the_future(self):
+        with transport(None) as streams:
+            link = Link(streams, 'simulator', lambda **event: None)
+            link.send('waveform 1 18 80', -1)
+            link.send('edges 3 2', -1)
+            link.send('reference 0', 0)
+            for _ in range(6):
+                link.send('depth 0 8 12', 0)
+                link.send('turn 1', 1)
+                link.send('idle', 1)
+                link.send('depth 1 8 12', 1)
+                before = link.send('stage 0', 1)
+                after = link.send('turn 0', 0)
+                self.assertEqual(after['hit'], '1')
+                self.assertEqual(int(after['drives']), int(before['drives'])+1)
+                self.assertEqual(after['pending'], '1')
+                link.send('idle', 0)
+            self.assertEqual(int(link.send('finish')['drives']), 13)
+
     def test_fails_closed(self):
         def run(lines):
             return subprocess.run([BUILD/'a4-optics'], input=lines, text=True,
@@ -465,7 +484,10 @@ class Protocol(unittest.TestCase):
         ready = gray+'lab 2 edges 3 2\nlab 3 reference 1\n'
         ink = gray+'lab 2 edges 3 2\nlab 3 solid '
         balance = gray+'lab 2 edges 3 2\nlab 3 balance '
-        for invalid in (balance+'5 2 0 0', balance+'0 5 0 0', balance+'1 1 5 0', balance+'1 1 0 17',
+        depth = ready+'lab 4 depth '
+        for invalid in (depth+'5 8 12', depth+'0 5 12', depth+'0 8 7', depth+'0 8 19',
+                        depth+'0 8 12\nlab 5 stage 0\nlab 6 depth 1 8 14',
+                        balance+'5 2 0 0', balance+'0 5 0 0', balance+'1 1 5 0', balance+'1 1 0 17',
                         gray+'lab 2 balance 1 1 1 0', ready+'lab 4 balance 1 1 1 0',
                         'lab 1 light 81', setup+'lab 3 turn 1\nlab 4 light 40',
                         ink+'7 0', ink+'18 1', ink+'12 2', ink+'256 0',
