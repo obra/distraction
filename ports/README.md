@@ -180,6 +180,37 @@ The reader stores centered, dithered image rows in `/.distraction/pictures/` on 
 
 For the one-boot reader use `-DEEGO_A4_TRIAL=ON -DEEGO_A4_PREDICT=ON -DEEGO_A4_PICTURE_CHECK=OFF` with the panel, optics and USB input diagnostics off. The reader starts with anti-aliasing enabled. Only the immediate next page goes to controller RAM. Both image planes must match before a fast turn can use it.
 
+In the predictive reader open **Settings → Reading controls → Page turns**.
+The underlined choice applies to antialiased pages in both Books and
+Edition. Direct gray is the default unless you have saved a choice.
+Black preview draws the edges in black before refining them. Short ink reduces
+the pulse on frequently inked pixels to ten black frames. Gray edges
+starts previously inked or recently gray pixels under new gray with two
+white frames. Wide start widens strokes for the first three frames.
+
+Steady, Soft start and Direct gray keep the final outline of each letter.
+All three use 18 black frames on solid ink and 24 white frames to erase.
+For thin edges Steady uses six black frames and two white. Soft start
+uses four black and one white. Direct gray uses three black frames from
+paper, holds repeated gray and lifts old black toward gray on the
+finishing pass. These settings ask for the finishing pass as soon as
+input permits it. A new turn can preempt it. Continuous gray areas
+use separate lifts based on the previous shade, with an extra white
+frame on a fraction of recent gray edges. A dark stroke repeated over
+many pages does not by itself change a flat gray fill.
+
+Short ink is the control for comparing predictive turns. All six alternatives
+to Black preview track six bits per pixel and use about 311 KiB of RAM
+while selected. These waveforms are experimental and may leave faint traces.
+
+Choose **Settings → Reading controls → Full refresh → Never** to disable
+scheduled clears across the A4. With a numbered interval, **Page turns →
+Skip scheduled clears while reading** exempts only grayscale reading pages.
+This switch starts off. The A4 saves these choices locally. You can still
+tap the page count or choose **Clear screen** for a manual refresh.
+Switching display modes or recovering from a failed refresh can also
+cause a full clear.
+
 To repeat the isolated test, enable `EEGO_A4_PICTURE_CHECK` in that trial configuration and build the app. This diagnostic substitutes a generated seven-section illustrated EPUB for the sample. It runs before networking and autosave, displays its medians for 35 seconds and restarts into the fallback. It uses the SD cache for the reopen check. The two turn sequences both use the embedded book with no SD cache so they isolate page preparation and controller staging. The interrupt test abandons a partial PNG before retrying it. Use the regular build for reading.
 
 On one physical A4, build `601775620e4f` produced the following times in milliseconds. The three matching sections skipped a non-linear insert. All three direct turns missed and all three prepared turns hit both the page cache and controller. The rendered pixels matched for every comparison.
@@ -262,7 +293,7 @@ do
 done
 ```
 
-To include Edition, export `EDITION_NODE` as the Edition machine's Tailscale node name first. Configuration resolves the address and Serve name through the local Tailscale CLI. Check for `Edition enabled on Home` when configuring the firmware. Leaving the node empty omits the app from Home, even on a paired device. To restore it, build with the same server selected. The reader reuses its saved login only when the configured address and port match.
+To include Edition, export `EDITION_NODE` as the Edition machine's Tailscale node name first. Configuration resolves the address and Serve name through the local Tailscale CLI. Pass `-DEDITION_NODE="$EDITION_NODE"` when configuring each new build directory, including one-boot trials. Check for `Edition enabled on Home` when configuring the firmware. Leaving the node empty omits the app from Home, even on a paired device. To restore it, build with the same server selected. The reader reuses its saved login only when the configured address and port match.
 
 ## Try the A4 and Plus on a Mac
 

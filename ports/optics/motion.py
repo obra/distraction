@@ -8,7 +8,7 @@ import time
 import cv2 as cv
 import numpy as np
 
-from glass import CORNERS, H, W, follow_marks, Unusable
+from glass import BOTTOM, CORNERS, H, W, follow_marks, marker_rows, Unusable
 
 
 @contextmanager
@@ -41,13 +41,14 @@ def camera(executable, name, crop):
             thread.join(timeout=2)
 
 
-def contrast_masks(old, new):
+def contrast_masks(old, new, illustration=False):
     # Compare isolated strokes to adjacent paper to suppress lighting gradients.
-    def mask(page, other):
+    def mask(page, other, top=350, bottom=BOTTOM-76, edges=False):
         paper = cv.erode((other == 0).astype(np.uint8), np.ones((5, 5), np.uint8))
-        ink = (page > .9) & (paper > 0)
+        tone = ((page > 0) & (page < .9)) if edges else page > .9
+        ink = tone & (paper > 0)
         # The illustration above the body text can reach full contrast early.
-        ink[:350] = ink[660:] = False
+        ink[:top] = ink[bottom:] = False
         ink[:, :30] = ink[:, -30:] = False
         if ink.sum() < 200:
             raise Unusable("Need distinct text on both pages")
@@ -60,13 +61,18 @@ def contrast_masks(old, new):
     center = (x%8 >= 3) & (x%8 <= 4) & (y%8 >= 3) & (y%8 <= 4)
     for left, top in CORNERS:
         region = np.s_[top:top+64, left:left+64]
-        inner = (x//8 if not left else 7-x//8)+(y//8 if not top else 7-y//8) >= 6
+        inner = marker_rows(y//8, top)
         ink = center & inner & (old[region] > .9)
         paper = center & inner & (old[region] == 0)
         if not ink.any() or not paper.any():
             raise Unusable("Missing marker contrast")
         marks[region] = (ink/ink.sum() - paper/paper.sum())/4
-    return np.stack([mask(old, new), mask(new, old), marks]).astype(np.float32)
+    masks = [mask(old, new), mask(new, old), marks]
+    if illustration:
+        # The railway engraving sits between the heading and the body.
+        masks.extend([mask(old, new, 160, 320), mask(new, old, 160, 320),
+                      mask(new, old, edges=True)])
+    return np.stack(masks).astype(np.float32)
 
 
 def contrasts(image, transform, masks):
@@ -105,9 +111,38 @@ def motion(frames, start, transform, masks, previous, clean, anchor=None):
     span = (start_ink-end_ink)*[1, -1]
     if span.min() <= 0:
         raise Unusable("Inconsistent marker and text references")
-    corrected = (values[:, :2]/values[:, 2:] - [end_ink[0], start_ink[1]])/span
+    corrected = (values[:, :2]/values[:, 2:3] - [end_ink[0], start_ink[1]])/span
     prior, current = corrected.T
-    return dict(read_ms=first((abs(old) <= .10) & (new >= .85)),
+    extra = {}
+    if len(masks)==6:
+        # Report the illustration separately. Its large features should
+        # never decide the reading threshold for the body text.
+        scale = np.array([previous[3]-clean[3], clean[4]-previous[4]])
+        if scale.min() >= 5:
+            erased, ink = ((values[:, 3:5]-[clean[3], previous[4]])/scale).T
+            extra['illustration_ms'] = first((abs(erased) <= .10) & (ink >= .85))
+            extra['illustration_trace'] = np.column_stack([times, erased, ink]).round(4).tolist()
+        # Relative edge/core contrast is a proxy for changing type weight.
+        # Divide by simultaneous marker contrast for the solid-black test.
+        # A stable reading must stay within tolerance through the last frame.
+        edge_span = clean[5]/clean[2] - previous[5]/previous[2]
+        if edge_span <= .01:
+            raise Unusable("Insufficient gray edge contrast")
+        edge = (values[:, 5]/values[:, 2]-previous[5]/previous[2])/edge_span
+        weight = edge/np.maximum(.4, current)
+        final = np.median(weight[-6:])
+        core = np.median(current[-6:])
+        readable = (abs(old) <= .10) & (new >= .85)
+        steady = (abs(weight-final) <= .05) & (abs(current-core) <= .05)
+        stable = np.logical_and.accumulate((steady & readable)[::-1])[::-1]
+        crossing = first(readable)
+        extra.update(stable_ms=first(stable), final_core=float(core), final_weight=float(final),
+                     weight_trace=np.column_stack([times, weight]).round(4).tolist())
+        if crossing is not None:
+            after = times >= crossing
+            extra.update(weight_change=float(np.max(abs(weight[after]-final))),
+                         overshoot=float(np.max(current[after])-core))
+    return dict(**extra, read_ms=first((abs(old) <= .10) & (new >= .85)),
                 marker_gain=(values[:, 2]/clean[2]).round(4).tolist(),
                 calibrated_trace=np.column_stack([times, corrected]).round(4).tolist(),
                 calibrated_ms=first((abs(prior) <= .10) & (current >= .85)),

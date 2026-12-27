@@ -2,6 +2,9 @@
 // targets and exercises the command protocol without opening a serial port.
 #include "a4_progressive.h"
 #include "board.h"
+#include "board_input.h"
+#include <vector>
+#include <memory>
 #include "layout.h"
 #include <algorithm>
 #include <charconv>
@@ -62,8 +65,11 @@ bool prepare(Pages& pages,bool gray) {
         // ArUco DICT_4X4_50 markers 0..3, clockwise. Include a quiet zone.
         constexpr unsigned code[]={0xb532,0x0f9a,0x332d,0x9946};
         for (int corner=0;corner<4;++corner) {
-            int left=corner==1 || corner==2 ? width-64 : 0;
-            int top=corner>=2 ? height-64 : 0;
+            // The rounded bezel catches reflections at the outer corners.
+            constexpr int inset=64;
+            int left=corner==1 || corner==2 ? width-64-inset : inset;
+            // Leave room for a camera that crops the lower bezel.
+            int top=corner>=2 ? height-64-56 : 0;
             for (int y=0;y<64;++y)
                 for (int x=0;x<64;++x) {
                     int row=y/8,col=x/8;
@@ -98,6 +104,71 @@ struct Trial {
     int staged=-1;
     bool hit=false,woke=false;
     bool gray=false,stopped=false;
+    bool continuous=false;
+    std::vector<uint8_t> delayedPaper;
+
+    std::unique_ptr<a4::Pigment> pigment;
+    std::array<std::vector<uint8_t>,5> targets;
+
+    a4::Target target(unsigned id) {
+        auto& data=targets[id];
+        if (data.empty()) {
+            data.resize(2*a4::bytes);
+            std::fill_n(data.data(),a4::bytes,255);
+            rotateMask(data.data(),pages[id]->ink.data(),0,0,height,true);
+            rotateMask(data.data()+a4::bytes,pages[id]->gray.data(),0,0,height);
+        }
+        return {data.data(),data.data()+a4::bytes};
+    }
+
+    bool depth(unsigned id,unsigned ink,unsigned paper,bool track,unsigned spread,unsigned lift,unsigned onset) {
+        auto& state=a4::reading;
+        bool ordinary=!ink && !paper;
+        bool standard=ink==18 && paper==24;
+        if (!gray || current<0 || staged>=0 || id>=pages.size() || state.redrawGray!=2 ||
+            state.previewFrames!=18 || state.releaseFrames || state.early || !state.confirmed ||
+            (!ordinary && (ink<6 || ink>18 || (paper!=24 && paper!=21 && (paper<8 || paper>18))))) return false;
+        if (track && (state.paperLift!=3 || state.delayedPaper || (paper!=24 && !ordinary) ||
+                      spread>4 || lift>8 || (spread && ink<8) || (ordinary && lift))) return false;
+        using Onset=a4::Reading::Onset;
+        if (onset>unsigned(Onset::Ease)) return false;
+        auto opening=Onset(onset);
+        bool shortInk=opening==Onset::Short || opening==Onset::Ease;
+        if (onset && (!track || (shortInk ?
+                       (spread || ink<8 || ink>=18) : (!standard || !spread)))) return false;
+        if (state.pending && (spread!=state.spread || lift!=state.extraLift || opening!=state.onset)) return false;
+        if (track && !pigment) {
+            pigment=std::make_unique<a4::Pigment>();
+            for (unsigned i=0;i<pages.size();++i) target(i);
+            pigment->record(target(current),true);
+        }
+        state.pigment=track ? pigment.get() : nullptr;
+        state.onset=opening;
+        state.spread=spread;
+        state.extraLift=lift;
+        unsigned erase=paper>=21 ? 0 : paper;
+        if (state.pending && (ordinary || state.eraseFrames!=erase || state.splitPaper!=(paper==21) ||
+                              state.solidFrames!=(ink==18 ? 0 : ink))) return false;
+        if (paper==21) {
+            if (state.paperLift!=3) return false;
+            delayedPaper.resize(a4::bytes);
+            state.delayedPaper=delayedPaper.data();
+        }
+        state.splitPaper=paper==21;
+        continuous=true;
+        state.enabled=!ordinary;
+        state.solidFrames=ink==18 ? 0 : ink;
+        state.eraseFrames=erase;
+        state.trim=ink==18 && !spread ? 2 : 0;
+        state.balance=ordinary || (ink==18 && !spread) ? a4::Reading::Balance{} : a4::Reading::Balance{4,4,3,0};
+        state.forecast={};
+        if (!onset && !ordinary && !standard) state.forecast=target(id);
+        return true;
+    }
+
+    // Continuous trials end at the diagnostic drive limit. Forced resets
+    // on a lost panel confirmation still terminate the test.
+    unsigned interval() const { return continuous ? 401 : 10; }
     uint64_t start=now(),last=start;
 
     bool service() {
@@ -129,8 +200,8 @@ struct Trial {
 
     bool stage(unsigned id,unsigned early=0) {
         if (!gray || current<0 || id>=pages.size() || int(id)==current || staged>=0 ||
-            sinceClear>=9 || a4::reading.pending || !a4::reading.confirmed) return false;
-        if (early && (displayed>=399 || a4::reading.previewFrames!=18)) return false;
+            sinceClear>=interval()-1 || a4::reading.pending || !a4::reading.confirmed) return false;
+        if (early && (continuous || displayed>=399 || a4::reading.previewFrames!=18 || a4::reading.solidFrames)) return false;
         a4::reading.early=early;
         if (early) ++displayed;
 #ifdef ESP_PLATFORM
@@ -153,6 +224,7 @@ struct Trial {
         // requires a full reference before any further differential turn.
         if (state.early && !hit && !reference) return false;
         if (!hit) discard();
+        if (reference) state.shortened=false;
 #ifdef ESP_PLATFORM
         auto& page=*pages[id];
         if (reference) {
@@ -164,15 +236,22 @@ struct Trial {
             clear();
             pagePixels(page.ink.data(),gray ? page.gray.data() : nullptr,0,0,height);
         }
-        present(reference,10,nullptr,nullptr,true);
+        present(reference,interval(),nullptr,nullptr,true);
         if (hit && state.transfer!=a4::Reading::Transfer::Normal) return false;
 #else
         ++ticks;
-        state.pending=!reference && state.enabled && sinceClear<9;
+        state.pending=!reference && state.enabled && sinceClear<interval()-1;
         state.since=ticks;
 #endif
         discard();
-        sinceClear=reference || sinceClear>=9 ? 0 : sinceClear+1;
+        sinceClear=reference || sinceClear>=interval()-1 ? 0 : sinceClear+1;
+        if (pigment && state.confirmed) {
+            if (reference) {
+                for (auto& plane:pigment->level) plane.fill(0);
+                for (auto& plane:pigment->edgeAge) plane.fill(0);
+            }
+            pigment->record(target(id),true);
+        }
         current=id;
         ++displayed;
         return state.confirmed;
@@ -213,18 +292,42 @@ struct Trial {
             gray=a;
             discard();
             current=-1;
+            a4::reading.mode=a4::Waveform::Standard;
             a4::reading.pending=false;
             a4::reading.enabled=(b!=0 && b<17) || b==18;
             a4::reading.previewFrames=b;
             a4::reading.delayMs=gap;
+            continuous=false;
+            a4::reading.forecast={};
+            a4::reading.pigment=nullptr;
+            a4::reading.onset=a4::Reading::Onset::Normal;
+            a4::reading.spread=a4::reading.extraLift=0;
+            pigment.reset();
+            for (auto& data:targets) data.clear();
+            a4::reading.delayedPaper=nullptr;
+            a4::reading.splitPaper=false;
+            delayedPaper.clear();
+            a4::reading.eraseFrames=0;
+            a4::reading.solidFrames=0;
+            a4::reading.releaseFrames=0;
+            a4::reading.balance={};
+            a4::reading.shortened=false;
             a4::reading.paperLift=4;
             a4::reading.redrawGray=0;
             a4::reading.trim=0;
             a4::reading.border=0;
             a4::grayFramesOverride=a4::reading.enabled ? 0 : b;
+        } else if (line.starts_with("light ")) {
+            line.remove_prefix(6);
+            if (!number(a) || !line.empty() || a>80 || sinceClear || staged>=0 ||
+                current!=0 || a4::reading.pending) return false;
+#ifdef ESP_PLATFORM
+            // Keep illumination local to the diagnostic. Power-off disables it.
+            light(a);
+#endif
         } else if (line.starts_with("edges ")) {
             line.remove_prefix(6);
-            if (!gray || current!=-1 || a4::reading.previewFrames!=18 ||
+            if (!gray || current!=-1 || a4::reading.previewFrames!=18 || a4::reading.solidFrames ||
                 !number(a) || !number(b) || !line.empty() || (a!=3 && a!=4) || b>2) return false;
             a4::reading.paperLift=a;
             a4::reading.redrawGray=b;
@@ -235,11 +338,63 @@ struct Trial {
             if (current!=-1 || a4::reading.redrawGray!=2 ||
                 !number(a) || !line.empty() || a>2) return false;
             a4::reading.border=a;
+        } else if (line.starts_with("balance ")) {
+            line.remove_prefix(8);
+            unsigned ink;
+            if (current!=-1 || a4::reading.redrawGray!=2 ||
+                !number(a) || !number(b) || !number(n) || !number(ink) || !line.empty() ||
+                a>4 || b>4 || n>4 || ink>16 ||
+                (ink && (!a4::reading.solidFrames || a4::reading.solidFrames==18))) return false;
+            a4::reading.balance={a,b,n,ink};
+        } else if (line.starts_with("solid ")) {
+            line.remove_prefix(6);
+            if (current!=-1 || a4::reading.redrawGray!=2 || a4::reading.trim ||
+                !number(a) || !number(b) || !line.empty() || a<8 || a>18 || b>1 || a+b>18) return false;
+            a4::reading.solidFrames=a;
+            a4::reading.releaseFrames=b;
         } else if (line.starts_with("trim ")) {
             line.remove_prefix(5);
-            if (current!=-1 || a4::reading.redrawGray!=2 ||
+            if (current!=-1 || a4::reading.redrawGray!=2 || a4::reading.solidFrames ||
                 !number(a) || !line.empty() || a>8) return false;
             a4::reading.trim=a;
+        } else if (line.starts_with("reader ")) {
+            line.remove_prefix(7);
+            if (!number(a) || a>unsigned(a4::Waveform::DirectGray) ||
+                !gray || current<0 || staged>=0 || !a4::reading.confirmed || a4::reading.pending) return false;
+            if (!pigment) {
+                pigment=std::make_unique<a4::Pigment>();
+                for (unsigned i=0;i<pages.size();++i) target(i);
+                pigment->record(target(current),true);
+            }
+            continuous=true;
+            auto& state=a4::reading;
+            state.configure(a4::Waveform(a),pigment.get());
+            if (!line.empty()) {
+                unsigned middle;
+                if (!state.fixedEdges() || !number(b) || !number(n) || !number(gap) ||
+                    !number(middle) || !b || b>8 || n>3 || n>=b ||
+                    gap>16 || middle>16 || (state.mode==a4::Waveform::DirectGray && n)) return false;
+                if (!line.empty()) {
+                    unsigned lift;
+                    if (!number(lift) || !line.empty() || lift>8) return false;
+                    state.extraLift=lift;
+                }
+                state.edgeInk=b;
+                state.edgeLift=n;
+                state.balance={gap,middle,0,0};
+            }
+        } else if (line.starts_with("depth ")) {
+            line.remove_prefix(6);
+            if (!number(a) || !number(b) || !number(n)) return false;
+            bool track=!line.empty();
+            unsigned spread=0,lift=0,onset=0;
+            if (track && (!number(spread) || !number(lift))) return false;
+            if (!line.empty() && (!number(onset) || !line.empty())) return false;
+            if (a4::reading.mode!=a4::Waveform::Standard) {
+                if (a4::reading.pending || staged>=0) return false;
+                a4::reading.configure(a4::Waveform::Standard,nullptr);
+            }
+            if (!depth(a,b,n,track,spread,lift,onset)) return false;
         } else if (line.starts_with("probe ")) {
             line.remove_prefix(6);
             if (!number(a) || !number(b) || !line.empty() || b>2 || !stage(a,b)) return false;

@@ -25,7 +25,16 @@ void Desk::restoreDisplay() {
     right=Edge(setting("rightEdge",int(Edge::Brightness),2));
     immersive=setting("immersive",0,1);
     int cadence=setting("refresh",10,20);
-    for (int n:refreshOptions) if (n && cadence==n) interval=n;
+    for (int n:refreshOptions) if (cadence==n) interval=n;
+#ifdef EEGO_A4_TURN_SETTINGS
+    turnSettings.waveform=a4::Waveform(setting("waveform",int(turnSettings.waveform),int(a4::Waveform::DirectGray)));
+    turnSettings.manual=setting("manualGray",0,1);
+    if (!setPageTurns(turnSettings)) {
+        turnSettings.waveform=a4::Waveform::Standard;
+        setPageTurns(turnSettings);
+        note="Not enough memory for this waveform.";
+    }
+#endif
 }
 
 bool Desk::adjustLight(Input input) {
@@ -63,8 +72,46 @@ void Desk::drawSettings(bool reading) {
     auto target=[&](Setting item,int x,int y,int w,int h,int value=0) {
         settingTargets.push_back({item,x,y,w,h,value});
     };
+#ifdef EEGO_A4_TURN_SETTINGS
+    if (view==View::Turns) {
+        nav::heading(screen,"Reading","Page turns");
+        screen.text(Sans(labelSize),30,103,"For antialiased pages in Books and Edition.",492);
+        int y=116;
+        auto option=[&](a4::Waveform waveform,const char* label,const char* detail) {
+            bool selected=turnSettings.waveform==waveform;
+            screen.fill(18,y,516,1);
+            screen.text(Serif(textSize,true),30,y+40,label,208);
+            screen.text(Sans(labelSize),235,y+39,detail,297);
+            if (selected) screen.fill(30,y+51,nav::measure(Serif(textSize,true),label),4);
+            target(Setting::Waveform,0,y,552,66,int(waveform));
+            y+=66;
+        };
+        option(a4::Waveform::DirectGray,"Direct gray","Default");
+        option(a4::Waveform::ShortInk,"Short ink","Shorter black pulses");
+        option(a4::Waveform::GrayEdges,"Gray edges","Lift old ink first");
+        option(a4::Waveform::WideStart,"Wide start","Start with thicker type");
+        option(a4::Waveform::Steady,"Steady","Settle edges early");
+        option(a4::Waveform::SoftStart,"Soft start","Softer letter edges");
+        option(a4::Waveform::Standard,"Black preview","Refine edges later");
+        screen.fill(18,y,516,2);
+        if (interval) {
+            nav::toggle(screen,30,613,492,"Skip scheduled clears while reading",turnSettings.manual);
+            target(Setting::ManualClear,0,y,552,100);
+        } else screen.text(Sans(labelSize),30,622,"Full refresh is set to Never.",492);
+        screen.text(Sans(labelSize),30,680,note.empty() ? "Tap the page count to clear old ink." : note,492);
+        if (note.empty()) screen.text(Sans(labelSize),30,722,"Experimental turns may leave faint traces.",492);
+        return;
+    }
+#endif
     if (reading) {
         settings_ui::reading<Setting>(screen,target,{immersive,wire.readOnly(),interval,note,int(left),int(right)});
+#ifdef EEGO_A4_TURN_SETTINGS
+        if (note.empty()) {
+            screen.text(Sans(labelSize,true),30,728,"Page turns",180);
+            nav::chevron(screen,188,720,true);
+            target(Setting::PageTurns,0,674,260,94);
+        }
+#endif
     } else {
         settings_ui::Settings values{brightness,warmth,immersive,wire.readOnly(),connection(network.stage),note};
 #ifdef EEGO_A4_TRIAL
@@ -98,6 +145,23 @@ bool Desk::settingInput(Input tap) {
             if (store("refresh",t.value)) interval=t.value;
             break;
         case Setting::CleanScreen: clean=true; break;
+        case Setting::PageTurns: show(View::Turns); break;
+        case Setting::Waveform:
+        case Setting::ManualClear:
+#ifdef EEGO_A4_TURN_SETTINGS
+        {
+            bool mode=t.item==Setting::Waveform;
+            auto next=turnSettings;
+            if (mode) next.waveform=a4::Waveform(t.value);
+            else next.manual=!next.manual;
+            if (mode && next.waveform==turnSettings.waveform) return false;
+            if (!setPageTurns(next)) note="Not enough memory for this waveform.";
+            else if (store(mode ? "waveform" : "manualGray",mode ? t.value : next.manual))
+                turnSettings=next;
+            else setPageTurns(turnSettings);
+        }
+#endif
+            break;
         case Setting::Brightness:
         case Setting::Warmth: {
             bool first=t.item==Setting::Brightness;

@@ -12,7 +12,7 @@ from unittest.mock import patch
 import cv2 as cv
 import numpy as np
 
-from glass import Unusable, follow_marks, register, residuals, score, stripe_line, target
+from glass import BOTTOM, CORNERS, Unusable, follow_marks, register, residuals, score, stripe_components, stripe_line, stripe_text, target
 from run import BUILD, Link, Session, review, transport
 from motion import contrast_masks, contrasts, motion
 from simulate import Pigment, photograph
@@ -34,9 +34,17 @@ class Registration(unittest.TestCase):
                     self.assertGreater(quality['match'], .9)
                     self.assertEqual(registered.shape, page.shape)
 
+    def test_only_the_margin_below_the_last_mark_can_be_missing(self):
+        page = self.pages[0]
+        image = np.uint8(204-120*page)
+        _, quality = register(image[:BOTTOM], page, np.eye(3))
+        self.assertGreater(quality['match'], .99)
+        with self.assertRaises(Unusable):
+            register(image[:BOTTOM-12], page, np.eye(3))
+
     def test_reject_incomplete_or_wrong_input(self):
         raw = photograph(self.pages[0])
-        cases = (raw[:, 210:], np.full_like(raw, 150), 120 + raw//10,
+        cases = (raw[:, 270:], np.full_like(raw, 150), 120 + raw//10,
                  cv.GaussianBlur(raw, (41, 41), 9), photograph(self.pages[2]))
         for frame in cases:
             with self.assertRaises(Unusable):
@@ -50,9 +58,31 @@ class Registration(unittest.TestCase):
         image = photograph(clipped)
         result, quality = register(image, page)
         self.assertGreater(quality['match'], .9)
-        clipped[:64, :64] = 0
+        left, top = CORNERS[0]
+        clipped[top:top+64, left:left+64] = 0
         with self.assertRaises(Unusable):
             register(photograph(clipped), page)
+
+    def test_markers_avoid_corner_reflections(self):
+        page = self.pages[0]
+        bright = page.copy()
+        for rows in (slice(0, 64), slice(-64, None)):
+            for columns in (slice(0, 64), slice(-64, None)):
+                bright[rows, columns] = 0
+        _, quality = register(photograph(bright), page)
+        self.assertGreater(quality['match'], .9)
+
+    def test_bezel_shadow_only_covers_outward_quiet_zone(self):
+        page = self.pages[0]
+        image = np.uint8(204-49*page)
+        image[:7] = image[-7:] = 155
+        _, quality = register(image, page, np.eye(3))
+        self.assertAlmostEqual(quality['contrast'], 49, places=3)
+        # A wrong cell inside the pattern still invalidates a dim marker.
+        x, y = CORNERS[0]
+        image[y+8:y+16, x+8:x+16] = 204
+        with self.assertRaises(Unusable):
+            register(image, page, np.eye(3))
 
     def test_low_contrast_requires_confident_marker_cells(self):
         page = self.pages[0]
@@ -101,6 +131,23 @@ class Registration(unittest.TestCase):
         bulk[:, 1:] += .08*line
         self.assertAlmostEqual(stripe_line(bulk, new, old, new), .04, places=5)
 
+    def test_old_letters_inside_gray_are_distinct_from_vertical_bands(self):
+        other, text, absent, vertical, page = self.pages
+        held = page + .12*vertical
+        self.assertAlmostEqual(stripe_text(held, page, page, text, other), 0, places=5)
+        held += .03*text
+        self.assertAlmostEqual(stripe_text(held, page, page, text, other), .03, places=5)
+        self.assertLess(abs(stripe_text(held, page, page, absent, other)), .005)
+
+    def test_light_stroke_and_dark_edges_in_lower_gray_bands(self):
+        page, earlier, _, stripes, gray = self.pages
+        ghost = -.027*(page > .9) + .042*((earlier > 0) & (earlier < .9))
+        held = gray + .10*stripes + cv.GaussianBlur(ghost, (7, 7), 1.15)
+        fit = stripe_components(held, gray, self.pages)
+        np.testing.assert_allclose(fit, [-.027, 0, 0, .042, 0], atol=1e-5)
+        with self.assertRaises(Unusable):
+            stripe_components(held, gray, [page, page, page, stripes, gray])
+
     def test_stripes_require_a_valid_pose_and_all_markers(self):
         text, stripes = self.pages[0], self.pages[4].copy()
         _, pose = register(photograph(text, 4), text)
@@ -134,6 +181,34 @@ class Registration(unittest.TestCase):
         self.assertEqual(measured['read_ms'], 270)
         with self.assertRaises(Unusable):
             motion(frames[:8]+frames[11:], 0, matrix, masks, *refs)
+
+    def test_illustration_cannot_determine_reading_time(self):
+        page, old = self.pages[:2]
+        masks = contrast_masks(old, page, illustration=True)
+        previous, clean = [np.uint8(205-140*p) for p in (old, page)]
+        midway = previous.copy()
+        midway[150:330] = clean[150:330]
+        refs = [contrasts(p, np.eye(3), masks) for p in (previous, clean)]
+        frames = [(t, previous if t<90 else midway if t<210 else clean)
+                  for t in range(-90, 1050, 30)]
+        result = motion(frames, 0, np.eye(3), masks, *refs)
+        self.assertEqual(result['illustration_ms'], 90)
+        self.assertEqual(result['read_ms'], 210)
+
+    def test_gray_edge_overshoot_delays_stable_reading(self):
+        page, old = self.pages[:2]
+        masks = contrast_masks(old, page, illustration=True)
+        previous, clean = [np.uint8(205-140*p) for p in (old, page)]
+        bold = clean.copy()
+        bold[350:660][page[350:660] > 0] = 65
+        refs = [contrasts(p, np.eye(3), masks) for p in (previous, clean)]
+        frames = [(t, previous if t<90 else bold if t<510 else clean)
+                  for t in range(-90, 1050, 30)]
+        result = motion(frames, 0, np.eye(3), masks, *refs)
+        self.assertEqual(result['read_ms'], 90)
+        self.assertEqual(result['stable_ms'], 510)
+        self.assertGreater(result['weight_change'], .1)
+        self.assertAlmostEqual(result['final_core'], 1, places=3)
 
     def test_static_marks_detect_camera_gain_step(self):
         page, old = self.pages[:2]
@@ -179,6 +254,38 @@ class Protocol(unittest.TestCase):
             turn = next(e for e in events if e.get('command')=='turn 4')
             self.assertEqual(int(turn['drives']), 2)
             self.assertEqual(int(turn['pending']), 1)
+
+    def test_gray_round_trip_waits_for_correction_without_clearing(self):
+        with tempfile.TemporaryDirectory() as out, transport(None) as streams:
+            options = argparse.Namespace(port=None, camera=None, version='simulator')
+            session = Session(streams, options, Path(out))
+            session.profile(1, 18, 80, 3, 2, 0, 1, 8, 0, [1, 3, 1, 8])
+            session.measure(pattern=True, round_trip=True)
+            session.link.send('finish')
+            events = list(map(json.loads, (Path(out)/'events.jsonl').read_text().splitlines()))
+            result = next(e for e in events if e['type']=='measurement')
+            self.assertEqual(result['source'], 'refined')
+            drives = [e for e in events if e['type']=='ack' and e.get('page')=='3']
+            self.assertEqual([e['command'] for e in drives], ['turn 3', 'idle'])
+            self.assertEqual([e['pending'] for e in drives], ['1', '0'])
+            turn = next(e for e in events if e.get('command')=='turn 4')
+            self.assertEqual(int(turn['drives']), 3)
+
+    def test_eight_stripe_turns_share_one_clean_chart(self):
+        with tempfile.TemporaryDirectory() as out, transport(None) as streams:
+            options = argparse.Namespace(port=None, camera=None, version='simulator')
+            session = Session(streams, options, Path(out))
+            session.profile(1, 18, 80, 3, 2, 0, 1, 8, 0, (1, 4, 2, 5))
+            session.stripe_cycle()
+            session.link.send('finish')
+            events = list(map(json.loads, (Path(out)/'events.jsonl').read_text().splitlines()))
+            turns = [e for e in events if e['type']=='ack' and e.get('command','').startswith('turn ')]
+            self.assertEqual([e['page'] for e in turns], ['3', '4']*4)
+            self.assertTrue(all(e['pending']=='1' for e in turns))
+            self.assertEqual([e['hit'] for e in turns[1::2]], ['1','0','0','1'])
+            self.assertEqual(events[-1]['drives'], '9')
+            self.assertEqual([e['source'] for e in events if e['type']=='measurement'],
+                             ['refined','rapid','rapid','refined'])
 
     def test_timed_staging_with_simulated_camera(self):
         with tempfile.TemporaryDirectory() as out, transport(None) as streams:
@@ -242,6 +349,76 @@ class Protocol(unittest.TestCase):
             self.assertEqual(timing['read_ms'], 150)
             self.assertEqual(len(timing['prior_turns']), 8)
             self.assertTrue(all(t['pending']=='1' for t in timing['prior_turns']))
+
+    def test_alternating_turns_keep_the_cleared_reference(self):
+        with tempfile.TemporaryDirectory() as out, transport(None) as streams:
+            options = argparse.Namespace(port=None, camera=None, version='simulator')
+            session = Session(streams, options, Path(out))
+            session.profile(1, 18, 80, 3, 2, 0, 1, 12, 1, (1, 2, 1, 8))
+            new, old = [photograph(p, 8) for p in session.pages[:2]]
+            def snapshots():
+                yield [(0, old)]*5
+                yield [(0, new)]*5
+                for _ in range(4):
+                    yield [(0, old)]*5
+                    yield [(0, old)]*5
+                    start = turn['sent']
+                    yield [(start+t, old if t<90 else new) for t in range(-90, 1050, 30)]
+                    yield [(0, new)]*5
+            turn = {}
+            def record(**event):
+                if event.get('command')=='turn 0':
+                    turn['sent'] = session.link.sent
+                session.log(**event)
+            session.link.log = record
+            session.frames = snapshots().__next__
+            session.cycle('cycle-wake')
+            session.link.send('finish')
+            records = [json.loads(s) for s in (Path(out)/'events.jsonl').read_text().splitlines()]
+            turns = [e for e in records if e['type']=='ack' and e['command'].startswith('turn ')]
+            self.assertEqual([int(t['page']) for t in turns], [1, 0]*4)
+            self.assertEqual([t['hit'] for t in turns], ['0', '1']*4)
+            results = [e for e in records if e['type']=='optical']
+            self.assertEqual([r['pair'] for r in results], [1, 2, 3, 4])
+            for r in results:
+                self.assertAlmostEqual(r['source_contrast'], 1, places=2)
+                self.assertAlmostEqual(r['read_ms'], 90, delta=1)
+
+    def test_depth_changes_without_a_clear(self):
+        with tempfile.TemporaryDirectory() as out, transport(None) as streams:
+            options = argparse.Namespace(port=None, camera=None, version='simulator')
+            session = Session(streams, options, Path(out))
+            session.profile(1, 0, 80)
+            clean = session.reference(0)
+            new, old, _, _, chart = [photograph(p, 8) for p in session.pages]
+            def snapshots():
+                yield [(0, old)]*5
+                yield [(0, chart)]*5
+                for staged in (False, True):
+                    yield [(0, old)]*5
+                    if staged:
+                        yield [(0, old)]*5
+                    start = session.link.sent
+                    yield [(start+t, old if t<90 else new) for t in range(-90, 1050, 30)]
+                    yield [(0, new)]*5
+                yield [(0, chart)]*5
+                yield [(0, chart)]*5
+            session.frames = snapshots().__next__
+            session.depth_cycle(clean, [('text', 0, 0, 0), ('source', 8, 24, 0, 0, 4, 5),
+                                        ('text', 18, 24, 2, 3, 0, 1),
+                                        ('refined', 18, 24, 4, 2, 4, 4), ('rapid', 8, 24, 4, 0, 4, 5)])
+            session.link.send('finish')
+            records = [json.loads(s) for s in (Path(out)/'events.jsonl').read_text().splitlines()]
+            acks = [e for e in records if e['type']=='ack']
+            first = next(i for i,e in enumerate(acks) if e['command']=='turn 0')
+            self.assertFalse(any(e['command'].startswith('reference') for e in acks[first:]))
+            turns = [e for e in acks[first:] if e['command'].startswith('turn ')]
+            self.assertEqual([int(t['page']) for t in turns], [0, 1, 0, 1, 0, 3, 4, 3, 4])
+            self.assertEqual([int(t['hit']) for t in turns], [0, 0, 0, 0, 1, 0, 1, 0, 0])
+            self.assertEqual([e['edges'] for e in records if e['type']=='optical'], [[], [18, 24, 2, 3, 0, 1]])
+            self.assertEqual([e['source_edges'] for e in records if e['type']=='optical'],
+                             [[], [8, 24, 0, 0, 4, 5]])
+            self.assertEqual([e['source'] for e in records if e['type']=='measurement'], ['refined', 'rapid'])
 
     def test_visible_precharge_is_excluded(self):
         with tempfile.TemporaryDirectory() as out, transport(None) as streams:
@@ -316,6 +493,92 @@ class Protocol(unittest.TestCase):
             self.assertEqual(int(link.send('turn 1')['pending']), 0)
             link.send('finish')
 
+    def test_drifting_frames_cannot_blur_a_reference(self):
+        with tempfile.TemporaryDirectory() as out, transport(None) as streams:
+            session = Session(streams, argparse.Namespace(port='test', camera=None, version='simulator'), Path(out))
+            session.profile(1, 0, 80)
+            normal = photograph(session.pages[0], 3)
+            moving = [(i, np.roll(normal, i, axis=1)) for i in range(5)]
+            session.frames = iter([moving, [(0, normal)]*5]).__next__
+            with patch('run.time.sleep'):
+                session.reference(0)
+            session.link.send('finish')
+            np.testing.assert_array_equal(session.frame, normal)
+            self.assertEqual(session.index, 2)
+
+    def test_reframing_retries_only_the_stationary_image(self):
+        with tempfile.TemporaryDirectory() as out, transport(None) as streams:
+            session = Session(streams, argparse.Namespace(port='test', camera=None, version='simulator'), Path(out))
+            session.profile(1, 0, 80)
+            normal = photograph(session.pages[0], 3)
+            session.frames = iter([[(0, image)]*5 for image in (normal//8, normal)]).__next__
+            with patch('run.time.sleep'):
+                session.reference(0)
+            session.link.send('finish')
+            events = [json.loads(line) for line in (Path(out)/'events.jsonl').read_text().splitlines()]
+            self.assertEqual(sum(e['type']=='unstable' for e in events), 1)
+            self.assertEqual(sum(e.get('command')=='reference 0' for e in events), 1)
+            self.assertEqual(events[-1]['drives'], '1')
+
+    def test_calibration_excludes_clipped_and_dim_samples(self):
+        with tempfile.TemporaryDirectory() as out, transport(None) as streams:
+            session = Session(streams, argparse.Namespace(port=None, camera=None, version='simulator'), Path(out))
+            normal = photograph(target(BUILD/'targets', 1, 0), 3)
+            dark = normal//8
+            blown = np.minimum(normal.astype(int)+80, 255).astype(np.uint8)
+            session.frames = iter([[(0, image)]*5 for image in (dark, normal, blown, normal, normal)]).__next__
+            with patch('run.time.sleep'):
+                session.align((0, 25, 50))
+            session.link.send('finish')
+            events = [json.loads(line) for line in (Path(out)/'events.jsonl').read_text().splitlines()]
+            self.assertEqual([e['level'] for e in events if e['type']=='lamp'], [25])
+            self.assertEqual([e['level'] for e in events if e['type']=='illumination'], [0, 50])
+            self.assertEqual(events[-1]['drives'], '1')
+
+    def test_lamp_preserves_the_reference(self):
+        with transport(None) as streams:
+            link = Link(streams, 'simulator', lambda **event: None)
+            link.send('waveform 1 0 80', -1)
+            link.send('reference 0', 0)
+            for value in (0, 40, 80):
+                reply = link.send(f'light {value}', 0)
+                self.assertEqual(reply['drives'], '1')
+            link.send('finish')
+
+    def test_prediction_chooses_drive_without_displaying_the_future(self):
+        with transport(None) as streams:
+            link = Link(streams, 'simulator', lambda **event: None)
+            link.send('waveform 1 18 80', -1)
+            link.send('edges 3 2', -1)
+            link.send('reference 0', 0)
+            for _ in range(6):
+                link.send('depth 0 8 12', 0)
+                link.send('turn 1', 1)
+                link.send('idle', 1)
+                link.send('depth 1 8 12', 1)
+                before = link.send('stage 0', 1)
+                after = link.send('turn 0', 0)
+                self.assertEqual(after['hit'], '1')
+                self.assertEqual(int(after['drives']), int(before['drives'])+1)
+                self.assertEqual(after['pending'], '1')
+                link.send('idle', 0)
+            self.assertEqual(int(link.send('finish')['drives']), 13)
+
+    def test_reader_trials_keep_one_reference_and_use_staged_returns(self):
+        with transport(None) as streams:
+            link = Link(streams, 'simulator', lambda **event: None)
+            link.send('waveform 1 18 80', -1)
+            link.send('reference 0', 0)
+            for mode in [1, 4, 5, 6, 1, 6]:
+                link.send(f'reader {mode}', 0)
+                link.send('turn 1', 1)
+                link.send('idle', 1)
+                link.send('stage 0', 1)
+                turn = link.send('turn 0', 0)
+                self.assertEqual((turn['hit'], turn['pending']), ('1', '1'))
+                link.send('idle', 0)
+            self.assertEqual(link.send('finish')['drives'], '13')
+
     def test_fails_closed(self):
         def run(lines):
             return subprocess.run([BUILD/'a4-optics'], input=lines, text=True,
@@ -323,8 +586,28 @@ class Protocol(unittest.TestCase):
         setup = 'lab 1 waveform 1 8 80\nlab 2 reference 0\n'
         gray = 'lab 1 waveform 1 18 80\n'
         ready = gray+'lab 2 edges 3 2\nlab 3 reference 1\n'
-        for invalid in (gray+'lab 2 border 1', gray+'lab 2 edges 3 2\nlab 3 border 3',
+        ink = gray+'lab 2 edges 3 2\nlab 3 solid '
+        balance = gray+'lab 2 edges 3 2\nlab 3 balance '
+        depth = ready+'lab 4 depth '
+        for invalid in (depth+'0 18 24 0 0 1', depth+'0 18 24 1 0 6', depth+'0 18 24 0 0 5',
+                        depth+'0 18 24 2 0 2', depth+'0 8 24 1 0 3',
+                        depth+'0 18 24 2 0 3\nlab 5 turn 0\nlab 6 depth 1 18 24 2 0 1',
+                        depth+'5 8 12', depth+'0 5 12', depth+'0 8 7', depth+'0 8 19',
+                        depth+'0 18 24 5 0', depth+'0 6 24 1 0', depth+'0 8 24 0 9',
+                        depth+'0 8 21 0 2', depth+'0 18 24 1',
+                        depth+'0 8 12\nlab 5 stage 0\nlab 6 depth 1 8 14',
+                        balance+'5 2 0 0', balance+'0 5 0 0', balance+'1 1 5 0', balance+'1 1 0 17',
+                        gray+'lab 2 balance 1 1 1 0', ready+'lab 4 balance 1 1 1 0',
+                        'lab 1 light 81', setup+'lab 3 turn 1\nlab 4 light 40',
+                        ink+'7 0', ink+'18 1', ink+'12 2', ink+'256 0',
+                        ink+'12 0\nlab 4 trim 1', ink+'12 0\nlab 4 reference 1\nlab 5 probe 0 1',
+                        gray+'lab 2 edges 3 2\nlab 3 trim 2\nlab 4 solid 12 0',
+                        gray+'lab 2 border 1', gray+'lab 2 edges 3 2\nlab 3 border 3',
                         gray+'lab 2 trim 1', gray+'lab 2 edges 3 2\nlab 3 trim 9',
+                        ready+'lab 4 reader 4 0 0 8 8', ready+'lab 4 reader 4 9 0 8 8',
+                        ready+'lab 4 reader 4 6 2 8 5 9',
+                        ready+'lab 4 reader 6 3 1 8 8', ready+'lab 4 reader 5 4 1 17 0',
+                        ready+'lab 4 reader 7', ready+'lab 4 stage 0\nlab 5 reader 4',
                         ready+'lab 4 probe 0 3', ready+'lab 4 wake',
                         ready+'lab 4 probe 0 1\nlab 5 turn 2',
                         ready+'lab 4 stage 0\nlab 5 wake\nlab 6 wake',

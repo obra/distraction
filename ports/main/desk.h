@@ -70,7 +70,7 @@ public:
 #endif
 
 private:
-    enum class View { Home, Library, Books, Edition, Evener, Network, Type, Review, Files, Settings, Reading, Restart };
+    enum class View { Home, Library, Books, Edition, Evener, Network, Type, Review, Files, Settings, Reading, Turns, Restart };
     enum class Entry { None, Ssid, Password, Message };
     struct Item {
         std::string title, detail;
@@ -136,8 +136,11 @@ private:
     Bars revealed;
     Bars bars() const { return immersive ? revealed : Bars{true,true}; }
     int interval=10;
+#ifdef EEGO_A4_TURN_SETTINGS
+    a4::Turns turnSettings;
+#endif
     enum class Setting { Brightness, Warmth, ReadingControls, Network, MacConnection, CrossPoint, Standby,
-                         Immersive, LeftEdge, RightEdge, RefreshEvery, CleanScreen };
+                         Immersive, LeftEdge, RightEdge, RefreshEvery, CleanScreen, PageTurns, Waveform, ManualClear };
     struct SettingTarget { Setting item; int x,y,w,h,value; };
     std::vector<SettingTarget> settingTargets;
     void drawSettings(bool reading);

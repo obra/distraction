@@ -121,16 +121,16 @@ void reading(auto& panel,auto target,const Reading& state) {
         panel.fill(inset,508,column,1);
     }
     int y=compact ? 558 : 366;
-    auto cadence=!state.interval ? "Automatic" : state.interval==1 ? "Every change" :
+    auto cadence=!state.interval ? (compact ? "Never" : "Automatic") : state.interval==1 ? "Every change" :
                  "Every "+std::to_string(state.interval)+" changes";
     panel.text(Serif(text),left,y,"Full refresh",width/2-left);
     panel.text(Sans(small),width/2,y,cadence,width/2-inset,true);
-    // The A4 has a fixed cadence. Only the Plus supports automatic refresh.
-    constexpr int start=compact ? 1 : 0, count=std::size(refreshOptions)-start;
+    // Zero is Never at the end on A4 and Auto at the start on Plus.
+    constexpr int count=std::size(refreshOptions);
     for (int i=0;i<count;++i) {
-        int value=refreshOptions[start+i], x=inset+i*column/count;
+        int value=refreshOptions[compact ? (i+1)%count : i], x=inset+i*column/count;
         choice(Item::RefreshEvery,x,y+18,inset+(i+1)*column/count-x,compact ? 70 : 96,
-               value ? std::to_string(value) : "Auto",value,state.interval);
+               value ? std::to_string(value) : (compact ? "Never" : "Auto"),value,state.interval);
     }
     if constexpr (!compact) {
         panel.fill(inset,532,column,1);

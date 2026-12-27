@@ -12,7 +12,7 @@ import time
 import cv2 as cv
 import numpy as np
 
-from glass import follow_marks, register, residuals, score, stripe_line, target, Unusable
+from glass import BOTTOM, follow_marks, register, residuals, score, stripe_components, stripe_line, stripe_text, target, Unusable
 from simulate import photograph, Pigment
 from motion import camera, contrast_masks, contrasts, motion
 
@@ -114,7 +114,8 @@ class Link:
         reply = self.request(self.seq, message)
         self.connected = True
         self.seq += 1
-        if page is not None and int(reply['page']) != page:
+        self.page = int(reply['page'])
+        if page is not None and self.page != page:
             raise RuntimeError("Wrong page returned")
         if message=='idle' and reply['pending']!='0':
             raise RuntimeError("Unfinished refinement")
@@ -136,6 +137,18 @@ class Session:
             print(json.dumps(dict(time=time.time(), **record), allow_nan=False), file=out)
 
     def capture(self, label, expected, synthetic=None):
+        # Sample a stationary sheet again if the camera was reframing.
+        # A failed timing trace is never retried or shifted.
+        for attempt in range(3):
+            try:
+                return self.still_page(label, expected, synthetic)
+            except Unusable as exc:
+                if not self.live or not self.frames or attempt==2:
+                    raise
+                self.log(type='unstable', label=label, reason=str(exc))
+                time.sleep(.35)
+
+    def still_page(self, label, expected, synthetic):
         self.index += 1
         if self.frames:
             frames = self.frames()[-5:]
@@ -146,12 +159,22 @@ class Session:
             frame = photograph(expected if synthetic is None else synthetic, self.index)
         pose = follow_marks(self.frame, frame, self.pose) if self.pose is not None else None
         normalized, quality = register(frame, expected, pose)
+        if self.live and self.frames:
+            # Averaging moving text can lower the reference contrast even
+            # when every marker on the averaged image still decodes.
+            corners = np.float32([[[0, 0], [551, 0], [551, BOTTOM-1], [0, BOTTOM-1]]])
+            poses = [follow_marks(frame, sample, quality['transform']) for _, sample in frames]
+            points = [cv.perspectiveTransform(corners, matrix)[0] for matrix in poses]
+            drift = float(np.linalg.norm(np.ptp(points, axis=0), axis=1).max())
+            if drift > 1:
+                raise Unusable(f"Display moved {drift:.2f} pixels during capture")
+            quality['drift'] = drift
         if pose is not None:
             self.pose = pose
         self.frame = frame
         self.quality = quality
         name = f'{self.index:03d}-{label}.png'
-        pixels = np.clip(255*(1-normalized), 0, 255).astype(np.uint8)
+        pixels = np.clip(255*(1-normalized[:BOTTOM]), 0, 255).astype(np.uint8)
         if not cv.imwrite(str(self.directory/name), pixels):
             raise OSError(name)
         self.log(type='capture', image=name, **quality)
@@ -162,14 +185,21 @@ class Session:
         self.link.send(f'waveform {gray} {first} {delay}', -1)
         self.edges = edges
         if edges:
-            lift, redraw, *trim = edges
+            balance = edges[-1] if isinstance(edges[-1], (tuple, list)) else None
+            lift, redraw, *trim = edges[:-1] if balance is not None else edges
             self.link.send(f'edges {lift} {redraw}', -1)
             if trim:
                 amount, *border = trim
                 self.link.send(f'trim {amount}', -1)
                 if border:
-                    side, = border
+                    side, *solid = border
                     self.link.send(f'border {side}', -1)
+                    if solid:
+                        ink, release = solid
+                        self.link.send(f'solid {ink} {release}', -1)
+            if balance is not None:
+                paper, middle, unfinished, short_ink = balance
+                self.link.send(f'balance {paper} {middle} {unfinished} {short_ink}', -1)
         self.pose = None
         self.pages = [target(BUILD/'targets', gray, i) for i in range(5)]
         self.profile_id = (gray, first, delay)
@@ -179,9 +209,29 @@ class Session:
         self.link.send('idle', page)
         return self.capture('reference', self.pages[page])
 
-    def align(self):
+    def align(self, levels=()):
         self.profile(1, 0, 80)
-        clean = self.reference(0)
+        self.link.send('reference 0', 0)
+        self.link.send('idle', 0)
+        if levels:
+            # Keep the target unchanged while the camera adjusts. Reject
+            # clipped paper and dim marks just as for an actual measurement.
+            choices = []
+            for level in levels:
+                self.link.send(f'light {level}', 0)
+                time.sleep(1.6)
+                try:
+                    self.capture('illumination', self.pages[0])
+                    choices.append((self.quality['contrast'], level))
+                except Unusable as exc:
+                    self.log(type='illumination', level=level, reason=str(exc))
+            if not choices:
+                raise Unusable("No usable illumination for the reference")
+            contrast, selected = max(choices)
+            self.link.send(f'light {selected}', 0)
+            self.log(type='lamp', level=selected, contrast=contrast)
+            time.sleep(2)
+        clean = self.capture('reference', self.pages[0])
         if self.frames:
             time.sleep(.3)
         repeat = self.capture('repeat', self.pages[0])
@@ -190,22 +240,105 @@ class Session:
         print("Clean repeat, 95th percentile paper difference %.3f" % noise['noise'])
         if noise['noise']>.055 or abs(noise['black_to_white'])>.01:
             raise Unusable("Unstable control. Check lighting and focus")
+        return repeat
+
+    def depth_cycle(self, clean, steps):
+        # Take every clear before the sequence. Never reset pigment history
+        # between settings, including when the forecast is deliberately wrong.
+        self.profile(1, 18, 80, 3, 2, 2, 1)
+        page, old = self.pages[:2]
+        masks = contrast_masks(old, page, illustration=True)
+        reference = contrasts(self.frame, self.quality['transform'], masks)
+        prior = self.reference(1)
+        previous = contrasts(self.frame, self.quality['transform'], masks)
+        if any(step[0] in ('refined', 'rapid') for step in steps):
+            self.pose = self.quality['transform']
+            chart = self.reference(4)
+            self.pose = None
+        self.link.send('depth 1 18 24')
+        self.link.send('turn 0', 0)
+        self.link.send('idle', 0)
+        rejected = 0
+        prepared = None
+        for pair, (kind, ink, paper, forecast, *pigment) in enumerate(steps, 1):
+            if prepared is not None and kind not in ('text', 'staged'):
+                raise ValueError("A source needs a timed return")
+            if len(pigment) not in ((0, 4, 5) if ink=='reader' else (0, 2, 3)):
+                raise ValueError("Expected leading pulse, history correction and optional onset")
+            drive = ' '.join(map(str, (ink, paper, *pigment)))
+            self.profile_id = (1, 18 if ink else 0, 0 if ink=='reader' and paper>=4 else 80)
+            self.edges = (ink, paper, forecast, *pigment) if ink else ()
+            reader = ink=='reader'
+            command = drive if reader else f'depth {forecast} {drive}'
+            self.link.send(command)
+            try:
+                if kind in ('refined', 'rapid'):
+                    self.pose = self.quality['transform']
+                    self.measure(pattern=True, round_trip=kind=='refined', clean=chart,
+                                 after=None if reader else f'depth 3 {drive}', check_text=reader)
+                elif kind in ('text', 'staged', 'source'):
+                    self.pose = None
+                    if prepared is None:
+                        source = self.link.send('turn 1', 1)
+                        if bool(int(source['pending'])) != bool(ink):
+                            raise RuntimeError("Unexpected drive during conditioning")
+                        self.link.send('idle', 1)
+                        prepared = self.edges
+                    if kind=='source':
+                        continue
+                    source_edges, prepared = prepared, None
+                    if not reader:
+                        self.link.send(f'depth 1 {drive}', 1)
+                    original = self.capture('conditioned', old)
+                    self.log(type='source', pair=pair, edges=self.edges, **score(original, prior, page, old))
+                    condition = 'cycle-staged' if kind=='staged' else 'cycle-wake' if ink else 'cycle'
+                    self.turn(condition, original, masks, previous, [], pair, clean, reference,
+                              source_edges=source_edges)
+                else:
+                    raise ValueError("Expected text pairs followed by chart pairs")
+                rejected = 0
+            except Unusable as exc:
+                self.log(type='rejected', pair=pair, condition=kind, edges=self.edges, reason=str(exc))
+                rejected += 1
+                if rejected >= 3:
+                    raise
+                if self.link.page==1:
+                    self.link.send('turn 0', 0)
+                    self.link.send('idle', 0)
+
+        if prepared is not None:
+            raise ValueError("Missing return after source")
+
+    def cycle(self, condition):
+        # A full reference resets the pigment history under test. Use the
+        # same two independent references for four consecutive round trips.
+        if condition not in ('cycle', 'cycle-staged', 'cycle-wake'):
+            raise ValueError(condition)
+        page, old = self.pages[:2]
+        masks = contrast_masks(old, page)
+        self.reference(1)
+        previous = contrasts(self.frame, self.quality['transform'], masks)
+        clean = self.reference(0)
+        reference = contrasts(self.frame, self.quality['transform'], masks)
+        for pair in range(1, 5):
+            source = self.link.send('turn 1', 1)
+            if bool(int(source['pending'])) != (self.profile_id[1] not in DIRECT):
+                raise RuntimeError("Unexpected clear during conditioning")
+            self.link.send('idle', 1)
+            original = self.capture('conditioned', old)
+            self.turn(condition, original, masks, previous, [], pair, clean, reference)
 
     def timed(self, condition):
-        gray, first, delay = self.profile_id
+        _, first, _ = self.profile_id
         series = condition in ('series', 'series-staged', 'series-wake')
-        probe = {'wake': 0, 'series-wake': 0, 'probe1': 1, 'probe2': 2}.get(condition)
-        if not series and probe is None and condition not in ('rested','staged','miss','warm','warm-staged','burst','burst-staged'):
+        if not series and condition not in ('wake','probe1','probe2','rested','staged','miss',
+                                             'warm','warm-staged','burst','burst-staged'):
             raise ValueError(condition)
         rapid = condition.startswith('burst')
-        staged = condition.endswith('staged') or probe is not None
-        page, old, older = self.pages[:3]
+        page, old = self.pages[:2]
         masks = contrast_masks(old, page)
         original = self.reference(1)
-        transform = self.quality['transform']
-        anchor = self.frame
-        corners = np.asarray(self.quality['corners'])
-        previous = contrasts(self.frame, transform, masks)
+        previous = contrasts(self.frame, self.quality['transform'], masks)
         if rapid:
             self.link.send('reference 0', 0)
             self.link.send('burst 2 1 8 40', 1)
@@ -221,9 +354,18 @@ class Session:
                 prior_turns.append(reply)
                 self.link.send('idle', target_id)
             original = self.capture('settled', old)
-            transform = self.quality['transform']
-            anchor = self.frame
-            corners = np.asarray(self.quality['corners'])
+        self.turn(condition, original, masks, previous, prior_turns)
+
+    def turn(self, condition, original, masks, previous, prior_turns, pair=None, clean=None,
+             reference=None, source_edges=None):
+        _, first, _ = self.profile_id
+        page, old, older = self.pages[:3]
+        rapid = condition.startswith('burst')
+        probe = {'wake': 0, 'series-wake': 0, 'cycle-wake': 0, 'probe1': 1, 'probe2': 2}.get(condition)
+        staged = condition.endswith('staged') or probe is not None
+        transform = self.quality['transform']
+        anchor = self.frame
+        corners = np.asarray(self.quality['corners'])
         if condition.startswith('warm'):
             # Allow identical time for the glass to settle, within the stock
             # half-second power hold. Never extend the panel's power policy.
@@ -235,7 +377,7 @@ class Session:
             if probe:
                 command = f'probe 0 {probe}'
             preparation = int(self.link.send(command, 1)['ms'])
-            if condition in ('staged','miss','series-staged') or probe is not None:
+            if condition in ('staged','miss','series-staged','cycle-staged') or probe is not None:
                 self.link.send('idle', 1)
                 unchanged = self.capture('loaded', old)
                 check = score(unchanged, original, page, old)
@@ -266,61 +408,89 @@ class Session:
         held = self.capture('held', page)
         shift = np.linalg.norm(corners-self.quality['corners'], axis=1).max()
         tracked = follow_marks(anchor, self.frame, transform)
-        panel = np.float32([[[0, 0], [551, 0], [551, 767], [0, 767]]])
+        panel = np.float32([[[0, 0], [551, 0], [551, BOTTOM-1], [0, BOTTOM-1]]])
         predicted = cv.perspectiveTransform(panel, tracked)[0]
         error = np.linalg.norm(predicted-self.quality['corners'], axis=1).max()
         if error > 1.5:
             raise Unusable(f"Tracked and printed corners disagree by {error:.2f} pixels")
-        clean = self.reference(0)
+        if clean is None:
+            clean = self.reference(0)
+            reference = contrasts(self.frame, self.quality['transform'], masks)
         metrics = score(held, clean, old, page)
         if metrics['noise'] > .075 or abs(metrics['paper_shift']) > .08:
             raise Unusable("Lighting or paper level changed during measurement")
         history = residuals(held, clean, page, [old, older])
-        timing = motion(frames, start, transform, masks, previous,
-                        contrasts(self.frame, self.quality['transform'], masks), anchor)
-        self.log(type='optical', profile=self.profile_id, edges=self.edges,
+        timing = motion(frames, start, transform, masks, previous, reference, anchor)
+        source = np.median([prior for t, prior, _ in timing['trace'] if t < 0])
+        self.log(type='optical', profile=self.profile_id, edges=self.edges, source_edges=source_edges,
                  condition=condition, stage_ms=preparation, wake_ms=wake,
-                 prior_turns=prior_turns,
+                 prior_turns=prior_turns, pair=pair, source_contrast=float(source),
                  shift=float(shift), tracking_error=float(error), rapid=rapid,
                  history_fit=history, turn_ms=int(last['ms']), **metrics, **timing)
         print('profile', self.profile_id, condition, 'optical', timing['read_ms'],
               'ms, history', history, flush=True)
 
-    def measure(self, pattern=False, settled=False):
+    def stripe_cycle(self):
+        # Reuse the alignment sheet's pose. Every return after the first
+        # carries the preceding turn's pigment history into the next pair.
+        if self.live:
+            self.pose = self.quality['transform']
+        clean = self.reference(4)
+        for refined in (True, False, False, True):
+            self.measure(pattern=True, round_trip=refined, clean=clean)
+
+    def measure(self, pattern=False, settled=False, round_trip=False, clean=None, after=None, check_text=False):
+        if round_trip and (not pattern or settled):
+            raise ValueError("A round trip needs an uncleared intermediate chart")
         gray, first, delay = self.profile_id
         page = 4 if pattern else 0
         history = [3] if pattern else [1, 2]
-        if pattern and self.live:
+        if pattern and self.live and clean is None:
             self.reference(0)
             self.pose = self.quality['transform']
         source = 3 if pattern and settled else page
-        self.link.send(f'reference {source}', source)
+        if clean is None:
+            self.link.send(f'reference {source}', source)
         if pattern and settled:
             self.link.send('idle', source)
         elif pattern:
             self.link.send('turn 3', 3)
+            if round_trip:
+                self.link.send('idle', 3)
         else:
             self.link.send('burst 2 1 8 40', 1)
+        if after is not None:
+            self.link.send(after, 3)
+        staged = round_trip and clean is not None
+        if staged:
+            self.link.send('stage 4', 3)
         last = self.link.send(f'turn {page}', page)
+        if bool(int(last['hit'])) != staged:
+            raise RuntimeError("Unexpected staged chart selection")
         if bool(int(last['pending'])) != (first not in DIRECT):
             raise RuntimeError("Requested waveform did not run")
         self.link.send('idle', page)
         simulated = None
         if not self.live:
             ids = ([3,4] if settled else [4,3,4]) if pattern else [0]+[2,1]*4+[0]
-            simulated = Pigment().experiment([self.pages[i] for i in ids], gray, first, delay)
+            simulated = Pigment().experiment([self.pages[i] for i in ids], gray, first, 40 if round_trip else delay)
         expected = self.pages[page]
         held = self.capture('held', expected, simulated)
-        clean = self.reference(page)
+        if clean is None:
+            clean = self.reference(page)
         old = [self.pages[i] for i in history]
         metrics = score(held, clean, old[0], expected)
         if metrics['noise'] > .075 or abs(metrics['paper_shift']) > .08:
             raise Unusable("Lighting or paper level changed during measurement")
         if pattern and gray:
             metrics['stripe_line'] = stripe_line(held, clean, old[0], expected)
+            if check_text or after is not None:
+                metrics['stroke_fit'] = stripe_components(held, clean, self.pages)
+                metrics['prior_text'] = stripe_text(held, clean, expected, self.pages[1], self.pages[0])
+                metrics['absent_text'] = stripe_text(held, clean, expected, self.pages[2], self.pages[0])
         ages = residuals(held, clean, expected, old)
         self.log(type='measurement', profile=self.profile_id, edges=self.edges, page=page, previous=history,
-                 source='cleared' if pattern and settled else 'rapid',
+                 source='cleared' if pattern and settled else 'refined' if round_trip else 'rapid',
                  history_fit=ages, turn_ms=int(last['ms']), **metrics)
         print("profile", self.profile_id, "page", page, "erased black %.4f" %
               metrics['black_to_white'], flush=True)
@@ -358,7 +528,7 @@ def review(link, inspect):
         inspect('cleared')
 
 
-def on_boot(port, version, directory, name, crop, profiles, observer=None):
+def on_boot(port, version, directory, name, crop, profiles, observer=None, levels=()):
     """Continue on the installer's open USB stream. Reopening can reset an A4."""
     port.timeout = .25
     deadline = time.monotonic()+13
@@ -381,13 +551,21 @@ def on_boot(port, version, directory, name, crop, profiles, observer=None):
             return
         with camera(BUILD/'a4-camera', name, crop) as frames:
             session.frames = frames
-            session.align()
+            clean = session.align(levels)
+            if len(profiles)==1 and profiles[0][0]=='depth':
+                session.depth_cycle(clean, profiles[0][1:])
+                return
             rejected = 0
             for first, condition, *edges in profiles:
                 session.profile(1, first, 80, *edges)
                 try:
-                    if condition in ('bars','settled-bars'):
-                        session.measure(pattern=True, settled=condition=='settled-bars')
+                    if condition=='stripe-cycle':
+                        session.stripe_cycle()
+                    elif condition.startswith('cycle'):
+                        session.cycle(condition)
+                    elif condition in ('bars','settled-bars','round-trip-bars'):
+                        session.measure(pattern=True, settled=condition=='settled-bars',
+                                        round_trip=condition=='round-trip-bars')
                     else:
                         session.timed(condition)
                     rejected = 0

@@ -84,11 +84,27 @@ Use `settled-bars` to start from a cleared copy of the vertical bars after
 an idle period. This costs three presentations and isolates retained gray
 from the temporary black strokes of an interrupted preview.
 
+Use `stripe-cycle` immediately after alignment to minimize black flashes.
+The runner captures one clean horizontal chart and makes eight differential
+turns without any intervening clear. It stages the first and last returns
+after refinement and interrupts the two inner pairs. The shared reference
+allows direct comparisons across the four returns. Each pair carries
+history from the preceding pairs.
+
+Use `round-trip-bars` to go from horizontal bars to vertical bars and
+back. The vertical page gets an idle interval to finish its correction.
+This preserves the effect of the previous horizontal page, which a
+cleared vertical reference would erase.
+
 The sampler passes only that rectangle and host-clock capture timestamps
-to a two-second memory buffer. Rounded corners can obscure marker borders.
-Here the runner registers the printed page, then checks the exposed cells
-of every marker. It rejects individual optical failures and stops on three
-consecutive failures. A transport or panel error stops immediately.
+to a two-second memory buffer. Use matching firmware and host targets.
+The marks sit 64 pixels inward from the left and right edges. The
+bottom pair ends 56 rows above the lower bezel. The complete 552×712
+measurement area must be visible, including all four marks. The runner
+checks each complete 6×6 pattern and three white margins. The remaining
+margin lies in the shadow of the top or bottom bezel. The runner rejects
+individual optical failures and stops on three consecutive failures.
+A transport or panel error stops immediately.
 
 Each optical trace lists milliseconds from USB dispatch, old text contrast
 and new text contrast. Measure isolated body strokes against nearby paper
@@ -97,6 +113,196 @@ two consecutive samples with at least 85% new contrast and at most 10%
 absolute old contrast gives `read_ms`. A missing crossing is recorded as null.
 This proxy has roughly one video frame of sampling uncertainty. Inspect the
 settled page and the entire trace separately for residual ink and flicker.
+
+If the unlit page fails the marker checks, pass an optional sequence such
+as `levels=(0, 15, 25, 35, 45)` to `on_boot` on diagnostics that support
+the `light` command. This measures the same clear reference at each level,
+chooses the highest minimum corner contrast among valid samples, then
+rechecks that level and paper stability. The lamp is fixed during timing. The camera checks
+the four corners across all five frames of each still. Movement beyond
+one pixel can blur the letters, making the crossing look artificially
+early. A stationary capture can be attempted twice more after 350 ms
+each. The time series and its dispatch time never move.
+The diagnostic accepts 0–80 percent on the stationary first reference.
+The reader's saved settings are untouched.
+
+## Conditioning both ink and paper
+
+Pass a single `depth` sequence to `on_boot` for a continuous run. Put
+all text pairs before the optional chart pairs. For example
+
+```python
+profiles = [["depth", ["text", 0, 0, 0], ["text", 18, 24, 0],
+             ["text", 8, 12, 0], ["text", 8, 12, 2],
+             ["staged", 8, 12, 0], ["refined", 8, 12, 4],
+             ["rapid", 8, 12, 4]]]
+```
+
+Each entry gives the pair type, black frames, white frames and predicted
+return sheet. Text goes from 0 through 1 back to 0. A forecast of 2
+conditions sheet 1 for the wrong return. The actual requested sheet 0
+is still loaded before the timed turn. This separates incorrect pigment
+conditioning from a controller cache miss. Zeroes select ordinary Gray3.
+The reader control uses 18 and 24. Prepared text uses advance wake
+unless the type is `staged`. Charts go through vertical 3 to horizontal
+4 with or without time to refine 3. Every target gets a forecast of
+its own next sheet, even when a correction is interrupted.
+
+Use `["text", "reader", 1, 0]` in a depth sequence for the Short ink
+control. Change 1 to 4 for Steady, 5 for Soft start or 6 for Direct gray.
+The last zero is unused for these settings. The diagnostic shares their
+drive selection with the reader. Each pair uses the selected setting
+on the way out and back. Use `refined` in place of `text` to compare
+the same settings on crossed gray bars. For a bounded lab sweep, append
+four integers for the isolated edge's black and white pulse lengths,
+then the number of dots per 16 with the longer gray correction over
+paper and over previous gray. For example, `["text","reader",4,0,6,2,12,8]`
+tests a six-frame stroke edge with a two-frame lift. The firmware accepts
+one to eight black frames and at most three white frames, fewer than the
+black frames. Direct gray takes zero white frames in that record.
+An optional fifth integer chooses how many of 16 positions over
+recent gray edges receive the longer lift in a solid gray field. It
+ranges from zero to eight and cannot extend the regular four-frame lift.
+
+For these illustrated runs, `final_core` is the last six frames' median
+contrast of isolated solid text, normalized by corner marks and the
+clean reference. `weight_trace` divides the corresponding gray edge
+contrast by the solid contrast, both relative to their own references.
+Blur mixes these signals. This estimates apparent changes in weight,
+not stroke width in physical pixels. `weight_change` is the largest
+absolute departure from the final median after the readable crossing.
+`stable_ms` requires two or more frames of readability through the
+end of the recording with both core and weight within 0.05 of their
+settled values. A null result means no such interval was captured.
+Check the final contrast and residuals separately.
+
+Shorter black strokes (6–17 frames) apply only to black that will become
+paper. Shorter erases (8–18 frames) apply to paper headed for solid ink.
+Other erases finish their 24 frames on the correction pass. The
+21-frame option gives 18 white frames in the preview and three in
+the lift. Paper headed for gray still receives 24. A separate mask
+remembers where a second three-frame lift could help. It runs on the
+next correction only if the pixel has remained paper. The controller
+simulator checks cancellation and interruption of this last lift.
+
+Verify `source` records and pre-command contrast along with the timed return.
+A faint starting page or visible future letters invalidate a speedup.
+The setup collects all cleared copies together. After the first `depth`
+command check the log for zero full refreshes through `finish`. The lab
+retains the 400 presentation limit. Normal reader refresh policy is
+independent of this experiment.
+
+The timed return is to *The last train*, a page with anti-aliased text
+and a black-and-white railway illustration. `read_ms` uses only body
+text rows 350–635. `illustration_ms` applies the same two-frame 85% ink
+and 10% residual thresholds to rows 160–319. Both measure isolated
+black strokes against a cleared reference. A sharp engraving does not
+establish that grayscale shading has settled or that a large PNG
+finishes decoding in that time.
+
+Depth charts also report `prior_text` and `absent_text`. Each compares
+earlier lettering to paper within an old column in the first full gray
+band. The latter uses a sheet that was never displayed. Use the pair
+alongside the spread and boundary line to check for older ghosts. The
+test assumes at least one text pair has run before the charts.
+
+## Pixel history and the first frames
+
+The diagnostic also accepts two extra numbers on a depth step. Use
+the extended form throughout one continuous sequence. This example
+alternates reader text controls, widened strokes, and unmodified
+eight-frame ink. The charts compare different amounts of correction.
+
+```python
+profiles = [["depth"] + [
+    ["text", 18, 24, 0, 0, 0],
+    ["text", 18, 24, 0, 3, 0],
+    ["text", 10, 24, 0, 3, 0],
+    ["text", 8, 24, 0, 0, 0],
+] * 4 + [
+    ["refined", 8, 24, 4, 0, 0],
+    ["refined", 8, 24, 4, 0, 4],
+    ["rapid", 8, 24, 4, 0, 6],
+]]
+```
+
+The first extra number selects 0–4 leading black frames. Only paper
+that was already white and touches a solid stroke on the requested
+sheet can receive them. The unused part of those 18 frames erases
+the extra width in the same controller activation. A pending erase
+takes priority. With widening, 8–18 central frames apply to both
+the stroke and its gray primer. Without widening the shorter duration
+is reserved for black with paper in the forecast. Use 24 white frames
+in this experiment. Ordinary controls use all zeroes.
+
+The second number sets the fraction out of 16 of high-exposure gray
+dots that receive four white frames instead of three. Dots already
+getting four can receive six at half that density rounded up. Zero
+disables this extra correction while keeping the estimator active.
+The estimator uses four 52,992-byte planes (211,968 bytes)
+and a threshold of 8 out of 15. It counts one confirmed presentation
+per turn. Black adds two and gray one near paper. Broad dark fields
+hold the count and paper subtracts one. Staging and corrections never
+count as another presentation. This is a model of prior content.
+It does not measure pigment or integrate the actual drive voltage.
+
+With the correction enabled, the diagnostic also gives three white
+frames to paper at level 12 during the existing gray pass, provided no
+erase is pending on that pixel. For a saturated stroke followed by white
+that happens on the third paper turn. These are additional frames after
+the ordinary erase. There is no new controller activation. The earlier
+21-frame split-erase experiment is disabled for these trials.
+
+An optional third number controls the opening of the preview. In
+each nonzero mode, confirmed black at level eight or above holds on
+a request for black. A pending erase takes priority over the entire
+opening. These examples use a two-dot correction during refinement.
+
+| Step | Opening |
+| --- | --- |
+| `["text",18,24,0,3,2,0]` | Standard three-frame widening |
+| `["text",18,24,0,3,2,1]` | Widen next to solid or gray onto paper below level eight |
+| `["text",10,24,0,0,2,2]` | Use ten black frames on high-exposure solids, eighteen elsewhere |
+| `["text",18,24,0,2,2,3]` | Start high-exposure gray with two white frames, then sixteen black |
+
+Modes 1 and 3 take one to four initial frames out of eighteen.
+Mode 2 takes eight to seventeen solid frames and requires zero
+widening. The forecast does not control the shortened pulse in this
+mode. All three leave the full white erase unchanged and drive no
+pixels before the turn.
+
+Modes 4 and 5 retain two additional bits per pixel (105,984 bytes)
+for recent gray edges. Local gray sets three, nearby solid ink clears
+it, broad ink holds it and paper counts down. This catches an edge that
+alternates with paper and never reaches the four-bit exposure threshold.
+Both modes promote a fraction of old edges from three to four white
+frames using the history at preview time, before recording the new
+target. They omit the level-twelve paper lift and six-frame gray option.
+
+* `["text",18,24,0,2,4,4]` starts high-exposure or recently gray
+  dots under new gray with two white frames, followed by sixteen black.
+* `["text",8,24,0,0,4,5]` gives high-exposure or recently gray
+  dots under new solid ink eight black frames and one white, then holds.
+
+By default a text pair conditions page 1 and shows page 0 with the
+same drive. To isolate an easy-to-erase source, put a `source` step
+immediately before `text` or `staged`. For example, the following
+uses shortened high-exposure strokes on page 1 and the reader drive
+on the timed page 0.
+
+```python
+profiles = [["depth", ["source",8,24,0,0,4,5], ["text",18,24,0,0,0,0]]]
+```
+
+The two settings are logged as `source_edges` and `edges`. Check source
+contrast as well as the timing. An improvement confined to an easier
+source cannot establish a speedup for continuous reading. A text pair
+following a chart can refresh recent stroke history without a clear.
+Keep such pairs separate from uninterrupted text in timing comparisons.
+
+The lab stores the five rotated targets separately to avoid doing
+the rotation once per trial measurement. Those target buffers are
+specific to the fixed diagnostic. The reader has its own cache.
 
 ## Timing and gray boundary experiments
 
@@ -109,6 +315,34 @@ profiles = [(18, 'settled-bars', 3, 2, 2, side)
             for side in (0, 1, 2, 2, 1, 0)]
 profiles += [(0, 'settled-bars'), (18, 'bars', 3, 2, 2, 1)]
 ```
+
+To measure the carryover from solid text into the following turn, use
+`cycle`, `cycle-staged` or `cycle-wake`. The first uses the rested panel,
+the second also loads the next page, and the third wakes it before the
+command. After two cleared references the camera measures the four returns
+from page 1 to page 0 in eight alternating turns. Each trace includes its
+pair number and the old text's median pre-command contrast relative to its
+cleared reference. Compare this value with the baseline and check both
+pages for loss of contrast before counting a faster erase as an improvement.
+
+For example, `(18, 'cycle-wake', 3, 2, 0, 1, 12, 1)` drives solid ink black
+for 12 frames and white for one, then holds for five. The last two values
+select 8–18 black frames and zero or one white within 18 frames total. This
+uses the same spare transition as trim, so set trim to zero. Use 18 and
+zero as the untrimmed control. A pending erase keeps priority over this
+experiment. Precharge probes cannot be combined with it.
+
+An optional final group selects the numbers of pixels per 4×4 area that
+change by one frame during the white correction. For example, use
+`(18, 'round-trip-bars', 3, 2, 0, 1, 8, 0, (1, 2, 1, 6))`. On a gray target
+the first count gives the longer lift to some dots over paper. The second
+does the same over settled gray. The third gives the shorter lift to some
+dots over the unfinished gray primer, regardless of the canceled lift. Each
+of these counts can be zero to four. The last count, zero to sixteen, gives
+the shorter lift to gray over previously shortened solid strokes. A clear
+or a replacement needing the erase selector breaks that history. Gray
+primers always get their full drive. The experiment uses the existing two lift
+durations and leaves the white erase budget alone.
 
 With policy 2, trim removes zero to eight black frames from a repeated
 gray pixel. On settled turns there is no prior erase to finish, so the
@@ -214,7 +448,8 @@ order. Repetition prevents assigning a unique age to identical masks.
 ## Stop conditions
 
 The firmware accepts numbered commands for fixed targets and bounded
-profiles only. New profiles require a reference. No voltage registers or
+profiles only. The first depth setting requires a reference. Later
+depth settings preserve panel history. No voltage registers or
 arbitrary waveform bytes are exposed. Physical input, invalid commands,
 failed refresh confirmation, three minutes of inactivity or 30 minutes
 elapsed terminate the trial. A request beyond 400 page presentations

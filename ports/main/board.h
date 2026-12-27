@@ -1,5 +1,9 @@
 #pragma once
 #include <cstdint>
+#if FREEINK_DEVICE_EEGO_A4 && (defined(EEGO_A4_PREDICT) || !defined(ESP_PLATFORM))
+#define EEGO_A4_TURN_SETTINGS 1
+#include "a4_turns.h"
+#endif
 
 namespace pocketboard {
 enum class Key { None, Up, Down, Left, Right, Confirm, Back, Power, Tap, Slide, Release, Both, SwipeLeft, SwipeRight };
@@ -27,6 +31,9 @@ Input poll();
 void clear();
 void pixel(int x, int y, bool black);
 #if FREEINK_DEVICE_EEGO_A4
+#ifdef EEGO_A4_TURN_SETTINGS
+bool setPageTurns(a4::Turns settings);
+#endif
 void capturePages(bool enabled);
 bool idleForBooks();
 bool interruptLookahead();

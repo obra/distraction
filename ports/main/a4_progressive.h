@@ -4,6 +4,7 @@
 
 #if defined(EEGO_A4_OPTICS) || defined(EEGO_A4_PREDICT)
 #define EEGO_A4_STAGE 1
+#include "a4_turns.h"
 #endif
 
 namespace a4 {
@@ -20,6 +21,76 @@ struct Target {
     const uint8_t *base,*edge;
 };
 
+#ifdef EEGO_A4_STAGE
+// Four bits per pixel estimate recent ink exposure. Process 32 pixels
+// together so publishing a confirmed turn fits inside the correction delay.
+struct Pigment {
+    std::array<uint32_t,bytes/4> level[4]{};
+    // Gray alternating with paper never accumulates in the exposure
+    // counter. Remember the last local edge for three paper updates.
+    std::array<uint32_t,bytes/4> edgeAge[2]{};
+    uint32_t edges(unsigned i) const { return edgeAge[0][i] | edgeAge[1][i]; }
+
+    static uint32_t nearbyPaper(Target page,unsigned i) {
+        auto paper=[&](unsigned at) {
+            return word(page.base+4*at) & ~word(page.edge+4*at);
+        };
+        // A uniform dark block adds no local contrast. Look for paper
+        // in the same eight-dot group or four scanlines to either side.
+        uint32_t bits=paper(i);
+        bits|=bits>>4;
+        bits|=bits>>2;
+        bits|=bits>>1;
+        uint32_t near=(bits & 0x01010101u)*255;
+        if (i>=96) near|=paper(i-96);
+        if (i+96<bytes/4) near|=paper(i+96);
+        return near;
+    }
+
+    uint32_t agingPaper(unsigned i) const {
+        // A saturated stroke reaches twelve on its third paper turn.
+        // Select one level so unchanged paper cannot be driven forever.
+        return level[3][i] & level[2][i] & ~(level[1][i] | level[0][i]);
+    }
+
+    void record(Target page,bool local=false) {
+        for (unsigned i=0;i<bytes/4;++i) {
+            uint32_t gray=word(page.edge+4*i);
+            uint32_t ink=~word(page.base+4*i) & ~gray;
+            auto& a=level[0][i];
+            auto& b=level[1][i];
+            auto& c=level[2][i];
+            auto& d=level[3][i];
+            // Solid ink adds two, gray adds one, paper ages by one.
+            // Saturate rather than wrapping on long runs of the same tone.
+            uint32_t paper=~(ink | gray);
+            uint32_t down=paper & (a | b | c | d);
+            if (local && (ink | gray)) {
+                uint32_t near=nearbyPaper(page,i);
+                ink&=near;
+                gray&=near;
+            }
+            if (local) {
+                auto& lo=edgeAge[0][i];
+                auto& hi=edgeAge[1][i];
+                uint32_t age=paper & (lo | hi);
+                hi=((hi ^ (age & ~lo)) & ~ink) | gray;
+                lo=((lo ^ age) & ~ink) | gray;
+            }
+            uint32_t up=gray & ~(a & b & c & d);
+            uint32_t two=ink & ~(b & c & d);
+            a|=ink & b & c & d;
+            uint32_t carry=(up & a) | two,borrow=down & ~a;
+            a^=up | down;
+            uint32_t high=carry & b,low=borrow & ~b;
+            b^=carry | borrow;
+            d^=(high & c) | (low & ~c);
+            c^=high | low;
+        }
+    }
+};
+#endif
+
 struct Reading {
     bool pending=false;
     bool refining=false;
@@ -34,18 +105,68 @@ struct Reading {
     // black (1) or redraw like previous white (2).
     uint8_t redrawGray=0;
 #ifdef EEGO_A4_STAGE
+    Waveform mode=Waveform::Standard;
+    uint8_t edgeInk=0,edgeLift=0;
+    bool fixedEdges() const { return mode>=Waveform::Steady; }
+    uint8_t solidFrames=0;
+    uint8_t releaseFrames=0;
+    Target forecast{};
+    Pigment* pigment=nullptr;
+    unsigned spread=0,extraLift=0;
+    enum class Onset { Normal, Fresh, Short, Release, Contours, Ease };
+    Onset onset=Onset::Normal;
+    bool trackEdges() const { return onset==Onset::Contours || onset==Onset::Ease; }
+    uint8_t eraseFrames=0;
+    // A final three-frame erase can follow a turn later on unchanged
+    // paper. This plane is independent of an interrupted gray correction.
+    uint8_t* delayedPaper=nullptr;
+    bool splitPaper=false;
+    struct Balance {
+        unsigned paper=0,middle=0,unfinished=0,shortInk=0;
+    } balance{};
+    bool shortened=false;
+    bool trackPrimer() const { return balance.shortInk || balance.unfinished; }
+
+    // The Bayer ordering spreads a fractional change in lift over each
+    // 4x4 area without adding a new transition or a third refresh.
+    static uint32_t dots(unsigned count,unsigned at) {
+        static constexpr auto patterns=[] {
+            constexpr unsigned ranks[][4]={
+                {0,8,2,10}, {12,4,14,6}, {3,11,1,9}, {15,7,13,5}
+            };
+            std::array<std::array<uint32_t,4>,17> masks{};
+            for (unsigned n=1;n<masks.size();++n)
+                for (unsigned y=0;y<4;++y)
+                    for (unsigned x=0;x<4;++x)
+                        if (ranks[y][x]<n) masks[n][y]|=0x88888888u>>x;
+            return masks;
+        }();
+        return patterns[count][at/96%4];
+    }
     uint8_t trim=0;
     uint8_t border=0;
     // Bits are MSB-first in controller rows. Do not wrap a neighbor
     // across a scan line or count padding as an old gray pixel.
-    static uint8_t adjacent(const uint8_t* plane,unsigned at) {
-        uint8_t b=plane[at];
+    static uint8_t neighbors(auto sample,unsigned at) {
+        uint8_t b=sample(at);
         uint8_t bits=(b<<1) | (b>>1);
-        if (at%96) bits|=plane[at-1]<<7;
-        if (at%96!=95) bits|=plane[at+1]>>7;
-        if (at>=96) bits|=plane[at-96];
-        if (at+96<bytes) bits|=plane[at+96];
+        if (at%96) bits|=sample(at-1)<<7;
+        if (at%96!=95) bits|=sample(at+1)>>7;
+        if (at>=96) bits|=sample(at-96);
+        if (at+96<bytes) bits|=sample(at+96);
         return bits;
+    }
+    static uint8_t adjacent(const uint8_t* plane,unsigned at) {
+        return neighbors([&](unsigned i) { return plane[i]; },at);
+    }
+    uint32_t nearInk(Target page,unsigned at) const {
+        auto ink=[&](unsigned i) {
+            return uint8_t(onset==Onset::Fresh ? ~page.base[i] | page.edge[i] :
+                           ~(page.base[i] | page.edge[i]));
+        };
+        uint8_t mask[4];
+        for (unsigned i=0;i<4;++i) mask[i]=neighbors(ink,at+i);
+        return word(mask);
     }
     // The previous paper/gray boundary can survive as a narrow dark line
     // even when both interiors match. Mark one side for the longer lift
@@ -69,6 +190,49 @@ struct Reading {
     // The driver retains its own copies of the base and edge planes. A
     // direction hint alone cannot validate a staged turn after a redraw.
     Target staged{};
+    // Settings are changed off the reading page. A staged upload must
+    // never survive a change of waveform, even if its pixels still match.
+    void configure(Waveform mode,Pigment* memory) {
+        *this=Reading{.confirmed=confirmed,.previewFrames=18,.paperLift=3,.redrawGray=2,.trim=2,.border=1};
+        if (mode==Waveform::Standard || !memory) return;
+        pigment=memory;
+        this->mode=mode;
+        trim=0;
+        if (fixedEdges()) {
+            delayMs=0;
+            extraLift=4;
+            // Cover broad gray with the two calibrated lifts. A thin
+            // antialiasing edge has its own waveform in the first pass.
+            balance={8,5,0,0};
+            edgeInk=mode==Waveform::Steady ? 6 : mode==Waveform::SoftStart ? 4 : 3;
+            edgeLift=mode==Waveform::Steady ? 2 : mode==Waveform::SoftStart ? 1 : 0;
+            return;
+        }
+        balance={4,4,3,0};
+        if (mode==Waveform::ShortInk) {
+            onset=Onset::Short;
+            solidFrames=10;
+            extraLift=2;
+        } else if (mode==Waveform::GrayEdges) {
+            onset=Onset::Contours;
+            spread=2;
+        } else if (mode==Waveform::WideStart) {
+            spread=3;
+            extraLift=5;
+        }
+    }
+
+    // Only the foreground presentation publishes the actual rendered
+    // page. A clear, a new reading session or lost BUSY starts fresh.
+    void presented(Target page,bool reset) {
+        if (!pigment) return;
+        if (reset || !confirmed) {
+            for (auto& plane:pigment->level) plane.fill(0);
+            for (auto& plane:pigment->edgeAge) plane.fill(0);
+        }
+        if (confirmed && page.edge) pigment->record(page,true);
+    }
+
     bool select(Target page,bool eligible) {
         if (ready() && eligible && staged.base && staged.edge && page.base && page.edge &&
             !std::memcmp(staged.base,page.base,bytes) && !std::memcmp(staged.edge,page.edge,bytes))
@@ -87,6 +251,37 @@ struct Reading {
         return pending && now-since>=delayMs;
     }
 
+#ifdef EEGO_A4_STAGE
+    // A solid gray field contains 2x2 squares. Keep the field and
+    // its boundary together even when the square crosses a byte seam.
+    static uint32_t grayField(const uint8_t* edges,unsigned at) {
+        auto pairs=[&](unsigned pos,unsigned other) {
+            uint8_t b=edges[pos] & edges[other];
+            if (!b) return uint8_t(0);
+            uint8_t beside=(b<<1) | (b>>1);
+            if (pos%96) beside|=(edges[pos-1] & edges[other-1])<<7;
+            if (pos%96!=95) beside|=(edges[pos+1] & edges[other+1])>>7;
+            return uint8_t(b & beside);
+        };
+        uint8_t field[4];
+        for (unsigned i=0;i<4;++i) {
+            unsigned pos=at+i;
+            field[i]=pos>=96 ? pairs(pos,pos-96) : 0;
+            if (pos+96<bytes) field[i]|=pairs(pos,pos+96);
+        }
+        return word(field);
+    }
+
+    // Stop the initial drive of an isolated edge early. Solid ink and
+    // erased paper continue uninterrupted at the normal drive strength.
+    std::array<uint8_t,49> textWaveform() const {
+        uint8_t ink=0x40|edgeInk;
+        uint8_t hold=previewFrames-edgeInk-edgeLift;
+        if (!edgeLift) return {1,ink,hold,0,0,1,1};
+        return {1,ink,uint8_t(0x80|edgeLift),hold,0,1,1};
+    }
+#endif
+
     // Interval 0 selects 0x22 for DTM1 alone (black) and 0x23 for
     // DTM2 alone (gray). In a preview the gray slot can finish an erase.
     std::array<uint8_t,49> waveform(bool gray,unsigned reg) const {
@@ -95,7 +290,38 @@ struct Reading {
 #endif
         uint8_t preview=previewFrames ? previewFrames : gray ? 12 : 8;
         uint8_t rest=(gray ? 24 : monoFrames)-preview;
+#ifdef EEGO_A4_OPTICS
+        // An erase can stop early only on paper headed for solid ink.
+        // All other erases finish their 24 frames during the next pass.
+        if (eraseFrames) {
+            rest=24-eraseFrames;
+            if (reg==4 && !refining)
+                return {1,uint8_t(0x80|eraseFrames),uint8_t(preview-eraseFrames),0,0,1,1};
+        }
+#endif
 #ifdef EEGO_A4_STAGE
+        if (gray && fixedEdges() && !refining && reg==3) return textWaveform();
+        // Give stubborn dots under incoming gray a short white impulse
+        // before priming them. Never borrow the unfinished erase slot.
+        if (reg==3 && (onset==Onset::Release || onset==Onset::Contours) && !pending && !refining)
+            return {1,uint8_t(0x80|spread),uint8_t(0x40|(preview-spread)),0,0,1,1};
+        // Only fresh paper next to a stroke gets this brief pulse. Remove
+        // it in the same preview, even if the later gray lift is canceled.
+        if (reg==3 && spread && !pending && !refining)
+            return {1,uint8_t(0x40|spread),uint8_t(0x80|(preview-spread)),0,0,1,1};
+        // Widening occupies the spare selector. The central stroke and
+        // its gray primer share a single shorter black pulse in that case.
+        if (reg==2 && spread && solidFrames && !pending && !refining)
+            return {1,uint8_t(0x40|solidFrames),uint8_t(preview-solidFrames),0,0,1,1};
+        // Test how a stroke's last impulse affects the following erase.
+        // Only an uninterrupted turn has a spare selector for solid ink.
+        if (reg==3 && solidFrames && !pending && !refining) {
+            uint8_t ink=0x40|solidFrames;
+            uint8_t length=onset==Onset::Ease ? 1 : releaseFrames;
+            uint8_t release=length ? 0x80|length : 0;
+            uint8_t hold=preview-solidFrames-length;
+            return {1,ink,release,hold,0,1,1};
+        }
         // A probe splits the preview once. Its pulses come out of the
         // subsequent turn, including the erase and repeated gray pixels.
         if (early) preview=loading() ? early : preview-early;
@@ -136,6 +362,9 @@ struct Reading {
     // them until the rest of their erase runs or new ink covers them.
     struct Plan {
         uint32_t high,low,white,middle,erasing;
+#ifdef EEGO_A4_OPTICS
+        uint32_t later=0;
+#endif
     };
     Plan plan(Target page,History history,unsigned at) const {
         uint32_t base=word(page.base+at);
@@ -148,17 +377,77 @@ struct Reading {
 #endif
         uint32_t white=base & ~edge;
         uint32_t middle=page.edge ? edge & word(history.middle+at) : 0;
+#ifdef EEGO_A4_STAGE
+        // The unfinished preview still holds black at intended gray dots.
+        uint32_t previousEdges=middle;
+        if (pending && trackPrimer()) middle=0;
+#endif
         uint32_t held=redrawGray ? 0 : middle;
         uint32_t wasWhite=word(history.white+at);
         uint32_t scratch=pending ? word(history.erasing+at) : 0;
         uint32_t owed=white & wasWhite & scratch;
         uint32_t black=~(white | edge);
+#ifdef EEGO_A4_STAGE
+        if (page.edge && fixedEdges()) {
+            if (refining) {
+                // Only unfinished gray needs a lift. On paper the same
+                // scratch bit carries an erase across interrupted turns.
+                uint32_t lift=edge & ~middle;
+                return {(lift & scratch) | owed,(lift & ~scratch) | owed,white,edge,0};
+            }
+            uint32_t erase=white & ~wasWhite;
+            uint32_t field=edge ? grayField(page.edge,at) : 0;
+            uint32_t stroke=edge & ~field;
+            uint32_t settled=stroke;
+            if (mode==Waveform::DirectGray) {
+                // Hold an unchanged edge. Old black under an incoming
+                // edge needs white only, available in the finishing pass.
+                settled&=wasWhite | middle;
+                stroke&=wasWhite;
+            }
+            uint32_t brief=field & ((wasWhite & ~dots(balance.paper,at)) |
+                                   (middle & ~dots(balance.middle,at)));
+            // Recent antialiased edges can persist through intervening
+            // paper. Add at most one white frame on a fraction of them.
+            // Never shorten the field lift based on accumulated ink.
+            if (field && extraLift) brief&=~(pigment->edges(at/4) & ~dots(16-extraLift,at));
+            // Keep the full lift on the most heavily inked strokes.
+            uint32_t overInk=edge & ~field & ~settled;
+            if (overInk) brief|=overInk & ~pigment->level[3][at/4] & dots(2,at);
+            return {black | field | erase,stroke | erase,white,settled,erase | owed | brief};
+        }
+#endif
         if (refining && previewFrames==18) {
             uint32_t lift=edge & ~held;
+#ifdef EEGO_A4_STAGE
+            if (pigment && extraLift && !trackEdges()) {
+                // Promote a fraction of heavily inked gray from three to
+                // four white frames, or from four to six at half density.
+                uint32_t dark=lift & pigment->level[3][at/4];
+                uint32_t longer=dark & scratch & ~dots(16-extraLift,at);
+                uint32_t longest=dark & ~scratch & ~dots(16-(extraLift+1)/2,at);
+                // Use the existing short lift on lingering paper. An
+                // active erase already pays its own white remainder.
+                uint32_t paper=white & ~owed & pigment->agingPaper(at/4);
+                return {(lift & scratch & ~longer) | longest | owed | paper,
+                        (lift & ~scratch) | longer | owed,white,edge,0};
+            }
+#ifdef EEGO_A4_OPTICS
+            if (delayedPaper) {
+                // Keep the full erase before gray. For other destinations,
+                // use the short gray lift on paper too. Recheck the actual
+                // next target before paying the last three frames.
+                uint32_t later=splitPaper ? owed & ~word(forecast.edge+at) : 0;
+                uint32_t finish=word(delayedPaper+at) & white;
+                return {(lift & scratch) | owed | finish,(lift & ~scratch) | (owed & ~later),white,edge,0,later};
+            }
+#endif
+#endif
             return {(lift & scratch) | owed,(lift & ~scratch) | owed,white,edge,0};
         }
         if (refining) return {black | owed,(edge & ~held) | owed,white,edge,0};
         uint32_t erased=white & ~wasWhite;
+        uint32_t finish=erased;
         // The scratch bit describes erase debt on paper and origin on
         // a new gray edge. A replacement uses the confirmed white mask
         // to prevent an origin bit from shortening a fresh erase.
@@ -167,8 +456,47 @@ struct Reading {
         uint32_t shorter=0;
 #ifdef EEGO_A4_STAGE
         if (trim && !pending) shorter=middle;
+        if (!pending && onset!=Onset::Normal) {
+            uint32_t dark=pigment->level[3][at/4];
+            // Repeated black already at high exposure needs no drive.
+            // Keep this separate from held gray in the published masks.
+            uint32_t retained=black & dark & ~wasWhite & ~word(history.middle+at);
+            black&=~retained;
+            if (trackEdges()) {
+                uint32_t old=pigment->edges(at/4);
+                // Assign extra white only to earlier edges. Save this
+                // before the new page contributes its own gray dots.
+                fromPaper&=~(old & ~dots(16-extraLift,at));
+                shorter=(onset==Onset::Ease ? black : edge) & (dark | old);
+            } else if (onset==Onset::Fresh) {
+                uint32_t fresh=white & wasWhite & ~dark;
+                if (fresh) shorter=nearInk(page,at) & fresh;
+            } else if (onset==Onset::Short) shorter=black & dark;
+            else shorter=edge & dark;
+        } else if (!pending) {
+            if (solidFrames && !spread) shorter=black;
+            if (spread && (white & wasWhite)) shorter=nearInk(page,at) & white & wasWhite;
+        }
+#ifdef EEGO_A4_OPTICS
+        if (forecast.base) {
+            uint32_t next=word(forecast.base+at);
+            uint32_t gray=word(forecast.edge+at);
+            if (solidFrames && !spread) shorter&=next & ~gray;
+            // Every old stroke gets the initial erase. Save the remaining
+            // debt for paper and gray, including a future gray over ink.
+            if (eraseFrames) finish&=next | gray;
+        }
+        if (balance.shortInk && shortened)
+            fromPaper|=edge & ~wasWhite & ~previousEdges & dots(balance.shortInk,at);
 #endif
-        return {~(white | held | shorter) | erased,erased | owed | shorter,white,held,erased | fromPaper};
+        if (balance.paper) fromPaper&=~(wasWhite & dots(balance.paper,at));
+        if (!pending && balance.middle) fromPaper&=~(middle & dots(balance.middle,at));
+        // The scratch bit selects a future lift. When a turn cancels
+        // that lift, only the primer has actually reached the glass.
+        if (pending && balance.unfinished)
+            fromPaper|=previousEdges & dots(balance.unfinished,at);
+#endif
+        return {((black | edge) & ~(held | shorter)) | erased,erased | owed | shorter,white,held,finish | fromPaper};
     }
 
     void upload(auto& bus,Target page,History history) {
@@ -240,10 +568,26 @@ struct Reading {
             if (correct) bits.erasing&=~word(history.erasing+at);
 #endif
             remaining|=bits.erasing | (~bits.white & ~bits.middle);
+#ifdef EEGO_A4_STAGE
+#ifdef EEGO_A4_OPTICS
+            if (delayedPaper) {
+                uint32_t next=refining ? bits.later : word(delayedPaper+at) & bits.white;
+                std::memcpy(delayedPaper+at,&next,4);
+                remaining|=next;
+            }
+#endif
+            // Remember which dots were given the full gray primer even
+            // if this page is replaced before the gray lift can run.
+            if (!refining && trackPrimer() && page.edge)
+                bits.middle=word(page.edge+at);
+#endif
             std::memcpy(history.white+at,&bits.white,4);
             if (page.edge) std::memcpy(history.middle+at,&bits.middle,4);
             std::memcpy(history.erasing+at,&bits.erasing,4);
         }
+#ifdef EEGO_A4_OPTICS
+        if (!refining) shortened=balance.shortInk && solidFrames && !pending;
+#endif
         pending=enabled && !refining && remaining;
     }
 };
