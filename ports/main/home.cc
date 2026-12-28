@@ -33,7 +33,10 @@ void Desk::home() {
         }
         last=to;
         homeHits.emplace_back(Hit{x,y,w,h,{}},items.size());
-        if (homeFocus && focus==items.size()) screen.fill(x+5,y+14,5,h-28);
+        if (homeFocus && focus==items.size()) {
+            bool dark=screen.theme==Theme::SnowCrash && y<screen.height-4*books::sizes[0];
+            screen.fill(x+5,y+14,5,h-28,!dark);
+        }
         add({},[this,to] {
             offset=0;
             passage.clear();

@@ -110,6 +110,25 @@ bool navigationRows(const cJSON* result, Operation section, size_t pageSize, int
             row.preview = field(get(value, "failure"), "title");
         }
         row.group = liveGroup(value, row);
+#if !FREEINK_DEVICE_X4
+        if (!row.offline) {
+            auto tasks=get(value,"tasks"), agents=get(value,"subagents");
+            auto& a=row.activity;
+            a.branch=field(value,"branch");
+            a.task=field(tasks,"current");
+            a.intent=field(value,"running_job_intent");
+            a.total=count(tasks,"total");
+            a.done=count(tasks,"done");
+            a.cancelled=count(tasks,"cancelled");
+            a.jobs=count(value,"running_job_count");
+            a.watches=count(value,"armed_watch_count");
+            a.agents=count(agents,"running");
+            a.finished=count(agents,"done");
+            a.failed=count(agents,"failed");
+            a.unseen=cJSON_IsTrue(get(value,"unseen"));
+            a.manager=cJSON_IsTrue(get(value,"manager"));
+        }
+#endif
         if (section == Operation::Working || section == Operation::Waiting || section == Operation::Idle) {
             if (section != row.group) {
                 ++offset;
@@ -732,6 +751,7 @@ bool Reader::browse(Reading& next, const Request& command) {
     nextOffset = offset;
     next.offset = start;
     next.more = more;
+    if (section!=next.section || !project.key.empty() || rows.empty()) next.mapping=false;
     next.section = section;
     next.sessions = std::move(rows);
     next.projects = std::move(projects);
@@ -846,6 +866,14 @@ void Reader::work(bool online, int64_t now) {
             next = {};
             next.address = hub.authority();
             next.paired = true;
+        }
+    } else if (command.op==Operation::Inspect || command.op==Operation::Roster) {
+        // A station is a view of the loaded batch. No Hub request or
+        // intermediate loading frame is needed to inspect another session.
+        if (!next.conversation && !next.picker && next.session(command.ref)) {
+            next.mapping=command.op==Operation::Inspect;
+            next.listAnchor=command.ref;
+            next.problem=current->problem;
         }
     } else if ((command.op == Operation::Next || command.op == Operation::Previous) &&
                !command.ref.empty() && !next.picker && !next.conversation) {

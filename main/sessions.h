@@ -1,6 +1,7 @@
 #pragma once
 #include "books/layout.h"
 #include "reader.h"
+#include "session_map.h"
 #include "typefaces.h"
 #include "navigation.h"
 #include <algorithm>
@@ -217,9 +218,42 @@ struct SessionList {
         for (size_t i=0; i<count; ++i) if (ref(i)==state.listAnchor) anchor=i;
         int space = footer-first-(notice.empty() ? 0 : label*3/2);
         int gutter = console ? 2*label : 0;
+        if (console && count) {
+            constexpr int slot=width/4;
+            if (state.mapping) {
+                SessionMap map(state);
+                map.draw(surface,anchor,first,first+space,target);
+                if (!notice.empty()) text(Sans(label), margin, footer-9, notice, span);
+                surface.fill(margin,footer,span,3);
+                control(0,footer,slot,"List",Op::Roster,0,true,ref(anchor));
+                auto at=std::find(map.order.begin(),map.order.end(),anchor);
+                if (at!=map.order.begin() || state.offset)
+                    control(slot,footer,slot,"Previous",Op::Previous,0,false,
+                            at==map.order.begin() ? "" : ref(*(at-1)));
+                control(2*slot,footer,slot,"Refresh",Op::Refresh);
+                if (at+1!=map.order.end() || state.more)
+                    control(3*slot,footer,slot,"Next",Op::Next,0,false,
+                            at+1==map.order.end() ? "" : ref(*(at+1)));
+                return;
+            }
+            control(0,footer,slot,"Map",Op::Inspect,0,true,ref(anchor));
+        }
         int column = span-gutter-(catalog ? 30 : 0);
         auto& headline=ui::title(surface.theme,title);
-        nav::ListPage<Row> page(count,anchor,space,[&](size_t i){ return row(i,column,headline); });
+        nav::ListPage<Row> page(count,anchor,space,[&](size_t i){
+            auto result=row(i,column,headline);
+            if (console) {
+                const auto& s=state.sessions[i];
+                auto& a=s.activity;
+                if (s.reason.empty() && !s.offline) {
+                    if (a.unseen && s.group==Op::Idle) result.status="Finished";
+                    if (!a.task.empty()) result.preview=a.task;
+                    else if (!a.intent.empty()) result.preview=a.intent;
+                    if (a.total>0) result.status+="  "+std::to_string(a.done)+"/"+std::to_string(a.total);
+                }
+            }
+            return result;
+        });
         int extra = page.padding(count,label/3);
         int y = first;
         size_t index = page.start;
@@ -232,8 +266,10 @@ struct SessionList {
                 surface.fill(margin,cy-label*3/4,3*label/2,3*label/2);
                 auto slot=std::to_string(index+1);
                 surface.text(Sans(label,true),margin,cy+label/3,slot,3*label/2,true,true);
-                if (state.sessions[index].group==Op::Working && cy+line+label<y+h)
-                    ui::slashes(surface,x-14,cy+line,label,3);
+                if (cy+2*line<=y+h) {
+                    surface.fill(x-12,cy+line-12,24,26,false);
+                    SessionMap::signal(surface,state.sessions[index],x,cy+line,true);
+                }
             }
             int baseline = y+extra+padding+label/3;
             if (!item.detail.empty() || !item.status.empty()) {
@@ -267,9 +303,9 @@ struct SessionList {
         surface.fill(margin, footer, span, 3);
         const bool exit = home && project;
         bool earlier = page.start || state.offset;
-        const int slot = exit && earlier ? width/4 : third;
+        const int slot = (exit && earlier) || (console && count) ? width/4 : third;
         if (exit) control(0, footer, slot, "Home", Op::None, -1);
-        if (earlier) control(width-3*slot, footer, slot, "Previous", Op::Previous, exit ? 0 : -1,
+        if (earlier) control(width-3*slot, footer, slot, "Previous", Op::Previous, exit || console ? 0 : -1,
                              false, page.start ? ref(page.previous) : "");
         control(width-2*slot, footer, slot, "Refresh", Op::Refresh);
         if (page.end()<count || state.more)

@@ -136,7 +136,7 @@ static void selectRow(const std::function<void(Input)>& press,int row) {
 
 static void openApp(const std::function<void(Input)>& press,int app) {
     if (FREEINK_DEVICE_X4) selectRow(press,app);
-    else press({Key::Tap,130,170+170*app});
+    else press({Key::Tap,app==2 ? 412 : 130,app ? 490 : 270});
 }
 
 // The lookahead turn belongs to the preceding page. Check every boundary in
@@ -754,7 +754,7 @@ static void exercisePaper(uint16_t port,const std::string& root) {
         // The saved lead is collected by the same loop as a live read.
         // A Back key arriving before collection must leave us on Home.
         auto home=pixels;
-        assert(!quiet.input({Key::Tap,130,340}));
+        assert(!quiet.input({Key::Tap,130,490}));
         read({Key::Back});
         assert(pixels==home);
         settle(quiet,1000);
@@ -1056,6 +1056,23 @@ static void checkSessionLists() {
             snapshot("console-a4");
             assert(controls.at(Operation::Working).contains({Key::Tap,287,140}));
             assert(controls.at(Operation::Open).y>=controls.at(Operation::Working).y+controls.at(Operation::Working).h);
+            auto route=sampleMap();
+            route.mapping=true;
+            SessionMap map(route);
+            assert(map.order[1]==3 && map.order[3]==1);
+            for (int i:{0,1}) {
+                pixels.assign(width*768/8,0);
+                route.listAnchor=std::to_string(i);
+                std::vector<Hit> cells;
+                SessionList view{route,true,true,0,{}};
+                view.draw(panel,[&](auto& face,int x,int y,const auto& s,int w){panel.text(face,x,y,s,w);},
+                    [&](int x,int y,int w,int h,evener::Request req){
+                        for (const auto& b:cells) assert(x+w<=b.x || y+h<=b.y || b.x+b.w<=x || b.y+b.h<=y);
+                        cells.push_back({x,y,w,h,{}});
+                        if (req.op==Operation::Open) assert(req.ref==route.listAnchor);
+                    });
+                snapshot(i ? "attention-a4" : "routes-a4");
+            }
             panel.theme=Theme::DiamondAge;
         }
         auto op=section==Operation::Live ? Operation::Open : Operation::Project;
@@ -1193,7 +1210,7 @@ static void exercisePrediction() {
         Desk reader({width,768},"");
         auto press=[&](Input key) { assert(reader.input(key)); reader.draw(); };
         reader.draw();
-        selectRow(press,0);
+        openApp(press,0);
         selectRow(press,0);
         auto current=pixels, gray=overlay;
         auto progress=records;
@@ -1228,7 +1245,7 @@ static void exerciseBooks() {
     reader.draw();
     auto press=[&](Input key) { assert(reader.input(key)); reader.draw(); };
     auto row=[&](int n) { selectRow(press,n); };
-    row(0);
+    openApp(press,0);
     row(0);
     assert(reader.reading());
 
@@ -1367,7 +1384,7 @@ static void exerciseBooks() {
     press({Key::Confirm});
     press({Key::Tap,50,30});
     assert(!reader.reading());
-    press({Key::Tap,105,158});
+    openApp(press,0);
     assert(reader.reading() && pixels==marked);
     press({Key::Confirm});
     row(1);
@@ -1384,7 +1401,7 @@ static void exerciseBooks() {
     Desk reopened({width,height},root.string());
     reopened.draw();
     auto enter=[&](Input key) { assert(reopened.input(key)); reopened.draw(); };
-    selectRow(enter,0);
+    openApp(enter,0);
     selectRow(enter,0);
     assert(reopened.reading() && pixels!=marked);
     enter({Key::Confirm});
@@ -1784,7 +1801,7 @@ int main(int argc,char** argv) {
 #endif
         Desk next({w,height},root);
         next.draw();
-        assert(next.input({Key::Tap,40,125}));
+        assert(next.input({Key::Tap,40,265}));
         next.draw();
         assert(next.input({Key::Tap,40,125}));
         next.draw();

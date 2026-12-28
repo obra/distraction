@@ -1036,7 +1036,21 @@ static void setupOnThePanel() {
     preview("sessions-read-only");
     screen.appearance.id=1;
     preview("console");
-    screen.appearance.id=1;
+    auto roster=*reading;
+    *reading=sampleMap();
+    reading->mapping=true;
+    preview("routes-plus");
+    size_t stations=0;
+    for (auto& b:screen.controls()) {
+        if (b.op!=Operation::Inspect) continue;
+        if (b.width<Screen::width) ++stations;
+        assert(screen.touch(b.x+b.width/2,b.y+b.height/2,request)==Action::Reader);
+        assert(screen.command().op==Operation::Inspect && screen.command().ref==b.value);
+    }
+    assert(stations==12);
+    reading->listAnchor="1";
+    preview("attention-plus");
+    *reading=roster;
     draw();
     for (const auto& button : screen.controls()) assert(button.op != Operation::NewSession);
     choose(Operation::Projects);

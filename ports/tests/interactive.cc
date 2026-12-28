@@ -38,7 +38,7 @@ bool checkWindow(Desk& app,auto& step,const std::vector<uint8_t>& ink) {
         return ready();
     };
     auto home=ink;
-    tap(140,340);
+    tap(140,475);
     if (!wait([&]{return app.reading() && home!=ink;})) return false;
     auto paper=ink;
     SDL_Event event{};
@@ -53,7 +53,7 @@ bool checkWindow(Desk& app,auto& step,const std::vector<uint8_t>& ink) {
     step(event);
     // Home can display the newly opened paper once its headline is available.
     if (!wait([&]{return app.homeVisible() && ink!=paper;})) return false;
-    tap(140,170);
+    tap(140,280);
     tap(120,120);
     if (!app.reading()) return false;
     auto first=ink;

@@ -68,7 +68,18 @@ inline bool checkEvenerList(evener::Reader& reader,auto visible,auto drive) {
     if (reader.view()->section==Operation::Live) {
         if (!drive(Operation::Working) || reader.view()->section!=Operation::Working ||
             !drive(Operation::Live) || reader.view()->section!=Operation::Live) return false;
-        std::cout<<"Snow Crash: Working and return to the loaded roster passed.\n";
+        auto sessions=reader.view()->sessions;
+        if (sessions.empty() || !drive(Operation::Inspect,sessions.front().ref) || !reader.view()->mapping)
+            return false;
+        auto pins=visible(Operation::Inspect);
+        if (pins.size()<sessions.size()) return false;
+        auto ref=pins[sessions.size()-1].first;
+        if (!drive(Operation::Inspect,ref) || reader.view()->listAnchor!=ref) return false;
+        auto open=visible(Operation::Open);
+        if (open.size()!=1 || open.front().first!=ref) return false;
+        if (!drive(Operation::Inspect,sessions.front().ref) || !drive(Operation::Roster) || reader.view()->mapping)
+            return false;
+        std::cout<<"Snow Crash: Working, "<<sessions.size()<<" stations, focus and list return passed.\n";
     }
     auto batch=reader.view();
     bool projects=batch->section==Operation::Projects;

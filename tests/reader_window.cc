@@ -53,7 +53,9 @@ Json Wire::call(const Hub&, const std::string& method, const std::string& params
         "metadata":{"offset":0,"remaining":0},
         "containers":[{"owner":{"kind":"resource_root"},"children":["session","local"]}],
         "entities":[{"key":"session","value":{"ref":"test","host_id":"studio","last_message":"From the list","offline":)" + std::string(staleRow ? "true" : "false") + R"(}},
-                    {"key":"local","value":{"ref":"desk","host_id":"local"}}]}})");
+                    {"key":"local","value":{"ref":"desk","host_id":"local",
+                    "running_job_count":2,"tasks":{"done":2,"total":5,"current":"Set sails"},
+                    "subagents":{"running":3,"done":2,"failed":1},"armed_watch_count":1}}]}})");
     if (loseReply || (unavailable && method != "thread/read")) return missingSession(error);
     if (method == "thread/read") {
         assert(!readOnly());
@@ -96,6 +98,15 @@ int main() {
     assert(projects.front().working==3 && projects.front().attention==2);
     reader.submit({Operation::Live});
     reader.work(true,2);
+    auto activity=reader.view()->session("desk")->activity;
+    assert(activity.task=="Set sails" && activity.done==2 && activity.total==5);
+    assert(activity.jobs==2 && activity.watches==1 && activity.agents==3 && activity.failed==1);
+    reader.submit({Operation::Inspect,"desk"});
+    reader.work(false,2);
+    assert(reader.view()->mapping && reader.view()->listAnchor=="desk" && reader.view()->problem.empty());
+    reader.submit({Operation::Roster,"test"});
+    reader.work(false,2);
+    assert(!reader.view()->mapping && reader.view()->listAnchor=="test");
     reader.submit({Operation::Next,"desk"});
     reader.work(false,3);
     assert(reader.view()->problem.empty() && reader.view()->listAnchor=="desk");
@@ -177,7 +188,7 @@ int main() {
     staleRow=true;
     reader.submit({Operation::Live});
     reader.work(true,6);
-    assert(reader.view()->sessions.front().offline);
+    assert(reader.view()->session("test")->offline);
     turn(Operation::Open,"third","C");
     assert(!reader.view()->conversation->session.offline);
     reader.submit({Operation::Back});

@@ -8,7 +8,7 @@
 namespace evener {
 enum class Operation { None, Pair, Cancel, Live, Attention, Working, Waiting, Idle, Projects, Project,
                        Current, Recent, Archived, NewSession, Started, Previous, Next, Refresh, Open, Older, Newer,
-                       Back, SwitchHub, ForgetHub, Locations, LaunchProjects, Folders, UseFolder, Models, Providers, CancelModels, Choose };
+                       Back, SwitchHub, ForgetHub, Locations, LaunchProjects, Folders, UseFolder, Models, Providers, CancelModels, Choose, Inspect, Roster };
 
 struct LaunchChoice {
     ProjectTarget target;
@@ -34,12 +34,21 @@ struct Project {
     bool operator==(const Project&) const = default;
 };
 
+struct Activity {
+    std::string branch, task, intent;
+    int done=0, total=0, cancelled=0, jobs=0, watches=0;
+    int agents=0, failed=0, finished=0;
+    bool unseen=false, manager=false;
+    bool operator==(const Activity&) const = default;
+};
+
 struct Session {
     std::string ref, title, project, state;
     std::string preview{}, reason{};
     Operation group = Operation::Idle;
     std::string host{};
     bool offline = false;
+    Activity activity{};
     bool operator==(const Session&) const = default;
 };
 
@@ -76,6 +85,7 @@ struct Reading {
     // Hub offsets count source records. A screen can start anywhere in the
     // filtered, sorted batch, and a refresh can move the selected record.
     std::string listAnchor;
+    bool mapping=false;
     int offset = 0;
     std::vector<Session> sessions;
     std::shared_ptr<const Conversation> conversation;
