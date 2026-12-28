@@ -66,7 +66,8 @@ struct Glyph {
 };
 
 struct Cover {
-    static constexpr int height=Sheet::width==552 ? 96 : 146;
+    static constexpr int height=Sheet::width==552 ? 192 : 290;
+    static constexpr int column=Sheet::width/3, maxWidth=column-22;
     int width, rows;
     std::vector<uint8_t> ink;
     static std::shared_ptr<const Cover> read(Publication& book);

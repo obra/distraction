@@ -405,7 +405,10 @@ static void setupOnThePanel() {
     assert(screen.touch(600,165,request)==Action::Book && screen.book().op==books::Op::ShelfView && screen.book().index==1);
     shelf->icons=true;
     preview("finder-icons");
-    assert(screen.touch(490,358,request)==Action::Book && screen.book().op==books::Op::Select && screen.book().index==1);
+    for (size_t i=0;i<6;++i) {
+        assert(screen.touch(114+int(i%3)*228,358+int(i/3)*396,request)==Action::Book);
+        assert(screen.book().op==books::Op::Select && screen.book().index==i);
+    }
     assert(screen.touch(460,165,request)==Action::Book && screen.book().op==books::Op::ShelfView && screen.book().index==0);
     shelf->icons=false;
     draw();

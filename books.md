@@ -4,7 +4,7 @@
 
 Open **Home → Books**. Read the included *The Tidal Railway* or browse a microSD card. Put DRM-free, reflowable EPUBs in the card root or folders. Insert the card before boot. **Rescan** rereads the current folder on a mounted card. A card is optional. Books works without Wi-Fi, Tailscale, Edition or a Hub.
 
-In either theme, tap **List** for authors and reading status or **Covers** for a grid. Both views show jacket art from the EPUB. They keep the same six entries and folder position. If a book has no supported cover, its title selects a bookplate.
+In either theme, tap **List** for authors and reading status or **Covers** for two rows of three large jackets. Both views show jacket art from the EPUB. They keep the same six entries and folder position. If a book has no supported cover, its title selects a bookplate.
 
 [Send books and fonts by Taildrop](transfers.md) while the Plus is awake. **Home → Receive files** shows the name to pick on your Mac or phone. It can receive while you read. Return to the Library or tap **Rescan** to see new books on the root shelf. Up to three recent arrivals can appear ahead of your reading history until opened or restarted.
 

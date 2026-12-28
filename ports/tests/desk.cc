@@ -1030,7 +1030,9 @@ static void checkSessionLists() {
                 assert(i==grid.size() && y+h<=686);
                 grid.push_back({x,y,w,h,{}});
             });
-            assert(grid.size()==6 && grid[5].contains({Key::Tap,433,577}));
+            assert(grid.size()==6);
+            for (int i=0;i<6;++i)
+                assert(grid[i].contains({Key::Tap,92+184*(i%3),244+270*(i/3)}));
             snapshot("finder-grid-a4");
         }
         if (theme==Theme::DiamondAge) {

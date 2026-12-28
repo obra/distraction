@@ -12,7 +12,10 @@ struct Finder {
 
     static void icon(auto& panel,const Row& row,int center,int y,int h) {
         if (row.folder) {
-            int w=h*5/4, x=center-w/2;
+            int w=std::min(h*5/4,Cover::maxWidth-8), x=center-w/2;
+            int height=w*4/5;
+            y+=(h-height)/2;
+            h=height;
             ui::plate(panel,x,y,w/2,h/3,6);
             ui::plate(panel,x,y+h/8,w,7*h/8,6);
             panel.fill(x+3,y+h/8+3,w-6,7*h/8-7,false);
@@ -23,7 +26,7 @@ struct Finder {
         }
         if (row.cover) {
             const auto& cover=*row.cover;
-            int w=std::clamp(h*cover.width/cover.rows,1,h*4/5);
+            int w=std::clamp(h*cover.width/cover.rows,1,std::min(h*4/5,Cover::maxWidth));
             int height=std::clamp(w*cover.rows/cover.width,1,h);
             y+=(h-height)/2;
             h=height;
@@ -43,7 +46,7 @@ struct Finder {
             if (row.recent) ui::lozenge(panel,x+w,y+4,8);
             return;
         }
-        int w=h*3/4, x=center-w/2;
+        int w=std::min(h*3/4,Cover::maxWidth-4), x=center-w/2;
         panel.fill(x+4,y+4,w,h);
         panel.fill(x,y,w,h);
         panel.fill(x+3,y+3,w-6,h-6,false);
@@ -54,8 +57,16 @@ struct Finder {
             constexpr const art::Print* marks[]={&art::moon,&art::rosette,&art::sun,&art::warmth};
             unsigned stamp=0;
             for (auto c:row.title) stamp=stamp*31+uint8_t(c);
-            int size=w-30;
-            art::draw(panel,*marks[stamp%4],x+20,y+(h-size)/2-4,size);
+            int size=std::min(56,w-30), mid=x+w/2+5;
+            art::draw(panel,*marks[stamp%4],mid-size/2,y+(h-size)/2-4,size);
+            if (h>=120) {
+                panel.fill(x+18,y+h/6+10,1,h*2/3-26);
+                panel.fill(x+w-9,y+h/6+10,1,h*2/3-26);
+                for (int d:{-1,1}) {
+                    ui::lozenge(panel,mid,y+h/2-4+d*h/4,5);
+                    for (int side:{-1,1}) ui::lozenge(panel,mid+side*10,y+h/2-4+d*h/4,2);
+                }
+            }
             for (int edge : {y+h/6,y+h-h/6-6}) {
                 panel.fill(x+18,edge,w-26,2);
                 panel.fill(x+24,edge+4,w-38,1);
@@ -127,7 +138,7 @@ struct Finder {
             area(Op::ShelfView,x,top,w,first-top,i);
         }
         panel.fill(inset,first,width-2*inset,2);
-        int cols=shelf.icons ? 2 : 1, w=width/cols, h=(end-first)/(6/cols);
+        int cols=shelf.icons ? 3 : 1, w=width/cols, h=(end-first)/(6/cols);
         for (int i=0;i<int(shelf.rows.size());++i) {
             auto& row=shelf.rows[i];
             int y=first+i/cols*h, x=i%cols*w;
@@ -137,7 +148,7 @@ struct Finder {
                 caption(panel,row,x+12,y+size+ui::em+19,w-24,true);
             } else {
                 if (i) ui::separator(panel,inset,y,width-2*inset);
-                int size=compact ? 54 : 72, tx=inset+size+24;
+                int size=compact ? 70 : 104, tx=inset+size+24;
                 icon(panel,row,inset+size/2,y+(h-size)/2,size);
                 caption(panel,row,tx,y+h/2-3,width-tx-2*inset,false);
                 panel.text(label,tx,y+h/2+ui::em+6,row.detail,width-tx-2*inset);

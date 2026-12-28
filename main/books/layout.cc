@@ -225,7 +225,7 @@ std::shared_ptr<const Cover> Cover::read(Publication& book) {
     if (path.empty() && !book.spine.empty() && book.spine.front().raster) path=book.spine.front().path;
     if (path.empty()) return {};
     try {
-        int w=height*4/5,h=height;
+        int w=maxWidth,h=height;
         std::unique_ptr<uint8_t,decltype(&free)> image(
             book.thumbnail(path,w,h),free);
         if (!image) return {};
