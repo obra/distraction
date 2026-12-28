@@ -3,9 +3,32 @@
 #include "reader.h"
 #include "edition.h"
 #include <cstdlib>
+#include <filesystem>
+#include <stdexcept>
+#include <unistd.h>
 #include <iostream>
 #include <algorithm>
 #include <SDL.h>
+
+// Any indexes and reading positions belong to the test, never to the source directory.
+struct SimulatorCard {
+    char root[64]="/tmp/distraction-card.XXXXXX";
+
+    SimulatorCard() {
+        if (!mkdtemp(root)) throw std::runtime_error("Cannot create a simulator card");
+    }
+    ~SimulatorCard() {
+        std::error_code error;
+        std::filesystem::remove_all(root,error);
+    }
+    void stageBook() const {
+        if (auto file=std::getenv("DISTRACTION_CHECK_EPUB")) {
+            auto shelf=std::filesystem::path(root)/"Shelf";
+            std::filesystem::create_directory(shelf);
+            std::filesystem::copy_file(file,shelf/"book.epub");
+        }
+    }
+};
 
 inline bool liveServices(evener::Wire& wire) {
     auto& hub=wire.liveHub;
@@ -23,6 +46,11 @@ inline bool liveServices(evener::Wire& wire) {
 using EvenerTargets = std::vector<std::pair<std::string,int>>;
 inline bool checkEvenerList(evener::Reader& reader,auto visible,auto drive) {
     using evener::Operation;
+    if (reader.view()->section==Operation::Live) {
+        if (!drive(Operation::Working) || reader.view()->section!=Operation::Working ||
+            !drive(Operation::Live) || reader.view()->section!=Operation::Live) return false;
+        std::cout<<"Snow Crash: Working and return to the loaded roster passed.\n";
+    }
     auto batch=reader.view();
     bool projects=batch->section==Operation::Projects;
     auto exhaustive=std::getenv("DISTRACTION_CHECK_ALL_SESSIONS");

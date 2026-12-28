@@ -187,12 +187,14 @@ int browse(SDL_Window* window, SDL_Renderer* renderer, SDL_Texture* texture, boo
     Reader reader(wire,nullptr,nullptr);
     reader.start(wire.liveHub);
     Edition paper(wire,wire.liveEdition,{},nullptr);
+    SimulatorCard card;
+    if (check) card.stageBook();
     books::Library library;
     Snapshot state;
     state.readOnly = true;
     state.wifi.connected = true;
     state.tailnet.stage = Stage::Online;
-    state.books = std::make_shared<books::View>(library.catalog("",{}));
+    state.books = std::make_shared<books::View>(library.catalog(check ? card.root : "",{}));
     plus_font::Font font;
     if (!font.Open(plus_font_data,plus_font_data_size)) return 1;
     Screen screen;
@@ -278,6 +280,20 @@ int browse(SDL_Window* window, SDL_Renderer* renderer, SDL_Texture* texture, boo
                      <<", Edition error: "<<!state.issue->error.empty()<<"\n";
             return 1;
         };
+        if (std::getenv("DISTRACTION_CHECK_EPUB")) {
+            auto tapBook=[&](int x,int y) {
+                if (screen.touch(x,y,unused)!=Action::Book) return false;
+                step(Action::Book);
+                return true;
+            };
+            if (!choose(Action::Books) || !tapBook(613,164) || !state.books->icons ||
+                !tapBook(155,308) || state.books->folder!="Shelf/" ||
+                !tapBook(155,308) || !state.books->sheet || state.books->mode!=books::Mode::Reading)
+                return failed("Finder");
+            std::cout<<"Plus: Apple List, Icons, folder and supplied EPUB opened.\n";
+            screen.openHome();
+            paint();
+        }
         if (!choose(Action::Settings)) return failed("Settings");
         // Exercise the two-column deck through its actual touch cells.
         for (int id:{2,0,1}) {
@@ -324,7 +340,12 @@ int browse(SDL_Window* window, SDL_Renderer* renderer, SDL_Texture* texture, boo
         std::cout<<"Plus: "<<messages<<" messages. Latest and return paths passed.\n";
         if (!back(Action::Home) || !choose(Action::Reader,Operation::Live) ||
             state.reading->section!=Operation::Live) return failed("Home to Live");
-        if (!back(Action::Home) || !choose(Action::Edition) || !state.issue->paper) return failed("Edition lead");
+        if (!back(Action::Home) || !choose(Action::Settings) || !choose(Action::Themes) ||
+            !choose(Action::ChooseTheme,Operation::None,News::None,"2") || !back(Action::Sessions) ||
+            !choose(Action::Edition) || !state.issue->paper) return failed("Diamond Age lead");
+        if (!choose(Action::News,Operation::None,News::Topics) || state.issue->contents!=News::Topics ||
+            !back(Action::News) || state.issue->contents!=News::None) return failed("Diamond Age dateline");
+        std::cout<<"Plus: Diamond Age sections and return to the front page passed.\n";
         // Short leads often fit the entire Plus panel at the default size.
         auto format=screen.editionStyle;
         screen.editionStyle.size=4;

@@ -81,11 +81,24 @@ bool Desk::checkLive() {
         return false;
     };
     draw();
+    if (std::getenv("DISTRACTION_CHECK_EPUB")) {
+        press({Key::Tap,130,240});
+        if (view!=View::Library) return false;
+        press({Key::Tap,480,92});
+        if (!bookView.icons) return false;
+        press({Key::Tap,122,200});
+        if (bookView.folder!="Shelf/") return false;
+        press({Key::Tap,122,200});
+        if (!bookView.sheet || !reading()) return false;
+        std::cout<<"A4: Apple List, Icons, folder and supplied EPUB opened.\n";
+        press({Key::Back});
+        press({Key::Back});
+        if (view!=View::Home) return false;
+    }
     press({Key::Tap,100,719}); // Settings
     press({Key::Tap,120,614}); // Restart and Sleep need hardware.
     if (view!=View::Settings || input({Key::Tap,440,715})) return false;
-    // Navigate the paper from the illustrated contents layout.
-    for (int id:{1,0,2}) {
+    for (int id:{2,0,1}) {
         press({Key::Tap,480,33});
         if (view!=View::Themes) return false;
         press({Key::Tap,260,180+id*230});
@@ -107,7 +120,7 @@ bool Desk::checkLive() {
     press({Key::Tap,408,719}); // Receive files
     if (receiverRequested) return false;
     if (view!=View::Home) return false;
-    press({Key::Tap,140,570});
+    press({Key::Tap,400,498});
     if (!wait([&]{return !hubRead.valid();}) ||
         reader.view()->sessions.empty()) {
         std::cerr<<"Could not load a live Hub session list.\n";
@@ -171,15 +184,25 @@ bool Desk::checkLive() {
     if (reader.view()->section!=Operation::Projects || !checkEvenerList(reader,targets,navigate)) return false;
     std::cout<<"Evener: "<<chat->messages.size()<<" messages. Latest and return paths passed.\n";
     press({Key::Back});
-    press({Key::Tap,440,558});
+    press({Key::Tap,405,636});
     if (!wait([&]{return !hubRead.valid();}) || view!=View::Evener ||
         reader.view()->section!=Operation::Live) return false;
     press({Key::Back});
+    press({Key::Tap,100,719});
+    press({Key::Tap,480,33});
+    press({Key::Tap,260,640});
+    press({Key::Back});
+    if (view!=View::Home || screen.theme!=evener::Theme::DiamondAge) return false;
     press({Key::Tap,140,414});
     if (!wait([&]{return reading() || !edition->view()->error.empty();}) || !edition->view()->paper) {
         std::cerr<<"Could not open the live paper.\n";
         return false;
     }
+    press({Key::Tap,449,202});
+    if (edition->view()->contents!=evener::News::Topics) return false;
+    press({Key::Back});
+    if (!reading() || edition->view()->contents!=evener::News::None) return false;
+    std::cout<<"A4: Diamond Age sections and return to the front page passed.\n";
     immersive=true;
     draw();
     auto drag=[&](int x,int y,int endX,int endY) {
@@ -300,8 +323,9 @@ bool Desk::checkLive() {
 
 int simulateA4(bool live,bool check,const std::vector<uint8_t>& ink,const std::vector<uint8_t>& gray,
                const bool& awake,const int& restarts) {
-    char root[]="/tmp/distraction-a4.XXXXXX";
-    if (!mkdtemp(root)) return 1;
+    SimulatorCard card;
+    if (live && check) card.stageBook();
+    auto root=card.root;
     int result=1;
     evener::Wire wire;
     if (live ? liveServices(wire) && save("hub",wire.liveHub.stored()) : seed(root)) {
@@ -309,7 +333,6 @@ int simulateA4(bool live,bool check,const std::vector<uint8_t>& ink,const std::v
         if (live && check) result=app.checkLive() ? 0 : 1;
         else result=run(app,check,ink,gray,awake,restarts);
     }
-    std::filesystem::remove_all(root);
     return result;
 }
 
