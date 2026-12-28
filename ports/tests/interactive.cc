@@ -131,6 +131,16 @@ bool Desk::checkLive() {
     std::cout<<"A4: tuned "<<dial.count<<" Wi-Fi signals, read-only.\n";
     press({Key::Back});
     if (view!=View::Settings || input({Key::Tap,440,715})) return false;
+    press({Key::Tap,376,621});
+    if (view!=View::Hubs || hubPanel.selected()!=wire.liveHub.authority()) return false;
+    Contact cable;
+    cable.update(1,{Key::Tap,69,272});
+    cable.update(1,{Key::Tap,207,272});
+    press(cable.update(0,{}));
+    if (!hubPanel.selected().empty() || hubPanel.slot!=1 || input({Key::Tap,420,718}) ||
+        reader.view()->address!=wire.liveHub.authority()) return false;
+    press({Key::Back});
+    std::cout<<"A4: previewed a second socket with the live Hub unchanged.\n";
     for (int id:{2,1}) {
         press({Key::Tap,480,33});
         if (view!=View::Themes) return false;
@@ -277,7 +287,7 @@ bool Desk::checkLive() {
     press({Key::Back});
     press({Key::Tap,100,719});
     press({Key::Tap,480,33});
-    press({Key::Tap,260,640});
+    press({Key::Tap,414,722});
     press({Key::Back});
     if (view!=View::Home || screen.theme!=evener::Theme::DiamondAge) return false;
     press({Key::SwipeDown,276,23});

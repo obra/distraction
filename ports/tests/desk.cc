@@ -1344,6 +1344,41 @@ static void exercisePrediction() {
     }
 }
 
+static void checkHubSockets() {
+    using namespace evener;
+    records.clear();
+    width=552;
+    pixels.assign(width*768/8,0);
+    connected=false;
+    Hubs saved;
+    for (int i=4;i>0;--i) assert(saved.pair({"100.64.6."+std::to_string(i),9180,"example"}));
+    records["hub"]=saved.stored();
+    Desk reader({width,768},"");
+    reader.draw();
+    auto press=[&](Input key) { assert(reader.input(key)); reader.draw(); };
+    press({Key::Tap,100,714});
+    press({Key::Tap,360,550});
+    snapshot("552hubs");
+    press({Key::Tap,207,272});
+    snapshot("552hub-target");
+    assert(records.at("hub")==saved.stored());
+    writable=false;
+    press({Key::Tap,465,711});
+    writable=true;
+    assert(records.at("hub")==saved.stored());
+    press({Key::Tap,108,710});
+    snapshot("552forget-hub");
+    press({Key::Tap,100,704});
+    assert(records.at("hub")==saved.stored());
+    press({Key::Tap,207,272});
+    press({Key::Tap,107,714});
+    press({Key::Tap,435,714});
+    assert(saved.forget("100.64.6.2:9180") && records.at("hub")==saved.stored());
+    press({Key::Down});
+    press({Key::Tap,429,711});
+    assert(saved.select("100.64.6.3:9180") && records.at("hub")==saved.stored());
+}
+
 static void exerciseBooks() {
     using books::Op;
     width=552;
@@ -1632,6 +1667,7 @@ int main(int argc,char** argv) {
     checkSessionLists();
     exercisePrediction();
     exerciseBooks();
+    checkHubSockets();
 #endif
     std::string root="build-host/desk-card";
     std::filesystem::create_directories(root);

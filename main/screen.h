@@ -4,6 +4,7 @@
 #include "navigation.h"
 #include "reading_drawer.h"
 #include "stations.h"
+#include "patchbay.h"
 #include "transcript.h"
 #include "thumb_index.h"
 #include "edition_reader.h"
@@ -14,7 +15,7 @@
 #include <map>
 
 namespace evener {
-enum class Action { None, Home, Evener, SessionMenu, Edition, EditionMenu, News, Books, Book, Typography, Settings, Themes, Compare, ChooseTheme, ReadingControls, MacConnection, Sky, Scales, SampleBack, SampleNext, Brightness, Warmth, NightMode, Immersive, Reveal, Peek, RefreshEvery, Timeout, Feedback, Taildrop, Standby, CleanScreen, Hubs, RemoveHub,
+enum class Action { None, Home, Evener, SessionMenu, Edition, EditionMenu, News, Books, Book, Typography, Settings, Themes, Compare, ChooseTheme, ReadingControls, MacConnection, Sky, Scales, SampleBack, SampleNext, Brightness, Warmth, NightMode, Immersive, Reveal, Peek, RefreshEvery, Timeout, Feedback, Taildrop, Standby, CleanScreen, Hubs, HubPreview, Socket, RemoveHub,
                     Survey, Tune, TuneRow, Scan, Select, Back, Next, Previous, Key, Shift, Symbols, Erase, Join, Retry, Reader, Network, Sessions, PageBack, PageNext,
                     Approve, Chirp, Listen, Play, Compose, CloseDraft, Talk, Send, CancelAudio, UndoWord, DraftEarlier, DraftLater,
                     SelectWord, KeepDraft, ResumeDraft, RetryAudio, DropAudio, SwitchHub, ForgetHub, CrossPoint, RestartCrossPoint };
@@ -211,8 +212,8 @@ private:
     bool browsing = false, paging = false, showingConversation = false;
     size_t draftPage = 0, selectedWord = std::string::npos;
     std::weak_ptr<const DraftView> edited;
-    enum class Page { Home, Edition, Books, Status, Networks, Password, Network, Settings, Themes, ReadingControls, MacConnection, Hubs, RemoveHub, CrossPoint };
-    std::string removingHub;
+    enum class Page { Home, Edition, Books, Status, Networks, Password, Network, Settings, Themes, ReadingControls, MacConnection, Hubs, CrossPoint };
+    Patchbay hubPanel;
     Page settingsReturn = Page::Status;
     Page networkReturn = Page::Status;
     Page page = Page::Status;

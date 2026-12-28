@@ -11,6 +11,7 @@
 #include "reading_drawer.h"
 #include "app_index.h"
 #include "stations.h"
+#include "patchbay.h"
 #include "transcript.h"
 #endif
 #include "draft.h"
@@ -74,7 +75,7 @@ public:
 #endif
 
 private:
-    enum class View { Home, Library, Books, Edition, Evener, Network, Type, Review, Files, Settings, Themes, Reading, Turns, Restart };
+    enum class View { Home, Library, Books, Edition, Evener, Network, Type, Review, Files, Settings, Themes, Reading, Turns, Restart, Hubs };
     enum class Entry { None, Ssid, Password, Message };
     struct Item {
         std::string title, detail;
@@ -150,11 +151,12 @@ private:
 #endif
     evener::ThumbIndex thumb;
     evener::Stations dial;
+    evener::Patchbay hubPanel;
     bool survey=false;
     bool previewItem();
     bool preciseLight=false;
     int samplePage=0, themeSplit=0;
-    enum class Setting { Sky, Scales, SampleBack, SampleNext, Peek, Jump, Home, Settings, Reveal, Books, Edition, Evener, Themes, Compare, ChooseTheme, Brightness, Warmth, ReadingControls, Network, Survey, Scan, Previous, Next, Select, Other, Tune, TuneRow, MacConnection, CrossPoint, Standby,
+    enum class Setting { Sky, Scales, SampleBack, SampleNext, Peek, Jump, Home, Settings, Reveal, Books, Edition, Evener, Themes, Compare, ChooseTheme, Brightness, Warmth, ReadingControls, Network, Survey, Scan, Previous, Next, Select, Other, Tune, TuneRow, Hubs, HubPreview, Socket, PairHub, SwitchHub, RemoveHub, ForgetHub, MacConnection, CrossPoint, Standby,
                          Immersive, LeftEdge, RightEdge, RefreshEvery, CleanScreen, PageTurns, Waveform, ManualClear };
     struct SettingTarget { Setting item; int x,y,w,h,value; evener::Shortcut link{}; };
     std::vector<SettingTarget> settingTargets;

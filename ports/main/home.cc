@@ -101,6 +101,7 @@ void Desk::networkList() {
     }
     auto wifi=pocket::WifiConnectionSnapshot();
     scanVersion=wifi.revision;
+    if (wire.readOnly()) return;
     if (wifi.scanning) title="Finding networks";
     else if (network.stage==Stage::Online) title="Tailscale online";
     else if (network.stage==Stage::Connecting || network.stage==Stage::Clock) title=connection(network.stage);

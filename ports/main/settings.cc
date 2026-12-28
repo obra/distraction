@@ -118,6 +118,9 @@ void Desk::drawSettings(bool reading) {
         },brightness,warmth,current,page,[&](Shortcut link,int x,int y,int w,int h) {
             settingTargets.push_back({Setting::Jump,x,y,w,h,0,std::move(link)});
         },thumb);
+    } else if (view==View::Hubs) {
+        auto state=reader.view();
+        hubPanel.draw<Setting>(screen,*state,pocketlink::online(),wire.readOnly(),note,target);
     } else if (view==View::Themes) {
         auto issue=edition ? edition->view() : nullptr;
         auto state=reader.view();
@@ -139,6 +142,8 @@ void Desk::drawSettings(bool reading) {
 #ifdef EEGO_A4_TRIAL
         values.crosspoint=true;
 #endif
+        auto hub=reader.view();
+        values.hub=hub->paired ? hub->address : "Pair a Hub";
         values.precise=preciseLight;
         settings_ui::root<Setting>(screen,target,values,"Home");
     }
@@ -264,6 +269,43 @@ bool Desk::settingInput(Input tap) {
         case Setting::SampleNext:
             samplePage=settings_ui::turnSample(samplePage,t.item==Setting::SampleNext);
             break;
+        case Setting::HubPreview:
+        case Setting::Hubs: {
+            Hubs saved;
+            hubPanel={};
+            if (wire.readOnly()) hubPanel.load({reader.view()->address});
+            else {
+                saved.restore(load("hub"));
+                hubPanel.load(saved.addresses());
+            }
+            show(View::Hubs);
+            break;
+        }
+        case Setting::Socket: return hubPanel.choose(t.value);
+        case Setting::RemoveHub: hubPanel.removing=hubPanel.selected(); break;
+        case Setting::SwitchHub:
+        case Setting::ForgetHub:
+        case Setting::PairHub: {
+            if (wire.readOnly()) return false;
+            if (!draft.text.empty() || !draft.mutation.empty()) {
+                note="Finish your Evener draft first.";
+                break;
+            }
+            if (t.item==Setting::PairHub) {
+                show(View::Evener);
+                session(Operation::Pair);
+                break;
+            }
+            auto host=hubPanel.selected();
+            hubPanel.removing.clear();
+            bool forget=t.item==Setting::ForgetHub;
+            session(forget ? Operation::ForgetHub : Operation::SwitchHub,host);
+            Hubs saved;
+            saved.restore(load("hub"));
+            hubPanel.load(saved.addresses());
+            if (!forget && reader.view()->address==host) show(View::Evener);
+            break;
+        }
         case Setting::Survey:
         case Setting::MacConnection:
         case Setting::Network:
@@ -323,7 +365,7 @@ bool Desk::networkInput(Input tap) {
     }
     auto wifi=pocket::WifiConnectionSnapshot();
     if (wifi.revision!=scanVersion) return true;
-    size_t count=items.size()-2;
+    size_t count=survey ? 0 : items.size()-2;
     size_t index=items.size();
     for (const auto& hit:settingTargets) {
         if (tap.x<hit.x || tap.x>=hit.x+hit.w || tap.y<hit.y || tap.y>=hit.y+hit.h) continue;

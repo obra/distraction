@@ -341,6 +341,15 @@ int browse(SDL_Window* window, SDL_Renderer* renderer, SDL_Texture* texture, boo
                 return failed("read-only survey");
         }
         if (!back(Action::Back)) return failed("leave survey");
+        if (!choose(Action::HubPreview) || screen.drag(84,420,175,0,unused)!=Action::Reveal)
+            return failed("preview second socket");
+        paint();
+        for (auto& b:screen.controls())
+            if (b.action==Action::SwitchHub || b.action==Action::RemoveHub || b.action==Action::Listen ||
+                b.action==Action::Evener || b.op==Operation::Pair) return failed("read-only Hub preview");
+        if (state.reading->address!=wire.liveHub.authority() || !back(Action::Settings))
+            return failed("leave Hub preview");
+        std::cout<<"Plus: previewed a second socket with the live Hub unchanged.\n";
         std::cout<<"Plus: tuned "<<state.wifi.access_points.size()<<" Wi-Fi signals, read-only.\n";
         for (int id:{2,1}) {
             auto prior=screen.appearance.id;

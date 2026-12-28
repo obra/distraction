@@ -1146,58 +1146,23 @@ void editionPage(Panel& p, const Issue& issue, bool online, SectionIndex& index,
     if (!issue.busy) listFooter(pager);
 }
 
-void hubsPage(Panel& panel, const Snapshot& state, bool online, const std::string& removing) {
-    auto current = state.reading ? state.reading->address : "";
-    const bool busy = state.reading && state.reading->busy;
-    if (!busy && !removing.empty() && removing != current &&
-        std::find(state.hubs.begin(), state.hubs.end(), removing) != state.hubs.end()) {
-        panel.type(Title(), 34, 155, "Forget this Hub?");
-        panel.type(Bold(), 36, 295, removing);
-        panel.type(Book(), 36, 411, "This removes the saved pairing");
-        panel.type(Book(), 36, 460, "from this reader. To reconnect,");
-        panel.type(Book(), 36, 509, "pair with the Hub again.");
-        panel.button(Action::Hubs, "Cancel", 36, 1074, 295, 90);
-        panel.button(Action::ForgetHub, "Forget Hub", 353, 1074, 295, 90, true);
-        panel.controls.back().value = removing;
-        return;
-    }
-    panel.type(Title(), 34, 145, "Evener Hubs");
-    panel.type(Label(), 36, 200, state.hubs.empty() ? "No saved Hubs" : "Tap an address to switch Hubs.");
-    int y = 242;
-    for (const auto& host : state.hubs) {
-        panel.fill(36, y, 612, 1);
-        bool active = host == current;
-        panel.type(active ? Bold() : Book(), 36, y+68, host, 454);
-        if (active) panel.type(Label(), 496, y+65, "Current", 152, true);
-        else if (!busy) {
-            panel.controls.push_back({24,y,466,108,Action::SwitchHub,host});
-            setting(panel, Action::RemoveHub, "Forget", 496, y+15, 152, host);
-        }
-        y += 108;
-    }
-    panel.fill(36, y, 612, 1);
-    if (busy) {
-        panel.type(Label(), 36, 740, "Waiting for the current Hub...");
-        return;
-    }
-    if (state.reading && !state.reading->problem.empty())
-        panel.type(Label(), 36, 740, state.reading->problem);
-    else if (state.hubs.size() == 4)
-        panel.type(Label(), 36, 740, "Four Hubs saved. Forget one to add a new Hub.");
-    if (online && state.reading) {
-        panel.type(Bold(), 36, 838, "Pair a Hub");
-        panel.type(Label(), 36, 905,
-                   state.sound == Sound::Unavailable ? "Microphone unavailable. Try again." :
-                   state.sound == Sound::Interrupted ? "Audio interrupted. Try again." :
-                   state.sound == Sound::Timeout ? "No complete chirp. Try again." :
-                   "On the Hub, open Settings > Clients.");
-        panel.type(Label(), 36, 948, "Choose Pair using sound.");
-        panel.button(Action::Listen, "Listen for chirp", 36, 1074, 352, 90, true);
-        panel.command(Operation::Pair, "Use card", 414, 1078, 234);
-    } else {
-        panel.type(Book(), 36, 864, "Connect to Tailscale to pair.");
-        panel.button(Action::Network, "Network", 36, 1074, 612, 90);
-    }
+void hubsPage(Panel& panel, const Snapshot& state, bool online, Patchbay& patch) {
+    if (!state.reading) return;
+    const auto& hub=*state.reading;
+    if (state.readOnly && hub.paired) patch.load({hub.address});
+    else patch.load(state.hubs);
+    auto notice=state.sound==Sound::Unavailable ? "Microphone unavailable. Try again." :
+                state.sound==Sound::Interrupted ? "Audio interrupted. Try again." :
+                state.sound==Sound::Timeout ? "No complete chirp. Try again." : "";
+    patch.draw<Action>(panel,hub,online,state.readOnly,notice,
+        [&](Action item,int x,int y,int w,int h,int port) {
+            Button hit{x,y,w,h,item,{}};
+            if (item==Action::Reader) hit.op=Operation::Pair;
+            if (item==Action::Socket) hit.word=port;
+            if (item==Action::SwitchHub || item==Action::RemoveHub || item==Action::ForgetHub)
+                hit.value=patch.selected();
+            panel.controls.push_back(std::move(hit));
+        });
 }
 
 void launchPicker(Panel& panel, const Reading& view) {
@@ -1450,7 +1415,7 @@ void Screen::compose(const plus_font::Font& font, uint8_t* pixels, const Snapsho
     }
 #endif
     if ((page == Page::Settings || page == Page::Themes || page == Page::ReadingControls || page == Page::MacConnection ||
-         page == Page::Hubs || page == Page::RemoveHub) &&
+         page == Page::Hubs) &&
         (!view || view->comparison.empty()) && state.sound != Sound::Starting && state.sound != Sound::Listening) {
         const bool root = page == Page::Settings;
         auto target = [&](Action action,int x,int y,int w,int h,int value=-1) {
@@ -1493,11 +1458,7 @@ void Screen::compose(const plus_font::Font& font, uint8_t* pixels, const Snapsho
             constexpr auto top=settings_ui::serviceTop, h=settings_ui::serviceHeight;
             if (state.issue && state.issue->paired) target(Action::Edition,0,top,width,h);
             if (view && view->paired) target(Action::Evener,0,top+h,width,h);
-        }
-        else {
-            nav::parent(panel,"Settings");
-            hubsPage(panel,state,online,page==Page::RemoveHub ? removingHub : "");
-        }
+        } else hubsPage(panel,state,online,hubPanel);
         return;
     }
     if (paired) {
@@ -1887,6 +1848,8 @@ Action Screen::previewItem() {
 }
 
 Action Screen::scroll(int steps) {
+    if (page==Page::Hubs && steps)
+        return hubPanel.choose(hubPanel.slot+(steps>0 ? -1 : 1)) ? Action::Reveal : Action::None;
     if (page==Page::Networks && steps)
         return dial.step(steps>0 ? -1 : 1) ? Action::Reveal : Action::None;
     if (page==Page::Themes && steps) {
@@ -1953,6 +1916,7 @@ Action Screen::scroll(int steps) {
 }
 
 Action Screen::drag(int x,int y,int dx,int dy,Profile& request) {
+    if (page==Page::Hubs && std::abs(dx)>=24 && hubPanel.patch(y,x+dx)) return Action::Reveal;
     if (page==Page::Networks && y>=Stations::top && y<Stations::base && dial.count) {
         dial.tune(x+dx);
         return Action::Reveal;
@@ -2139,12 +2103,18 @@ Action Screen::touch(int x, int y, Profile& request) {
                 if (page == Page::Home) settingsReturn = page;
                 page = Page::CrossPoint;
                 break;
-            case Action::Hubs: selected = {}; page = Page::Hubs; break;
+            case Action::HubPreview:
+            case Action::Hubs: selected={}; hubPanel={}; page=Page::Hubs; break;
+            case Action::Socket:
+                hubPanel.choose(int(b.word));
+                selected={};
+                return Action::Reveal;
             case Action::SwitchHub:
                 selected = {Operation::SwitchHub, b.value};
                 break;
-            case Action::RemoveHub: removingHub = b.value; page = Page::RemoveHub; break;
+            case Action::RemoveHub: hubPanel.removing=b.value; break;
             case Action::ForgetHub:
+                hubPanel.removing.clear();
                 selected = {Operation::ForgetHub, b.value};
                 page = Page::Hubs;
                 break;

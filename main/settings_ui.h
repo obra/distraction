@@ -340,7 +340,7 @@ void root(auto& panel,auto target,const Settings& state,const std::string& from)
     int y=compact ? 367 : 478;
     // Lift the screen to expose the fine light controls. The adjacent
     // reading label stays in place when the sky switches to scales.
-    const int height=compact ? (state.readOnly ? 74 : 99) : state.readOnly ? 145 : 114;
+    const int height=compact ? 74 : state.readOnly ? 145 : 114;
     const int span=std::min((height-4)*192/100,width*2/5);
     const int x=inset+width*2/5;
     const bool snow=panel.theme==Theme::SnowCrash;
@@ -391,12 +391,11 @@ void root(auto& panel,auto target,const Settings& state,const std::string& from)
     if (state.readOnly) {
         row(Item::MacConnection,art::radioPlate,"Mac connection","Read-only");
         row(Item::Survey,art::storagePlate,"Wi-Fi","Inspect signals");
+        row(Item::HubPreview,art::hubPlate,"Evener Hubs","Read-only");
     } else {
         row(Item::Network,art::radioPlate,"Network",state.network);
-        if constexpr (!compact) {
-            row(Item::Hubs,art::hubPlate,"Evener Hubs",state.hub);
-            row(Item::Taildrop,art::storagePlate,"Taildrop","");
-        }
+        row(Item::Hubs,art::hubPlate,"Evener Hubs",state.hub);
+        if constexpr (!compact) row(Item::Taildrop,art::storagePlate,"Taildrop","");
         if (state.crosspoint) row(Item::CrossPoint,art::bootPlate,"Open CrossPoint","Restart");
     }
     auto note=state.readOnly && state.note.empty() ? "Changes last until you close this window." : state.note;

@@ -319,12 +319,21 @@ void deviceSettings(const plus_font::Font& font) {
     tap(Action::Network);
     tap(Action::Settings);
     tap(Action::Hubs);
+    auto socket=[&](int slot) {
+        draw();
+        assert(screen.touch(slot*171+85,426,profile)==Action::Reveal);
+        draw();
+        for (auto& b:screen.controls())
+            if (b.action==Action::SwitchHub) assert(b.value==state.hubs[slot]);
+    };
     preview("hubs");
     for (const auto& b : screen.controls())
         assert(b.action != Action::ForgetHub && (b.value.empty() || b.value != reading->address));
+    socket(1);
     tap(Action::RemoveHub, state.hubs[1]);
     preview("forget-hub");
     tap(Action::Hubs);
+    socket(2);
     tap(Action::RemoveHub, state.hubs[2]);
     tap(Action::ForgetHub);
     assert(screen.command().op == Operation::ForgetHub && screen.command().ref == state.hubs[2]);
@@ -334,6 +343,9 @@ void deviceSettings(const plus_font::Font& font) {
         assert(b.action != Action::SwitchHub && b.action != Action::RemoveHub &&
                b.action != Action::Listen && b.op != Operation::Pair);
     reading->busy = false;
+    draw();
+    assert(screen.drag(82,426,533,0,profile)==Action::Reveal);
+    preview("hub-target");
     tap(Action::SwitchHub, state.hubs[3]);
     assert(screen.command().op == Operation::SwitchHub && screen.command().ref == state.hubs[3]);
     // Neither a deferred command nor a failed save should reveal the old session.
@@ -347,6 +359,7 @@ void deviceSettings(const plus_font::Font& font) {
     for (const auto& b : screen.controls()) assert(b.action != Action::SwitchHub);
     tap(Action::Settings);
     tap(Action::Hubs);
+    socket(1);
     tap(Action::RemoveHub, state.hubs[1]);
     reading->address = state.hubs[1];
     draw();

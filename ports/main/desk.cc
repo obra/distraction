@@ -53,17 +53,40 @@ static books::Format style(const char* key, books::Format f) {
     return f;
 }
 
+#if FREEINK_DEVICE_EEGO_A4
+static Hub selectHub(Operation op,const std::string& address) {
+    Hubs hubs;
+    if (!hubs.restore(load("hub"))) return {};
+    bool changed=op==Operation::ForgetHub ? hubs.forget(address) : hubs.select(address);
+    if (!changed || !save("hub",hubs.stored())) return {};
+    return hubs.current();
+}
+
+static bool pairHub(const Hub& hub) {
+    Hubs hubs;
+    auto record=load("hub");
+    if (!record.empty() && !hubs.restore(record)) return false;
+    return hubs.pair(hub) && save("hub",hubs.stored());
+}
+#endif
+
 Desk::Desk(Canvas canvas, std::string folder, Wire transport)
     : screen(canvas), root(std::move(folder)), bookType(style("bookType",{})),
       newsType(style("paperType",books::editionDefaults())),
-      wire(std::move(transport)), reader(wire,invitation,[](const Hub& hub) { return save("hub",hub.stored()); }) {
+      wire(std::move(transport)),
 #if FREEINK_DEVICE_EEGO_A4
+      reader(wire,invitation,pairHub,Follow::Manual,selectHub) {
+    Hubs hubs;
+    hubs.restore(load("hub"));
+    reader.start(hubs.current());
     restoreDisplay();
 #ifdef EEGO_A4_PREDICT
     bookType.smooth=newsType.smooth=true;
 #endif
-#endif
+#else
+      reader(wire,invitation,[](const Hub& hub) { return save("hub",hub.stored()); }) {
     reader.start(Hub::restore(load("hub")));
+#endif
     pocketlink::prioritizeHub(reader.peerHost());
 #ifdef EDITION_HOST
     Hub site{EDITION_HOST,8080,{}};
@@ -171,6 +194,11 @@ void Desk::sleep() {
 
 void Desk::back() {
 #if FREEINK_DEVICE_EEGO_A4
+    if (view==View::Hubs) {
+        if (hubPanel.removing.empty()) show(View::Settings);
+        else hubPanel.removing.clear();
+        return;
+    }
     if (view==View::Turns) { show(View::Reading); return; }
     if (view==View::Restart || view==View::Network || view==View::Themes || view==View::Reading) { show(View::Settings); return; }
     if (view==View::Library && !bookView.folder.empty()) { bookAction(books::Op::Parent); return; }
@@ -745,6 +773,7 @@ void Desk::list() {
     if (bookList()) { library(); return; }
 #endif
     switch (view) {
+        case View::Hubs: break;
         case View::Home:
 #if FREEINK_DEVICE_EEGO_A4
             home();
@@ -938,7 +967,7 @@ void Desk::drawPage() {
     if (view==View::Edition && edition && edition->view()->storage) return;
     if (view==View::Type && !bookList()) return;
     if (view==View::Home) return;
-    if (view==View::Settings || view==View::Themes) { settings(); return; }
+    if (view==View::Hubs || view==View::Settings || view==View::Themes) { settings(); return; }
     if (view==View::Reading || view==View::Turns) { readingControls(); return; }
     if (view==View::Restart) { restartPage(); return; }
     if (view==View::Network && url.empty()) { networks(); return; }
@@ -1150,6 +1179,11 @@ bool Desk::input(Input input) {
         if (input.releaseX>=0 && input.y>=Stations::top && input.y<Stations::base) return networkInput(input);
         if (input.key==Key::Confirm) return dial.count && !wire.readOnly() && networkInput({Key::Tap,240,Stations::base+40});
     }
+    if (view==View::Hubs) {
+        if (input.key==Key::Up || input.key==Key::Down)
+            return hubPanel.choose(hubPanel.slot+(input.key==Key::Down ? 1 : -1));
+        if (input.releaseX>=0) return hubPanel.patch(input.y,input.releaseX);
+    }
     if (view==View::Themes) {
         if (input.key==Key::Up || input.key==Key::Down) {
             themeSplit=settings_ui::splitAt(themeSplit+(input.key==Key::Down ? 1 : -1)*screen.height/6);
@@ -1324,7 +1358,7 @@ bool Desk::dispatch(Input input) {
     if (k==Key::Power) { sleep(); return false; }
 #if FREEINK_DEVICE_EEGO_A4
     if (k==Key::Slide || k==Key::Release) return adjustLight(input);
-    if ((view==View::Settings || view==View::Themes || view==View::Reading || view==View::Turns) && k==Key::Tap) return settingInput(input);
+    if ((view==View::Hubs || view==View::Settings || view==View::Themes || view==View::Reading || view==View::Turns) && k==Key::Tap) return settingInput(input);
     if (view==View::Evener && !reader.view()->comparison.empty()) {
         if (k!=Key::Back && (k!=Key::Tap || input.y<686)) return false;
         session(Operation::Cancel);
@@ -1531,7 +1565,7 @@ bool Desk::tick(int64_t time) {
     }
 #endif
     auto status=pocketlink::status();
-    bool dirty=(view==View::Home || view==View::Network || view==View::Settings) && status!=network;
+    bool dirty=(view==View::Home || view==View::Network || view==View::Settings || view==View::Hubs) && status!=network;
 #if FREEINK_DEVICE_EEGO_A4
     if (view==View::Network && !wire.readOnly() && entry==Entry::None && time-lastWork>=250 && status.stage!=Stage::Login) {
         dirty |= scanVersion!=pocket::WifiConnectionSnapshot().revision;
