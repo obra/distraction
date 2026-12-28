@@ -280,7 +280,15 @@ static void exerciseHub(uint16_t port) {
     } else {
         press({Key::Tap,421,34});
         for (int i=0;i<165;++i) press({Key::Tap,32,height-390});
-        press({Key::Tap,width-52,height-52});
+        // Add a second sentence at the end of a long draft. Move it
+        // to the front using only the two visible strips, then review.
+        for (int x:{130,258}) press({Key::Tap,x,715});
+        press({Key::Tap,83,397});
+        press({Key::Tap,130,715});
+        press({Key::Tap,462,95});
+        press({Key::Tap,153,293});
+        press({Key::Tap,148,151});
+        press({Key::Tap,468,32});
     }
     assert(desk.reading());
     auto latest=[&] {
@@ -293,6 +301,7 @@ static void exerciseHub(uint16_t port) {
         return last;
     };
     std::string prompt(165,'q');
+    if (FREEINK_DEVICE_EEGO_A4) prompt="w. "+prompt+".";
     assert(latest()!=prompt);
     while (desk.reading()) press(FREEINK_DEVICE_X4 ? Input{Key::Confirm} : Input{Key::Tap,width-55,height-40});
     assert(latest()!=prompt);
@@ -1056,6 +1065,15 @@ static void checkSessionLists() {
             auto drop=pull.update(0,{});
             assert(press.touch(drop.x,drop.y,drop.releaseX,drop.releaseY)==Manuscript::Changed);
             assert(press.text.starts_with("Pack the red sail. Meet at the pier by nine."));
+            render();
+            tap(Part::Tab,Manuscript::Words);
+            tap(Part::Piece,2);
+            tap(Part::Add);
+            tap(Part::Key,'a');
+            tap(Part::Join);
+            assert(press.text.starts_with("Pack the a red sail."));
+            tap(Part::Undo);
+            assert(press.text.starts_with("Pack the red sail."));
         }
         {
             auto calls=sampleWork();

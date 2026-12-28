@@ -44,7 +44,12 @@ inline bool checkRemix(const evener::Manuscript& page,auto tap,auto drag) {
         if (!press(Part::Piece,1) || !press(Part::Piece,0) || page.piece(0)!=second ||
             !press(Part::Undo) || page.text!=saved) return false;
     }
-    std::cout<<"Remix: "<<page.parts.size()<<" sentence pieces. Local revision and undo passed.\n";
+    auto sentences=page.parts.size();
+    if (!press(Part::Blank) || !page.local || page.mode!=Editor::Type || !page.text.empty()) return false;
+    for (char key:std::string("one. two.")) if (!press(Part::Key,key)) return false;
+    if (!press(Part::Tab,Editor::Sentences) || !press(Part::Piece,1) || !press(Part::Piece,0) ||
+        page.text!="two. one." || !press(Part::Undo) || page.text!="one. two.") return false;
+    std::cout<<"Remix: "<<sentences<<" sentence pieces. Proof, blank composition, reorder and undo passed.\n";
     return true;
 }
 

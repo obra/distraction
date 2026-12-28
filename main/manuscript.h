@@ -10,7 +10,7 @@ struct Manuscript {
     enum Mode { Type, Words, Sentences };
     enum Result { Idle, Changed, Exit, Review };
     enum class Part { Key, Shift, Symbols, Pick, Flip, Insert, End, Erase, Join,
-                      Tab, Piece, Proof, Prev, Next, Undo, Rewrite, Cut, Add, Clear, Back };
+                      Tab, Piece, Proof, Blank, Prev, Next, Undo, Rewrite, Cut, Add, Clear, Back };
     struct Piece { size_t start,end; };
     struct Hit {
         Part part;
@@ -181,6 +181,10 @@ struct Manuscript {
                 if (!rewriting) return local ? Exit : Review;
                 apply();
                 break;
+            case Part::Blank:
+                change({},0);
+                set(Type);
+                break;
             case Part::Tab: set(Mode(value)); break;
             case Part::Piece:
                 if (lifted<0) lifted=value;
@@ -331,9 +335,11 @@ struct Manuscript {
             if (!parts.empty()) panel.text(Sans(em),w/5,foot+rail/2+em/3,
                 "Tap the proof to edit",3*w/5,true);
             int start=history.empty() ? 0 : w/4;
+            int right=local && !start ? 3*w/4 : w;
             if (start) key(Part::Undo,0,controls,start,h-controls,"Undo");
+            if (right<w) key(Part::Blank,right,controls,w-right,h-controls,"Blank");
             if (!parts.empty()) panel.text(Sans(em),start,controls+(h-controls)/2+em/3,
-                "Lift a "+std::string(mode==Words ? "word" : "sentence")+" to move it",w-start,true);
+                "Lift a "+std::string(mode==Words ? "word" : "sentence")+" to move it",right-start,true);
         }
     }
 };
