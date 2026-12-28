@@ -286,6 +286,7 @@ static void chapterLinks() {
     assert(last.rows[1].opening && last.rows[1].opening->ink==image.ink);
     auto here=book.act({Op::Contents});
     assert(here.offset==6 && !here.rows[0].recent && here.rows[1].recent);
+    assert(here.rows[1].opening==last.rows[1].opening);
     assert(!book.act({Op::ContentsView}).chapterGrid);
     auto earlier=book.act({Op::Previous});
     assert(!earlier.rows[0].opening && earlier.offset==0);
@@ -293,6 +294,13 @@ static void chapterLinks() {
     book.act({Op::Read});
     auto returned=book.act({Op::Return});
     assert(returned.section==title.section && returned.page==title.page && saved==book.progress());
+    auto outside=book.act({Op::Contents});
+    assert(std::none_of(outside.rows.begin(),outside.rows.end(),[](const Row& row){ return row.recent; }));
+    book.act({Op::Read});
+    book.act({Op::Size,4});
+    book.act({Op::Read});
+    auto enlarged=book.act({Op::Contents});
+    assert(enlarged.rows[0].opening && enlarged.rows[0].opening->ink!=outside.rows[0].opening->ink);
 }
 
 static void finalGroup() {

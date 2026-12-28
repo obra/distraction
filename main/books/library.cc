@@ -257,7 +257,7 @@ static Location destination(const Chapter& chapter,size_t section,const std::str
 // A spine file can contain several linked chapters. Mark only the last
 // destination reached, even when its heading is partway down the page.
 size_t Library::contentsIndex() const {
-    size_t current=0;
+    size_t current=std::string::npos;
     Location latest{};
     for (size_t i=0;i<book->contents.size();++i) {
         const auto& path=book->contents[i].path;
@@ -273,6 +273,13 @@ size_t Library::contentsIndex() const {
 }
 
 void Library::chapterOpenings() {
+    // Revisiting Contents after a jump usually returns to the same group.
+    // Share those six small images with the view until paging or reflow.
+    if (openings.offset==view.offset) {
+        for (size_t i=0;i<view.rows.size();++i) view.rows[i].opening=openings.images[i];
+        return;
+    }
+    openings={};
     // Never load a preview into the active chapter or its turn cache. Group
     // consecutive anchors so a shared XHTML file is parsed and laid out once.
     auto preview=layout.nextSection();
@@ -302,7 +309,10 @@ void Library::chapterOpenings() {
                 auto found=cache.find(page);
                 auto sheet=section==view.section && found!=cache.end() ?
                     found->second.sheet : pages.render(*book,source,page);
-                if (!sheet) continue;
+                if (!sheet) {
+                    prior=pages.pages.size();
+                    continue;
+                }
                 auto mini=std::make_shared<MiniPage>();
                 mini->reduce(*sheet);
                 view.rows[n].opening=std::move(mini);
@@ -314,9 +324,14 @@ void Library::chapterOpenings() {
         }
         i=end;
     }
+    openings.offset=view.offset;
+    for (size_t i=0;i<view.rows.size();++i) openings.images[i]=view.rows[i].opening;
 }
 
 void Library::list(Mode mode, size_t offset) {
+    size_t current=mode==Mode::Contents ? contentsIndex() : 0;
+    if (offset==std::string::npos)
+        offset=current==std::string::npos ? 0 : current/perPage*perPage;
     view.mode = mode;
     view.rows.clear();
     view.folder = folder;
@@ -325,7 +340,6 @@ void Library::list(Mode mode, size_t offset) {
                  mode == Mode::Marks ? recent.front().marks.size() : book->contents.size();
     view.previous = offset>0;
     view.next = offset+perPage<view.total;
-    size_t current=mode==Mode::Contents ? contentsIndex() : 0;
     std::shared_ptr<Fonts> faces;
     for (size_t i=offset; i<std::min(view.total,offset+perPage); ++i) {
         auto& row = view.rows.emplace_back();
@@ -381,6 +395,7 @@ void Library::open(const std::string& path) {
     illustrated = {};
     candidate->pictures.root = root;
 #endif
+    openings={};
     book = std::move(candidate);
     view.title = book->title;
     view.author = book->author;
@@ -671,6 +686,7 @@ void Library::immersive(bool enabled) {
 }
 
 void Library::reflow(Format format) {
+    openings={};
     bool picker = view.mode == Mode::Type || view.mode == Mode::Fonts;
     view.format = std::move(format);
 #if FREEINK_DEVICE_EEGO_A4
@@ -844,12 +860,11 @@ View Library::act(Request request, std::span<const bool> turns) {
         if (op == Op::Read) move(recent.front().at);
         if (op == Op::Contents) {
             view.chapterGrid=true;
-            list(Mode::Contents,contentsIndex()/perPage*perPage);
+            list(Mode::Contents,std::string::npos);
         }
         if (op==Op::ContentsView && view.mode==Mode::Contents) {
             view.chapterGrid=!view.chapterGrid;
-            if (view.chapterGrid && std::none_of(view.rows.begin(),view.rows.end(),[](const Row& r){ return r.opening; }))
-                chapterOpenings();
+            if (view.chapterGrid) chapterOpenings();
         }
         if (op == Op::Marks) list(Mode::Marks);
         if (op == Op::Follow && view.sheet && arg<view.sheet->links.size()) follow(view.sheet->links[arg].target);

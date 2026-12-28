@@ -173,6 +173,10 @@ private:
     Chapter chapter;
     bool hit = false;
     static constexpr size_t perPage = 6;
+    struct {
+        size_t offset=std::string::npos;
+        std::array<std::shared_ptr<const MiniPage>,perPage> images;
+    } openings;
     bool restore(const std::string& saved);
     void scan();
     void scanFonts();

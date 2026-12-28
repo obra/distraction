@@ -114,18 +114,18 @@ struct PageImages {
         for (int i=0;i<int(view.rows.size());++i) {
             const auto& row=view.rows[i];
             int x=i%columns*width,y=top+(i/columns)*height;
-            int left=x+(width-MiniPage::width)/2;
-            int first=y+(ReadingPage::compact ? 26 : 13);
+            auto number=std::to_string(view.offset+i+1);
+            int span=std::clamp(nav::measure(evener::Sans(em,true),number)+10,em+10,width-MiniPage::width-12);
+            int left=x+std::max((width-MiniPage::width)/2,span+5);
+            int first=y+(ReadingPage::compact ? 37 : 13);
             if (i>=columns) ui::separator(panel,x+12,y,width-24);
             if (row.recent) panel.fill(left-6,first-6,MiniPage::width+12,MiniPage::height+12);
             if (row.opening) printPage(panel,*row.opening,left,first);
             else ui::symbol(panel,art::contents,x+width/2-22,first+MiniPage::height/2,44);
-            auto number=std::to_string(view.offset+i+1);
-            int span=std::max(2*em,nav::measure(evener::Sans(em,true),number)+16);
-            int tab=std::max(x+4,left-span+9);
+            int tab=left-span;
             ui::plate(panel,tab,first+9,span,em+14,5);
             panel.text(evener::Sans(em,true),tab,first+16+em*5/6,number,span,true,true);
-            if (row.recent) ui::ribbon(panel,left+MiniPage::width-20,first-6);
+            if (row.recent) ui::lozenge(panel,tab+span/2,first+em+40,8);
             int baseline=first+MiniPage::height+em+(ReadingPage::compact ? 20 : 9);
             for (const auto& line:nav::wrap(row.title,caption,width-18,ReadingPage::compact ? 3 : 2)) {
                 panel.text(caption,x+9,baseline,line,width-18,true);
