@@ -1066,6 +1066,15 @@ static void checkSessionLists() {
                 return link.second.action==News::Topics && link.first.contains({Key::Tap,449,202});
             }));
             pixels.assign(width*768/8,0);
+            Issue index=desk.issue;
+            index.contents=News::Index;
+            paper.draw(panel,index,books::editionDefaults(),false);
+            snapshot("552section-index");
+            assert(std::any_of(paper.links.begin(),paper.links.end(),[](auto& link) {
+                return link.second.action==News::JumpBrief && link.second.row==0 &&
+                       link.first.contains({Key::Tap,536,98});
+            }));
+            pixels.assign(width*768/8,0);
             paper.draw(panel,desk.issue,books::editionDefaults(),false,true);
             assert(!paper.imageHeight);
             assert(paper.links.empty());

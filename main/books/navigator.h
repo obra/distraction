@@ -33,6 +33,19 @@ struct PageDial {
         panel.text(label,Sheet::width-margin-span,baseline,counter,span);
         int knob=side+int(uint64_t(width)*view.page/(view.pages-1));
         int ticks=std::min<size_t>(view.pages-1,40);
+        if (panel.theme==evener::Theme::DiamondAge) {
+            panel.fill(side,center-3,width,2);
+            panel.fill(side,center+2,width,2);
+            for (int i=0;i<=ticks;++i) {
+                int x=side+width*i/ticks;
+                ui::lozenge(panel,x,center,i%5==0 || i==ticks ? 7 : 4);
+            }
+            // A cut in the ruler keeps the white notch clear of its ticks.
+            panel.fill(knob-11,center-12,22,28,false);
+            ui::ribbon(panel,knob-9,center-12);
+            panel.fill(knob-15,center-18,30,3);
+            return;
+        }
         for (int i=0;i<=ticks;++i) {
             int h=i%5==0 ? 14 : 7;
             panel.fill(side+width*i/ticks-1,center-h,2,h*2);

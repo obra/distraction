@@ -278,14 +278,25 @@ inline Pager sectionIndex(auto view,const Issue& issue,const BriefPages& pages) 
             if (row!=first) view.rule(y);
             auto& section=issue.paper->sections[part.row];
             bool current=p<=issue.briefPage && issue.briefPage<p+part.parts;
-            if (current) view.selection(y,height);
-            auto lines=nav::wrap(section.title,Serif(heading,true),column-40,2);
+            auto& panel=view.canvas();
+            bool press=panel.theme==Theme::DiamondAge;
+            int left=margin, span=column-40;
+            if (press) {
+                int tab=4*small+12;
+                left+=small+6;
+                span=width-tab-left-margin;
+                if (current) ui::ribbon(panel,margin,y+2);
+                ui::indexTab(panel,width-tab,y+8,tab,height-16,"p. "+std::to_string(p+1));
+            } else {
+                if (current) view.selection(y,height);
+                view.chevron(center);
+            }
+            auto lines=nav::wrap(section.title,Serif(heading,true),span,2);
             int baseline=center+heading/3-(lines.size()==2 ? line/2 : 0);
             for (auto& label:lines) {
-                view.text(Serif(heading,true),margin,baseline,label,column-40);
+                view.text(Serif(heading,true),left,baseline,label,span);
                 baseline+=line;
             }
-            view.chevron(center);
             view.row(y,height,{News::JumpBrief,p});
         }
     }

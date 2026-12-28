@@ -25,22 +25,14 @@ struct AppIndex {
             int y=top+i*row;
             if (i) ui::separator(panel,left,y,edge-left-5);
             art::draw(panel,icon,left,y+(row-size*icon.height/icon.width)/2,size);
-            if (current==item) {
-                panel.fill(left,y,18,32);
-                for (int k=0;k<7;++k) panel.fill(left+8-k,y+25+k,2*k+2,1,false);
-                ui::lozenge(panel,left+9,y+11,4,false);
-            }
+            if (current==item) ui::ribbon(panel,left,y);
             auto& face=Serif(books::sizes[1],true);
             int end=tab ? edge : width-left;
             int base=y+(nav::compact ? 38 : 51);
             panel.text(face,column,base,name,end-column-10);
             if (tab) {
                 for (int x=column+nav::measure(face,name)+12;x<edge-6;x+=9) panel.fill(x,base-5,2,2);
-                int first=y+9;
-                ui::plate(panel,edge,first,width-edge+12,row-18,14);
-                ui::plate(panel,edge+3,first+3,width-edge+12,row-24,12,false);
-                ui::plate(panel,edge+6,first+6,width-edge+12,row-30,10);
-                panel.text(Serif(small,true),edge+6,y+row/2+small/3,tab,width-edge-6,true,true);
+                ui::indexTab(panel,edge,y+9,width-edge,row-18,tab);
                 jump(Shortcut{to},edge,y,width-edge,row);
             }
             for (auto& line:nav::wrap(entry,Serif(small,false,true),end-column-10,nav::compact ? 1 : 2)) {

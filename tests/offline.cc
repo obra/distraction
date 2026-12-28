@@ -497,9 +497,12 @@ int main(int argc, char** argv) {
         return rows;
     };
     tap(Action::News,News::Index);
+    auto indexTheme=screen.appearance.id;
+    screen.appearance.id=uint8_t(Theme::DiamondAge);
     preview("section-index");
     assert(app.view()->contents==News::Index && rowsFor(News::JumpBrief).size()>1);
     tap(Action::News,News::JumpBrief,1);
+    screen.appearance.id=indexTheme;
     assert(app.view()->contents==News::Topics && app.view()->offset==1);
     tap(Action::News,News::Index);
     tap(Action::News,News::Topics);

@@ -46,6 +46,20 @@ inline void lozenge(auto& panel,int x,int center,int r,bool ink=true) {
     }
 }
 
+inline void ribbon(auto& panel,int x,int y) {
+    panel.fill(x,y,18,32);
+    for (int k=0;k<7;++k) panel.fill(x+8-k,y+25+k,2*k+2,1,false);
+    lozenge(panel,x+9,y+11,4,false);
+}
+
+// The tab runs off the paper, leaving a single folded edge on the left.
+inline void indexTab(auto& panel,int x,int y,int w,int h,const std::string& label) {
+    plate(panel,x,y,w+12,h,14);
+    plate(panel,x+3,y+3,w+12,h-6,12,false);
+    plate(panel,x+6,y+6,w+12,h-12,10);
+    panel.text(Serif(em,true),x+6,y+h/2+em/3,label,w-6,true,true);
+}
+
 inline void slashes(auto& panel,int x,int y,int h,int count,bool ink=true) {
     for (int i=0;i<count;++i)
         for (int row=0;row<h;++row)
