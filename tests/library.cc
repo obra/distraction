@@ -268,11 +268,12 @@ static void visualContents() {
     assert(state.books->section==0 && library.progress()==saved);
 }
 
-static void exploreBook() {
+static void exploreBook(evener::Theme theme) {
     using namespace evener;
     plus_font::Font font;
     assert(font.Open(plus_font_data,plus_font_data_size));
     Screen screen;
+    screen.appearance.id=uint8_t(theme);
     Snapshot state;
     Profile profile;
     Library reader;
@@ -295,6 +296,10 @@ static void exploreBook() {
     auto original=reader.progress();
     tap(342,210);
     assert(state.books->mode==Mode::Contents && reader.progress()==original);
+    auto back=std::find_if(screen.controls().begin(),screen.controls().end(),
+                           [](const auto& b){ return b.book.op==Op::Up; });
+    assert(back!=screen.controls().end());
+    assert(back->width>=nav::inset+27+nav::measure(ui::title(theme,ui::em),"Chapters")+10);
     tap(110,210);
     assert(state.books->mode==Mode::Contents && reader.progress()==original);
     const auto& proof=state.books->proof->ink;
@@ -314,6 +319,9 @@ static void exploreBook() {
     draw(reader.act({Op::Contents}));
     tap(403,35);
     assert(state.books->rows.size() && state.books->rows.front().opening);
+    // A short gallery leaves room beside the artwork for a selectable caption.
+    assert(screen.touch(425,186,profile)==Action::Book);
+    assert(screen.book().op==Op::Select && screen.book().index==0);
     tap(110,210);
     assert(reader.progress()==next);
     tap(524,1152);
@@ -338,6 +346,7 @@ static void chapterLinks() {
     assert(group.rows[0].opening && group.rows[1].opening && group.rows[0].opening->ink!=group.rows[1].opening->ink);
     auto first=book.act({Op::Explore,0});
     assert(first.total==1 && first.rows.front().opening->ink==group.rows.front().opening->ink);
+    assert(first.rows.front().title=="Dawn");
     book.act({Op::Up});
     auto last=book.act({Op::Next});
     assert(last.offset==9 && last.rows.size()==2 && !last.next && last.previous && saved==book.progress());
@@ -468,7 +477,8 @@ int main() {
     chapterPreview();
     finalGroup();
     visualContents();
-    exploreBook();
+    exploreBook(evener::Theme::SnowCrash);
+    exploreBook(evener::Theme::DiamondAge);
     chapterLinks();
     miniatureCard();
     savedMargins();

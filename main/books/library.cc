@@ -424,6 +424,17 @@ void Library::spread(Spread kind,size_t offset) {
         row.title=art ? pictures[i].label : "Page "+std::to_string(i+1);
         auto leaf=art ? Explorer::Leaf{pictures[i].at,i} : explorer.leaves[i];
         auto section=leaf.at.section;
+        if (!art && !view.enlarged()) {
+            const auto& page=examine(section).pages[leaf.page];
+            const auto& source=section==view.section ? chapter : explorer.chapter;
+            for (const auto& line:page.lines) {
+                if (line.block<leaf.at.block || line.first==line.end) continue;
+                const auto& block=source.blocks[line.block];
+                if (!block.media.empty()) continue;
+                row.title=block.text.substr(line.first,line.end-line.first);
+                break;
+            }
+        }
         row.recent=section==view.section && layout.pageAt(leaf.at)==view.page;
         auto key=art ? Miniatures::Artwork : Miniatures::Page;
         auto mini=std::make_shared<MiniPage>();

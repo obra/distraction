@@ -105,13 +105,17 @@ struct PageImages {
 
     static void contents(auto& panel,const View& view,auto target) {
         namespace nav=evener::nav;
-        constexpr int em=sizes[3],wide=Sheet::width,back=nav::parentWidth;
+        constexpr int em=sizes[3],wide=Sheet::width;
+        auto parent=view.spread==Spread::Pages ? "Chapters" : view.spread==Spread::Page ? "Pages" :
+                    view.spread==Spread::Picture ? "Pictures" : "Book";
+        int label=nav::measure(ui::title(panel.theme,ui::em),parent);
+        int back=std::max(nav::parentWidth,nav::inset+(ReadingPage::compact ? 23 : 27)+label+10);
         // A non-immersive sheet already reserves the bars. Preserve every
         // text pixel when inspecting it, including the real reading size.
         int top=view.enlarged() ? ReadingPage::header : PageImages::top;
         int bottom=view.enlarged() ? ReadingPage::footer : PageImages::bottom;
         int foot=Sheet::height-bottom;
-        const auto& caption=ui::title(panel.theme,em);
+        const auto& caption=view.spread==Spread::Pages ? evener::Serif(em) : ui::title(panel.theme,em);
         const auto& digits=evener::Sans(em,true);
         bool chapters=view.spread==Spread::Chapters, pictures=view.spread==Spread::Pictures;
         auto button=[&](Op op,int x,int y,int w,int h,const std::string& label,bool active=false) {
@@ -120,8 +124,7 @@ struct PageImages {
         };
         auto count=std::to_string(1+view.offset/view.perPage())+" / "+
                    std::to_string((view.total+view.perPage()-1)/view.perPage());
-        nav::parent(panel,view.spread==Spread::Pages ? "Chapters" : view.spread==Spread::Page ? "Pages" :
-                    view.spread==Spread::Picture ? "Pictures" : "Book");
+        nav::parent(panel,parent,back);
         target(chapters || pictures ? Op::Read : Op::Up,0,0,back,top,0);
         ui::rule(panel,nav::inset,top-4,wide-2*nav::inset);
         ui::rule(panel,nav::inset,bottom,wide-2*nav::inset);
@@ -153,7 +156,7 @@ struct PageImages {
             return;
         }
         if (chapters || pictures) {
-            constexpr int end=wide-em*4,mid=(end+back)/2;
+            int end=wide-em*4,mid=(end+back)/2;
             if (chapters) nav::choice(panel,back,0,mid-back,top,"Chapters",true);
             else button(Op::Up,back,0,mid-back,top,"Chapters");
             button(Op::Pictures,mid,0,end-mid,top,"Pictures",pictures);
@@ -196,9 +199,12 @@ struct PageImages {
                 target(Op::Select,0,y,full,end-y,size_t(i));
                 continue;
             }
-            int x=i%columns*width,y=top+(i/columns)*height;
+            bool strip=pictures && view.total<=3;
+            int x=strip ? 0 : i%columns*width;
+            int y=top+(strip ? i : i/columns)*height;
             int left=x+(width-MiniPage::width)/2;
-            int first=y+(ReadingPage::compact ? 9 : 13);
+            int first=y+(strip ? (height-MiniPage::height)/2 : ReadingPage::compact ? 9 : 13);
+            if (strip && i) ui::separator(panel,nav::inset,y,wide-2*nav::inset);
             if (i>=columns && !ReadingPage::compact) ui::separator(panel,x+12,y,width-24);
             if (row.recent) {
                 panel.fill(left-6,first-6,MiniPage::width+12,MiniPage::height+12);
@@ -213,6 +219,18 @@ struct PageImages {
             panel.fill(tab,base-badge-3,span+3,badge+3,false);
             ui::plate(panel,tab,base-badge,span,badge,4);
             panel.text(digits,tab,base-badge/2+em/3,number,span,true,true);
+            if (strip) {
+                constexpr int space=wide-width-2*em;
+                auto lines=nav::wrap(row.title,caption,space,4);
+                int baseline=y+height/2+em/3-(int(lines.size())-1)*(em+5)/2;
+                for (const auto& line:lines) {
+                    panel.text(caption,width,baseline,line,space);
+                    baseline+=em+5;
+                }
+                nav::chevron(panel,wide-nav::inset-em/2,y+height/2,true);
+                target(Op::Select,0,y,wide,height,size_t(i));
+                continue;
+            }
             int baseline=base+em+(ReadingPage::compact ? 4 : 8);
             for (const auto& line:nav::wrap(row.title,caption,width-12,ReadingPage::compact ? 1 : 2)) {
                 panel.text(caption,x+6,baseline,line,width-12,true);
