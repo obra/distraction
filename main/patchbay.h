@@ -32,6 +32,22 @@ struct Patchbay {
     }
     std::string selected() const { return slot<int(ports.size()) ? ports[slot] : ""; }
 
+    // Prefer the end of the address. Two services on one host need the
+    // port instead. The complete destination is always below the jacks.
+    std::string label(int index) const {
+        auto& address=ports[index];
+        auto colon=address.find(':');
+        auto host=address.substr(0,colon);
+        auto suffix=host.substr(host.rfind('.'));
+        for (auto& other:ports) {
+            if (other==address) continue;
+            auto peer=other.substr(0,other.find(':'));
+            if (peer==host) return address.substr(colon);
+            if (peer.ends_with(suffix)) suffix=host.substr(host.rfind('.',host.size()-suffix.size()-1));
+        }
+        return suffix;
+    }
+
     void cable(auto& panel,int index,bool active) const {
         int dest=(index*2+1)*w/8;
         constexpr int start=small ? 155 : 211, length=jack-start-21;
@@ -82,21 +98,17 @@ struct Patchbay {
                 ui::lozenge(panel,x,jack,6,false);
             }
             std::string legend=active ? "Current" : i==last() ? "Add" : "Empty";
-            if (saved && !active) {
-                auto host=ports[i].substr(0,ports[i].find(':'));
-                legend=host.substr(host.rfind('.')+1);
-                if (host!=legend) legend="."+legend;
-            }
+            if (saved && !active) legend=label(i);
             if (i==slot) ui::plate(panel,x-w/8+6,jack+r+9,w/4-12,em+19,10);
             panel.text(bold,x-w/8,jack+r+em+13,legend,w/4,true,i==slot);
             if (!locked && removing.empty() && i<=last())
                 target(Item::Socket,i*w/4,jack-r-15,w/4,base-jack+r+15,i);
         }
-        ui::rule(panel,left,base,span);
-        int y=base+(small ? 46 : 79);
+        ui::frame(panel,base,actions-6);
+        int y=base+(small ? 69 : 111);
         auto line=[&](const auto& font,const std::string& label) {
-            panel.text(font,left,y,label,span,true);
-            y+=small ? 42 : 65;
+            panel.text(font,left+10,y,label,span-20,true);
+            y+=small ? 44 : 73;
         };
         auto key=[&](Item item,const char* title,int side=-1,bool solid=false) {
             int x=side<0 ? 0 : side*w/2, width=side<0 ? w : w/2;
@@ -115,11 +127,24 @@ struct Patchbay {
             key(Item::ForgetHub,"Forget Hub",1,true);
             return;
         }
+        auto pair=[&] {
+            if constexpr (small) key(Item::PairHub,"Use invitation",-1,true);
+            else {
+                key(Item::Listen,"Listen for chirp",0,true);
+                key(Item::Reader,"Use card",1);
+            }
+        };
         if (current) {
             line(bold,"Current Hub");
             if (!hub.sessions.empty()) line(Sans(em),std::to_string(hub.sessions.size())+" sessions loaded");
-            if (ports.size()<Hubs::limit) line(Sans(em),"Use Add to pair another Hub.");
-            key(Item::Evener,"Open Evener",-1,true);
+            if (ports.size()==Hubs::limit && !readOnly) {
+                line(Sans(em),"Forget a Hub to make room.");
+                if (online) pair();
+                else key(Item::Network,"Network");
+            } else {
+                if (!readOnly) line(Sans(em),"Use Add to pair another Hub.");
+                key(Item::Evener,"Open Evener",-1,true);
+            }
         } else if (!address.empty()) {
             line(bold,"Ready to switch");
             line(Sans(em),"Current   /   "+hub.address);
@@ -133,15 +158,15 @@ struct Patchbay {
         } else if (!online) {
             line(Sans(em),"Connect to Tailscale to pair.");
             key(Item::Network,"Network");
-        } else if constexpr (small) {
-            line(Sans(em),"Send evener.invite by Taildrop");
-            line(Sans(em),"or put it on the card.");
-            key(Item::PairHub,"Use invitation",-1,true);
         } else {
-            line(Sans(em),"On the Hub, open Settings > Clients.");
-            line(Sans(em),"Choose Pair using sound.");
-            key(Item::Listen,"Listen for chirp",0,true);
-            key(Item::Reader,"Use card",1);
+            if constexpr (small) {
+                line(Sans(em),"Send evener.invite by Taildrop");
+                line(Sans(em),"or put it on the card.");
+            } else {
+                line(Sans(em),"On the Hub, open Settings > Clients.");
+                line(Sans(em),"Choose Pair using sound.");
+            }
+            pair();
         }
         if (!notice.empty()) line(Sans(em),notice);
         else if (!hub.problem.empty()) line(Sans(em),hub.problem);

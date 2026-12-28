@@ -9,7 +9,7 @@ inline const art::Print& icon(Theme theme,const art::Print& engraving) {
     return art::snowEvener;
 }
 
-// The picker fits a complete frame in a single sample row.
+// Outline the readout without dividing its text into separate controls.
 inline void frame(auto& panel,int top,int bottom) {
     constexpr int w=nav::width, gap=nav::compact ? 6 : 10;
     int y=top+gap, h=bottom-top-2*gap;

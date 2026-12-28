@@ -327,6 +327,20 @@ void deviceSettings(const plus_font::Font& font) {
             if (b.action==Action::SwitchHub) assert(b.value==state.hubs[slot]);
     };
     preview("hubs");
+    // A full reader can renew access without discarding another credential.
+    assert(std::any_of(screen.controls().begin(),screen.controls().end(),[](const auto& b){
+        return b.op==Operation::Pair;
+    }));
+    // Two services on the same machine must be distinguishable before tapping.
+    auto ports=state.hubs;
+    state.hubs[2]="100.64.9.11:9200";
+    draw();
+    auto twoServices=pixels;
+    state.hubs[2]="100.64.9.11:9300";
+    draw();
+    assert(pixels!=twoServices);
+    state.hubs=ports;
+    draw();
     for (const auto& b : screen.controls())
         assert(b.action != Action::ForgetHub && (b.value.empty() || b.value != reading->address));
     socket(1);

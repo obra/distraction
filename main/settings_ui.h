@@ -390,7 +390,7 @@ void root(auto& panel,auto target,const Settings& state,const std::string& from)
     row(Item::ReadingControls,art::displayPlate,"Reading controls",state.immersive ? "Immersive" : "Standard");
     if (state.readOnly) {
         row(Item::MacConnection,art::radioPlate,"Mac connection","Read-only");
-        row(Item::Survey,art::storagePlate,"Wi-Fi","Inspect signals");
+        row(Item::Survey,art::radioPlate,"Wi-Fi","Inspect signals");
         row(Item::HubPreview,art::hubPlate,"Evener Hubs","Read-only");
     } else {
         row(Item::Network,art::radioPlate,"Network",state.network);
