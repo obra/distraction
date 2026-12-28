@@ -123,7 +123,7 @@ public:
             auto event=sliding ? Input{Key::Release} : cancelled ? Input{} :
                        (sideways || vertical) ? Input{swipe,start.x,start.y} : start;
             if (!cancelled && swipe!=Key::None && (sideways || vertical)) {
-                if (sideways) event.releaseX=start.releaseX;
+                if (sideways || swipe==Key::Place) event.releaseX=start.releaseX;
                 event.releaseY=start.releaseY;
             }
             *this={};
@@ -145,7 +145,7 @@ public:
             bool edge=start.x<44 || start.x>=508;
             sliding=edge && std::abs(dy)>dx;
             sideways=(!edge || start.y>=686) && start.y>=66 && dx>std::abs(dy);
-            vertical=!edge && std::abs(dy)>dx;
+            vertical=!edge && std::abs(dy)>=dx;
             if (!sliding && !sideways && !vertical) {
                 cancelled=true;
                 return {};
@@ -154,7 +154,8 @@ public:
         if (sliding) return {Key::Slide,start.x,dy};
         // Decide on lift. A short drag or a swipe pulled back over a link
         // must neither turn the page nor activate the link.
-        swipe=Key::None;
+        // Diagonal movement is useful on a two-axis surface only.
+        swipe=std::max(dx,std::abs(dy))>=24 ? Key::Place : Key::None;
         start.releaseX=point.x;
         start.releaseY=point.y;
         if (vertical) {

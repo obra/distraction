@@ -166,7 +166,7 @@ int main() {
     touch.update(1,{Key::Tap,245,286});
     touch.update(1,{Key::Tap,110,285});
     assert(touch.update(0,{}).key==Key::SwipeLeft);
-    assert(drag(130,182)==Key::None);
+    assert(drag(130,182)==Key::Place);
     assert(drag(301,304)==Key::Drag);
     touch.update(1,{Key::Tap,44,731});
     touch.update(1,{Key::Tap,509,733});

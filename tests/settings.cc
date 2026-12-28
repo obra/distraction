@@ -155,7 +155,7 @@ void deviceSettings(const plus_font::Font& font) {
         draw();
         for (const auto& button:screen.controls())
             assert(button.action!=Action::Immersive && button.action!=Action::RefreshEvery);
-        assert(screen.touch(92,536,profile)!=Action::None);
+        assert(screen.touch(416,536,profile)==Action::ReadingControls);
         draw();
         assert(!screen.homeVisible());
     };
@@ -191,6 +191,12 @@ void deviceSettings(const plus_font::Font& font) {
         }
         assert(false && "Missing light control");
     };
+    draw();
+    assert(screen.drag(345,220,300,-100,profile)==Action::Sky);
+    assert(screen.settings.brightness==100 && screen.settings.warmth==100);
+    assert(screen.touch(30,318,profile)==Action::Sky);
+    assert(!screen.settings.brightness && !screen.settings.warmth);
+    assert(screen.touch(92,536,profile)==Action::Scales);
     // The track spans x=142 to x=542, with fine adjustments on either side.
     draw();
     assert(screen.drag(142,192,300,0,profile)==Action::Brightness && screen.settings.brightness==75);

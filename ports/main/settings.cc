@@ -133,6 +133,7 @@ void Desk::drawSettings(bool reading) {
 #ifdef EEGO_A4_TRIAL
         values.crosspoint=true;
 #endif
+        values.precise=preciseLight;
         settings_ui::root<Setting>(screen,target,values,"Home");
     }
 }
@@ -147,13 +148,22 @@ bool Desk::settingInput(Input tap) {
     };
     for (const auto& t:settingTargets) {
         if (tap.x<t.x || tap.x>=t.x+t.w || tap.y<t.y || tap.y>=t.y+t.h) continue;
-        if (tap.releaseX>=0) {
+        if (tap.releaseX>=0 && t.item!=Setting::Sky) {
             if (t.item!=Setting::Brightness && t.item!=Setting::Warmth) return false;
             auto scale=settings_ui::lightScale;
             if (!scale.onTrack(tap.x)) return false;
             tap.x=scale.clamp(tap.releaseX);
         }
         switch (t.item) {
+        case Setting::Scales: preciseLight=!preciseLight; break;
+        case Setting::Sky: {
+            int level=Sky::brightness(tap.releaseY>=0 ? tap.releaseY : tap.y);
+            int heat=Sky::warmth(tap.releaseX>=0 ? tap.releaseX : tap.x);
+            if (brightness!=level && store("lamp",level)) brightness=level;
+            if (warmth!=heat && store("warmth",heat)) warmth=heat;
+            light(brightness,warmth);
+            break;
+        }
         case Setting::Peek: thumb.touch(tap.x,tap.y); break;
         case Setting::Jump: {
             auto link=t.link;

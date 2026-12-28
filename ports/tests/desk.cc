@@ -1068,15 +1068,8 @@ static void checkSessionLists() {
                 auto work=sampleWork();
                 auto saved=home.reading;
                 if (id==1) home.reading=&work;
-                if (id==1) thumb.touch(52,208);
-                else thumb.pull(490);
+                thumb.pull(id==1 ? 319 : 660);
                 unfold();
-                if (id==1) {
-                    thumb.touch(490,125);
-                    switches.clear();
-                    links.clear();
-                    unfold();
-                }
                 assert(thumb.open && !links.empty());
                 if (id==1) assert(links.front().ref==work.sessions[1].ref);
                 else assert(links.front().news.action==News::Topic && links.front().news.row==3);
@@ -1715,7 +1708,7 @@ int main(int argc,char** argv) {
         assert(warmth==77 && brightness==60 && pixels==home);
         tap({Key::Tap,101,700});
         render("lights");
-        tap({Key::Tap,167,410});
+        tap({Key::Tap,371,410});
         tap({Key::Tap,85,306}); // disable left edge
         tap({Key::Tap,490,440}); // right edge controls warmth
         // Read the same page after toggling the setting from its row label.

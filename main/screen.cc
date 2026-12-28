@@ -1463,6 +1463,7 @@ void Screen::compose(const plus_font::Font& font, uint8_t* pixels, const Snapsho
             auto active=display.active(settings);
             settings_ui::Settings values{active.brightness,active.warmth,state.immersive,state.readOnly,
                 state.wifi.connected ? pocket::WifiSsidLabel(state.wifi.ssid) : "Offline",note};
+            values.precise=preciseLight;
             values.night=display.night;
             values.taildrop=state.taildrop;
             values.hub=view && view->paired ? view->address : "Pair a Hub";
@@ -1937,6 +1938,10 @@ Action Screen::drag(int x,int y,int dx,int dy,Profile& request) {
         editionStyle=books::adjusted(editionStyle,edit,true);
         return Action::Typography;
     }
+    if (page==Page::Settings && !preciseLight && y>=Sky::top && y<Sky::bottom &&
+        x>=Sky::left && x<width-Sky::left && std::max(std::abs(dx),std::abs(dy))>=24)
+        return touch(std::clamp(x+dx,Sky::side,width-Sky::side),
+                     std::clamp(y+dy,Sky::top,Sky::bottom-1),request);
     if (std::abs(dx)>=24 && std::abs(dx)>=2*std::abs(dy)) {
         for (const auto& b:buttons) {
             if (y<b.y || y>=b.y+b.height || x<b.x || x>=b.x+b.width) continue;
@@ -2091,6 +2096,11 @@ Action Screen::touch(int x, int y, Profile& request) {
             case Action::ForgetHub:
                 selected = {Operation::ForgetHub, b.value};
                 page = Page::Hubs;
+                break;
+            case Action::Scales: preciseLight=!preciseLight; break;
+            case Action::Sky:
+                (display.night ? display.brightness : settings.brightness)=Sky::brightness(y);
+                (display.night ? display.warmth : settings.warmth)=Sky::warmth(x);
                 break;
             case Action::NightMode: display.toggle(settings); break;
             case Action::RefreshEvery: display.interval = std::atoi(b.value.c_str()); break;

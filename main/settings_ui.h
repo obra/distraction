@@ -4,6 +4,7 @@
 #include "navigation.h"
 #include "theme.h"
 #include "app_index.h"
+#include "sky.h"
 
 namespace evener::settings_ui {
 using nav::compact;
@@ -52,6 +53,7 @@ struct Settings {
     std::string network, note;
     bool crosspoint=false, night=false, taildrop=false;
     std::string hub{};
+    bool precise=false;
 };
 
 inline void macConnection(auto& panel) {
@@ -193,7 +195,7 @@ void switcher(auto& panel,auto target,int brightness,int warmth,Item current,con
     key(Item::Reveal,0,"Close");
     key(Item::Home,1,"Home");
     key(Item::Settings,2,"Settings");
-    AppIndex index{home};
+    AppIndex index{home,thumb};
     if (snow) index.console(panel,current,target,jump);
     else index.volumes(panel,current,target,jump);
     lights<Item>(panel,target,apps,brightness,warmth);
@@ -206,15 +208,19 @@ void root(auto& panel,auto target,const Settings& state,const std::string& from)
     nav::heading(panel,from,"Settings");
     ui::key(panel,nav::cancelLeft,0,nav::parentWidth,nav::bar,"Themes");
     target(Item::Themes,nav::cancelLeft,0,nav::parentWidth,nav::bar);
-    lights<Item>(panel,target,0,state.brightness,state.warmth);
+    if (state.precise) lights<Item>(panel,target,0,state.brightness,state.warmth);
+    else {
+        Sky::draw(panel,state.brightness,state.warmth);
+        target(Item::Sky,inset,Sky::top,column,Sky::bottom-Sky::top);
+    }
     if constexpr (!compact) {
         nav::toggle(panel,left,423,column,"Night mode",state.night);
         panel.text(Sans(small),width/2,423+small/3,state.night ? "Night settings" : "Daytime settings",width/2-left,true);
         target(Item::NightMode,0,378,width,100);
     }
     int y=compact ? 367 : 478;
-    // A plate and its callout share one hit area. Omit hardware that is
-    // absent from this build rather than leaving inactive parts in the stack.
+    // Lift the screen to expose the fine light controls. The adjacent
+    // reading label stays in place when the sky switches to scales.
     const int height=state.readOnly ? (compact ? 126 : 192) : (compact ? 99 : 114);
     const int span=std::min((height-4)*192/100,width*2/5);
     const int x=inset+width*2/5;
@@ -248,7 +254,17 @@ void root(auto& panel,auto target,const Settings& state,const std::string& from)
             if (!detail.empty()) panel.text(Sans(small),label,base+small+8,detail,end-label-24);
             nav::chevron(panel,end-12,center,true);
         }
-        target(item,0,y,width,height);
+        int split=0;
+        if (item==Item::ReadingControls) {
+            split=x;
+            target(Item::Scales,0,y,split,height);
+            auto caption=state.precise ? "Sky" : "Fine tune";
+            int w=nav::measure(Sans(small,true),caption)+18;
+            int b=center+height/2-10;
+            ui::plate(panel,x-w-2,b-small-3,w,small+8,6);
+            panel.text(Sans(small,true),x-w-2,b,caption,w,true,true);
+        }
+        target(item,split,y,width-split,height);
         y+=height;
     };
     ui::rule(panel,inset,y-5,column);

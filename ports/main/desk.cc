@@ -1145,6 +1145,9 @@ bool Desk::input(Input input) {
     }
 #endif
 #if FREEINK_DEVICE_EEGO_A4
+    if (view==View::Settings && !preciseLight && input.releaseY>=0 &&
+        input.y>=Sky::top && input.y<Sky::bottom) return settingInput(input);
+    if (input.key==Key::Place) return false;
     if (screen.covered) {
         if (thumb.open && (input.key==Key::Up || input.key==Key::Down))
             return thumb.turn(input.key==Key::Up ? -1 : 1);
