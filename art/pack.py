@@ -33,6 +33,7 @@ lines = [
     *atlas("apple.svg", 152, ["appleBooks", "appleEdition", "appleEvener"]),
     *atlas("snow.svg", 152, ["snowBooks", "snowEdition", "snowEvener"]),
     *atlas("titles.svg", 36, ["booksTitle", "editionTitle", "evenerTitle"]),
+    *atlas("horizons.svg", 128, ["city", "valley"]),
     *atlas("insignia.svg", 48, ["masthead", "flourish", "notch"]),
     "}",
 ]
