@@ -1145,6 +1145,16 @@ bool Desk::input(Input input) {
     }
 #endif
 #if FREEINK_DEVICE_EEGO_A4
+    if (view==View::Themes) {
+        if (input.key==Key::Up || input.key==Key::Down) {
+            themeSplit=settings_ui::splitAt(themeSplit+(input.key==Key::Down ? 1 : -1)*screen.height/6);
+            return true;
+        }
+        if (input.releaseY>=0 && input.y>=nav::bar && input.y<settings_ui::proofEnd) {
+            themeSplit=settings_ui::splitAt(input.releaseY);
+            return true;
+        }
+    }
     if (input.releaseY>=0 && (view==View::Settings || screen.covered)) {
         for (const auto& t:settingTargets)
             if (t.item==Setting::Sky && input.y>=t.y && input.y<t.y+t.h &&

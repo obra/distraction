@@ -1691,7 +1691,7 @@ int main(int argc,char** argv) {
         for (int id:{2,1}) {
             tap({Key::Tap,480,33});
             render("themes");
-            tap({Key::Tap,260,210+(id-1)*345});
+            tap({Key::Tap,138+(id-1)*276,722});
             assert(records.at("theme")==std::to_string(id));
             snapshot("552theme-settings-"+std::to_string(id));
             for (int i=0;i<=100;++i) {

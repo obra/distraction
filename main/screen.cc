@@ -1478,7 +1478,11 @@ void Screen::compose(const plus_font::Font& font, uint8_t* pixels, const Snapsho
             if (state.battery>=0 && note.empty() && !state.readOnly)
                 panel.type(Label(),36,1186,std::to_string(state.battery)+"%",156);
         } else if (page==Page::Themes) {
-            settings_ui::themes<Action>(panel,target);
+            Home::RecentBook book;
+            if (state.books) book.remember(*state.books);
+            Home sample{&book,state.issue.get(),view,online ? "Online" : "Offline",{},state.readOnly,
+                        state.books && state.books->sheet && state.books->mode!=books::Mode::Shelf};
+            settings_ui::themes<Action>(panel,target,sample,themeSplit);
         } else if (page==Page::ReadingControls) {
             settings_ui::Reading values{state.immersive,state.readOnly,display.interval,note};
             values.sample=samplePage;
@@ -1887,6 +1891,10 @@ Action Screen::previewItem() {
 }
 
 Action Screen::scroll(int steps) {
+    if (page==Page::Themes && steps) {
+        themeSplit=settings_ui::splitAt(themeSplit-(steps>0 ? 1 : -1)*height/6);
+        return Action::Reveal;
+    }
     if (page==Page::ReadingControls && steps) {
         samplePage=settings_ui::turnSample(samplePage,steps<0);
         return Action::Reveal;
@@ -1947,6 +1955,8 @@ Action Screen::scroll(int steps) {
 }
 
 Action Screen::drag(int x,int y,int dx,int dy,Profile& request) {
+    if (page==Page::Themes && y>=nav::bar && y<settings_ui::proofEnd)
+        return touch(x,settings_ui::splitAt(y+dy),request);
     if (adjustingType && drawer==books::Drawer::Margins &&
         y>=books::Typography::sampleTop && y<books::Typography::sampleBottom) {
         auto edit=books::Typography::drag(x,y,dx,dy,previewStyle);
@@ -2107,7 +2117,8 @@ Action Screen::touch(int x, int y, Profile& request) {
                 editionMenu = false;
                 newsRequest = b.news;
                 break;
-            case Action::Themes: page=Page::Themes; break;
+            case Action::Themes: themeSplit=settings_ui::proofMiddle; page=Page::Themes; break;
+            case Action::Compare: themeSplit=settings_ui::splitAt(y); return Action::Reveal;
             case Action::ChooseTheme:
                 appearance.id=uint8_t(std::atoi(b.value.c_str()));
                 page=Page::Settings;

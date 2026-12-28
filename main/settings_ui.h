@@ -14,36 +14,74 @@ inline constexpr int column=width-2*inset, left=compact ? 30 : 36;
 inline constexpr int text=books::sizes[0], small=books::sizes[3];
 inline constexpr LightControl lightScale{width,compact ? 90 : 142,compact ? 9 : 20};
 
+// The seam divides two renderings of the same Home snapshot. Clip runs
+// during drawing so neither reader needs a second framebuffer.
+template<class Panel>
+struct Proof {
+    Panel& panel;
+    Theme theme;
+    int first,last;
+    void fill(int x,int y,int w,int h,bool ink=true) {
+        int from=std::max(first,y), end=std::min(last,y+h);
+        if (from<end) panel.fill(x,nav::bar+from,w,end-from,ink);
+    }
+    void text(const auto& font,int x,int y,const std::string& label,int w,bool center=false,bool inverse=false) {
+        if (y>=first && y<last) panel.text(font,x,nav::bar+y,label,w,center,inverse);
+    }
+};
+
+inline constexpr int proofEnd=books::Sheet::height-(compact ? 90 : 114);
+inline constexpr int proofMiddle=(nav::bar+proofEnd)/2;
+inline int splitAt(int y) {
+    if (y<nav::bar+40) return nav::bar;
+    if (y>proofEnd-40) return proofEnd-1;
+    return y;
+}
+
 template<class Item>
-void themes(auto& panel,auto target) {
+void themes(auto& panel,auto target,const Home& home,int split) {
     nav::heading(panel,"Settings","Themes");
-    constexpr int height=books::Sheet::height-nav::bar-6;
-    constexpr int size=compact ? 152 : 204, x=compact ? 88 : 106;
-    constexpr const char* names[]={"Snow Crash","Diamond Age"};
-    for (int i=0;i<2;++i) {
-        int y=nav::bar+i*height/2, end=nav::bar+(i+1)*height/2;
-        int center=(y+end)/2;
-        auto sample=panel;
-        sample.theme=Theme(i+1);
-        ui::frame(sample,y,end);
-        const auto& face=ui::title(sample.theme,books::sizes[4]);
-        const auto& book=ui::icon(sample.theme,art::books);
-        art::draw(sample,book,width-left-size,center-size*book.height/(2*book.width),size);
-        int span=width-left-size-x-4;
-        int radius=small-4;
-        ui::bezel(sample,x/2-radius+5,center-radius,2*radius,2*radius);
-        if (panel.theme==sample.theme)
-            ui::keyFace(sample,x/2-radius+11,center-radius+6,2*radius-12,2*radius-12);
-        if (sample.theme==Theme::SnowCrash) {
-            ui::slashes(sample,x,center-49,16,6);
-            art::draw(sample,art::city,x,center+34,span-8);
-        } else {
-            art::draw(sample,art::flourish,x,center-67,span-8);
-            art::draw(sample,art::valley,x,center+34,span-8);
+    int seam=splitAt(split ? split : proofMiddle);
+    int cut=seam-nav::bar;
+    bool divided=seam>nav::bar && seam<proofEnd-1;
+    for (int id:{1,2}) {
+        bool snow=id==1;
+        if (!divided && snow!=(seam==proofEnd-1)) continue;
+        Proof proof{panel,Theme(id),snow ? 0 : cut,snow ? cut : proofEnd-nav::bar};
+        home.render([&](auto& face,int x,int y,const auto& label,int w){proof.text(face,x,y,label,w);},
+                    proof,[](Destination,int,int,int,int){});
+    }
+    // This strip owns every touch on the proof, including apparent app
+    // shortcuts. Only an explicit choice below can change the preference.
+    target(Item::Compare,0,nav::bar,width,proofEnd-nav::bar);
+    if (divided) {
+        panel.fill(0,seam-32,width,64,false);
+        for (int sign:{-1,1}) {
+            panel.fill(0,seam+sign*29,width,3);
+            for (int x:{left,width-left}) {
+                for (int d=0;d<=10;++d) panel.fill(x-d,seam+sign*(17-d),2*d+1,1);
+            }
         }
-        sample.text(face,x,center+books::sizes[4]/3+6,names[i],span);
-        sample.text(Sans(small),x,end-small*2,i ? "Illustrated paper" : "Live work & tasks",span);
-        target(Item::ChooseTheme,0,y,width,end-y,i+1);
+        panel.text(Sans(small,true),0,seam+small/3,"Tap or drag to compare",width,true);
+    }
+    int h=books::Sheet::height-proofEnd;
+    panel.fill(0,proofEnd,width,h,false);
+    panel.fill(0,proofEnd,width,3);
+    for (int id:{1,2}) {
+        int w=width/2,x=id==1 ? 0 : w;
+        auto sample=panel;
+        sample.theme=Theme(id);
+        if (id==1) {
+            ui::plate(sample,x+6,proofEnd+6,w-12,h-12,16);
+            ui::slashes(sample,x+w-48,proofEnd+6,10,3,false);
+        } else {
+            ui::bezel(sample,x+7,proofEnd+7,w-14,h-14);
+        }
+        bool selected=panel.theme==sample.theme;
+        int base=proofEnd+h/2+text/3-9;
+        sample.text(ui::title(sample.theme,text),x,base,id==1 ? "Snow Crash" : "Diamond Age",w,true,id==1);
+        sample.text(Sans(small),x,base+small+5,selected ? "Current" : "Use theme",w,true,id==1);
+        target(Item::ChooseTheme,x,proofEnd,w,h,id);
     }
 }
 

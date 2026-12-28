@@ -149,6 +149,12 @@ void deviceSettings(const plus_font::Font& font) {
     for (int id:{2,1}) {
         tap(Action::Themes);
         if (id==1) preview("theme-picker");
+        draw();
+        auto split=pixels;
+        auto current=screen.appearance.id;
+        assert(screen.touch(220,241,profile)==Action::Reveal);
+        draw();
+        assert(pixels!=split && current==screen.appearance.id);
         tap(Action::ChooseTheme,std::to_string(id));
         assert(screen.appearance.id==id && screen.settings==device && screen.display==light);
         preview("theme-settings-"+std::to_string(id));

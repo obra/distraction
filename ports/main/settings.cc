@@ -119,7 +119,10 @@ void Desk::drawSettings(bool reading) {
             settingTargets.push_back({Setting::Jump,x,y,w,h,0,std::move(link)});
         },thumb);
     } else if (view==View::Themes) {
-        settings_ui::themes<Setting>(screen,target);
+        auto issue=edition ? edition->view() : nullptr;
+        auto state=reader.view();
+        Home sample{&recentBook,issue.get(),state.get(),connection(network.stage),{},wire.readOnly(),resumeBook};
+        settings_ui::themes<Setting>(screen,target,sample,themeSplit);
     } else if (reading) {
         settings_ui::Reading values{immersive,wire.readOnly(),interval,note,int(left),int(right)};
         values.sample=samplePage;
@@ -242,7 +245,8 @@ bool Desk::settingInput(Input tap) {
             }
             break;
         }
-        case Setting::Themes: show(View::Themes); break;
+        case Setting::Themes: themeSplit=settings_ui::proofMiddle; show(View::Themes); break;
+        case Setting::Compare: themeSplit=settings_ui::splitAt(tap.y); break;
         case Setting::ChooseTheme:
             if (screen.theme!=Theme(t.value)) {
                 if (!store("theme",t.value)) {

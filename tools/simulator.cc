@@ -335,7 +335,12 @@ int browse(SDL_Window* window, SDL_Renderer* renderer, SDL_Texture* texture, boo
         if (!choose(Action::Settings)) return failed("Settings");
         // Exercise the two-column deck through its actual touch cells.
         for (int id:{2,1}) {
-            if (!choose(Action::Themes) ||
+            auto prior=screen.appearance.id;
+            if (!choose(Action::Themes)) return failed("open theme proof");
+            auto proof=pixels;
+            if (screen.drag(321,536,0,280,unused)!=Action::Reveal) return failed("split theme");
+            paint();
+            if (proof==pixels || screen.appearance.id!=prior ||
                 !choose(Action::ChooseTheme,Operation::None,News::None,std::to_string(id)) ||
                 screen.appearance.id!=id) return failed("Theme selection");
         }

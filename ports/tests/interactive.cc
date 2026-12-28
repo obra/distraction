@@ -123,7 +123,16 @@ bool Desk::checkLive() {
     for (int id:{2,1}) {
         press({Key::Tap,480,33});
         if (view!=View::Themes) return false;
-        press({Key::Tap,260,210+(id-1)*345});
+        auto prior=screen.theme;
+        int split=themeSplit;
+        Contact compare;
+        compare.update(1,{Key::Tap,250,350});
+        compare.update(1,{Key::Tap,250,534});
+        press(compare.update(0,{}));
+        if (view!=View::Themes || screen.theme!=prior || themeSplit<=split) return false;
+        press({Key::Up});
+        if (themeSplit>=534) return false;
+        press({Key::Tap,138+(id-1)*276,722});
         if (view!=View::Settings || int(screen.theme)!=id) return false;
     }
     Contact sun;
