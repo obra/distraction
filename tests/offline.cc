@@ -408,6 +408,14 @@ int main(int argc, char** argv) {
         style(books::Op::Margins,5);
         draw();
         preview("margins-"+std::to_string(id));
+        assert(screen.drag(92,141,2,4,profile)==Action::None);
+        assert(screen.drag(92,141,-68,0,profile)==Action::Typography);
+        draw();
+        assert(screen.editionStyle.margin==1 && screen.editionStyle.verticalMargin==1);
+        assert(screen.drag(342,193,0,-60,profile)==Action::Typography);
+        draw();
+        assert(screen.editionStyle.margin==1 && screen.editionStyle.verticalMargin==0);
+        style(books::Op::Margins,5);
     }
     style(books::Op::Page,size_t(books::Drawer::Page));
     draw();

@@ -529,7 +529,7 @@ void typography(Panel& p, const books::Format& f, bool edition, books::Drawer dr
         p.controls.push_back({b.x,b.y,b.w,b.h,local ? Action::Typography : Action::Book,{}});
         p.controls.back().book = {op,index};
     };
-    books::Typography::draw(p,f,edition,drawer,immersive,label,choice);
+    books::Typography::draw(p,f,edition,drawer,immersive,label,choice,edition ? textMargin(f) : f.sideInset());
 }
 
 void bookPage(Panel& p, const books::View& view, const Snapshot& state, books::Drawer drawer, bool fromHome, nav::Bars bars) {
@@ -608,7 +608,7 @@ void bookPage(Panel& p, const books::View& view, const Snapshot& state, books::D
         return;
     }
     if (view.mode == Mode::Type) {
-        if (view.sheet) books::Typography::preview(p,*view.sheet,books::Layout::contentTop(state.immersive),!view.fontReady,drawer);
+        if (view.sheet) books::Typography::preview(p,*view.sheet,books::Layout::contentTop(state.immersive,view.format.verticalMargin),!view.fontReady,drawer,view.format);
         typography(p,view.format,false,drawer,state.immersive,view.fontReady);
         return;
     }
@@ -783,7 +783,9 @@ void drawArticle(Panel& p, const EditionLayout& layout, const Section* section, 
     size_t first = preview ? layout.sampleStart() : layout.starts[page];
     size_t end = !preview && page+1<layout.starts.size() ? layout.starts[page+1] : layout.positions.size();
     int top = articleTop(layout);
-    int sampleY = 119;
+    bool guides=drawer==books::Drawer::Margins;
+    int sampleY=guides ? books::Typography::top(f) : 119;
+    int sampleEnd=guides ? books::Typography::bottom(f) : books::Typography::lip(drawer)-14;
     for (size_t i=first; i<end; ++i) {
         const auto& pos = layout.positions[i];
         int y = preview ? sampleY : top+pos.top;
@@ -797,7 +799,7 @@ void drawArticle(Panel& p, const EditionLayout& layout, const Section* section, 
             const auto& line = i<layout.lines.size() ? layout.lines[i] : body;
             int px = readingFace(p.font,line.style,0,false,&f).spec().pixels;
             if (preview) {
-                if (y+px+10>books::Typography::lip(drawer)-14) break;
+                if (y+px+10>sampleEnd) break;
                 // Positions restart at the top on each page. Join those
                 // pages without losing the paragraph gaps within a page.
                 sampleY += i+1<end && layout.positions[i+1].top>pos.top
@@ -1317,6 +1319,8 @@ void Screen::waiting(const plus_font::Font& font, uint8_t* pixels, const char* m
 
 void Screen::draw(const plus_font::Font& font, uint8_t* pixels, const Snapshot& state) {
     compose(font,pixels,state);
+    if (adjustingType && drawer==books::Drawer::Margins)
+        previewStyle=booksVisible() && state.books ? state.books->format : editionStyle;
     canSwitch=state.books && state.issue && state.reading && !state.review && !adjustingType &&
               !state.reading->busy && !state.reading->picker && !state.issue->busy &&
               state.sound==Sound::Idle && (homeVisible() || readingPage ||
@@ -1903,6 +1907,17 @@ Action Screen::scroll(int steps) {
 }
 
 Action Screen::drag(int x,int y,int dx,int dy,Profile& request) {
+    if (adjustingType && drawer==books::Drawer::Margins &&
+        y>=books::Typography::sampleTop && y<books::Typography::sampleBottom) {
+        auto edit=books::Typography::drag(x,y,dx,dy,previewStyle);
+        if (edit.op==books::Op::None) return Action::None;
+        if (booksVisible()) {
+            bookRequest=edit;
+            return Action::Book;
+        }
+        editionStyle=books::adjusted(editionStyle,edit,true);
+        return Action::Typography;
+    }
     if (std::abs(dx)>=24 && std::abs(dx)>=2*std::abs(dy)) {
         for (const auto& b:buttons) {
             if (y<b.y || y>=b.y+b.height || x<b.x || x>=b.x+b.width) continue;

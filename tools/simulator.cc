@@ -383,7 +383,18 @@ int browse(SDL_Window* window, SDL_Renderer* renderer, SDL_Texture* texture, boo
             return true;
         };
         if (!drag(342,1150,342,710) || pixels==lead || !drag(540,970,100,970) ||
-            !drag(100,630,540,630) || !drag(342,442,342,900) || pixels!=lead)
+            screen.touch(414,50,unused)!=Action::Typography) return failed("open layout");
+        paint();
+        auto style=screen.editionStyle;
+        if (!drag(60,141,130,141) || !drag(342,159,342,230) || !drag(342,414,342,478) ||
+            screen.editionStyle.margin!=1 || screen.editionStyle.verticalMargin!=1 ||
+            screen.editionStyle.leading!=2) return failed("drag printed area");
+        if (!drag(603,141,669,141) || !drag(342,644,342,713) || !drag(342,414,342,340) ||
+            screen.editionStyle!=style || screen.touch(414,50,unused)!=Action::Typography)
+            return failed("restore printed area");
+        paint();
+        std::cout<<"Plus: dragged the live paper's side, top, line spacing and bottom back to the original layout.\n";
+        if (!drag(100,630,540,630) || !drag(342,442,342,900) || pixels!=lead)
             return failed("reading drawer and immersive return");
         std::cout<<"Plus: quick drawer, both tabs and immersive return passed.\n";
         auto corner=screen.touch(676,12,unused);

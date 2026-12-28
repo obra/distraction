@@ -184,6 +184,7 @@ private:
     bool switcher = false, canSwitch = false, switcherTab = false;
     bool sessionMenu = false;
     books::Drawer drawer = books::Drawer::Type;
+    books::Format previewStyle;
     bool editingEdition = false, editionMenu = false;
     bool readingPage = false, adjustingType = false;
     NewsRequest newsRequest;

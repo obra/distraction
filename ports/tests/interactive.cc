@@ -104,7 +104,7 @@ bool Desk::checkLive() {
         if (view!=View::Home) return false;
     }
     press({Key::Tap,100,719}); // Settings
-    press({Key::Tap,120,614}); // Restart and Sleep need hardware.
+    press({Key::Tap,120,645}); // Restart and Sleep need hardware.
     if (view!=View::Settings || input({Key::Tap,440,715})) return false;
     for (int id:{2,1}) {
         press({Key::Tap,480,33});
@@ -226,6 +226,19 @@ bool Desk::checkLive() {
     if (view!=View::Type || drawer!=books::Drawer::Quick) return false;
     drag(400,600,100,600);
     if (drawer!=books::Drawer::Page) return false;
+    press({Key::Tap,306,30});
+    if (drawer!=books::Drawer::Margins) return false;
+    auto settings=newsType;
+    drag(60,82,120,82);
+    drag(276,130,276,190);
+    drag(276,230,276,292);
+    if (newsType.margin!=1 || newsType.verticalMargin!=1 || newsType.leading!=2) return false;
+    drag(464,82,524,82);
+    drag(276,335,276,395);
+    drag(276,230,276,170);
+    if (newsType!=settings) return false;
+    press({Key::Tap,306,30});
+    std::cout<<"A4: dragged the live paper's side, top, line spacing and bottom back to the original layout.\n";
     drag(100,480,400,480);
     if (drawer!=books::Drawer::Type) return false;
     drag(276,232,276,570);

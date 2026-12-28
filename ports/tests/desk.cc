@@ -1797,9 +1797,21 @@ int main(int argc,char** argv) {
         read({Key::Tap,466,486}); // Wide top and bottom
         render("immersive-page");
         read({Key::Tap,216,30}); // Open the picker from the miniature page.
-        read({Key::Tap,450,388});
+        read({Key::Tap,450,550});
         assert(savedStyle("bookType").margin==2 && savedStyle("bookType").verticalMargin==0);
-        read({Key::Tap,104,674});
+        Contact finger;
+        auto dragPage=[&](int x,int y,int toX,int toY) {
+            finger.update(1,{Key::Tap,x,y});
+            finger.update(1,{Key::Tap,toX,toY});
+            read(finger.update(0,{}));
+        };
+        dragPage(464,82,529,82);
+        assert(savedStyle("bookType").margin==1);
+        dragPage(276,106,276,233);
+        assert(savedStyle("bookType").verticalMargin==2);
+        dragPage(276,225,276,278);
+        assert(savedStyle("bookType").leading==2);
+        read({Key::Tap,104,718});
         render("margin-picker");
         read({Key::Tap,314,30});
         auto style=savedStyle("bookType");

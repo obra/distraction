@@ -10,14 +10,67 @@ struct Typography {
     static constexpr int width = Sheet::width-2*left;
     static constexpr int height = compact ? 62 : 80;
 
+    static constexpr int sampleTop=compact ? 66 : 121;
+    static constexpr int sampleBottom=compact ? 390 : 690;
+    static int top(const Format& f) { return sampleTop+36+Layout::contentTop(true,f.verticalMargin); }
+    static int bottom(const Format& f) { return sampleBottom-20-Layout::contentTop(true,f.verticalMargin); }
+
+    // Use the starting position to choose a grip. Snapping on lift produces
+    // one reflow, even when a long drag crosses both detents.
+    static Request drag(int x,int y,int dx,int dy,const Format& f) {
+        int mid=(sampleTop+sampleBottom)/2;
+        Op op;
+        int current, delta;
+        if (x<Sheet::width/4 || x>=Sheet::width*3/4) {
+            if (std::abs(dx)<2*std::abs(dy)) return {};
+            op=Op::Margin;
+            current=f.margin;
+            delta=x<Sheet::width/2 ? dx : -dx;
+        } else {
+            if (std::abs(dy)<2*std::abs(dx)) return {};
+            bool edge=y<top(f)+22 || y>bottom(f)-22;
+            op=edge ? Op::VerticalMargin : Op::Leading;
+            current=edge ? f.verticalMargin : f.leading;
+            delta=edge && y>mid ? -dy : dy;
+        }
+        if (std::abs(delta)<24) return {};
+        int steps=std::abs(delta)>=(compact ? 96 : 120) ? 2 : 1;
+        int value=std::clamp(current+(delta>0 ? steps : -steps),0,2);
+        if (value==current) return {};
+        return {op,size_t(value)};
+    }
+
+    static void guides(auto& panel,const Format& f,int inset) {
+        int first=top(f)-9, last=bottom(f)+5, mid=Sheet::width/2;
+        for (int y:{first,last}) {
+            for (int x=inset-6;x<Sheet::width-inset;x+=10) panel.fill(x,y,5,1);
+            evener::ui::plate(panel,mid-32,y-5,64,11,5);
+            for (int d=-1;d<=1;++d) panel.fill(mid+d*6-1,y-3,2,7,false);
+        }
+        for (int side:{-1,1}) {
+            int edge=side<0 ? inset-6 : Sheet::width-inset+6;
+            panel.fill(edge,first,2,last-first);
+            int x=edge-side*46, y=sampleTop+15;
+            panel.fill(std::min(edge,x),y,46,2);
+            panel.fill(edge,y,2,first-y);
+            evener::ui::plate(panel,x-22,y-11,44,23,6);
+            for (int d:{-1,1}) for (int j=0;j<7;++j)
+                panel.fill(x+d*(14-j),y-j,2,1+2*j,false);
+        }
+        panel.text(evener::Sans(evener::ui::em,true),mid-120,sampleTop+23,"Drag edges",240,true);
+    }
+
     static constexpr int lip(Drawer drawer) {
+        if (drawer==Drawer::Margins) return sampleBottom;
         return drawer==Drawer::Quick ? (compact ? 414 : 736) : (compact ? 214 : 420);
     }
 
     // Show the passage below an opening illustration, cutting between
     // lines so the preview preserves the current page's glyphs and gray mask.
-    static void preview(auto& panel, const Sheet& page, int first, bool notice, Drawer drawer) {
-        int rows = lip(drawer)-(compact ? 66 : 121)-16-(notice ? 40 : 0);
+    static void preview(auto& panel, const Sheet& page, int first, bool notice, Drawer drawer,const Format& f) {
+        int startY=drawer==Drawer::Margins ? top(f) : sampleTop;
+        int endY=drawer==Drawer::Margins ? bottom(f) : lip(drawer)-16;
+        int rows=endY-startY-(notice ? 40 : 0);
         for (const auto& picture : page.pictures)
             if (picture.top<first+rows && picture.bottom+rows<Sheet::height)
                 first = std::max(first,picture.bottom);
@@ -33,10 +86,10 @@ struct Typography {
         rows=std::min(rows,Sheet::height-first);
         if (first+rows<Sheet::height)
             while (rows>0 && marked(first+rows)) --rows;
-        if (rows>0) panel.sheet(page,first,compact ? 66 : 121,rows);
+        if (rows>0) panel.sheet(page,first,startY,rows);
     }
 
-    static void draw(auto& panel, const Format& f, bool edition, Drawer drawer, bool immersive, auto label, auto choice) {
+    static void draw(auto& panel, const Format& f, bool edition, Drawer drawer, bool immersive, auto label, auto choice,int inset) {
         constexpr Bounds done = compact ? Bounds{410,2,126,60} : Bounds{504,14,154,80};
         choice(Op::Read,0,done,"Done",true);
         const int top=lip(drawer);
@@ -83,10 +136,16 @@ struct Typography {
             return;
         }
         if (drawer==Drawer::Margins && immersive) {
-            int y=compact ? 258 : 482;
-            label({left,y,width,height},"Choose the printed area");
+            guides(panel,f,inset);
+            int y=top+(compact ? 44 : 62);
+            label({left,y,valuesLeft-left,height},"Spacing");
+            specimen::spacingKeys(panel,{valuesLeft,y,available,height},f.leading,choice);
+            y+=height;
+            panel.text(evener::Sans(evener::ui::em),left,y+evener::ui::em+7,
+                       "Drag text for spacing or tap a page below",width,true);
+            y+=evener::ui::em+12;
             choice(Op::Page,size_t(Drawer::Page),{done.x-164,done.y,156,done.h},"Layout",false);
-            specimen::margins(panel,f,{left,y+height,width,Sheet::height-y-height-6},choice);
+            specimen::margins(panel,f,{left,y,width,Sheet::height-y-6},choice);
             return;
         }
         constexpr int preset = compact ? 258 : 482;

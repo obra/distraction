@@ -281,7 +281,7 @@ void Desk::type() {
                 break;
             }
         }
-        books::Typography::preview(screen,*page,first,false,drawer);
+        books::Typography::preview(screen,*page,first,false,drawer,f);
     }
     auto label=[&](books::Bounds b,const char* name) {
         screen.text(ui::title(screen.theme,labelSize),b.x,b.y+b.h/2+8,name,b.w);
@@ -297,14 +297,20 @@ void Desk::type() {
         }
         readingTargets.push_back({std::move(hit),{op,i}});
     };
-    books::Typography::draw(screen,f,paper,drawer,immersive,label,choice);
+    books::Typography::draw(screen,f,paper,drawer,immersive,label,choice,f.sideInset());
 }
 
 bool Desk::styleInput(Input input) {
     if (input.key==Key::Back || input.key==Key::Confirm) { show(origin); return true; }
-    if (input.key!=Key::Tap) return false;
-    for (auto& [hit,request]:readingTargets) {
-        if (!hit.contains(input)) continue;
+    books::Request request;
+    if (input.key==Key::Tap) {
+        for (auto& [hit,action]:readingTargets)
+            if (hit.contains(input)) { request=action; break; }
+    } else if (input.releaseY>=0 && drawer==books::Drawer::Margins) {
+        request=books::Typography::drag(input.x,input.y,input.releaseX-input.x,input.releaseY-input.y,
+                                        origin==View::Books ? bookType : newsType);
+    }
+    if (request.op!=books::Op::None) {
         if (request.op==books::Op::Read) show(origin);
         else if (request.op==books::Op::Page) drawer=books::Drawer(request.index);
         else if (origin==View::Books) bookAction(request.op,request.index);
@@ -1152,9 +1158,12 @@ bool Desk::input(Input input) {
         screen.covered=settings_ui::switcherHeight;
         return true;
     }
+    if (view==View::Type && !bookList() && drawer==books::Drawer::Margins &&
+        input.y>=books::Typography::sampleTop && input.y<books::Typography::sampleBottom &&
+        input.releaseY>=0) return styleInput(input);
     // A track owns horizontal motion from press to lift. A short drag
     // outside a track is neither a tap nor a page turn.
-    if (input.releaseX>=0) {
+    if (input.releaseX>=0 && input.key!=Key::SwipeDown && input.key!=Key::SwipeUp) {
         if (view==View::Settings) return settingInput(input);
         if (view==View::Books && menu && !bookList() && input.y>=books::PageDial::top) {
             input.x=input.releaseX;

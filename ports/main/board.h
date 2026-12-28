@@ -23,7 +23,7 @@ struct Input {
 #if !FREEINK_DEVICE_X4
     PageTurns turns{};
 #endif
-    int releaseX = -1;
+    int releaseX = -1, releaseY = -1;
 };
 
 bool begin();

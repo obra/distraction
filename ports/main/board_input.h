@@ -122,7 +122,10 @@ public:
         if (!fingers) {
             auto event=sliding ? Input{Key::Release} : cancelled ? Input{} :
                        (sideways || vertical) ? Input{swipe,start.x,start.y} : start;
-            if (sideways && !cancelled) event.releaseX=start.releaseX;
+            if (!cancelled && swipe!=Key::None && (sideways || vertical)) {
+                event.releaseX=start.releaseX;
+                event.releaseY=start.releaseY;
+            }
             *this={};
             return event;
         }
@@ -152,12 +155,14 @@ public:
         // Decide on lift. A short drag or a swipe pulled back over a link
         // must neither turn the page nor activate the link.
         swipe=Key::None;
+        start.releaseX=point.x;
+        start.releaseY=point.y;
         if (vertical) {
+            if (std::abs(dy)>=24 && std::abs(dy)>=2*dx) swipe=Key::Drag;
             auto pull=books::pull(552,768,start.x,start.y,point.x-start.x,-dy);
             if (pull==books::Pull::Up) swipe=Key::SwipeUp;
             if (pull==books::Pull::Down) swipe=Key::SwipeDown;
         } else if (dx>=24 && dx>=2*std::abs(dy)) {
-            start.releaseX=point.x;
             swipe=dx<80 || start.y>=686 ? Key::Drag :
                   point.x<start.x ? Key::SwipeLeft : Key::SwipeRight;
         }
