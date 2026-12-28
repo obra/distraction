@@ -30,7 +30,7 @@ Open **••• → Bookmarks** to pick a passage by its first words. Use **Ret
 
 ### Find a book across folders
 
-Tap **All books** at the top right of any folder. The reader checks EPUBs on the card in small batches. **Cancel** takes you back to the folder. The built-in sample stays on the root shelf.
+Tap **All books** at the top right of any folder. On the first visit Books checks the EPUBs in small batches and saves a catalog on the card. Later visits, including after a restart, reuse that catalog. The built-in sample stays on the root shelf.
 
 - **Titles** opens on covers. Books with readable metadata come first. The index ignores an initial *A*, *An* or *The* when filing English titles. Tap **A-Z** to see the distribution, then choose a letter. Use **#** for numbers and other initials.
 - **Authors** groups books by the author name in the EPUB. Tap a name to browse that author’s titles. **Back** takes you to the same place in the author list.
@@ -38,7 +38,9 @@ Tap **All books** at the top right of any folder. The reader checks EPUBs on the
 - Tap **Find title or author**. Enter words in any order with the letter and number keys. Common Latin accents match their unaccented letters. Tap a match as you type or choose **Results** to see the full set.
 - Tap the ruler between **Previous** and **Next** to jump far across a shelf. Use the side keys to move one shelf at a time. After opening a book, tap **Library** to return to the results. **Folders** returns to the original directory and view.
 
-The index stays in memory. **Rescan** rebuilds it after you change the card contents. A file without readable metadata can still appear under its filename or Calibre folder label with **Unavailable** on its cover. Selecting it leaves your reading position alone.
+After adding, replacing, moving or deleting files on a computer, tap **Rescan**. Books also checks for new arrivals when you return from receiving EPUBs by Taildrop. **Cancel** returns to the folder and leaves the last complete catalog in place. A file without readable metadata can still appear under its filename or Calibre folder label with **Unavailable** on its cover. Selecting it leaves your reading position alone.
+
+Books stores the catalog at `.distraction/books.idx` and saves rendered covers as you browse. The first visit to a shelf with new artwork can take longer. Books keeps search keys, author names, sort order and matches in memory. Only visible books need their full title and path read from the card. A rescan writes a separate file and needs space for both copies. If the card is read-only, Books can still build a smaller temporary index.
 
 **Partial index** means the scan reached its estimated 1.5 MiB catalog budget or could not check part of the directory tree. Type a few words and choose **Search card**. This checks folders again, keeping only matching books in memory. It can take longer than searching the index. If the result still says **Partial index**, narrow the query or return to **Folders**.
 
@@ -240,6 +242,8 @@ python3 tools/typefaces.py /path/to/node_modules/@fontsource-variable
 make books-font-check
 make books-simulator-check
 ```
+
+The library tests build a 10,000-entry folder tree. They check the last title, author groups, typing and deleting, canceling a scan, replacing a catalog and recovering from a truncated index. A separate cover test checks that a cached jacket still renders without the original file, then replaces the book and rescans.
 
 The tests generate their own EPUB 2 and EPUB 3 fixtures. They exercise compressed files, notes and returns, malformed and oversized content, reflow, cached turns, reading history, bookmarks and the actual Plus hit targets. The additional interoperability run used the [IDPF EPUB samples](https://github.com/IDPF/epub3-samples/tree/7651e2002b631e6577fadf7e9e0692fa6efb8746/30) at revision `7651e200`. With a local checkout containing the five source folders, use `python3 -B tests/package_samples.py /path/to/epub3-samples/30` and repeat `make books-font-check`. Use `make books-check` to run just the default typeface and focused fixtures.
 
