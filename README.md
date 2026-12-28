@@ -22,6 +22,10 @@ In [Settings](docs/themes-settings.png), put the sun where you want it. Higher i
 
 [Tune Wi-Fi, route a Hub and compare themes on the A4](docs/controls-a4.png) or [see the same controls on the Plus](docs/controls-plus.png). Tap a signal peak or a Hub socket to inspect it. The network or Hub changes only when you confirm. The page keys move through signals and sockets or shift the theme divider.
 
+On the current Hub, try the [rotary dial on the A4](docs/patch-panel-a4.png) or [on the Plus](docs/patch-panel-plus.png). When Live is loaded, tap a number to see the project, title and status. **More** steps through banks of eight. Tap the preview to open that conversation. The solid cable stays plugged into the current Hub while you inspect another socket.
+
+To fix a typo, tap the character on the paper or the enlarged strip below it. Type its replacement, flip its case, or choose **Insert** to type before it. **End** takes you back to the end of the text. The side keys move one character. On the A4 and in both simulators, flick a letter up to change its case or slide along **Space** to move. Try **Settings → Wi-Fi → Try keys** in the read-only simulators. **Done** discards the practice text.
+
 Try the [miniature reader](docs/reading-controls.png) in **Settings → Reading controls**. Tap the middle to set immersive reading, then turn the sample pages with the side keys. The strip of twenty pages below shows which changes will trigger a full clear.
 
 - **[Books](books.md)** opens DRM-free EPUBs from a microSD card. Try *The Tidal Railway*, an illustrated story built into the reader, without a card or a network. [Taildrop](transfers.md) can send books and fonts to the reader over Wi-Fi.

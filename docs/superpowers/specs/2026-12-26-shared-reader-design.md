@@ -61,6 +61,10 @@ The shared Wi-Fi tuner maps horizontal position to an entry in the complete scan
 
 The Hub panel distinguishes the saved route from a proposed one with a solid cable and a dashed cable. Save the specific authority displayed below the selected socket. Reuse the Hub set’s single-record commit on the A4 and Plus. An unsuccessful write leaves the active Hub unchanged. The live simulators have no targets for pairing or writes. They can inspect the active Hub and a vacant socket without copying credentials to the simulated card.
 
+The dial belongs to the current Hub only. Build each numbered bank from the loaded Live roster, skipping offline rows. Selecting a hole or dragging across the ring changes the local preview. Only Open requests a transcript. Bind both to the same session reference. Keep the selection when its number changes and withdraw Open if the session disappears.
+
+The A4 and Plus share a typewriter. A printed character, its magnified copy and the side keys address the same UTF-8 byte boundary. Editing replaces a character by default. Insert holds the point before it. Keep a tap alternative for each drag because the Plus firmware reports taps. During A4 text input, letters at the outer edges own vertical flicks. The live simulator survey opens a disposable scratch field without a Join command. A4 message entry still leads to draft review.
+
 ## Verification and boundaries
 
 Review both sizes with the firmware fonts. Exercise navigation, boundaries, pagination, long text and read-only behavior with host tests, and repeat the live read-only walkthrough on the Mac. Use examples in public fixtures. Keep personal data out of the repository. No physical device interaction, display driver changes, server or credential changes, publication or deployment. Exact spacing, labels and adapter details are implementation choices.
