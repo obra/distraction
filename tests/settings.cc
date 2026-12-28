@@ -65,6 +65,14 @@ void deviceSettings(const plus_font::Font& font) {
         page.set(Manuscript::Words);
         page.cut(2);
         assert(page.text=="One last.");
+        page.open("One last word.  Next question?",1024);
+        page.set(Manuscript::Words);
+        page.cut(2);
+        assert(page.text=="One last.  Next question?");
+        page.cut(3);
+        assert(page.text=="One last.  Next?");
+        page.cut(2);
+        assert(page.text=="One last.");
         page.open("Dr. Lane said, \"Check it!\" Then run v2.3.4 again.",1024);
         page.set(Manuscript::Sentences);
         assert(page.parts.size()==2);

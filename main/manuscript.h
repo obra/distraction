@@ -117,13 +117,18 @@ struct Manuscript {
     void cut(int n) {
         auto [a,b]=parts[n];
         auto end=std::min(text.find_first_of(spaces,b),text.size());
-        if (n+1<int(parts.size()) && text.find('\n',end)>=parts[n+1].start) b=parts[n+1].start;
-        else {
-            if (n) a=std::min(text.find_first_of(spaces,parts[n-1].end),text.size());
-            // The full stop belongs to the sentence when its final
-            // word is lifted. Do not leave a second stop on a prior line.
-            if (mode!=Words || !n || a!=parts[n-1].end || b>=text.size() ||
-                std::string_view(".!?").find(text[b])==std::string_view::npos) b=end;
+        // Cutting the final word of a sentence keeps its stop on the
+        // previous word. A one-word sentence takes its own stop with it.
+        size_t previous=n ? parts[n-1].end : 0;
+        size_t gap=n ? text.find_first_of(spaces,previous) : 0;
+        if (mode==Words && n && gap==previous && text.find('\n',previous)>=a &&
+            b<end && std::string_view(".!?").find(text[b])!=std::string_view::npos) {
+            a=previous;
+        } else if (n+1<int(parts.size()) && text.find('\n',end)>=parts[n+1].start) {
+            b=parts[n+1].start;
+        } else {
+            if (n) a=gap;
+            b=end;
         }
         change(text.substr(0,a)+text.substr(b),n);
     }
@@ -231,7 +236,19 @@ struct Manuscript {
             }
         }
         int at=lifted>=0 ? lifted : first;
-        if (mode==Words && lifted>=0) at=std::max(0,lifted-(small ? 4 : 9));
+        // Fit at most one line of context so the selected word and
+        // its edit target stay on the proof even after wide tokens.
+        if (mode==Words && lifted>=0) {
+            int room=w-2*start;
+            while (at>0) {
+                auto before=parts[at-1].start;
+                auto end=text.find_first_of(spaces,before);
+                if (text.find('\n',end)<parts[at].start) break;
+                room-=nav::measure(font,text.substr(before,end-before))+10;
+                if (room<0) break;
+                --at;
+            }
+        }
         int x=start,line=y+14;
         for (auto i=parts[at].start;i<text.size();) {
             while (at+1<int(parts.size()) && i>=parts[at+1].start) ++at;

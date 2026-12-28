@@ -1074,6 +1074,15 @@ static void checkSessionLists() {
             assert(press.text.starts_with("Pack the a red sail."));
             tap(Part::Undo);
             assert(press.text.starts_with("Pack the red sail."));
+            // A lifted word must be reachable in the proof even after
+            // printable lines wider than the tray.
+            auto longWord=std::string(60,'W')+" ";
+            press.open(longWord+longWord+longWord+longWord+"target",1024);
+            press.set(Manuscript::Words);
+            render();
+            tap(Part::Piece,4);
+            tap(Part::Proof,4);
+            assert(press.fragment=="target");
         }
         {
             auto calls=sampleWork();
