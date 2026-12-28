@@ -58,7 +58,7 @@ public:
     uint32_t edition();
     std::string member(const std::string& path, size_t limit = 2*1024*1024);
     uint8_t* thumbnail(const std::string& path, int& width, int& height);
-    Chapter chapter(size_t index);
+    Chapter chapter(size_t index,bool imagesOnly=false);
     size_t index(const std::string& reference) const;
 private:
     struct Archive;

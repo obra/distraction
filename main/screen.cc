@@ -627,14 +627,17 @@ void bookPage(Panel& p, const books::View& view, const Snapshot& state, books::D
         typography(p,view.format,false,drawer,state.immersive,view.fontReady);
         return;
     }
+    if (view.mode==Mode::Contents) {
+        books::PageImages::contents(p,view,area);
+        return;
+    }
     bool shelf = view.mode == Mode::Shelf;
     if ((shelf && view.folder.empty()) || view.mode==Mode::Menu) p.parent(Action::Home,"Home");
     else {
         nav::parent(p,shelf ? "Up" : view.mode==Mode::Fonts ? "Type" : "Book");
         area(shelf ? Op::Parent : view.mode==Mode::Fonts ? Op::Type : Op::Read,0,0,nav::parentWidth,nav::bar);
     }
-    p.type(ui::title(p.theme,35),nav::parentWidth,52,view.mode==Mode::Contents ?
-           "Contents" : "Books",nav::width-2*nav::parentWidth,true);
+    p.type(ui::title(p.theme,35),nav::parentWidth,52,"Books",nav::width-2*nav::parentWidth,true);
     if (shelf && (!state.readOnly || view.card)) link(Op::Refresh,"Rescan",512,0,155);
     else if (view.mode==Mode::Menu) {
         ui::key(p,512,0,155,nav::bar,"Close");
@@ -664,8 +667,7 @@ void bookPage(Panel& p, const books::View& view, const Snapshot& state, books::D
             area(Op::Inspect,0,books::PageDial::top,Screen::width,Screen::height-books::PageDial::top,view.pages);
         return;
     }
-    if (view.mode==Mode::Contents) books::PageImages::contents(p,view,area);
-    else if (shelf) books::Finder::draw(p,view,area);
+    if (shelf) books::Finder::draw(p,view,area);
     else {
         auto title = view.mode == Mode::Fonts ? "Typeface" : "Bookmarks";
         p.type(Title(), 34, 191, title, 462);

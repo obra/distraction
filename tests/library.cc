@@ -262,13 +262,64 @@ static void visualContents() {
     snapshot("contents-plus",pixels);
     // The first row is full. The second row is empty.
     assert(screen.touch(520,550,profile)==Action::None);
-    tap(342,238,Op::Select);
+    tap(342,382,Op::Select);
     assert(state.books->section==1 && state.books->page==0 && state.books->canReturn);
     tap(42,32,Op::Return);
     assert(state.books->section==0 && library.progress()==saved);
 }
 
 // An EPUB may link to several different openings in a single spine item.
+static void exploreBook() {
+    using namespace evener;
+    plus_font::Font font;
+    assert(font.Open(plus_font_data,plus_font_data_size));
+    Screen screen;
+    Snapshot state;
+    Profile profile;
+    Library reader;
+    reader.catalog("",{});
+    std::vector<uint8_t> pixels(Screen::bytes);
+    auto draw=[&](View page) {
+        state.books=std::make_shared<View>(std::move(page));
+        screen.draw(font,pixels.data(),state);
+    };
+    auto tap=[&](int x,int y) {
+        assert(screen.touch(x,y,profile)==Action::Book);
+        draw(reader.act(screen.book()));
+    };
+    auto start=reader.act({Op::Sample});
+    draw(start);
+    enterBooks(screen);
+    draw(reader.act({Op::Contents}));
+    auto original=reader.progress();
+    tap(342,210);
+    assert(state.books->mode==Mode::Contents && reader.progress()==original);
+    tap(110,210);
+    assert(state.books->mode==Mode::Contents && reader.progress()==original);
+    tap(524,1152);
+    assert(state.books->mode==Mode::Reading && start.sheet==state.books->sheet && reader.progress()==original);
+    tap(255,30);
+    assert(state.books->section==1 && state.books->page==0);
+    tap(603,1156);
+    auto next=reader.progress();
+    assert(next!=original);
+    tap(255,30);
+    assert(reader.progress()==original);
+    tap(255,30);
+    assert(reader.progress()==next);
+    draw(reader.act({Op::Contents}));
+    tap(403,35);
+    assert(state.books->rows.size() && state.books->rows.front().opening);
+    tap(110,210);
+    assert(reader.progress()==next);
+    tap(524,1152);
+    assert(reader.progress()==next);
+    tap(255,30);
+    assert(state.books->section==0 && !state.books->sheet->pictures.empty());
+    tap(255,30);
+    assert(reader.progress()==next);
+}
+
 static void chapterLinks() {
     Library book;
     book.catalog("build-host/chapters",{});
@@ -383,6 +434,7 @@ int main() {
     chapterPreview();
     finalGroup();
     visualContents();
+    exploreBook();
     chapterLinks();
     miniatureCard();
     savedMargins();

@@ -43,7 +43,14 @@ struct ReadingPage {
             };
             evener::nav::parent(panel,view.canReturn ? "Return" : "Library",left,header/2);
             button(view.canReturn ? Op::Return : Op::Shelf,0,left,"");
-            label({left,0,mark-left,header},notice.empty() ? (view.page || view.section ? view.chapter : view.title) : notice,false);
+            if (view.held.empty() || !notice.empty()) {
+                label({left,0,mark-left,header},notice.empty() ? (view.page || view.section ? view.chapter : view.title) : notice,false);
+            } else {
+                constexpr int close=mark-header;
+                evener::ui::key(panel,left,0,close-left,header,"Swap");
+                button(Op::Swap,left,close,"");
+                button(Op::Release,close,mark,"×");
+            }
             button(Op::ToggleMark,mark,type,"");
             evener::nav::bookmark(panel,(mark+type)/2,header/2,view.marked);
             evener::ui::key(panel,type,0,menu-type,header,"Aa");

@@ -4,6 +4,7 @@
 #include <bit>
 #include <dirent.h>
 #include <new>
+#include <set>
 #include <sys/stat.h>
 #include <strings.h>
 #if FREEINK_DEVICE_EEGO_A4 && defined(ESP_PLATFORM)
@@ -340,7 +341,157 @@ void Library::chapterOpenings() {
     for (size_t i=0;i<view.rows.size();++i) openings.images[i]=view.rows[i].opening;
 }
 
+// Keep the reading chapter and its prepared turns intact while browsing.
+// Retain only one additional composed section even for a multi-file chapter.
+const Layout& Library::examine(size_t section) {
+    if (section==view.section) return layout;
+    if (section!=explorer.section) {
+        explorer.chapter={};
+        explorer.layout=layout.nextSection();
+        explorer.chapter=book->chapter(section);
+        explorer.layout.compose(explorer.chapter,view.format,section,book.get(),root);
+        explorer.section=section;
+    }
+    return explorer.layout;
+}
+
+void Library::explore(size_t entry) {
+    explorer={};
+    explorer.entry=entry;
+    auto& item=book->contents[entry];
+    auto first=book->index(item.path);
+    auto end=entry+1<book->contents.size() ? &book->contents[entry+1] : nullptr;
+    size_t last=end ? book->index(end->path) : book->spine.size();
+    if (last<first) last=first;
+    for (size_t s=first;s<book->spine.size() && s<=last;++s) {
+        if (s!=first && (!book->spine[s].linear || (s==last && end->path.find('#')==std::string::npos))) continue;
+        auto& pages=examine(s);
+        auto& source=s==view.section ? chapter : explorer.chapter;
+        Location start=s==first ? destination(source,s,item.path) : Location{s};
+        Location until=s==last ? destination(source,s,end->path) : Location{s+1};
+        for (size_t i=pages.pageAt(start);i<pages.pages.size();++i) {
+            auto at=std::max(pages.pages[i].start,start);
+            if (at>=until && !explorer.leaves.empty()) break;
+            explorer.leaves.push_back({at,i});
+        }
+    }
+    if (explorer.leaves.empty()) { view.error="No pages to preview"; return; }
+    spread(Spread::Pages,0);
+}
+
+void Library::spread(Spread kind,size_t offset) {
+    bool art=kind==Spread::Pictures || kind==Spread::Picture;
+    view.spread=kind;
+    view.rows.clear();
+    view.proof.reset();
+    view.total=art ? pictures.size() : explorer.leaves.size();
+    view.offset=offset;
+    view.previous=offset>0;
+    view.next=offset+view.perPage()<view.total;
+    view.subject=art ? "Pictures" : book->contents[explorer.entry].label;
+    Miniatures store(root,*book,view.format,layout.fullPage,hits);
+    for (size_t i=offset;i<std::min(offset+view.perPage(),view.total);++i) {
+        auto& row=view.rows.emplace_back();
+        row.title=art ? pictures[i].label : "Page "+std::to_string(i+1);
+        auto leaf=art ? Explorer::Leaf{pictures[i].at,i} : explorer.leaves[i];
+        auto section=leaf.at.section;
+        row.recent=section==view.section && layout.pageAt(leaf.at)==view.page;
+        auto key=art ? Miniatures::Artwork : Miniatures::Page;
+        auto mini=std::make_shared<MiniPage>();
+        if (!view.enlarged() && store.find(key,leaf.page,*mini,section)) {
+            row.opening=mini;
+            continue;
+        }
+        std::shared_ptr<const Sheet> image;
+        if (art) image=layout.illustration(*book,pictures[i].image,Sheet::height==768 ? 84 : 132);
+        else {
+            auto& pages=examine(section);
+            auto& source=section==view.section ? chapter : explorer.chapter;
+            image=pages.render(*book,source,leaf.page);
+        }
+        if (view.enlarged()) {
+            view.proof=image;
+            if (!image) view.error="Image unavailable";
+        } else if (image) {
+            mini->reduce(*image);
+            if (art || examine(section).fontReady()) store.save(key,leaf.page,*mini,section);
+            row.opening=mini;
+        }
+    }
+}
+
+void Library::browse(Request request) {
+    auto [op,arg]=request;
+    auto kind=view.spread;
+    auto index=view.offset+arg;
+    constexpr auto group=View::contentsPerPage;
+    if (op==Op::Pictures) {
+        if (kind==Spread::Pictures) return;
+        if (!indexed) {
+            std::vector<Place> found;
+            std::set<std::string> seen;
+            for (size_t s=0;s<book->spine.size();++s) {
+                Chapter source;
+                if (s!=view.section) source=book->chapter(s,true);
+                auto& blocks=(s==view.section ? chapter : source).blocks;
+                for (size_t i=0;i<blocks.size();++i) {
+                    auto& block=blocks[i];
+                    if (block.media.empty() || !seen.insert(block.media).second) continue;
+                    auto label=block.text.empty() ? book->spine[s].label : block.text.substr(0,256);
+                    if (block.media==book->cover && block.text.empty()) label="Cover";
+                    found.push_back({{s,i},label,block.media});
+                }
+            }
+            pictures=std::move(found);
+            indexed=true;
+        }
+        explorer={};
+        spread(Spread::Pictures,0);
+    } else if (op==Op::Explore && arg<view.rows.size() && kind==Spread::Chapters) {
+        explore(index);
+    } else if (op==Op::Up) {
+        if (view.enlarged()) spread(kind==Spread::Page ? Spread::Pages : Spread::Pictures,view.offset/group*group);
+        else if (kind==Spread::Pages) list(Mode::Contents,explorer.entry/group*group);
+        else if (kind==Spread::Pictures) list(Mode::Contents,std::string::npos);
+        else move(recent.front().at);
+    } else if (op==Op::Select && arg<view.rows.size() && !view.enlarged()) {
+        spread(kind==Spread::Pages ? Spread::Page : Spread::Picture,index);
+    } else if ((op==Op::Previous && view.previous) || (op==Op::Next && view.next)) {
+        spread(kind,op==Op::Next ? view.offset+view.perPage() : view.offset-view.perPage());
+    } else if (view.enlarged() && (op==Op::ReadHere || op==Op::Keep)) {
+        auto place=kind==Spread::Picture ? pictures[view.offset] :
+            Place{explorer.leaves[view.offset].at,view.rows.front().title,{}};
+        explorer={};
+        if (op==Op::Keep) {
+            other=place;
+            view.held=place.image.empty() ? place.label : "Picture";
+            move(recent.front().at);
+        } else {
+            rememberPassage();
+            move(place.at);
+        }
+    }
+}
+
+void Library::swap() {
+    if (view.held.empty()) return;
+    auto target=other;
+    other=focus.image.empty() ? Place{recent.front().at,"P. "+std::to_string(view.page+1),{}} : focus;
+    view.held=other.image.empty() ? other.label : "Picture";
+    move(target.at);
+    if (!target.image.empty()) {
+        if (auto image=layout.illustration(*book,target.image,84)) {
+            view.sheet=image;
+            view.panel.reset();
+            focus=target;
+        }
+    }
+}
+
 void Library::list(Mode mode, size_t offset) {
+    view.spread=Spread::Chapters;
+    view.proof.reset();
+    explorer={};
     view.mode = mode;
     auto perPage=view.perPage();
     size_t current=mode==Mode::Contents ? contentsIndex() : 0;
@@ -409,6 +560,10 @@ void Library::open(const std::string& path) {
     candidate->pictures.root = root;
 #endif
     openings={};
+    pictures.clear();
+    indexed=false;
+    other={};
+    view.held.clear();
     book = std::move(candidate);
     view.title = book->title;
     view.author = book->author;
@@ -589,6 +744,10 @@ View Library::prediction() const {
 #endif
 
 void Library::display(size_t page) {
+    view.spread=Spread::Chapters;
+    view.proof.reset();
+    explorer={};
+    focus={};
     view.mode = Mode::Reading;
     view.rows.clear();
     view.pages = layout.pages.size();
@@ -807,6 +966,18 @@ View Library::act(Request request, std::span<const bool> turns) {
         result.sample=std::move(sample);
         return result;
     }
+    if (view.mode==Mode::Contents && (op==Op::Pictures || op==Op::Explore || op==Op::Up ||
+        (view.spread!=Spread::Chapters && (op==Op::Select || op==Op::Previous || op==Op::Next ||
+         op==Op::ReadHere || op==Op::Keep)))) {
+        try {
+            browse(request);
+        } catch (const std::bad_alloc&) {
+            explorer={};
+            move(recent.front().at);
+            view.error="Not enough memory for previews";
+        }
+        return view;
+    }
     if (op==Op::ShelfView && view.mode==Mode::Shelf) {
         view.icons=arg==1;
     } else if (op == Op::Sample) {
@@ -854,6 +1025,11 @@ View Library::act(Request request, std::span<const bool> turns) {
     } else if ((op == Op::Next && view.next) || (op == Op::Previous && view.previous)) {
         list(view.mode,op == Op::Next ? view.offset+view.perPage() : view.offset-view.perPage());
     } else if (book) {
+        if (op==Op::Swap && view.mode==Mode::Reading) swap();
+        if (op==Op::Release) {
+            other={};
+            view.held.clear();
+        }
         if (op == Op::Type) typesetting();
         if (op == Op::Fonts) {
             scanFonts();
@@ -883,7 +1059,7 @@ View Library::act(Request request, std::span<const bool> turns) {
         }
         if (op==Op::ContentsView && view.mode==Mode::Contents) {
             view.chapterGrid=!view.chapterGrid;
-            if (view.chapterGrid) chapterOpenings();
+            if (view.chapterGrid && view.spread==Spread::Chapters) chapterOpenings();
         }
         if (op == Op::Marks) list(Mode::Marks);
         if (op == Op::Follow && view.sheet && arg<view.sheet->links.size()) follow(view.sheet->links[arg].target);

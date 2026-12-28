@@ -105,15 +105,76 @@ struct PageImages {
 
     static void contents(auto& panel,const View& view,auto target) {
         namespace nav=evener::nav;
-        ui::key(panel,nav::cancelLeft,0,nav::parentWidth,top,view.chapterGrid ? "List" : "Minis");
-        target(Op::ContentsView,nav::cancelLeft,0,nav::parentWidth,top,0);
-        constexpr int em=sizes[3];
+        constexpr int em=sizes[3],wide=Sheet::width,back=nav::parentWidth;
+        constexpr int foot=Sheet::height-bottom;
         const auto& caption=ui::title(panel.theme,em);
         const auto& digits=evener::Sans(em,true);
+        bool chapters=view.spread==Spread::Chapters, pictures=view.spread==Spread::Pictures;
+        auto button=[&](Op op,int x,int y,int w,int h,const std::string& label,bool active=false) {
+            nav::choice(panel,x,y,w,h,label,active);
+            target(op,x,y,w,h,0);
+        };
+        auto count=std::to_string(1+view.offset/view.perPage())+" / "+
+                   std::to_string((view.total+view.perPage()-1)/view.perPage());
+        nav::parent(panel,view.spread==Spread::Pages ? "Chapters" : view.spread==Spread::Page ? "Pages" :
+                    view.spread==Spread::Picture ? "Pictures" : "Book");
+        target(chapters || pictures ? Op::Read : Op::Up,0,0,back,top,0);
+        ui::rule(panel,nav::inset,top-4,wide-2*nav::inset);
+        ui::rule(panel,nav::inset,bottom,wide-2*nav::inset);
+        if (view.enlarged()) {
+            constexpr int arrow=em*3;
+            if (view.previous) {
+                nav::chevron(panel,back+em,top/2,false);
+                target(Op::Previous,back,0,arrow,top,0);
+            }
+            panel.text(digits,back+arrow,top/2+em/3,count,wide-back-3*arrow,true);
+            if (view.next) {
+                nav::chevron(panel,wide-2*arrow+em,top/2,true);
+                target(Op::Next,wide-2*arrow,0,arrow,top,0);
+            }
+            button(Op::Read,wide-arrow,0,arrow,top,"Book");
+            if (view.proof) {
+                if (view.spread==Spread::Picture) {
+                    panel.sheet(*view.proof,top,top,bottom-top);
+                } else {
+                    PageSample larger;
+                    larger.reduce(*view.proof);
+                    int y=top+(bottom-top-larger.height)/2;
+                    printPage(panel,larger,(wide-larger.width)/2,y);
+                    panel.text(caption,nav::inset,top+(y-top)/2+em/3,view.subject,wide-2*nav::inset,true);
+                }
+                target(Op::ReadHere,0,top,wide,bottom-top,0);
+            } else panel.text(caption,0,Sheet::height/2,view.error,wide,true);
+            button(Op::ReadHere,0,bottom,wide/2,foot,"Read here");
+            button(Op::Keep,wide/2,bottom,wide/2,foot,view.held.empty() ? "Keep open" : "Replace held",true);
+            return;
+        }
+        if (chapters || pictures) {
+            constexpr int end=wide-em*4,mid=(end+back)/2;
+            if (chapters) nav::choice(panel,back,0,mid-back,top,"Chapters",true);
+            else button(Op::Up,back,0,mid-back,top,"Chapters");
+            button(Op::Pictures,mid,0,end-mid,top,"Pictures",pictures);
+            button(Op::ContentsView,end,0,wide-end,top,view.chapterGrid ? "List" : "Minis");
+        } else {
+            panel.text(caption,back,top/2+em/3,view.subject,wide-2*back,true);
+            button(Op::Read,wide-back,0,back,top,"Book");
+        }
+        if (!view.total) {
+            panel.text(caption,0,Sheet::height/2,"No pictures in this book",wide,true);
+            return;
+        }
+        if (view.previous) button(Op::Previous,0,bottom,width,foot,"Previous");
+        if (view.next) button(Op::Next,2*width,bottom,width,foot,"Next");
+        if (view.previous || view.next) panel.text(digits,width,bottom+foot/2+em/3,count,width,true);
+        else {
+            auto hint=chapters && view.chapterGrid ? "Page to explore  /  Title to read" :
+                      pictures ? "Tap a picture to enlarge" : "Tap to preview";
+            panel.text(evener::Sans(em),0,bottom+foot/2+em/3,view.error.empty() ? hint : view.error,wide,true);
+        }
         for (int i=0;i<int(view.rows.size());++i) {
             const auto& row=view.rows[i];
             auto number=std::to_string(view.offset+i+1);
-            if (!view.chapterGrid) {
+            if (!view.chapterGrid && (chapters || pictures)) {
                 constexpr int full=Sheet::width, inset=nav::inset, indent=inset+3*em;
                 constexpr int span=full-indent-inset-2*em;
                 int y=top+i*(bottom-top)/View::contentsPerPage;
@@ -154,7 +215,11 @@ struct PageImages {
                 panel.text(caption,x+6,baseline,line,width-12,true);
                 baseline+=em+3;
             }
-            target(Op::Select,x,y,width,height,size_t(i));
+            if (chapters) {
+                int split=base-y-2;
+                target(Op::Explore,x,y,width,split,size_t(i));
+                target(Op::Select,x,y+split,width,height-split,size_t(i));
+            } else target(Op::Select,x,y,width,height,size_t(i));
         }
     }
 };

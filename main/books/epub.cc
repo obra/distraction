@@ -580,7 +580,7 @@ struct Text {
 };
 }
 
-Chapter Publication::chapter(size_t pos) {
+Chapter Publication::chapter(size_t pos,bool imagesOnly) {
     Chapter result;
     if (pos >= spine.size()) {
         result.error = "No such section.";
@@ -592,6 +592,7 @@ Chapter Publication::chapter(size_t pos) {
         return result;
     }
     auto xml = member(path, 1536*1024);
+    if (imagesOnly && xml.find("img")==xml.npos && xml.find("image")==xml.npos) return result;
     punctuation(xml);
     pugi::xml_document doc;
     if (!parse(doc, xml)) {

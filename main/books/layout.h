@@ -106,7 +106,7 @@ public:
     Layout nextSection() const;
     bool fontReady() const;
     std::shared_ptr<Sheet> specimen(Publication& book) const;
-    std::shared_ptr<Sheet> illustration(Publication& book, const std::string& path) const;
+    std::shared_ptr<Sheet> illustration(Publication& book, const std::string& path,int inset=16) const;
     size_t pageAt(Location at) const;
     std::shared_ptr<Sheet> render(Publication& book, const Chapter& chapter, size_t page,
                                   bool (*stop)() = nullptr) const;

@@ -205,7 +205,7 @@ void Desk::back() {
     if (view==View::Library && !bookView.folder.empty()) { bookAction(books::Op::Parent); return; }
     if (bookList() && view==View::Type) { bookAction(books::Op::Type); return; }
     if (view==View::Books && (bookList() || bookView.mode==books::Mode::Illustration)) {
-        bookAction(books::Op::Read);
+        bookAction(bookView.mode==books::Mode::Contents ? books::Op::Up : books::Op::Read);
         return;
     }
 #endif
@@ -1070,6 +1070,14 @@ void Desk::drawPage() {
 #endif
     if (reading()) { page(); return; }
 #if FREEINK_DEVICE_EEGO_A4
+    auto bookTarget=[&](books::Op op,int x,int y,int w,int h,size_t i) {
+        readingTargets.push_back({Hit{x,y,w,h,{}},{op,i}});
+    };
+    if (view==View::Books && bookView.mode==books::Mode::Contents) {
+        readingTargets.clear();
+        books::PageImages::contents(screen,bookView,bookTarget);
+        return;
+    }
     if (menu && !bookList()) {
         nav::heading(screen,view==View::Review ? "Draft" : "Home",view==View::Books ? "Books" : view==View::Evener ? "Evener" : title);
         ui::key(screen,400,0,152,nav::bar,"Close");
@@ -1083,19 +1091,9 @@ void Desk::drawPage() {
     screen.heading(title);
 #endif
 #if FREEINK_DEVICE_EEGO_A4
-    auto bookTarget=[&](books::Op op,int x,int y,int w,int h,size_t i) {
-        readingTargets.push_back({Hit{x,y,w,h,{}},{op,i}});
-    };
-    bool contents=view==View::Books && bookView.mode==books::Mode::Contents;
-    if (contents) {
+    if (view==View::Library) {
         readingTargets.clear();
-        books::PageImages::contents(screen,bookView,bookTarget);
-    }
-    if (view==View::Library || contents) {
-        if (view==View::Library) {
-            readingTargets.clear();
-            books::Finder::draw(screen,bookView,bookTarget);
-        }
+        books::Finder::draw(screen,bookView,bookTarget);
         if (!note.empty()) screen.text(Sans(labelSize),16,685,note,screen.width-32,true);
     } else
 #endif
@@ -1613,7 +1611,7 @@ bool Desk::dispatch(Input input) {
             bookAction(request.op,request.index);
             return true;
         }
-        if (input.y>=nav::bar && input.y<screen.height-76) return false;
+        return false;
     }
     if (k==Key::Tap && input.y<nav::bar) {
         if (parent.contains(input)) {

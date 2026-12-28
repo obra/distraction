@@ -6,7 +6,8 @@
 namespace books {
 enum class Op { None, Sample, Shelf, Select, Previous, Next, Read, Menu, Contents, Marks, ToggleMark,
                 Follow, Return, Size, Leading, Margin, VerticalMargin, Justify, Type, Parent, Refresh, Illustration, Fonts, Receive,
-                Preset, Weight, Paragraph, Indent, Hyphens, Page, Face, Smooth, Seek, Margins, ShelfView, Inspect, Minis, ContentsView };
+                Preset, Weight, Paragraph, Indent, Hyphens, Page, Face, Smooth, Seek, Margins, ShelfView, Inspect, Minis, ContentsView,
+                Pictures, Explore, Up, ReadHere, Keep, Swap, Release };
 struct Request {
     Op op = Op::None;
     size_t index = 0;
@@ -96,9 +97,15 @@ struct PageSample {
     std::string text;
     bool illustrated=false, marked=false;
 };
+enum class Spread { Chapters, Pictures, Pages, Page, Picture };
+
 struct View {
     static constexpr size_t contentsPerPage = 9;
-    size_t perPage() const { return mode==Mode::Contents ? contentsPerPage : 6; }
+    Spread spread=Spread::Chapters;
+    std::shared_ptr<const Sheet> proof;
+    std::string subject, held;
+    bool enlarged() const { return spread==Spread::Page || spread==Spread::Picture; }
+    size_t perPage() const { return mode!=Mode::Contents ? 6 : enlarged() ? 1 : contentsPerPage; }
 
     std::shared_ptr<const PageSample> sample;
     Mode mode = Mode::Shelf;
@@ -181,6 +188,25 @@ private:
         size_t offset=std::string::npos;
         std::array<std::shared_ptr<const MiniPage>,View::contentsPerPage> images;
     } openings;
+    struct Place {
+        Location at;
+        std::string label, image;
+    };
+    Place other, focus;
+    std::vector<Place> pictures;
+    bool indexed=false;
+    struct Explorer {
+        struct Leaf { Location at; size_t page; };
+        std::vector<Leaf> leaves;
+        size_t entry=0, section=std::string::npos;
+        Chapter chapter;
+        Layout layout;
+    } explorer;
+    const Layout& examine(size_t section);
+    void explore(size_t entry);
+    void spread(Spread kind,size_t offset);
+    void browse(Request request);
+    void swap();
     bool restore(const std::string& saved);
     void scan();
     void scanFonts();

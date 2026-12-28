@@ -153,10 +153,12 @@ bool illustrate(Sheet& page, Publication& book, const std::string& path, int y, 
         picture={};
     }
 #endif
-    auto data = book.member(path);
     int w = width, h = height;
-    std::unique_ptr<uint8_t,decltype(&free)> image(
-        book_image(reinterpret_cast<const uint8_t*>(data.data()), data.size(), &w, &h, stop),free);
+    std::unique_ptr<uint8_t,decltype(&free)> image(nullptr,free);
+    if (stop) {
+        auto data=book.member(path);
+        image.reset(book_image(reinterpret_cast<const uint8_t*>(data.data()),data.size(),&w,&h,stop));
+    } else image.reset(book.thumbnail(path,w,h));
     if (!image) return false;
     const int sourceWidth = w, sourceHeight = h;
     if (enlarge && w < width && h < height) {
@@ -243,9 +245,9 @@ std::shared_ptr<const Cover> Cover::read(Publication& book) {
     }
 }
 
-std::shared_ptr<Sheet> Layout::illustration(Publication& book, const std::string& path) const {
+std::shared_ptr<Sheet> Layout::illustration(Publication& book, const std::string& path,int inset) const {
     auto image = std::make_shared<Sheet>();
-    if (!illustrate(*image,book,path,16,Sheet::width-32,Sheet::height-32,true)) return {};
+    if (!illustrate(*image,book,path,inset,Sheet::width-32,Sheet::height-2*inset,true)) return {};
     return image;
 }
 
