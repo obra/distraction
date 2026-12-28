@@ -19,7 +19,9 @@ The target is the 4G and camera Plus, using Wi-Fi only. The [one-boot hardware t
 
 With all three apps available, tap the tab at the very top of Home, Library or a reading page. The panel lets you switch apps or adjust the light over your page. In immersive reading, tap the middle third to reveal the header first. Tap **Close**, the current app or the exposed page to dismiss the panel.
 
-Open **Settings** from Home, the sessions list or **•••** in a conversation. **Brightness** runs from Off to 100% of the board's frontlight limit. **Warmth** blends the cool and warm LEDs. Tap anywhere on a track to set the level. Minus and plus adjust brightness by one point and warmth by five. Under **Reading controls**, use **Vibration** for key feedback or **Clear screen** to request a full panel refresh.
+Open **Settings** from Home, the sessions list or **•••** in a conversation. Place the sun in the sky. Move up for more light and right for warmer light. Tap **Fine tune** on the glass in the [cutaway](docs/themes-settings.png) for individual scales. Tap **Sky** to go back. The **Reading controls** label beside the glass opens page and input settings.
+
+**Brightness** runs from Off to 100% of the board's frontlight limit. **Warmth** blends the cool and warm LEDs. Tap anywhere on a track to set the level. Minus and plus adjust brightness by one point and warmth by five. Under **Reading controls**, use **Vibration** for key feedback or **Clear screen** to request a full panel refresh.
 
 Choose **Themes** at the top right of Settings. Each card shows the theme’s own frame, lettering and book icon. Tap a card to apply it and return to Settings, or tap **Settings** at the top left to leave the choice alone. The reader remembers one theme for all apps. Snow Crash is the default. The Mac simulators keep your choice until the window closes. Changing themes leaves night mode, frontlight levels and the separate Books and Edition reading styles alone.
 

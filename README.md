@@ -8,7 +8,15 @@ Open **Settings → Themes** on the EEGO A4 or Metalio Plus. **Snow Crash** puts
 
 *Rendered with sample data. Compare [these apps on the Plus](docs/themes-apps-plus.png), [Home on the A4](docs/themes.png), [Home on the Plus](docs/themes-plus.png), [Books on the A4](docs/themes-books.png) and [Edition on the Plus](docs/themes-controls.png).*
 
-Tap an app name or its preview to return to it. When a shortcut appears, tap its button to go straight to the Library, Sections or the other Evener list.
+Tap the tab at the top of a book, then **Peek**. In Snow Crash, tap a face to inspect a session. Other sessions from the same project on that host light up with it. In Diamond Age, tap a section sticking out of the paper to read a brief. Tap the large preview to open the session or story list. Touch the exposed page underneath to return to your place.
+
+![Inspecting a session and a newspaper section over the current page](docs/peek.png)
+
+*Sample data on the A4. [Compare the Plus](docs/peek-plus.png) or see [how to open Peek](docs/switcher.png).*
+
+On the A4 and in either simulator, pull from the top center past a third of the screen to go straight to a preview. How far you pull decides which item you land on. A shorter pull opens the app switcher and light controls. Tap an app name to resume or its shortcut to jump to Library, Sections or the other Evener list.
+
+In [Settings](docs/themes-settings.png), put the sun where you want it. Higher is brighter. Right is warmer. Tap **Fine tune** on the display layer for separate controls.
 
 - **[Books](books.md)** opens DRM-free EPUBs from a microSD card. Try *The Tidal Railway*, an illustrated story built into the reader, without a card or a network. [Taildrop](transfers.md) can send books and fonts to the reader over Wi-Fi.
 - **[Edition](edition.md)** opens a newspaper. Page from the lead into **Sections**. Read full briefs, then browse a story list or turn through illustrated stories and posts in order. [Sync](edition-offline.md) saves articles and queues read decisions on the card. Use [Edition `1b8d6ba`](https://github.com/obra/edition/tree/1b8d6baf90ba9bdc468bb191c98d31414a6fbf19) or a newer build with the [reader API](https://github.com/obra/edition/blob/1b8d6baf90ba9bdc468bb191c98d31414a6fbf19/docs/offline-reader.md).

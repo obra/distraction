@@ -318,6 +318,15 @@ In either simulator, tap the small tab at the top center of Home, Library or a r
 
 ![Switching apps over Edition in the two A4 themes](../docs/switcher.png)
 
+Try these with a book open in either simulator.
+
+- In Snow Crash, let the first Live list load in the switcher. Click **Peek** under the face. Move along the column of faces or use the up and down keys. **Also in** lets you inspect up to two other sessions from the same project and host. **Open session** enters the transcript.
+- In Diamond Age, visit the front page of Edition once. With a paper loaded, click **Peek** beside Edition. Touch a section tab to try another brief. The story count opens the selected list. The exposed page beneath the panel takes you back without opening anything.
+- Pull from the top center past one third of the screen to land on an item. Release farther down for a later item. Drag along the right-hand index or tap a new position. If there is no suitable batch loaded, you get the ordinary switcher.
+- Place the sun in Settings to move the lamp level and mix together. Click **Fine tune** on the glass to reveal individual tracks. Use **Reading controls** next to it to enable immersive reading. In **Aa → Page → Margins**, drag the sides, the top or bottom, or the middle of the passage for line spacing.
+
+The [A4 preview](../docs/peek.png) and [Plus preview](../docs/peek-plus.png) use sample data. The read-only simulators subscribe to the Hub while the Snow Crash panel is open on the first Live batch. A project, filter or open conversation keeps its place. The firmware uses the roster its own client has already loaded.
+
 [Compare the Plus switcher](../docs/switcher-plus.png) and [A4 Settings](../docs/themes-settings.png).
 
 To try the library with your own book, set `DISTRACTION_SIM_EPUB` to a DRM-free EPUB path before launching either window. Open **Books → Covers → Shelf**. Each window uses its own temporary copy. The same option adds a walk through the cover grid and opens the book during the read-only checks.
