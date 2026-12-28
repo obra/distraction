@@ -262,7 +262,7 @@ static void exerciseHub(uint16_t port) {
     assert(pixels==sessions);
     press({Key::Tap,484,724});
     assert(pixels==last);
-    press({Key::Tap,74,724});
+    press({Key::Tap,207,724}); // Previous follows the project grouping control.
     assert(pixels==sessions);
     connected=true;
     press({Key::Tap,76,170});
@@ -1006,15 +1006,23 @@ static void checkSessionLists() {
         recent.remember(desk.book);
         Home home{&recent,&desk.issue,&desk.hub,"Online",{},false,true};
         {
-            auto calls=desk.hub;
+            auto calls=sampleWork();
             calls.address="100.64.9.10:9180";
             Patchbay patch;
             patch.load({calls.address,"100.64.9.11:9180","100.64.9.12:9180"});
             enum class Port {Dial,Line,Socket,Hubs,PairHub,Reader,Listen,Evener,Network,SwitchHub,ForgetHub,RemoveHub};
-            pixels.assign(width*768/8,0);
-            patch.draw<Port>(panel,calls,true,false,{},[](auto...){});
-            assert(!patch.lines.empty());
+            auto dial=[&] {
+                pixels.assign(width*768/8,0);
+                patch.draw<Port>(panel,calls,true,false,{},[](auto...){});
+            };
+            dial();
+            assert(patch.spin(215,449,true));
+            dial();
+            assert(patch.tuned==calls.sessions[1].ref);
             snapshot("552dial-"+std::to_string(int(theme)));
+            assert(patch.spin(145,519,true) && patch.tuned==calls.sessions[8].ref);
+            assert(!patch.spin(48,519,true) && patch.tuned==calls.sessions[8].ref);
+            assert(patch.spin(145,519,true) && patch.tuned==calls.sessions[0].ref);
         }
         pixels.assign(width*768/8,0);
         std::vector<Hit> hits;
@@ -1405,7 +1413,13 @@ static void checkHubSockets() {
     snapshot("552hubs");
     press({Key::Tap,207,272});
     snapshot("552hub-target");
-    assert(records.at("hub")==saved.stored());
+    auto preview=pixels;
+    Contact edge;
+    edge.update(1,{Key::Tap,19,246});
+    assert(!reader.input(edge.update(1,{Key::Tap,23,169})));
+    assert(!reader.input(edge.update(0,{})));
+    reader.draw();
+    assert(pixels==preview && records.at("hub")==saved.stored());
     writable=false;
     press({Key::Tap,465,711});
     writable=true;

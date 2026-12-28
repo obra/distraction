@@ -1202,7 +1202,10 @@ bool Desk::input(Input input) {
     }
 #endif
 #if FREEINK_DEVICE_EEGO_A4
-    if (entry!=Entry::None) return dispatch(input);
+    // A light slide owns the contact through lift. Its end point also
+    // serves the keyboard, but must never drag a socket or turn a dial.
+    if (entry!=Entry::None || input.key==Key::Slide || input.key==Key::Release)
+        return dispatch(input);
     if (view==View::Network && url.empty() && (survey || !wire.readOnly())) {
         if (input.key==Key::Up || input.key==Key::Down) return dial.step(input.key==Key::Up ? -1 : 1);
         if (input.releaseX>=0 && input.y>=Stations::top && input.y<Stations::base) return networkInput(input);
