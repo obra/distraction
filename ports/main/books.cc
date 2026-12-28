@@ -100,7 +100,8 @@ bool Desk::bookMore(bool forward) {
 }
 
 void Desk::library() {
-    title=bookView.mode==Mode::Contents ? "Contents" : bookView.mode==Mode::Marks ? "Bookmarks" :
+    title=bookView.mode==Mode::Contents ? "Contents" : bookView.mode==Mode::Marks ?
+          (bookView.removingMark ? "Remove which?" : "Bookmarks") :
           bookView.mode==Mode::Fonts ? "Typeface" : bookView.folder.empty() ? "Library" : bookView.folder;
     for (size_t i=0;i<bookView.rows.size();++i) {
         auto& row=bookView.rows[i];

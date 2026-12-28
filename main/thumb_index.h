@@ -157,6 +157,7 @@ struct ThumbIndex {
                 *this={};
                 return false;
             }
+            page=int(home.volume->page);
             at=int(home.volume->sample->page);
         } else if (snow && home.reading && liveReady(*home.reading)) {
             const auto& hub=*home.reading;

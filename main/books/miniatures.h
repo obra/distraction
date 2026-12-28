@@ -45,7 +45,7 @@ private:
     bool access(Kind kind,size_t n,size_t section,MiniPage* output,const MiniPage* write) {
         if (!identity || (face==UINT32_MAX && kind!=Artwork)) return false;
         // The renderer revision and target geometry are part of the key.
-        Key key={1,Sheet::width,identity,kind==Artwork ? 0u : type,
+        Key key={2,Sheet::width,identity,kind==Artwork ? 0u : type,
                  uint32_t(kind)*256+(kind==Artwork ? 0u : face),uint32_t(section),uint32_t(n)};
         auto seed=mz_crc32(0,reinterpret_cast<const uint8_t*>(key.data()),sizeof key);
         auto dir=folder+"/minis";

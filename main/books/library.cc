@@ -69,7 +69,9 @@ std::string Library::progress() const {
         if (bytes.size()+11+r.path.size()+8*r.marks.size() > 2000) break;
         word(r.path.size());
         bytes += r.path;
-        position(r.at);
+        // A picture is a temporary reference. Reopening the book should
+        // resume the reading passage even if the picture was on screen.
+        position(&r==&recent.front() && !focus.image.empty() ? other.at : r.at);
         bytes += char(r.marks.size());
         for (auto m : r.marks) position(m);
     }
@@ -519,7 +521,7 @@ void Library::browse(Request request) {
     } else if (op==Op::Up) {
         if (view.enlarged()) spread(kind==Spread::Page ? Spread::Pages : Spread::Pictures,view.offset/group*group);
         else if (kind==Spread::Pages || kind==Spread::Pictures) list(Mode::Contents,explorer.entry/group*group);
-        else move(recent.front().at);
+        else resume();
     } else if (op==Op::Select && arg<view.rows.size() && !view.enlarged()) {
         spread(kind==Spread::Pages ? Spread::Page : Spread::Picture,index);
     } else if ((op==Op::Previous && view.previous) || (op==Op::Next && view.next)) {
@@ -542,16 +544,27 @@ void Library::browse(Request request) {
 void Library::swap() {
     if (view.held.empty()) return;
     auto target=other;
-    other=focus.image.empty() ? Place{recent.front().at,"P. "+std::to_string(view.page+1),{}} : focus;
+    other=focus.image.empty() ? Place{recent.front().at,"p"+std::to_string(view.page+1),{}} : focus;
     view.held=other.image.empty() ? other.label : "Picture";
-    move(target.at);
-    if (!target.image.empty()) {
-        if (auto image=layout.illustration(*book,target.image,84)) {
+    focus=target;
+    recent.front().at=target.at;
+    resume();
+}
+
+void Library::resume() {
+    auto reference=focus;
+    move(recent.front().at);
+    if (!reference.image.empty()) {
+        if (auto image=layout.illustration(*book,reference.image,84)) {
             view.sheet=image;
             view.panel.reset();
-            focus=target;
+            focus=reference;
         }
     }
+}
+
+bool Library::onPage(Location at) const {
+    return at.section==view.section && layout.pageAt(at)==view.page;
 }
 
 void Library::list(Mode mode, size_t offset) {
@@ -569,6 +582,16 @@ void Library::list(Mode mode, size_t offset) {
     view.offset = offset;
     view.total = mode == Mode::Fonts ? typefaces.size() : mode == Mode::Shelf ? entries.size() :
                  mode == Mode::Marks ? recent.front().marks.size() : book->contents.size();
+    Chapter borrowed;
+    size_t loaded=std::string::npos;
+    if (mode==Mode::Marks && view.removingMark) {
+        const auto& marks=recent.front().marks;
+        view.total=0;
+        for (size_t i=0;i<marks.size();++i) if (onPage(marks[i])) {
+            if (!view.total) firstMark=i;
+            ++view.total;
+        }
+    }
     view.previous = offset>0;
     view.next = offset+perPage<view.total;
     std::shared_ptr<Fonts> faces;
@@ -606,9 +629,28 @@ void Library::list(Mode mode, size_t offset) {
             row.recent = i==current;
             row.detail = row.recent ? "Current section" : "Chapter "+std::to_string(i+1);
         } else {
-            auto place = recent.front().marks[i];
-            row.title = place.section < book->spine.size() ? book->spine[place.section].label : "Unavailable";
-            row.detail = "Paragraph "+std::to_string(place.block+1);
+            auto place=recent.front().marks[firstMark+i];
+            row.title="Unavailable";
+            if (place.section>=book->spine.size()) continue;
+            if (place.section!=view.section && loaded!=place.section) {
+                borrowed={};
+                borrowed=book->chapter(place.section);
+                loaded=place.section;
+            }
+            const auto& text=place.section==view.section ? chapter : borrowed;
+            row.title=heading(text,place);
+            if (view.removingMark) row.title="Remove · "+row.title;
+            if (place.block<text.blocks.size()) {
+                auto& block=text.blocks[place.block];
+                size_t start=place.byte;
+                if (start<block.text.size()) {
+                    size_t end=std::min(start+160,block.text.size());
+                    while (end>start && end<block.text.size() && (block.text[end]&0xc0)==0x80) --end;
+                    row.detail=block.text.substr(start,end-start);
+                }
+                if (row.detail.empty() && !block.media.empty()) row.detail="Illustration";
+            }
+            if (row.detail.empty()) row.detail="Paragraph "+std::to_string(place.block+1);
         }
     }
     if (mode==Mode::Contents && view.chapterGrid) chapterOpenings();
@@ -630,6 +672,7 @@ void Library::open(const std::string& path) {
     pictures.clear();
     indexed=false;
     other={};
+    focus={};
     view.held.clear();
     book = std::move(candidate);
     view.title = book->title;
@@ -822,6 +865,8 @@ void Library::display(size_t page) {
     explorer={};
     focus={};
     view.mode = Mode::Reading;
+    view.removingMark=false;
+    firstMark=0;
     view.rows.clear();
     view.pages = layout.pages.size();
     view.page = page;
@@ -947,7 +992,7 @@ void Library::reflow(Format format) {
     cache.clear();
     layout.compose(chapter,view.format,view.section,book.get(),root);
     view.fontReady = layout.fontReady();
-    move(recent.front().at);
+    resume();
     if (picker) typesetting();
 }
 
@@ -1062,7 +1107,13 @@ View Library::act(Request request, std::span<const bool> turns) {
     } else if (op == Op::Sample) {
         open(sample);
     } else if (op == Op::Shelf || op == Op::Parent || op == Op::Refresh) {
-        if (op == Op::Shelf) folder.clear();
+        if (op == Op::Shelf) {
+            folder.clear();
+            if (!focus.image.empty()) {
+                recent.front().at=other.at;
+                focus={};
+            }
+        }
         if (op == Op::Parent && !folder.empty()) {
             folder.pop_back();
             folder.resize(folder.rfind('/')+1);
@@ -1083,8 +1134,14 @@ View Library::act(Request request, std::span<const bool> turns) {
             else reflow(format);
         } else if (view.mode == Mode::Contents) follow(book->contents[i].path);
         else if (view.mode == Mode::Marks) {
-            auto at=recent.front().marks[i];
-            if (at.section!=view.section || layout.pageAt(at)!=view.page) rememberPassage();
+            auto& marks=recent.front().marks;
+            if (view.removingMark) {
+                marks.erase(marks.begin()+firstMark+i);
+                resume();
+                return view;
+            }
+            auto at=marks[i];
+            if (!onPage(at)) rememberPassage();
             move(at);
         }
     } else if (view.mode == Mode::Reading && (op == Op::Next || op == Op::Previous)) {
@@ -1110,6 +1167,7 @@ View Library::act(Request request, std::span<const bool> turns) {
     } else if (book) {
         if (op==Op::Swap && view.mode==Mode::Reading) swap();
         if (op==Op::Release) {
+            if (!focus.image.empty()) move(other.at);
             other={};
             view.held.clear();
         }
@@ -1135,7 +1193,7 @@ View Library::act(Request request, std::span<const bool> turns) {
             if (arg!=view.page) rememberPassage();
             display(arg);
         }
-        if (op == Op::Read) move(recent.front().at);
+        if (op == Op::Read) resume();
         if (op == Op::Contents) {
             view.chapterGrid=true;
             list(Mode::Contents,std::string::npos);
@@ -1154,9 +1212,15 @@ View Library::act(Request request, std::span<const bool> turns) {
         if (op == Op::ToggleMark) {
             auto& marks = recent.front().marks;
             if (view.marked) {
-                std::erase_if(marks,[&](Location at) {
-                    return at.section == view.section && layout.pageAt(at) == view.page;
-                });
+                auto here=[&](Location at){ return onPage(at); };
+                auto first=std::find_if(marks.begin(),marks.end(),here);
+                if (first==marks.end()) return view;
+                if (std::any_of(first+1,marks.end(),here)) {
+                    view.removingMark=true;
+                    list(Mode::Marks);
+                    return view;
+                }
+                marks.erase(first);
             } else if (marks.size()<maxMarks) {
                 marks.push_back(recent.front().at);
                 std::sort(marks.begin(),marks.end());

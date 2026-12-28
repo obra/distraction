@@ -210,6 +210,9 @@ static void chapterPreview() {
     request(642,36,Op::Menu);
     request(7,1148,Op::Inspect);
     assert(screen.switcherVisible() && state.books->sample->page==0);
+    auto firstDraw=pixels;
+    draw(*state.books);
+    assert(pixels==firstDraw);
     request(130,320,Op::Seek);
     assert(state.books->page==0);
 
@@ -329,8 +332,21 @@ static void exploreBook(evener::Theme theme) {
     assert(reader.progress()==next);
     tap(524,1152);
     assert(reader.progress()==next);
+    const auto mainPosition=reader.progress();
     tap(255,30);
     assert(state.books->section==0 && !state.books->sheet->pictures.empty());
+    assert(reader.progress()==mainPosition);
+    auto reference=state.books->sheet;
+    draw(reader.act({Op::Menu}));
+    draw(reader.act({Op::Read}));
+    assert(state.books->sheet->ink==reference->ink);
+    draw(reader.act({Op::Illustration}));
+    draw(reader.act({Op::Read}));
+    assert(state.books->sheet->ink==reference->ink);
+    Library reopened;
+    reopened.catalog("",reader.progress());
+    auto restored=reopened.act({Op::Select,0});
+    assert(restored.section==1 && restored.page==1);
     tap(255,30);
     assert(reader.progress()==next);
     tap(374,30);
@@ -452,6 +468,33 @@ static void finalGroup() {
     assert(stack.turn(-1) && stack.at==11);
 }
 
+static void overlappingBookmarks() {
+    Library reader;
+    reader.catalog("",{},Format{4,2,2});
+    reader.act({Op::Sample});
+    reader.act({Op::ToggleMark});
+    reader.act({Op::Next});
+    reader.act({Op::ToggleMark});
+    reader.act({Op::Preset,0});
+    reader.act({Op::Size,3});
+    auto first=reader.act({Op::Seek,0});
+    assert(first.marked);
+    auto saved=reader.progress();
+    auto choose=reader.act({Op::ToggleMark});
+    assert(choose.mode==Mode::Marks && choose.rows.size()==2 && reader.progress()==saved);
+    assert(choose.rows[0].detail!=choose.rows[1].detail);
+    auto second=choose.rows[1].detail;
+    reader.act({Op::Read});
+    assert(reader.progress()==saved);
+    reader.act({Op::ToggleMark});
+    auto kept=reader.act({Op::Select,0});
+    assert(kept.mode==Mode::Reading && kept.marked);
+    auto list=reader.act({Op::Marks});
+    assert(list.rows.size()==1 && list.rows[0].detail==second);
+    reader.act({Op::Read});
+    assert(!reader.act({Op::ToggleMark}).marked);
+}
+
 static void savedMargins() {
     for (size_t side=0; side<3; ++side) for (size_t vertical=0; vertical<3; ++vertical) {
         auto f = adjusted({},{Op::Margin,side},false);
@@ -469,6 +512,11 @@ static void savedMargins() {
         reader.catalog("","",f,true);
         assert(resumed.catalog("",reader.progress()).format==f);
     }
+    Format ink;
+    ink.heavier=true;
+    ink.smooth=true;
+    auto preset=adjusted(ink,{Op::Preset,2},false);
+    assert(preset.heavier && preset.smooth);
     Format invalid, restored;
     invalid.verticalMargin = 3;
     assert(!ReadingSettings(invalid).restore(restored));
@@ -478,6 +526,7 @@ static void savedMargins() {
 }
 
 int main() {
+    overlappingBookmarks();
     chapterPreview();
     finalGroup();
     visualContents();

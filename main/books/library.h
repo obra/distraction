@@ -19,9 +19,11 @@ inline Format editionDefaults() {
 inline Format adjusted(Format f, Request request, bool edition) {
     auto [op, n] = request;
     if (op == Op::Preset && n < 3) {
-        auto font = f.font;
+        auto style=f;
         f = edition ? editionDefaults() : Format{};
-        f.font = font;
+        f.font=style.font;
+        f.heavier=style.heavier;
+        f.smooth=style.smooth;
         if (n == 0) {
             f.size = edition ? 3 : 0;
             f.margin = f.leading = f.paragraph = 0;
@@ -119,6 +121,7 @@ struct View {
     bool fontReady = true;
     bool opening = false;
     bool chapterGrid = true;
+    bool removingMark = false;
     bool previous = false, next = false, marked = false, canReturn = false, card = false;
 };
 struct Arrivals {
@@ -208,6 +211,9 @@ private:
     void spread(Spread kind,size_t offset);
     void browse(Request request);
     void swap();
+    void resume();
+    size_t firstMark=0;
+    bool onPage(Location at) const;
     bool restore(const std::string& saved);
     void scan();
     void scanFonts();

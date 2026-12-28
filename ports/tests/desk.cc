@@ -2377,6 +2377,13 @@ int main(int argc,char** argv) {
         press({Key::Tap,448,290}); // Open
         assert(savedStyle("bookType").pixels()==34 && savedStyle("bookType").paragraph==2);
         press({Key::Tap,276,290}); // Classic
+        books::Format classic;
+        classic.heavier=true;
+        classic.smooth=true;
+        assert(savedStyle("bookType")==classic);
+        press({Key::Tap,100,360}); // Type
+        press({Key::Tap,110,640}); // Regular
+        press({Key::Tap,454,640}); // Monochrome
         assert(savedStyle("bookType")==books::Format{});
         press({Key::Tap,480,32});
         assert(next.reading() && pixels==second);

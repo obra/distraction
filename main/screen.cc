@@ -668,7 +668,7 @@ void bookPage(Panel& p, const books::View& view, const Snapshot& state, books::D
     }
     if (shelf) books::Finder::draw(p,view,area);
     else {
-        auto title = view.mode == Mode::Fonts ? "Typeface" : "Bookmarks";
+        auto title = view.mode == Mode::Fonts ? "Typeface" : view.removingMark ? "Remove which?" : "Bookmarks";
         p.type(Title(), 34, 191, title, 462);
         p.type(Label(), 496, 182, std::to_string(view.total) + (view.total == 1 ? " item" : " items"), 152, true);
         int y = 237;

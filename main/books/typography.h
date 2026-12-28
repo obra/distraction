@@ -57,7 +57,7 @@ struct Typography {
             for (int d:{-1,1}) for (int j=0;j<7;++j)
                 panel.fill(x+d*(14-j),y-j,2,1+2*j,false);
         }
-        panel.text(evener::Sans(evener::ui::em,true),mid-120,sampleTop+23,"Drag edges",240,true);
+        panel.text(evener::Sans(evener::ui::em,true),mid-120,sampleTop+23,compact ? "Drag edges" : "Margins",240,true);
     }
 
     static constexpr int lip(Drawer drawer) {
@@ -142,7 +142,7 @@ struct Typography {
             specimen::spacingKeys(panel,{valuesLeft,y,available,height},f.leading,choice);
             y+=height;
             panel.text(evener::Sans(evener::ui::em),left,y+evener::ui::em+7,
-                       "Drag text for spacing or tap a page below",width,true);
+                       compact ? "Tap a page or drag the edges" : "Tap a page below to set the margins",width,true);
             y+=evener::ui::em+12;
             choice(Op::Page,size_t(Drawer::Page),{done.x-164,done.y,156,done.h},"Layout",false);
             specimen::margins(panel,f,{left,y,width,Sheet::height-y-6},choice);

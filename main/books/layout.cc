@@ -306,8 +306,11 @@ void Layout::compose(const Chapter& chapter, Format format, size_t section,
         }
         const int leading = b.style == Style::Heading ? headingLeading : bodyLeading;
         const int inset = margin + (b.style == Style::Quote ? 32 : 0);
-        const bool prose = b.style == Style::Body && i && chapter.blocks[i-1].style == Style::Body &&
-                           chapter.blocks[i-1].media.empty() && b.align == Align::Default;
+        // Publishers often set left alignment on the entire body. Keep
+        // display text and poetry positioned, but let the reader set prose.
+        const bool bodyText=b.style==Style::Body && (b.align==Align::Default || b.align==Align::Left);
+        const bool prose=bodyText && i && chapter.blocks[i-1].style==Style::Body &&
+                         chapter.blocks[i-1].media.empty();
         if (y > top && b.style != Style::Verse)
             y += heading ? 22 : b.style == Style::Body ? gap : 6;
         if (y + (heading ? 3 : 2)*leading > bottom) y = top;
@@ -377,7 +380,7 @@ void Layout::compose(const Chapter& chapter, Format format, size_t section,
                 used = fit;
                 spaces = fitSpaces;
                 if (style.justified && spaces && room-used <= spaces*em/3 &&
-                    b.align == Align::Default && (b.style == Style::Body || b.style == Style::Quote))
+                    (bodyText || (b.align==Align::Default && b.style==Style::Quote)))
                     extra = room-used;
             }
             if (b.align == Align::Right) x += room-used;

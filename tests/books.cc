@@ -5,6 +5,7 @@
 #include "screen.h"
 #include "typefaces.h"
 #include "books/images.h"
+#include <algorithm>
 #include <cstdlib>
 #include <fstream>
 #include <cassert>
@@ -76,6 +77,14 @@ void checkParagraphs(Publication& book) {
     assert(dark->ink != normal->ink);
     for (size_t i=0; i<dark->ink.size(); ++i)
         assert((dark->ink[i] & normal->ink[i]) == normal->ink[i]);
+    prose.blocks.back().align=Align::Left;
+    for (int i=0;i<12;++i) prose.blocks.back().text+=" along the quiet bay";
+    layout.compose(prose,{.indent=2});
+    auto& body=layout.pages.front().lines;
+    assert(body[1].x-body[0].x==35*3/2);
+    assert(std::any_of(body.begin(),body.end(),[](auto& line){ return line.extra>0; }));
+    layout.compose(prose,{.justified=false});
+    for (auto& line:layout.pages.front().lines) assert(line.extra==0);
     for (auto& block : prose.blocks) block.style = Style::Verse;
     layout.compose(prose,{.paragraph=2,.indent=2});
     auto verse = layout.render(book,prose,0);
