@@ -309,6 +309,14 @@ Click to tap. Drag sideways for a page swipe or vertically along an edge for a l
 
 The default window stays offline. Run `make a4-simulator-check` to test the sample paper and book without any account access. Both simulator modes draw complete frames without emulating panel timing or ghosting. The offline window includes simulated Wi-Fi, Taildrop, frontlight and restart controls.
 
+### Check an EPUB without connecting to any service
+
+Run both checks with a local book. Each simulator uses a temporary copy, walks every entry in Contents, and compares its miniature with the rendered destination. The checks print counts and leave the original EPUB alone.
+
+```sh
+DISTRACTION_SIM_EPUB="/path/to/book.epub" make a4-simulator-check books-simulator-check
+```
+
 ### Browse real data in a read-only window
 
 Start Tailscale and the local Evener Hub on the Mac. Replace `my-edition` with the Tailscale machine name of your Edition server. Choose either command, or run each in its own terminal to see both windows side by side.

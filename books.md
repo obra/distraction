@@ -19,12 +19,24 @@ In either theme, tap **List** for authors and reading status or **Covers** for t
 | Tap the bookmark row in **•••** | Change the bookmark and see its new state without leaving the menu |
 | Tap underlined text | Follow an internal link. Use **‹ Return** at the top left to get back to your passage. |
 | Use **••• → Jump in chapter** | Tap the ruler to preview that part of the chapter. Tap a miniature to enlarge it, then tap the large page to jump. **‹ Return** takes you back. |
-| **Contents** | Jump to a chapter or a linked passage |
+| **Contents** | Browse opening pages from across the book, or choose **List** for longer titles |
 | **Reading settings** | Tap **Aa** or open **••• → Reading settings**. Preview the passage you’re reading, then tap **Done** to resume. |
 | **Library** | Return to your shelf |
 | **Home** | Switch apps. Return to Books to resume. |
 
 To see the drawing at the start of the included story, select **Contents → The last train**. Use a side key to turn a page covered by a picture.
+
+### Find a chapter by sight
+
+Open **••• → Contents**. The grid starts on the group containing your current passage. Each numbered miniature shows the page you will land on, including any illustrations, in your current reading layout. The thick frame and diamond mark the current entry. A title page before the first chapter may have no matching entry.
+
+![Opening pages from The Tidal Railway on the Plus](docs/book-contents.png)
+
+- Tap a miniature or its title to open that passage. Use **Return** to go back.
+- The side keys and **Previous** and **Next** move six entries at a time. **List** and **Minis** switch views without changing groups.
+- Tap **Book** to dismiss Contents without moving.
+
+The reader uses the book’s own navigation links. A chapter can start partway through a page, and two links can point to the same page. Books without a contents list use the publication’s reading order. If an opening image cannot be rendered, the title remains available.
 
 ### Look ahead in a chapter
 
