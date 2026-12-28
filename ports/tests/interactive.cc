@@ -138,11 +138,17 @@ bool Desk::checkLive() {
             sheet=bookView.sheet;
             press({Key::Tap,512,32});
             press({Key::Tap,548,720});
-            if (!screen.covered || !thumb.pages() || !bookView.sample || bookView.sample->ink.empty() ||
+            if (!screen.covered || !thumb.pages() || !bookView.sample) return false;
+            if (!thumb.minis) press({Key::Tap,65,622});
+            int i=(bookView.pages-1)%books::PageSample::group;
+            int columns=std::min(3,i+1);
+            if (!thumb.minis || bookView.sample->minis.size()!=size_t(i+1)) return false;
+            press({Key::Tap,(2*(i%3)+1)*thumb.edge/(2*columns),thumb.gridOrigin()+(2*(i/3)+1)*thumb.gridStep/2});
+            if (thumb.minis || !bookView.sample || bookView.sample->ink.empty() ||
                 bookView.sample->page+1!=bookView.pages || bookView.sheet!=sheet) return false;
             press({Key::Back});
             if (screen.covered || bookView.sheet!=sheet) return false;
-            std::cout<<"A4: previewed the last page from Jump in chapter and cancelled.\n";
+            std::cout<<"A4: enlarged the last mini from Jump in chapter and cancelled.\n";
         }
         std::cout<<"A4: Finder List, Covers, folder and supplied EPUB opened.\n";
         press({Key::Back});
@@ -247,7 +253,7 @@ bool Desk::checkLive() {
     press({Key::Tap,408,719}); // Receive files
     if (receiverRequested) return false;
     if (view!=View::Home) return false;
-    if (!reader.view()->sessions.empty()) {
+    if (!checkSessionWindows() && !reader.view()->sessions.empty()) {
         press({Key::Tap,276,15});
         auto jump=std::find_if(settingTargets.begin(),settingTargets.end(),[](auto& t) {
             return t.link.op==evener::Operation::Open;
@@ -352,6 +358,7 @@ bool Desk::checkLive() {
         return true;
     };
     if (!checkEvenerList(reader,targets,navigate,slide,scan,resident)) return false;
+    if (checkSessionWindows()) return true;
     auto rows=sessionHits;
     for (const auto& [hit,request]:rows) {
         if (request.op!=evener::Operation::Open) continue;

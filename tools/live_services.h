@@ -129,11 +129,19 @@ struct WindowPaint {
     bool turned = false;
 };
 
+// The full walkthrough requires every selected session to be available.
+// A separate sweep checks the failure view and continues through the list.
+inline bool checkSessionWindows() {
+    auto mode=std::getenv("DISTRACTION_CHECK_SESSION_WINDOWS");
+    return mode && std::string_view(mode)=="1";
+}
+
 inline bool checkEvenerList(evener::Reader& reader,auto visible,auto drive,auto drag,auto scan,
                             const WindowPaint& resident) {
     using evener::Operation;
     constexpr bool small=evener::nav::compact;
-    if (reader.view()->section==Operation::Live) {
+    bool sweep=checkSessionWindows();
+    if (!sweep && reader.view()->section==Operation::Live) {
         if (!drag(50,small ? 132 : 166,small ? 288 : 358,small ? 132 : 166) || reader.view()->section!=Operation::Working ||
             !drive(Operation::Live) || reader.view()->section!=Operation::Live) return false;
         auto batch=reader.view();
@@ -166,7 +174,8 @@ inline bool checkEvenerList(evener::Reader& reader,auto visible,auto drive,auto 
     auto batch=reader.view();
     bool projects=batch->section==Operation::Projects;
     auto exhaustive=std::getenv("DISTRACTION_CHECK_ALL_SESSIONS");
-    bool all=!projects && exhaustive && std::string_view(exhaustive)=="1";
+    bool all=!projects && (sweep || (exhaustive && std::string_view(exhaustive)=="1"));
+    size_t reopened=0, unavailable=0, missing=0;
     auto op=projects ? Operation::Project : Operation::Open;
     size_t total=projects ? batch->projects.size() : batch->sessions.size();
     auto stops=visible(Operation::Locate);
@@ -181,7 +190,7 @@ inline bool checkEvenerList(evener::Reader& reader,auto visible,auto drive,auto 
             reader.view()->conversation || !reader.view()->project.key.empty()) return false;
         auto last=visible(op);
         if (last.empty() || last.back().first!=stops.back().first) return false;
-        if (all && reader.prefetch(SDL_GetTicks64()+300)) {
+        if (all && !sweep && reader.prefetch(SDL_GetTicks64()+300)) {
             if (!drive(op,last.back().first) || !reader.view()->conversation ||
                 reader.view()->conversation->session.ref!=last.back().first ||
                 !drive(Operation::Back) || visible(op)!=last) return false;
@@ -214,7 +223,19 @@ inline bool checkEvenerList(evener::Reader& reader,auto visible,auto drive,auto 
         if (!all && !sample) continue;
         for (const auto& row:rows) {
             auto started=SDL_GetTicks64();
-            if (!drive(op,row.first)) return failed("open row");
+            if (!drive(op,row.first)) {
+                auto state=reader.view();
+                auto chat=state->conversation;
+                if (!sweep || projects || state->busy || !chat || !chat->previewOnly ||
+                    chat->session.ref!=row.first || !chat->messages.empty() || !chat->instance.empty() ||
+                    state->canDictate()) return failed("open row");
+                if (state->problem=="Session unavailable") ++unavailable;
+                else if (state->problem=="No Hub reply") ++missing;
+                else return failed("unexpected read error");
+                if (!drive(Operation::Back) || visible(op)!=rows) return failed("return after outage");
+                std::cout<<"Preview: "<<state->problem<<", returned to same list."<<std::endl;
+                continue;
+            }
             auto state=reader.view();
             if (projects ? state->project.key!=row.first :
                 !state->conversation || state->conversation->previewOnly || state->conversation->session.ref!=row.first)
@@ -233,6 +254,7 @@ inline bool checkEvenerList(evener::Reader& reader,auto visible,auto drive,auto 
             auto fresh=reader.view()->conversation;
             if (!fresh || fresh==resident.page || fresh->previewOnly || fresh->latestReadMs<0 ||
                 fresh->session.ref!=row.first || reader.view()->busy) return failed("refresh cached page");
+            ++reopened;
             std::cout<<"Reopen: "<<resident.elapsed<<" ms cached, "<<SDL_GetTicks64()-reopen
                      <<" ms fresh, "<<resident.page->messages.size()<<" messages, reused="
                      <<fresh->reusedConnection<<", turned="<<resident.turned<<std::endl;
@@ -248,6 +270,11 @@ inline bool checkEvenerList(evener::Reader& reader,auto visible,auto drive,auto 
     }
     for (size_t i=pages.size();i>1;--i)
         if (!drive(Operation::Previous) || visible(op)!=pages[i-2]) return failed("previous screen");
+    if (sweep) {
+        std::cout<<"Windows: "<<reopened<<" refreshed, "<<unavailable<<" unavailable, "
+                 <<missing<<" without reply."<<std::endl;
+        if (!reopened || missing || reopened+unavailable!=total) return false;
+    }
     std::cout<<(projects ? "Projects" : "Live")<<": "<<total<<" records. Screen counts";
     for (const auto& page:pages) std::cout<<" "<<page.size();
     std::cout<<"\n";

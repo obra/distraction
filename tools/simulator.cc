@@ -360,11 +360,18 @@ int browse(SDL_Window* window, SDL_Renderer* renderer, SDL_Texture* texture, boo
             if (state.books->pages>1) {
                 sheet=state.books->sheet;
                 if (!tapBook(642,36) || !tapBook(670,1148) || !screen.switcherVisible() ||
+                    !state.books->sample) return failed("chapter ruler");
+                if (state.books->sample->minis.empty() && !tapBook(65,836)) return failed("minis button");
+                int i=(state.books->pages-1)%books::PageSample::group;
+                int columns=std::min(3,i+1);
+                if (state.books->sample->minis.size()!=size_t(i+1) ||
+                    !tapBook((2*(i%3)+1)*ThumbIndex::edge/(2*columns),
+                             ThumbIndex::gridTop+(i<3 ? ThumbIndex::gridStep : 3*ThumbIndex::gridStep/2)) ||
                     !state.books->sample || state.books->sample->ink.empty() ||
                     state.books->sample->page+1!=state.books->pages || state.books->sheet!=sheet ||
                     !back(Action::Reveal) || screen.switcherVisible() || state.books->sheet!=sheet)
                     return failed("chapter ruler");
-                std::cout<<"Plus: previewed the last page from Jump in chapter and cancelled.\n";
+                std::cout<<"Plus: enlarged the last mini from Jump in chapter and cancelled.\n";
             }
             std::cout<<"Plus: Finder List, Covers, folder and supplied EPUB opened.\n";
             screen.openHome();
@@ -429,7 +436,7 @@ int browse(SDL_Window* window, SDL_Renderer* renderer, SDL_Texture* texture, boo
         if (!choose(Action::Immersive) || !state.immersive || !choose(Action::Immersive) || state.immersive ||
             !back(Action::Settings) || !choose(Action::MacConnection) || !back(Action::Settings) ||
             !back(Action::Sessions) || !screen.homeVisible()) return failed("Reading controls, Mac connection and Home");
-        if (!state.reading->sessions.empty()) {
+        if (!checkSessionWindows() && !state.reading->sessions.empty()) {
             if (!choose(Action::Settings) || !choose(Action::MacConnection) || !choose(Action::Evener) ||
                 !back(Action::Home)) return failed("open the Hub from Mac connection");
             std::cout<<"Plus: opened the Hub from the Mac connection.\n";
@@ -500,6 +507,7 @@ int browse(SDL_Window* window, SDL_Renderer* renderer, SDL_Texture* texture, boo
             return !screen.laterPage() && state.reading->conversation==chat;
         };
         if (!checkEvenerList(reader,targets,navigate,slide,scan,resident)) return failed("Live paging");
+        if (checkSessionWindows()) return 0;
         // A live session can be waiting for its first message.
         for (const auto& [ref,height]:targets(Operation::Open)) {
             if (!choose(Action::Reader,Operation::Open,News::None,ref) ||
