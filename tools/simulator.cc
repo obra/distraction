@@ -133,7 +133,17 @@ int simulateBooks(SDL_Renderer* renderer, SDL_Texture* texture, const std::strin
     auto start = SDL_GetTicks64();
     while (!test || SDL_GetTicks64()-start < 5000) {
         SDL_Event event;
-        if (!SDL_WaitEventTimeout(&event,100)) continue;
+        if (!SDL_WaitEventTimeout(&event,state.books->index.scanning ? 1 : 100)) {
+            if (state.books->index.scanning) {
+                auto next=library.act({books::Op::ScanMore});
+                if (!next.index.scanning || next.total/100!=state.books->total/100) {
+                    state.books=std::make_shared<books::View>(std::move(next));
+                    screen.draw(font,pixels.data(),state);
+                    present(renderer,texture,pixels,surface);
+                }
+            }
+            continue;
+        }
         if (event.type == SDL_QUIT) return test ? 1 : 0;
         Profile request;
         Action action=pointer.read(screen,event,request);
@@ -721,7 +731,8 @@ int browse(SDL_Window* window, SDL_Renderer* renderer, SDL_Texture* texture, boo
         return action;
     };
     while (true) {
-        auto event=readerInput(pending,40);
+        bool indexing=screen.booksVisible() && state.books->index.scanning;
+        auto event=readerInput(pending,indexing ? 1 : 40);
         if (event.type==SDL_QUIT) break;
         bool back = (event.type==SDL_KEYDOWN && event.key.keysym.sym==SDLK_ESCAPE) ||
                     (event.type==SDL_MOUSEBUTTONDOWN && event.button.button==SDL_BUTTON_RIGHT);
@@ -753,6 +764,13 @@ int browse(SDL_Window* window, SDL_Renderer* renderer, SDL_Texture* texture, boo
                 present(renderer,texture,pixels,surface);
             } else if (event.type==SDL_WINDOWEVENT) present(renderer,texture,pixels,surface);
             continue;
+        }
+        if (indexing && !pointer.pressed && !tapped) {
+            auto next=library.act({books::Op::ScanMore});
+            if (!next.index.scanning || next.total/100!=state.books->total/100) {
+                state.books=std::make_shared<books::View>(std::move(next));
+                paint();
+            }
         }
         if (!pointer.pressed && !tapped && updatePanel()) paint();
         if (!pointer.pressed && !tapped) reader.prefetch(SDL_GetTicks64(),screen.sessionListVisible());

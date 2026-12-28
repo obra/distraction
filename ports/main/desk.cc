@@ -202,7 +202,7 @@ void Desk::back() {
     }
     if (view==View::Turns) { show(View::Reading); return; }
     if (view==View::Restart || view==View::Network || view==View::Themes || view==View::Reading) { show(View::Settings); return; }
-    if (view==View::Library && !bookView.folder.empty()) { bookAction(books::Op::Parent); return; }
+    if (view==View::Library && (bookView.index.active || !bookView.folder.empty())) { bookAction(books::Op::Parent); return; }
     if (bookList() && view==View::Type) { bookAction(books::Op::Type); return; }
     if (view==View::Books && (bookList() || bookView.mode==books::Mode::Illustration)) {
         bookAction(bookView.mode==books::Mode::Contents ? books::Op::Up : books::Op::Read);
@@ -1076,6 +1076,11 @@ void Desk::drawPage() {
     auto bookTarget=[&](books::Op op,int x,int y,int w,int h,size_t i) {
         readingTargets.push_back({Hit{x,y,w,h,{}},{op,i}});
     };
+    if (view==View::Library && bookView.index.active) {
+        readingTargets.clear();
+        books::Finder::catalog(screen,bookView,bookTarget);
+        return;
+    }
     if (view==View::Books && bookView.mode==books::Mode::Contents) {
         readingTargets.clear();
         books::PageImages::contents(screen,bookView,bookTarget);
@@ -1098,6 +1103,7 @@ void Desk::drawPage() {
 #if FREEINK_DEVICE_EEGO_A4
     if (view==View::Library) {
         readingTargets.clear();
+        if (bookView.card) books::Finder::entrance(screen,bookTarget);
         books::Finder::draw(screen,bookView,bookTarget);
         if (!note.empty()) screen.text(Sans(labelSize),16,685,note,screen.width-32,true);
     } else
@@ -1613,7 +1619,8 @@ bool Desk::dispatch(Input input) {
     }
 #endif
 #if FREEINK_DEVICE_EEGO_A4
-    if (k==Key::Tap && view==View::Books && bookView.mode==books::Mode::Contents) {
+    if (k==Key::Tap && ((view==View::Books && bookView.mode==books::Mode::Contents) ||
+        (view==View::Library && (bookView.index.active || (input.y<nav::bar && input.x>=screen.width-nav::parentWidth))))) {
         for (auto [hit,request]:readingTargets) if (hit.contains(input)) {
             bookAction(request.op,request.index);
             return true;
@@ -1690,6 +1697,11 @@ bool Desk::tick(int64_t time) {
                          thumb.followsLive(screen.theme))) return true;
 #endif
 #if FREEINK_DEVICE_EEGO_A4
+    if (view==View::Library && bookView.index.scanning) {
+        auto count=bookView.total;
+        bookAction(books::Op::ScanMore);
+        return !bookView.index.scanning || count/100!=bookView.total/100;
+    }
     if (!hubRead.valid())
         reader.prefetch(time,view==View::Evener && pocketlink::online() && !screen.covered && !sessionHits.empty());
     if (hubRead.valid()) {

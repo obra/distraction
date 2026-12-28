@@ -710,6 +710,20 @@ void libraryWorker([[maybe_unused]] void* input) {
 #else
         (void)start;
 #endif
+        while (result->index.scanning) {
+            {
+                std::lock_guard lock(guard);
+                if (loadingBook || sleepRequested) break;
+            }
+            auto next=library.act({books::Op::ScanMore});
+            if (!next.index.scanning || next.total/100!=result->total/100) {
+                next.canReceive=next.card;
+                result=std::make_shared<const books::View>(std::move(next));
+                std::lock_guard lock(guard);
+                if (!loadingBook) bookView=result;
+            }
+            vTaskDelay(1);
+        }
         library.prepare();
         wait=pdMS_TO_TICKS(750);
     }

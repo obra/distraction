@@ -106,6 +106,162 @@ struct Finder {
         }
     }
 
+    static void entrance(auto& panel,auto area) {
+        constexpr int w=evener::nav::parentWidth;
+        ui::key(panel,width-w,0,w,evener::nav::bar,"All books");
+        area(Op::Collection,width-w,0,w,evener::nav::bar,0);
+    }
+
+    static void catalog(auto& panel,const View& shelf,auto area) {
+        using namespace evener;
+        const auto& f=shelf.index;
+        constexpr int em=ui::em, height=Sheet::height, side=nav::parentWidth;
+        constexpr int tabs=compact ? 56 : 80, bar=nav::bar+tabs, firstRow=bar+(compact ? 68 : 94);
+        constexpr int footer=height-(compact ? 72 : 108), span=width-2*inset;
+        bool nested=f.typing || f.alphabet || f.initial>=0 || !f.query.empty() || !f.author.empty();
+        auto parent=f.scanning ? "Cancel" : nested ? "Back" : "Folders";
+        auto unit=f.writers() ? (shelf.total==1 ? " author" : " authors") : (shelf.total==1 ? " book" : " books");
+        nav::heading(panel,parent,f.scanning ? "Library" : std::to_string(shelf.total)+unit);
+        area(Op::Parent,0,0,side,nav::bar,0);
+        auto key=[&](Op op,int x,int y,int w,int h,const std::string& label,bool on=false,size_t arg=0) {
+            ui::key(panel,x,y,w,h,label,on);
+            area(op,x,y,w,h,arg);
+        };
+        if (f.scanning) {
+            int y=height/2;
+            for (int i=-3;i<=3;++i) {
+                int h=(3+(i+4)%3)*em, x=width/2+i*em*3/2-em/2;
+                ui::plate(panel,x,y-h,em,h,4);
+                panel.fill(x+3,y-h+em/2,em-6,3,false);
+                panel.fill(x+3,y-em/2,em-6,2,false);
+            }
+            panel.fill(width/2-6*em,y,12*em,4);
+            panel.text(ui::title(panel.theme,sizes[1]),inset,y+2*em,"Finding books",span,true);
+            panel.text(Sans(em),inset,y+4*em,std::to_string(shelf.total)+" found across folders",span,true);
+            return;
+        }
+        if (f.typing) key(Op::Find,width-side,0,side,nav::bar,"Done",true);
+        else if (!f.alphabet) key(Op::Refresh,width-side,0,side,nav::bar,"Rescan");
+        constexpr const char* groups[]={"Titles","Authors","Recent","Marked"};
+        if (f.author.empty()) {
+            for (int i=0;i<4;++i) {
+                int x=inset+i*span/4,w=span/4;
+                bool on=int(f.group)==i;
+                if (on) ui::plate(panel,x,nav::bar+5,w,tabs-10,9);
+                panel.text(ui::title(panel.theme,em),x,nav::bar+tabs/2+em/3,groups[i],w,true,on);
+                area(Op::Group,x,nav::bar,w,tabs,i);
+            }
+        } else {
+            panel.text(ui::title(panel.theme,sizes[0]),inset,nav::bar+tabs/2+sizes[0]/3,f.author,span,true);
+        }
+        ui::separator(panel,inset,bar,span);
+        auto letter=[](int n){return n==26 ? std::string("#") : std::string(1,'A'+n);};
+        if (f.alphabet) {
+            panel.text(ui::title(panel.theme,sizes[0]),inset,bar+(firstRow-bar)/2+em/3,
+                       f.writers() ? "Authors by initial" : "Titles by initial",span,true);
+            int w=span/7,h=(footer-firstRow)/4;
+            unsigned peak=*std::max_element(f.counts.begin(),f.counts.end());
+            for (int i=0;i<28;++i) {
+                int x=inset+i%7*w,y=firstRow+i/7*h;
+                bool all=i==27, on=all ? f.initial<0 : f.initial==i;
+                bool enabled=all || f.counts[i];
+                if (on) ui::plate(panel,x+2,y+4,w-4,h-8,9);
+                else if (enabled) ui::bezel(panel,x+2,y+4,w-4,h-8);
+                if (!enabled) continue;
+                auto& font=ui::title(panel.theme,all ? em : sizes[1]);
+                panel.text(font,x,y+(all ? h/2 : h/3)+em/3,all ? "All" : letter(i),w,true,on);
+                if (!all) {
+                    panel.text(Sans(em),x,y+h*2/3+em/4,std::to_string(f.counts[i]),w,true,on);
+                    panel.fill(x+10,y+h-17,3+(w-23)*f.counts[i]/peak,4,!on);
+                }
+                area(Op::Initial,x,y,w,h,i);
+            }
+            return;
+        }
+        bool sorted=f.group==Group::Titles || f.group==Group::Authors;
+        int modeWidth=f.typing || f.writers() ? 0 : (compact ? 113 : 145);
+        int indexWidth=sorted && !f.typing ? (compact ? 94 : 120) : 0;
+        int field=span-modeWidth-indexWidth, h=firstRow-bar;
+        ui::bezel(panel,inset,bar+8,field-4,h-16);
+        int mid=bar+h/2;
+        auto query=f.query.empty() ? "Find title or author" : f.query;
+        if (f.typing) query=f.query+"|";
+        while (query.size()>1 && nav::measure(Sans(em),query)>field-2*em) query.erase(0,1);
+        panel.text(Sans(em),inset+em,mid+em/3,query,field-2*em);
+        area(Op::Find,inset,bar,field,h,0);
+        if (indexWidth) key(Op::Alphabet,inset+field,bar,indexWidth,h,f.initial<0 ? "A-Z" : letter(f.initial),f.initial>=0);
+        if (modeWidth) key(Op::ShelfView,width-inset-modeWidth,bar,modeWidth,h,shelf.icons ? "List" : "Covers",false,!shelf.icons);
+        constexpr int pitch=compact ? 57 : 86;
+        int bottom=f.typing ? height-5*pitch : footer;
+        bool grid=shelf.icons && !f.writers() && !f.typing;
+        int cols=grid ? 3 : 1, w=span/cols;
+        int rowHeight=(bottom-firstRow)/(f.typing ? 3 : 6/cols);
+        panel.fill(inset,firstRow,span,2);
+        for (int i=0;i<int(shelf.rows.size());++i) {
+            const auto& row=shelf.rows[i];
+            int x=inset+i%cols*w,y=firstRow+i/cols*rowHeight, center=y+rowHeight/2;
+            if (grid) {
+                int size=rowHeight-3*em-12;
+                icon(panel,row,x+w/2,y+9,size,w-18);
+                caption(panel,row,x+5,y+size+em+13,w-10,true);
+                if (row.unavailable) {
+                    ui::plate(panel,x+6,y+size-em-12,w-12,em+10,6);
+                    panel.text(Sans(em),x+6,y+size-4,"Unavailable",w-12,true,true);
+                }
+            } else {
+                if (i) ui::separator(panel,x,y,w);
+                if (f.writers()) {
+                    int mark=2*em;
+                    ui::plate(panel,x,center-mark/2,mark,mark,8);
+                    panel.text(ui::title(panel.theme,sizes[0]),x,center+em/3,row.title.substr(0,1),mark,true,true);
+                    caption(panel,row,x+mark+14,center+em/3,w-mark-8*em,false);
+                    panel.text(Sans(em),x+w-6*em,center+em/3,row.detail,5*em,true);
+                    nav::chevron(panel,x+w-12,center,true);
+                } else {
+                    int size=rowHeight-18, tx=x;
+                    if (!f.typing) {
+                        icon(panel,row,x+size/2,y+9,size);
+                        tx+=size+14;
+                    }
+                    caption(panel,row,tx,center-3,x+w-tx,false);
+                    std::string prefix=row.unavailable ? "Unavailable · " : row.recent ? "Continue · " : "";
+                    panel.text(Sans(em),tx,center+em+5,prefix+row.detail,x+w-tx);
+                }
+            }
+            area(Op::Select,x,y,w,rowHeight,i);
+        }
+        if (!shelf.total) {
+            auto message=!f.query.empty() || f.initial>=0 ? "No matches" : f.group==Group::Recent ?
+                "Open a book to see it here" : f.group==Group::Marked ? "Bookmark a page to see its book here" : "No EPUBs found";
+            panel.text(ui::title(panel.theme,em),inset,(firstRow+bottom)/2,message,span,true);
+        }
+        if (f.typing) {
+            constexpr std::string_view keys[]={"1234567890","QWERTYUIOP","ASDFGHJKL","ZXCVBNM"};
+            for (int i=0;i<4;++i) {
+                int y=bottom+i*pitch, keyWidth=(width-12)/10;
+                int start=(width-int(keys[i].size())*keyWidth)/2;
+                for (auto c:keys[i]) {
+                    ui::bezel(panel,start+2,y+3,keyWidth-4,pitch-10,ui::depth);
+                    panel.text(Sans(sizes[0],true),start,y+pitch/2+em/3,std::string(1,c),keyWidth,true);
+                    area(Op::Letter,start,y,keyWidth,pitch,c);
+                    start+=keyWidth;
+                }
+            }
+            key(Op::Letter,0,height-pitch,width/4,pitch,"Clear",false,0);
+            key(Op::Letter,width/4,height-pitch,width/4,pitch,"Space",false,' ');
+            key(Op::Letter,width/2,height-pitch,width/4,pitch,"Delete",false,8);
+            key(Op::Find,width*3/4,height-pitch,width/4,pitch,"Show",true);
+            return;
+        }
+        ui::rule(panel,inset,footer,span);
+        if (shelf.previous) key(Op::Previous,0,footer,side,height-footer,"Previous");
+        if (shelf.next) key(Op::Next,width-side,footer,side,height-footer,"Next");
+        std::string range=shelf.total ? std::to_string(shelf.offset+1)+" - "+std::to_string(shelf.offset+shelf.rows.size()) : "";
+        if (!shelf.error.empty()) range="Unavailable";
+        else if (f.partial) range="Partial index";
+        panel.text(Sans(em),side,footer+(height-footer)/2+em/3,range,width-2*side,true);
+    }
+
     static void draw(auto& panel,const View& shelf,auto area) {
         using namespace evener;
         constexpr int toggle=compact ? 166 : 204, left=width-inset-toggle;

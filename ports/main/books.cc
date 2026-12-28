@@ -48,7 +48,7 @@ void Desk::bookmark() {
 
 void Desk::bookAction(Op action,size_t index,std::span<const bool> turns) {
     try {
-        if (action==Op::Shelf) {
+        if (action==Op::Shelf && !bookView.index.active) {
             // Release the previous chapter, glyph cache and open card file
             // before opening up to six publications for shelf metadata.
             bookView={};
@@ -107,7 +107,7 @@ void Desk::library() {
         auto& row=bookView.rows[i];
         add(row.title,[this,i]{bookAction(Op::Select,i);},row.detail);
     }
-    if (items.empty() && note.empty())
+    if (items.empty() && note.empty() && !bookView.index.active)
         note=bookView.mode==Mode::Marks ? "No bookmarks yet." : "No books here.";
 }
 

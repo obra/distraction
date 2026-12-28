@@ -1892,6 +1892,23 @@ static void exerciseBooks() {
     assert(shelf.rows.front().recent && saved.act({Op::Select}).page==1);
     assert(!std::filesystem::exists(root/".distraction"/"volume.txt"));
 
+    enter({Key::Back});
+    enter({Key::Tap,478,32});
+    for (int i=0;i<15;++i) if (reopened.tick(2500+i)) reopened.draw();
+    enter({Key::Down});
+    assert(!reopened.input({Key::Down}));
+    enter({Key::Up});
+    enter({Key::Tap,200,88});
+    enter({Key::Tap,170,232});
+    enter({Key::Down});
+    enter({Key::Tap,96,246});
+    assert(reopened.reading());
+    enter({Key::Back});
+    assert(!reopened.input({Key::Down}));
+    enter({Key::Up});
+    enter({Key::Back});
+    assert(!reopened.input({Key::Down}));
+
     // Several uploads may finish between UI polls. Only successfully
     // committed EPUBs enter the root shelf ahead of Continue.
     auto incoming=std::filesystem::path("build-host/desk-inbox");

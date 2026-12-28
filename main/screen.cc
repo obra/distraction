@@ -632,6 +632,7 @@ void bookPage(Panel& p, const books::View& view, const Snapshot& state, books::D
         return;
     }
     bool shelf = view.mode == Mode::Shelf;
+    if (shelf && view.index.active) return books::Finder::catalog(p,view,area);
     if ((shelf && view.folder.empty()) || view.mode==Mode::Menu) p.parent(Action::Home,"Home");
     else {
         nav::parent(p,shelf ? "Up" : view.mode==Mode::Fonts ? "Type" : "Book");
@@ -641,7 +642,8 @@ void bookPage(Panel& p, const books::View& view, const Snapshot& state, books::D
         ui::key(p,nav::parentWidth,0,512-nav::parentWidth,nav::bar,"End swap");
         area(Op::Release,nav::parentWidth,0,512-nav::parentWidth,nav::bar);
     } else p.type(ui::title(p.theme,35),nav::parentWidth,52,"Books",nav::width-2*nav::parentWidth,true);
-    if (shelf && (!state.readOnly || view.card)) link(Op::Refresh,"Rescan",512,0,155);
+    if (shelf && view.card) books::Finder::entrance(p,area);
+    else if (shelf && !state.readOnly) link(Op::Refresh,"Rescan",512,0,155);
     else if (view.mode==Mode::Menu) {
         ui::key(p,512,0,155,nav::bar,"Close");
         area(Op::Read,512,0,155,nav::bar);
