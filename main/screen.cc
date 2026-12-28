@@ -45,7 +45,7 @@ struct Panel {
     uint8_t* pixels;
     std::vector<Button>& controls;
     bool night;
-    Theme theme=Theme::Apple;
+    Theme theme=Theme::SnowCrash;
 
     // Invert pictures and scan codes once here to cancel the final page
     // inversion. Preserve their exact edges, even in a shared byte.
@@ -651,8 +651,7 @@ void bookPage(Panel& p, const books::View& view, const Snapshot& state, books::D
     auto title = shelf ? (view.folder.empty() ? "Library" : view.folder.substr(0,view.folder.size()-1)) :
                  view.mode == Mode::Fonts ? "Typeface" :
                  view.mode == Mode::Contents ? "Contents" : "Bookmarks";
-    bool finder=shelf && p.theme==Theme::Apple;
-    if (finder) books::Finder::draw(p,view,area);
+    if (shelf) books::Finder::draw(p,view,area);
     else {
         p.type(Title(), 34, 191, title, 462);
         p.type(Label(), 496, 182, std::to_string(view.total) + (view.total == 1 ? " item" : " items"), 152, true);
@@ -660,10 +659,7 @@ void bookPage(Panel& p, const books::View& view, const Snapshot& state, books::D
         for (size_t i = 0; i < view.rows.size(); ++i) {
             auto &row = view.rows[i];
             ui::separator(p, 36, y, 612);
-            if (shelf)
-                books::spine(p, 42, y + 66, row);
-            else
-                p.type(Label(), 36, y + 77, std::to_string(view.offset + i + 1), 66, true);
+            p.type(Label(), 36, y + 77, std::to_string(view.offset + i + 1), 66, true);
             if (row.recent)
                 p.fill(36, y, 612, 4);
             p.type(ui::title(p.theme, 30), 132, y + 60, row.title, 464);
@@ -679,7 +675,7 @@ void bookPage(Panel& p, const books::View& view, const Snapshot& state, books::D
         p.type(Book(),36,611,"to save your place.",612,true);
     }
     if (!view.error.empty()) p.type(Label(),36,1068,view.error,612,true);
-    else if (finder && !view.total) p.type(Label(),36,536,"This folder is empty",612,true);
+    else if (shelf && !view.total) p.type(Label(),36,536,"This folder is empty",612,true);
     else if (view.mode == Mode::Fonts) p.type(Label(),36,1068,"Add TTF or OTF files in /Fonts on your card.",612,true);
     else if (shelf && !view.card) p.type(Label(),36,1068,"Add EPUBs on a microSD card.",612,true);
     else if (shelf && view.canReceive) {

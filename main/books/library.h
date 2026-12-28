@@ -73,6 +73,7 @@ enum class Mode { Shelf, Reading, Menu, Contents, Marks, Type, Illustration, Fon
 struct Row {
     std::string title, detail;
     bool folder = false, recent = false;
+    std::shared_ptr<const Cover> cover{};
 };
 struct PanelPage;
 std::shared_ptr<const PanelPage> preparePanel(const std::shared_ptr<const Sheet>& sheet);

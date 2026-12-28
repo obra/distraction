@@ -21,13 +21,35 @@ struct Finder {
             ui::plate(panel,x-1,y+h/3+3,w+2,h*2/3-8,4,false);
             return;
         }
+        if (row.cover) {
+            const auto& cover=*row.cover;
+            int w=std::clamp(h*cover.width/cover.rows,1,h*4/5);
+            int height=std::clamp(w*cover.rows/cover.width,1,h);
+            y+=(h-height)/2;
+            h=height;
+            int x=center-w/2;
+            panel.fill(x-2,y-2,w+4,h+4);
+            panel.fill(x,y,w,h,false);
+            for (int j=0;j<h;++j) {
+                auto scan=cover.ink.data()+(j*cover.rows/h)*((cover.width+7)/8);
+                int start=0;
+                for (int i=0;i<=w;++i) {
+                    int col=i*cover.width/w;
+                    if (i<w && (scan[col/8] & (128>>(col%8)))) continue;
+                    if (i>start) panel.fill(x+start,y+j,i-start,1);
+                    start=i+1;
+                }
+            }
+            if (row.recent) ui::lozenge(panel,x+w,y+4,8);
+            return;
+        }
         int w=h*3/4, x=center-w/2;
         panel.fill(x+4,y+4,w,h);
         panel.fill(x,y,w,h);
         panel.fill(x+3,y+3,w-6,h-6,false);
         panel.fill(x+9,y+3,3,h-6);
         panel.fill(x+4,y+h-8,w-5,2);
-        // A stable bookplate keeps the icon grid independent of EPUB decoding.
+        // Give books without a usable image a stable bookplate.
         if (h>72) {
             constexpr const art::Print* marks[]={&art::moon,&art::rosette,&art::sun,&art::warmth};
             unsigned stamp=0;
@@ -50,7 +72,12 @@ struct Finder {
         constexpr int toggle=compact ? 166 : 204, left=width-inset-toggle;
         constexpr int top=compact ? nav::bar : 132, mid=(top+first)/2;
         const auto& label=Sans(ui::em);
-        if (!compact) ui::stripes(panel,inset,width-inset,106,"Library");
+        bool snow=panel.theme==Theme::SnowCrash;
+        if (!compact) {
+            panel.text(ui::title(panel.theme,sizes[0]),inset,119,"Library",width-2*inset,true);
+            if (snow) ui::slashes(panel,inset,94,22,6);
+            else for (int x:{inset,width-inset-150}) art::draw(panel,art::flourish,x,94,150);
+        }
         auto folder=shelf.folder;
         if (folder.ends_with('/')) folder.pop_back();
         auto name=folder.empty() ? "Library" : folder.substr(folder.rfind('/')+1);
@@ -66,9 +93,9 @@ struct Finder {
         for (int i=0;i<2;++i) {
             int x=left+i*toggle/2, w=toggle/2;
             bool on=shelf.icons==bool(i);
-            panel.fill(x,mid-ui::em,w,2*ui::em);
-            if (!on) panel.fill(x+2,mid-ui::em+2,w-4,2*ui::em-4,false);
-            panel.text(Sans(ui::em,true),x,mid+ui::em/3,i ? "Icons" : "List",w,true,on);
+            if (on) ui::keyFace(panel,x+1,mid-ui::em,w-2,2*ui::em);
+            else ui::bezel(panel,x+1,mid-ui::em,w-2,2*ui::em);
+            panel.text(Sans(ui::em,true),x,mid+ui::em/3,i ? "Covers" : "List",w,true,on);
             area(Op::ShelfView,x,top,w,first-top,i);
         }
         panel.fill(inset,first,width-2*inset,2);
@@ -77,7 +104,7 @@ struct Finder {
             auto& row=shelf.rows[i];
             int y=first+i/cols*h, x=i%cols*w;
             if (shelf.icons) {
-                int size=compact ? 96 : 146;
+                int size=Cover::height;
                 icon(panel,row,x+w/2,y+10,size);
                 auto lines=nav::wrap(row.title,Sans(ui::em,true),w-24,2);
                 for (size_t j=0;j<lines.size();++j)

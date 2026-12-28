@@ -11,7 +11,7 @@ static void saveDeviceSettings() {
     assert(themes.request({1}) && !themes.request({3}) && !themes.request({255}));
     Appearance chosen;
     themes.flush([&](Appearance saved) { chosen=saved; return true; });
-    assert(chosen.theme()==Theme::SnowCrash && Appearance{254}.theme()==Theme::Apple);
+    assert(chosen.theme()==Theme::SnowCrash && Appearance{254}.theme()==Theme::SnowCrash);
     SettingsUpdates<DeviceSettings> updates;
     std::vector<DeviceSettings> writes;
     auto save = [&](DeviceSettings settings) {
@@ -142,7 +142,7 @@ void deviceSettings(const plus_font::Font& font) {
     auto device=screen.settings;
     auto light=screen.display;
     std::vector<std::vector<uint8_t>> appearances;
-    for (int id:{1,2,0}) {
+    for (int id:{2,1}) {
         tap(Action::Themes);
         if (id==1) preview("theme-picker");
         tap(Action::ChooseTheme,std::to_string(id));

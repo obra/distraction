@@ -2,6 +2,7 @@
 #include "wire.h"
 #include "reader.h"
 #include "edition.h"
+#include "books/library.h"
 #include <cstdlib>
 #include <filesystem>
 #include <unistd.h>
@@ -35,6 +36,18 @@ struct SimulatorCard {
         return false;
     }
 };
+
+inline bool checkCover(const books::View& shelf) {
+    if (shelf.folder!="Shelf/" || shelf.rows.size()!=1 || !shelf.icons) return false;
+    auto& cover=shelf.rows.front().cover;
+    if (!cover) {
+        std::cout<<"No raster cover. Showing a bookplate.\n";
+        return true;
+    }
+    std::cout<<"EPUB cover: "<<cover->width<<" x "<<cover->rows<<"\n";
+    return cover->rows>0 && cover->rows<=books::Cover::height &&
+           cover->ink.size()==size_t((cover->width+7)/8*cover->rows);
+}
 
 inline bool liveServices(evener::Wire& wire) {
     auto& hub=wire.liveHub;

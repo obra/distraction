@@ -71,16 +71,11 @@ struct Home {
         constexpr int last=h-4*g;
         const auto& label = Sans(small);
         const auto& strong = Sans(small,true);
-        bool desktop=panel.theme==Theme::Apple, console=panel.theme==Theme::SnowCrash;
+        bool console=panel.theme==Theme::SnowCrash;
         int first=ui::masthead(panel,status);
         int count = 1 + int(book!=nullptr) + int(issue!=nullptr);
         int row = 0;
-        if (desktop) {
-            // Use a two-pixel stipple so the desktop stays visible at panel density.
-            for (int y=first;y<last;y+=3)
-                for (int x=y%2*3;x<w;x+=6) panel.fill(x,y,2,2);
-            panel.fill(0,last,w,3);
-        } else if (console) {
+        if (console) {
             panel.fill(0,first,w,last-first);
         }
         auto app = [&](Destination to, const art::Print& print, const std::string& kicker, const char* name,
@@ -139,42 +134,14 @@ struct Home {
             }
 
             int middle=(y+bottom)/2;
-            int offset=desktop ? ((row-1)%3+1)*g/2 : 0;
-            int edge=desktop ? w-2*g+offset : w-g;
-            int left=offset+g;
+            int edge=w-g, left=g;
             int actionWidth=nav::compact ? 150 : 180;
-            if (desktop) {
-                int top=y+g/3, height=bottom-y-2*g/3;
-                panel.fill(offset+5,top+5,edge-offset,height);
-                panel.fill(offset,top,edge-offset,height);
-                panel.fill(offset+3,top+3,edge-offset-6,height-6,false);
-                ui::stripes(panel,left-8,edge-g+8,top+g,name);
-                panel.fill(offset,top+2*g,edge-offset,2);
-                middle+=g;
-            }
-            int size=std::min(bottom-y-(desktop ? 4*g : g),nav::compact ? 112 : (desktop ? 128 : 172));
+            int size=std::min(bottom-y-g,nav::compact ? 112 : 172);
             art::draw(panel,symbol,left,middle-size/2,size);
             left+=size+g/2;
             int right=edge-(key ? actionWidth : g/2);
-            int split=desktop ? (nav::compact ? middle-2*g : bottom-3*g-10)
-                              : (nav::compact ? y+80 : middle-3*g/2);
-            if (desktop) {
-                auto& headline=Sans(nav::compact ? small : g,true);
-                int span=nav::compact ? right-left : edge-left-g/2;
-                auto lines=nav::wrap(title,headline,span,2);
-                int base=middle-(int(lines.size())-1)*(g+4)/2;
-                bool more=!extra.empty() && bottom-y>=10*g;
-                if (!nav::compact) base-=g;
-                text(label,left,base-g/4,kicker,right-left);
-                int line=base+g;
-                for (const auto& part:lines) {
-                    text(headline,left,line,part,span);
-                    line+=g+4;
-                }
-                if (more) text(label,left,bottom-2*g,extra,right-left);
-                if (key) ui::key(panel,right,nav::compact ? middle-2*g : bottom-4*g,actionWidth,
-                                 nav::compact ? 4*g : 3*g,key);
-            } else {
+            int split=nav::compact ? y+80 : middle-3*g/2;
+            {
                 auto& heading=Serif(books::sizes[2],true);
                 int base=middle-(nav::compact ? g : 2*g);
                 if (row>1) ui::separator(panel,g,y,w-2*g);
@@ -196,10 +163,7 @@ struct Home {
             if (!key) target(to,0,y,w,bottom-y);
             else {
                 target(to,0,y,right,bottom-y);
-                if (desktop) {
-                    target(to,right,y,w-right,split-y);
-                    target(shortcut,right,split,w-right,bottom-split);
-                } else {
+                {
                     target(to,right,split,w-right,bottom-split);
                     target(shortcut,right,y,w-right,split-y);
                 }

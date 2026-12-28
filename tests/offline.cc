@@ -314,7 +314,7 @@ int main(int argc, char** argv) {
     preview("edition-quick");
     auto quick=pixels;
     auto leadStyle=screen.editionStyle;
-    for (uint8_t id:{1,2,0}) {
+    for (uint8_t id:{2,1}) {
         screen.appearance.id=id;
         draw();
         preview("palette-"+std::to_string(id));
@@ -336,7 +336,7 @@ int main(int argc, char** argv) {
     style(books::Op::Type);
     draw();
     auto previewPixels=pixels;
-    for (uint8_t id:{1,2,0}) {
+    for (uint8_t id:{2,1}) {
         screen.appearance.id=id;
         draw();
         preview("theme-paper-"+std::to_string(id));
@@ -401,7 +401,7 @@ int main(int argc, char** argv) {
     sameControls();
     style(books::Op::VerticalMargin,1);
     style(books::Op::Page,size_t(books::Drawer::Margins));
-    for (uint8_t id:{1,2,0}) {
+    for (uint8_t id:{2,1}) {
         screen.appearance.id=id;
         style(books::Op::Margins,6);
         assert(screen.editionStyle.margin==0 && screen.editionStyle.verticalMargin==2);

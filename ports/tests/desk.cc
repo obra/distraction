@@ -980,7 +980,7 @@ static void checkSessionLists() {
     using namespace evener;
     width=552;
     Canvas panel{width,768};
-    for (auto theme:{Theme::SnowCrash,Theme::DiamondAge,Theme::Apple}) {
+    for (auto theme:{Theme::SnowCrash,Theme::DiamondAge}) {
         panel.theme=theme;
         ReadingDesk desk;
         Home::RecentBook recent;
@@ -1005,10 +1005,10 @@ static void checkSessionLists() {
             assert(lands(Destination::Sections,126,635) && lands(Destination::Projects,400,635));
         } else {
             assert(lands(Destination::Books,90,281) && lands(Destination::Edition,130,400));
-            assert(lands(Destination::Projects,440,theme==Theme::Apple ? 605 : 553));
+            assert(lands(Destination::Projects,440,553));
         }
         snapshot("552theme-home-"+std::to_string(int(theme)));
-        if (theme==Theme::Apple) {
+        if (theme==Theme::SnowCrash) {
             snapshot("552home-active");
             auto shelf=sampleShelf();
             shelf.icons=true;
@@ -1056,7 +1056,7 @@ static void checkSessionLists() {
             snapshot("console-a4");
             assert(controls.at(Operation::Working).contains({Key::Tap,287,140}));
             assert(controls.at(Operation::Open).y>=controls.at(Operation::Working).y+controls.at(Operation::Working).h);
-            panel.theme=Theme::Apple;
+            panel.theme=Theme::DiamondAge;
         }
         auto op=section==Operation::Live ? Operation::Open : Operation::Project;
         unsigned index=0;
@@ -1545,13 +1545,13 @@ int main(int argc,char** argv) {
         tap({Key::Tap,105,710});
         render("settings");
         auto settings=pixels;
-        for (int id:{1,2,0}) {
+        for (int id:{2,1}) {
             tap({Key::Tap,480,33});
             render("themes");
-            tap({Key::Tap,260,180+id*230});
+            tap({Key::Tap,260,210+(id-1)*345});
             assert(records.at("theme")==std::to_string(id));
             snapshot("552theme-settings-"+std::to_string(id));
-            assert((pixels==settings)==(id==0));
+            assert((pixels==settings)==(id==1));
             assert(desk.takeClear());
             auto chosen=pixels;
             Desk reopened({w,height},root);
@@ -1763,7 +1763,7 @@ int main(int argc,char** argv) {
         tap({Key::Back});
 #if FREEINK_DEVICE_EEGO_A4
         auto saved=records;
-        for (int id:{0,1,2}) {
+        for (int id:{1,2}) {
             records["theme"]=std::to_string(id);
             Desk themed({w,height},root);
             themed.draw();

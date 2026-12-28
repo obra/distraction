@@ -5,12 +5,12 @@
 #include <cstdint>
 
 namespace evener {
-enum class Theme : uint8_t { Apple, SnowCrash, DiamondAge };
+enum class Theme : uint8_t { SnowCrash=1, DiamondAge };
 
 struct Appearance {
-    uint8_t id=0;
+    uint8_t id=uint8_t(Theme::SnowCrash);
     bool valid() const { return id<=uint8_t(Theme::DiamondAge); }
-    Theme theme() const { return valid() ? Theme(id) : Theme::Apple; }
+    Theme theme() const { return id==uint8_t(Theme::DiamondAge) ? Theme::DiamondAge : Theme::SnowCrash; }
     bool operator==(const Appearance&) const = default;
 };
 

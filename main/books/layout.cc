@@ -109,6 +109,31 @@ void dot(Sheet& page, int x, int y) {
     page.ink[y*Sheet::stride + x/8] |= 128 >> (x%8);
 }
 
+bool halftone(const uint8_t* image,int sourceWidth,int sourceHeight,int w,int h,bool (*stop)(),auto paint) {
+    // Serpentine error diffusion preserves fine lines and gradients without
+    // a periodic screen pattern. Keep all error inside the illustration.
+    std::vector<int> row(w+2), next(w+2);
+    for (int j=0; j<h; ++j) {
+        if (stop && stop()) return false;
+        int step = j%2 ? -1 : 1;
+        auto* scan = image + (j*sourceHeight/h)*sourceWidth;
+        for (int i=step == 1 ? 1 : w; i>=1 && i<=w; i+=step) {
+            int value = std::clamp(scan[(i-1)*sourceWidth/w] + row[i]/16, 0, 255);
+            if (value<128) {
+                paint(i-1,j);
+            }
+            int error = value < 128 ? value : value-255;
+            row[i+step] += 7*error;
+            next[i-step] += 3*error;
+            next[i] += 5*error;
+            next[i+step] += error;
+        }
+        row.swap(next);
+        std::fill(next.begin(),next.end(),0);
+    }
+    return true;
+}
+
 bool illustrate(Sheet& page, Publication& book, const std::string& path, int y, int width, int height,
                 bool enlarge = false, bool (*stop)() = nullptr) {
 #if FREEINK_DEVICE_EEGO_A4
@@ -153,36 +178,44 @@ bool illustrate(Sheet& page, Publication& book, const std::string& path, int y, 
     }
 #endif
 
-    // Serpentine error diffusion preserves fine lines and gradients without
-    // a periodic screen pattern. Keep all error inside the illustration.
-    std::vector<int> row(w+2), next(w+2);
-    for (int j=0; j<h; ++j) {
-        if (stop && stop()) return false;
-        int step = j%2 ? -1 : 1;
-        auto* scan = image.get() + (j*sourceHeight/h)*sourceWidth;
-        for (int i=step == 1 ? 1 : w; i>=1 && i<=w; i+=step) {
-            int value = std::clamp(scan[(i-1)*sourceWidth/w] + row[i]/16, 0, 255);
-            if (value<128) {
-                int x=left+i-1;
-                dot(page,x,top+j);
+    if (!halftone(image.get(),sourceWidth,sourceHeight,w,h,stop,[&](int i,int j) {
+        int x=left+i;
+        dot(page,x,top+j);
 #if FREEINK_DEVICE_EEGO_A4
-                if (!picture.ink.empty()) picture.ink[j*Sheet::stride+x/8] |= 128>>(x%8);
+        if (!picture.ink.empty()) picture.ink[j*Sheet::stride+x/8] |= 128>>(x%8);
 #endif
-            }
-            int error = value < 128 ? value : value-255;
-            row[i+step] += 7*error;
-            next[i-step] += 3*error;
-            next[i] += 5*error;
-            next[i+step] += error;
-        }
-        row.swap(next);
-        std::fill(next.begin(),next.end(),0);
-    }
+    })) return false;
 #if FREEINK_DEVICE_EEGO_A4
     if (!picture.ink.empty()) book.pictures.queue(std::move(picture));
 #endif
     return true;
 }
+}
+
+// Reduce straight from the publication into a tightly packed thumbnail.
+// Only the few books on the current shelf page keep these dots.
+std::shared_ptr<const Cover> Cover::read(Publication& book) {
+    auto path=book.cover;
+    if (path.empty() && !book.spine.empty() && book.spine.front().raster) path=book.spine.front().path;
+    if (path.empty()) return {};
+    try {
+        auto data=book.member(path);
+        int w=height*4/5,h=height;
+        std::unique_ptr<uint8_t,decltype(&free)> image(
+            book_image(reinterpret_cast<const uint8_t*>(data.data()),data.size(),&w,&h,nullptr),free);
+        if (!image) return {};
+        auto cover=std::make_shared<Cover>();
+        cover->width=w;
+        cover->rows=h;
+        int stride=(w+7)/8;
+        cover->ink.assign(h*stride,0);
+        halftone(image.get(),w,h,w,h,nullptr,[&](int x,int y) {
+            cover->ink[y*stride+x/8]|=128>>(x%8);
+        });
+        return cover;
+    } catch (const std::bad_alloc&) {
+        return {};
+    }
 }
 
 std::shared_ptr<Sheet> Layout::illustration(Publication& book, const std::string& path) const {

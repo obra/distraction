@@ -87,10 +87,10 @@ bool Desk::checkLive() {
         press({Key::Tap,480,92});
         if (!bookView.icons) return false;
         press({Key::Tap,122,200});
-        if (bookView.folder!="Shelf/") return false;
+        if (!checkCover(bookView)) return false;
         press({Key::Tap,122,200});
         if (!bookView.sheet || !reading()) return false;
-        std::cout<<"A4: Apple List, Icons, folder and supplied EPUB opened.\n";
+        std::cout<<"A4: Finder List, Covers, folder and supplied EPUB opened.\n";
         press({Key::Back});
         press({Key::Back});
         if (view!=View::Home) return false;
@@ -98,10 +98,10 @@ bool Desk::checkLive() {
     press({Key::Tap,100,719}); // Settings
     press({Key::Tap,120,614}); // Restart and Sleep need hardware.
     if (view!=View::Settings || input({Key::Tap,440,715})) return false;
-    for (int id:{2,0,1}) {
+    for (int id:{2,1}) {
         press({Key::Tap,480,33});
         if (view!=View::Themes) return false;
-        press({Key::Tap,260,180+id*230});
+        press({Key::Tap,260,210+(id-1)*345});
         if (view!=View::Settings || int(screen.theme)!=id) return false;
     }
     press({Key::Tap,120,410}); // Reading controls

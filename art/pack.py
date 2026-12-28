@@ -30,7 +30,6 @@ lines = [
     "struct Print { int width, height; const char* ink; };",
     *atlas("home.svg", 152, ["books", "edition", "evener"]),
     *atlas("symbols.svg", 32, symbols),
-    *atlas("apple.svg", 152, ["appleBooks", "appleEdition", "appleEvener"]),
     *atlas("snow.svg", 152, ["snowBooks", "snowEdition", "snowEvener"]),
     *atlas("titles.svg", 36, ["booksTitle", "editionTitle", "evenerTitle"]),
     *atlas("horizons.svg", 128, ["city", "valley"]),

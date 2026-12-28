@@ -56,6 +56,13 @@ struct Sheet {
     std::vector<Hit> links;
     std::vector<Hit> pictures;
 };
+struct Cover {
+    static constexpr int height=Sheet::width==552 ? 96 : 146;
+    int width, rows;
+    std::vector<uint8_t> ink;
+    static std::shared_ptr<const Cover> read(Publication& book);
+};
+
 struct Line {
     size_t block, first, end;
     int x, y, extra, spaces;

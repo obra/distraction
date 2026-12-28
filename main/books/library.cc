@@ -265,6 +265,7 @@ void Library::list(Mode mode, size_t offset) {
                 Publication preview;
                 if (preview.open(filename(entry.path))) {
                     row.title = preview.title;
+                    row.cover = Cover::read(preview);
                     row.detail = preview.author.empty() ? "EPUB" : preview.author;
                     if (row.recent) row.detail = "Continue   /   "+row.detail;
                     else if (std::find(arrivals.files.begin(),arrivals.files.end(),entry.path) != arrivals.files.end())

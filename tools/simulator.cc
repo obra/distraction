@@ -287,16 +287,16 @@ int browse(SDL_Window* window, SDL_Renderer* renderer, SDL_Texture* texture, boo
                 return true;
             };
             if (!choose(Action::Books) || !tapBook(613,164) || !state.books->icons ||
-                !tapBook(155,308) || state.books->folder!="Shelf/" ||
+                !tapBook(155,308) || !checkCover(*state.books) ||
                 !tapBook(155,308) || !state.books->sheet || state.books->mode!=books::Mode::Reading)
                 return failed("Finder");
-            std::cout<<"Plus: Apple List, Icons, folder and supplied EPUB opened.\n";
+            std::cout<<"Plus: Finder List, Covers, folder and supplied EPUB opened.\n";
             screen.openHome();
             paint();
         }
         if (!choose(Action::Settings)) return failed("Settings");
         // Exercise the two-column deck through its actual touch cells.
-        for (int id:{2,0,1}) {
+        for (int id:{2,1}) {
             if (!choose(Action::Themes) ||
                 !choose(Action::ChooseTheme,Operation::None,News::None,std::to_string(id)) ||
                 screen.appearance.id!=id) return failed("Theme selection");

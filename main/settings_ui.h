@@ -17,12 +17,12 @@ void themes(auto& panel,auto target) {
     nav::heading(panel,"Settings","Themes");
     constexpr int height=books::Sheet::height-nav::bar-6;
     constexpr int size=compact ? 152 : 204, x=compact ? 88 : 106;
-    constexpr const char* names[]={"Apple","Snow Crash","Diamond Age"};
-    for (int i=0;i<3;++i) {
-        int y=nav::bar+i*height/3, end=nav::bar+(i+1)*height/3;
+    constexpr const char* names[]={"Snow Crash","Diamond Age"};
+    for (int i=0;i<2;++i) {
+        int y=nav::bar+i*height/2, end=nav::bar+(i+1)*height/2;
         int center=(y+end)/2;
         auto sample=panel;
-        sample.theme=Theme(i);
+        sample.theme=Theme(i+1);
         ui::frame(sample,y,end);
         const auto& face=ui::title(sample.theme,books::sizes[4]);
         const auto& book=ui::icon(sample.theme,art::books);
@@ -35,14 +35,13 @@ void themes(auto& panel,auto target) {
         if (sample.theme==Theme::SnowCrash) {
             ui::slashes(sample,x,center-49,16,6);
             art::draw(sample,art::city,x,center+34,span-8);
-        } else if (sample.theme==Theme::DiamondAge) {
+        } else {
             art::draw(sample,art::flourish,x,center-67,span-8);
             art::draw(sample,art::valley,x,center+34,span-8);
-        } else {
-            for (int i=0;i<6;++i) sample.fill(x,center-59+4*i,span-8,2);
         }
         sample.text(face,x,center+books::sizes[4]/3+6,names[i],span);
-        target(Item::ChooseTheme,0,y,width,end-y,i);
+        sample.text(Sans(small),x,end-small*2,i ? "Illustrated paper" : "Live session map",span);
+        target(Item::ChooseTheme,0,y,width,end-y,i+1);
     }
 }
 

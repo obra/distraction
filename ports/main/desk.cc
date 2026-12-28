@@ -971,13 +971,13 @@ void Desk::draw() {
         auto from = view==View::Library ? (bookView.folder.empty() ? "Home" : "Up") :
                     view==View::Books ? "Book" : view==View::Type ? "Type" :
                     view==View::Network ? "Settings" : view==View::Evener && reader.view()->picker ? "Back" : "Home";
-        nav::heading(screen,from,view==View::Library && screen.theme==Theme::Apple ? "Books" : title);
+        nav::heading(screen,from,view==View::Library ? "Books" : title);
     }
 #else
     screen.heading(title);
 #endif
 #if FREEINK_DEVICE_EEGO_A4
-    if (view==View::Library && screen.theme==Theme::Apple) {
+    if (view==View::Library) {
         readingTargets.clear();
         books::Finder::draw(screen,bookView,[&](books::Op op,int x,int y,int w,int h,size_t i) {
             readingTargets.push_back({Hit{x,y,w,h,{}},{op,i}});
@@ -1358,7 +1358,7 @@ bool Desk::dispatch(Input input) {
         else if (input.x>=368) k=Key::Right;
         else return false;
     }
-    if (view==View::Library && screen.theme==Theme::Apple && k==Key::Tap) {
+    if (view==View::Library && k==Key::Tap) {
         for (const auto& [hit,request]:readingTargets) if (hit.contains(input)) {
             bookAction(request.op,request.index);
             return true;

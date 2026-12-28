@@ -188,7 +188,7 @@ static void setupOnThePanel() {
     projects.projects={{"a","Atlas",{{"laptop","/work/Atlas"}},2},
                        {"b","Atlas",{{"laptop","/personal/Atlas"}},1}};
     SessionList catalog{projects,true,true,0,{}};
-    auto& projectFace=ui::title(Theme::Apple,SessionList::title);
+    auto& projectFace=ui::title(Theme::SnowCrash,SessionList::title);
     auto work=catalog.row(0,620,projectFace), personal=catalog.row(1,620,projectFace);
     assert(work.name!=personal.name && !work.preview.empty() && !personal.preview.empty());
     Paper sections;
@@ -273,12 +273,12 @@ static void setupOnThePanel() {
             if (x>=b.x && x<b.x+b.width && y>=b.y && y<b.y+b.height) return b.action;
         return Action::None;
     };
-    assert(atHome(80,250)==Action::Books);
-    assert(atHome(80,570)==Action::Edition);
-    assert(atHome(80,895)==Action::Evener);
+    assert(atHome(80,370)==Action::Books);
+    assert(atHome(80,810)==Action::Edition);
+    assert(atHome(490,895)==Action::Evener);
     assert(atHome(98,1152)==Action::Settings);
     assert(atHome(510,1152)==Action::Book);
-    assert(atHome(610,250)==Action::Books && atHome(610,570)==Action::Edition);
+    assert(atHome(610,370)==Action::Books && atHome(110,810)==Action::Edition);
     {
         auto prior=state;
         ReadingDesk desk;
@@ -296,7 +296,7 @@ static void setupOnThePanel() {
         desk.issue.offset=Issue::feedRows;
         desk.issue.feeds.resize(2*Issue::feedRows);
         assert(home.editionTitle()=="Feeds   /   2 of 2");
-        for (uint8_t id:{1,2,0}) {
+        for (uint8_t id:{2,1}) {
             screen.appearance.id=id;
             preview("theme-home-"+std::to_string(id));
             assert(atHome(110,369)==Action::Books);
@@ -305,7 +305,7 @@ static void setupOnThePanel() {
                 assert(atHome(126,1032)==Action::News && atHome(555,1032)==Action::Reader);
             } else {
                 assert(atHome(126,660)==Action::Edition && atHome(126,910)==Action::Evener);
-                assert(atHome(560,id ? 566 : 695)==Action::News);
+                assert(atHome(560,566)==Action::News);
             }
         }
         screen.appearance.id=2;
@@ -321,16 +321,16 @@ static void setupOnThePanel() {
         }
         assert(section==3);
         screen.openHome();
-        screen.appearance.id=0;
+        screen.appearance.id=1;
         preview("home-active");
-        assert(atHome(560,147)==Action::Books);
-        assert(atHome(560,484)==Action::Edition);
+        assert(atHome(90,371)==Action::Books);
+        assert(atHome(100,810)==Action::Edition);
         assert(atHome(560,801)==Action::Evener);
-        assert(screen.touch(560,384,request)==Action::Book && screen.book().op==books::Op::Shelf);
+        assert(screen.touch(560,531,request)==Action::Book && screen.book().op==books::Op::Shelf);
         assert(screen.booksVisible());
         screen.openHome();
         draw();
-        assert(screen.touch(560,710,request)==Action::News && screen.news().action==News::Topics);
+        assert(screen.touch(120,1020,request)==Action::News && screen.news().action==News::Topics);
         assert(screen.editionVisible());
         screen.openHome();
         draw();
@@ -385,7 +385,7 @@ static void setupOnThePanel() {
     assert(pixels[100*Screen::stride+2]==0xf8 && image->ink==ink);
     screen.display.night = 0;
     shelf->mode = books::Mode::Reading;
-    for (uint8_t id:{1,2,0}) {
+    for (uint8_t id:{2,1}) {
         screen.appearance.id=id;
         draw();
         auto first=books::Layout::contentTop(false)*Screen::stride;
@@ -481,7 +481,7 @@ static void setupOnThePanel() {
     assert(screen.pull(books::Pull::Down)==Action::Book && screen.book().op==books::Op::Read);
     shelf->mode = books::Mode::Menu;
     shelf->error.clear();
-    for (uint8_t id:{1,2,0}) {
+    for (uint8_t id:{2,1}) {
         screen.appearance.id=id;
         preview("theme-menu-"+std::to_string(id));
         pageTap(100,470,books::Op::Type);
@@ -497,7 +497,7 @@ static void setupOnThePanel() {
     pageTap(670,1150,books::Op::Seek);
     assert(screen.book().index==1);
     shelf->mode = books::Mode::Type;
-    for (uint8_t id:{1,2,0}) {
+    for (uint8_t id:{2,1}) {
         screen.appearance.id=id;
         preview("theme-type-"+std::to_string(id));
         pageTap(200,230,books::Op::Read);
@@ -1036,14 +1036,14 @@ static void setupOnThePanel() {
     preview("sessions-read-only");
     screen.appearance.id=1;
     preview("console");
-    screen.appearance.id=0;
+    screen.appearance.id=1;
     draw();
     for (const auto& button : screen.controls()) assert(button.op != Operation::NewSession);
     choose(Operation::Projects);
     auto liveSessions = *reading;
     for (auto section : {Operation::Live, Operation::Projects}) {
         *reading = sampleList(section);
-        if (section==Operation::Live) for (uint8_t id:{1,2,0}) {
+        if (section==Operation::Live) for (uint8_t id:{2,1}) {
             screen.appearance.id=id;
             preview("theme-sessions-"+std::to_string(id));
             assert(screen.scroll(-1)==Action::Reader && screen.command().op==Operation::Next);

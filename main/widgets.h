@@ -31,10 +31,7 @@ inline const plus_font::Font& title(Theme theme,int size) {
 // The flat sides leave the same label width on a round or cut-corner key.
 inline void plate(auto& panel,int x,int y,int w,int h,int r,bool ink=true) {
     r=std::min({r,w/2,h/2});
-    if (panel.theme==Theme::Apple) {
-        capsule(panel,x,y,w,2*r,ink);
-        if (h>2*r) capsule(panel,x,y+h-2*r,w,2*r,ink);
-    } else {
+    {
         for (int i=0;i<r;++i) {
             int a=panel.theme==Theme::SnowCrash ? 0 : r-i;
             panel.fill(x+a,y+i,w-a-r+i,1,ink);
@@ -58,9 +55,7 @@ inline void slashes(auto& panel,int x,int y,int h,int count,bool ink=true) {
 }
 
 inline void rule(auto& panel,int x,int y,int w) {
-    if (panel.theme==Theme::Apple) {
-        panel.fill(x,y,w,2);
-    } else if (panel.theme==Theme::SnowCrash) {
+    if (panel.theme==Theme::SnowCrash) {
         panel.fill(x,y-3,w/5,5);
         panel.fill(x+w/5+48,y,w-w/5-48,2);
         slashes(panel,x+w/5+5,y-5,8,4);
@@ -92,13 +87,12 @@ inline void symbol(auto& panel,const art::Print& image,int x,int center,int size
     }
     int pad=em/3;
     plate(panel,x-pad,center-size/2-pad,size+2*pad,size+2*pad,
-          panel.theme==Theme::Apple ? (size+2*pad)/3 : pad);
+          pad);
     art::draw(panel,image,x,center-size/2,size,false);
 }
 
 inline void keyFace(auto& panel,int x,int y,int w,int h,bool ink=true) {
-    if (panel.theme==Theme::Apple) capsule(panel,x,y,w,h,ink);
-    else plate(panel,x,y,w,h,h/4,ink);
+    plate(panel,x,y,w,h,h/4,ink);
 }
 
 inline void bezel(auto& panel,int x,int y,int w,int h,int rise=0) {
@@ -121,10 +115,7 @@ inline void key(auto& panel,int x,int y,int w,int h,const std::string& text,bool
     int width=std::min(w-6,span+em*2);
     int top=y+(h-height-(down ? 0 : depth))/2;
     int left=x+(w-width)/2;
-    if (down && panel.theme==Theme::Apple) {
-        keyFace(panel,left,top,width,height);
-        for (int i=height/2;i<width-height/2;i+=4) panel.fill(left+i,top+3,2,1,false);
-    } else if (down) keyFace(panel,left,top,width,height);
+    if (down) keyFace(panel,left,top,width,height);
     else bezel(panel,left,top,width,height,depth);
     if (width>=span+em+8 && panel.theme==Theme::DiamondAge) {
         lozenge(panel,left+em/2,top+height/2,3,!down);
@@ -166,12 +157,7 @@ inline void drawer(auto& panel,int top) {
         art::draw(panel,art::flourish,w/2-5*r,top-3,10*r);
         return;
     }
-    for (int i=0;i<4;++i)
-        for (int x=r+(i%2)*3;x<w-r;x+=6) panel.fill(x,top-11+3*i,1+i/2,1+i/2);
-    capsule(panel,0,top,w,2*r);
-    capsule(panel,stroke,top+stroke,w-2*stroke,2*r,false);
-    panel.fill(0,top+r,w,r+stroke,false);
-    capsule(panel,w/2-2*em,top+em/2,4*em,stroke*4);
+
 }
 
 inline void rocker(auto& panel,int x,int center,int width,const std::string& name,bool on) {
