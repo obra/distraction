@@ -209,8 +209,8 @@ int browse(SDL_Window* window, SDL_Renderer* renderer, SDL_Texture* texture, boo
     auto updatePanel=[&] {
         return live.update(wire,reader,screen.followsLive());
     };
-    auto paint = [&] {
-        state.reading = reader.view();
+    auto paint = [&](bool resident=false) {
+        if (!resident) state.reading = reader.view();
         state.issue = paper.view();
         screen.draw(font,pixels.data(),state);
         passage=screen.editionVisible() && !screen.editionMenuVisible() &&
@@ -221,11 +221,11 @@ int browse(SDL_Window* window, SDL_Renderer* renderer, SDL_Texture* texture, boo
     std::future<void> pending;
     Action loading = Action::None;
     uint64_t showWaitAt=0;
-    bool waiting=false;
+    bool waiting=false,holding=false;
     auto finish = [&] {
         if (pending.valid()) pending.get();
         loading = Action::None;
-        waiting=false;
+        waiting=holding=false;
         SDL_SetWindowTitle(window,browseTitle);
         paint();
     };
@@ -248,7 +248,14 @@ int browse(SDL_Window* window, SDL_Renderer* renderer, SDL_Texture* texture, boo
                 state.books=std::make_shared<books::View>(library.act({books::Op::Shelf}));
             paper.interrupt();
         } else if (action == Action::Evener || action == Action::Reader) {
-            if (action == Action::Reader) reader.submit(screen.command());
+            if (action == Action::Reader) {
+                reader.submit(screen.command());
+                auto resident=reader.view();
+                if (resident->busy && loadingTranscript(screen.command().op,*resident)) {
+                    holding=waiting=true;
+                    paint();
+                }
+            }
             else if (!state.reading->conversation && state.reading->section==Operation::Live &&
                      state.reading->sessions.empty()) reader.submit({Operation::Refresh});
             pending = std::async(std::launch::async,[&]{ reader.work(true,SDL_GetTicks64()); });
@@ -631,6 +638,17 @@ int browse(SDL_Window* window, SDL_Renderer* renderer, SDL_Texture* texture, boo
     }
 
     Pointer pointer;
+    auto pageInput=[&](const SDL_Event& event) {
+        auto action=pointer.read(screen,event,unused);
+        if (event.type==SDL_MOUSEWHEEL && event.wheel.y)
+            action=screen.scroll(event.wheel.y>0 ? 1 : -1);
+        else if (event.type==SDL_KEYDOWN) {
+            auto code=event.key.keysym.sym;
+            if (code==SDLK_UP || code==SDLK_LEFT || code==SDLK_PAGEUP) action=screen.scroll(1);
+            if (code==SDLK_DOWN || code==SDLK_RIGHT || code==SDLK_PAGEDOWN) action=screen.scroll(-1);
+        }
+        return action;
+    };
     while (true) {
         auto event=readerInput(pending,40);
         if (event.type==SDL_QUIT) break;
@@ -639,6 +657,7 @@ int browse(SDL_Window* window, SDL_Renderer* renderer, SDL_Texture* texture, boo
         bool tapped=event.type==SDL_MOUSEBUTTONDOWN && event.button.button==SDL_BUTTON_LEFT;
         if (pending.valid() && pending.wait_for(std::chrono::milliseconds(0))==std::future_status::ready) {
             bool wasWaiting=waiting;
+            if (wasWaiting) pointer={};
             finish();
             // Never pass a tap on Cancel through to the just-arrived page.
             if (wasWaiting && (tapped || back)) continue;
@@ -649,6 +668,8 @@ int browse(SDL_Window* window, SDL_Renderer* renderer, SDL_Texture* texture, boo
                 if (loading==Action::Edition || loading==Action::Evener) screen.openHome();
                 if (loading==Action::Reader || loading==Action::Evener) reader.cancelRead();
                 SDL_SetWindowTitle(window,"Returning…  /  Metalio Plus  ·  Read-only");
+            } else if (holding) {
+                if (pageInput(event)==Action::Reveal || event.type==SDL_WINDOWEVENT) paint(true);
             } else if (!waiting && SDL_GetTicks64()>=showWaitAt) {
                 auto message=loading==Action::News ? edition_ui::loadingText(screen.news().action) :
                              loading==Action::Edition ? "Opening paper…" :
@@ -656,9 +677,7 @@ int browse(SDL_Window* window, SDL_Renderer* renderer, SDL_Texture* texture, boo
                              screen.command().op!=Operation::Open) ? "Opening sessions…" : "Opening conversation…";
                 auto selected = loading==Action::Reader && screen.command().op==Operation::Open ?
                                 state.reading->session(screen.command().ref) : nullptr;
-                auto turning=loading==Action::Reader ? loadingTranscript(screen.command().op,*state.reading) : nullptr;
-                if (turning) message=turning;
-                screen.waiting(font,pixels.data(),message,turning || (loading==Action::News && passage),selected);
+                screen.waiting(font,pixels.data(),message,loading==Action::News && passage,selected);
                 waiting=true;
                 present(renderer,texture,pixels,surface);
             } else if (event.type==SDL_WINDOWEVENT) present(renderer,texture,pixels,surface);
@@ -670,14 +689,7 @@ int browse(SDL_Window* window, SDL_Renderer* renderer, SDL_Texture* texture, boo
         if (back) {
             pointer={};
             action=backAction(screen,state,unused);
-        } else action=pointer.read(screen,event,unused);
-        if (event.type==SDL_MOUSEWHEEL && event.wheel.y)
-            action=screen.scroll(event.wheel.y>0 ? 1 : -1);
-        else if (event.type==SDL_KEYDOWN) {
-            auto code=event.key.keysym.sym;
-            if (code==SDLK_UP || code==SDLK_LEFT || code==SDLK_PAGEUP) action=screen.scroll(1);
-            if (code==SDLK_DOWN || code==SDLK_RIGHT || code==SDLK_PAGEDOWN) action=screen.scroll(-1);
-        }
+        } else action=pageInput(event);
         if (action==Action::Standby) break;
         if (action==Action::Taildrop) state.taildrop=!state.taildrop;
         if (action!=Action::None) step(action);

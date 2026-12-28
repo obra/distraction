@@ -1348,7 +1348,8 @@ void Screen::draw(const plus_font::Font& font, uint8_t* pixels, const Snapshot& 
 
 void Screen::compose(const plus_font::Font& font, uint8_t* pixels, const Snapshot& state) {
     buttons.clear();
-    browsing = paging = false;
+    bool updating = localPaging;
+    browsing = paging = localPaging = false;
     readingPage = adjustingType = false;
     std::memset(pixels, 0, bytes);
     Panel panel{font, pixels, buttons, bool(display.night),appearance.theme()};
@@ -1600,6 +1601,7 @@ void Screen::compose(const plus_font::Font& font, uint8_t* pixels, const Snapsho
                       view->busy ? "Loading..." : "";
         if (auto chat = view->conversation) {
             if (displayed != chat) {
+                updating = updating && displayed && displayed->session.ref==chat->session.ref && selected.op==Operation::Open;
                 displayed = chat;
                 lines.clear();
                 if (chat->partial) lines.push_back({"[Some messages omitted by Hub]"});
@@ -1610,9 +1612,9 @@ void Screen::compose(const plus_font::Font& font, uint8_t* pixels, const Snapsho
                 if (lines.empty() && !chat->starting()) {
                     wrap(font,chat->emptyText(view->history,view->active),lines,Style::Body,{});
                 }
-                transcript.open((lines.size() + linesPerPage - 1) / linesPerPage, selected.op, *view);
+                transcript.open((lines.size() + linesPerPage - 1) / linesPerPage, selected.op, *view, updating);
                 auto mark = bookmarks.find(chat->instance.empty() ? chat->session.ref : chat->instance);
-                if (selected.op == Operation::Open && mark != bookmarks.end())
+                if (!updating && selected.op == Operation::Open && mark != bookmarks.end())
                     transcript.page = std::min(mark->second, transcript.count-1);
             }
             const size_t leaf = transcript.page, leaves = transcript.count;
@@ -1687,6 +1689,19 @@ void Screen::compose(const plus_font::Font& font, uint8_t* pixels, const Snapsho
                            waiting ? "Waiting for your Hub" : "Keep holding AI", 385);
                 panel.button(Action::CancelAudio, "Cancel", 440, 1070, 208, 94);
                 return;
+            }
+            if (state.readOnly && view->busy) {
+                if (auto message=loadingTranscript(selected.op,*view)) {
+                    paging = localPaging = true;
+                    buttons.clear();
+                    deck::loading(panel,transcript,message);
+                    auto turn=[&](int x,Action action) {
+                        buttons.push_back({x,deck::transportTop,width/3,height-deck::transportTop,action,{}});
+                    };
+                    if (earlierPage()) turn(0,Action::PageBack);
+                    if (laterPage()) turn(width*2/3,Action::PageNext);
+                    return;
+                }
             }
             paging = !view->busy && !chat->starting();
             auto counter=transcript.counter(!state.readOnly && !chat->previewOnly);
@@ -1942,6 +1957,7 @@ Action Screen::scroll(int steps) {
         }
     }
     if (!paging || !steps) return Action::None;
+    if (localPaging) return transcript.moveWithin(steps) ? Action::Reveal : Action::None;
     auto before = transcript.page;
     auto op = transcript.turn(steps);
     if (transcript.page != before) return steps > 0 ? Action::PageBack : Action::PageNext;

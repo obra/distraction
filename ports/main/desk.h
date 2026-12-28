@@ -120,6 +120,7 @@ private:
     LivePanel livePanel;
     std::future<bool> hubRead;
     evener::Request opening;
+    std::shared_ptr<const evener::Reading> holding;
 #endif
     std::unique_ptr<evener::Edition> edition;
     evener::Draft draft;

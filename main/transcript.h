@@ -13,6 +13,7 @@ inline void conversationActions(const Reading& state, auto link) {
 
 inline const char* loadingTranscript(Operation op,const Reading& state) {
     if (!state.conversation) return nullptr;
+    if (op==Operation::Open && state.busy) return "Cached · Updating…";
     if (op==Operation::Older) return "Earlier messages…";
     if (op==Operation::Newer) return "Newer messages…";
     if (op==Operation::Refresh) return "Latest messages…";
@@ -25,9 +26,11 @@ struct TranscriptPages {
     size_t page = 0, count = 1;
     bool older = false, newer = false;
 
-    void open(size_t pages, Operation action, const Reading& state) {
+    void open(size_t pages, Operation action, const Reading& state, bool updating=false) {
+        bool keep = updating && page+1<count;
         count = std::max<size_t>(1, pages);
-        page = action == Operation::Newer ? 0 : count-1;
+        if (keep) page = std::min(page,count-1);
+        else page = action == Operation::Newer ? 0 : count-1;
         older = !state.conversation->older.empty();
         newer = state.history;
     }
@@ -50,6 +53,12 @@ struct TranscriptPages {
     // either end never asks for another batch of messages.
     void seek(int x,int width) {
         page=std::min(count-1,size_t(std::max(0,x))*count/width);
+    }
+
+    bool moveWithin(int steps) {
+        auto start = page;
+        turn(steps);
+        return page!=start;
     }
 
     Operation turn(int steps) {

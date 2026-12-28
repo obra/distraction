@@ -113,7 +113,7 @@ inline bool shuttle(TranscriptPages& pages,int x,int y,int dx,int dy) {
     return true;
 }
 
-inline void transport(auto& panel,const TranscriptPages& pages,bool updates) {
+inline void transport(auto& panel,const TranscriptPages& pages,bool updates,bool loading=false) {
     constexpr int y=transportTop,high=books::Sheet::height-y,third=width/3;
     panel.fill(0,y-6,width,high+6);
     constexpr int gap=nav::compact ? 22 : 29;
@@ -131,8 +131,18 @@ inline void transport(auto& panel,const TranscriptPages& pages,bool updates) {
         panel.text(Sans(em,true),x,y+high/2+em/3+4,name,third-16,true,!active);
     };
     if (pages.previous()) key(0,pages.backLabel(),false);
-    key(1,updates ? "New reply" : "Latest",true);
+    if (loading) panel.text(Sans(em,true),third,y+high/2+em/3+4,pages.counter(true),third,true,true);
+    else key(1,updates ? "New reply" : "Latest",true);
     if (pages.next()) key(2,pages.forwardLabel(),false);
+}
+
+// The old window stays navigable while a different one is in flight.
+// Only advertise turns that can be drawn from the resident text.
+inline void loading(auto& panel,TranscriptPages pages,const char* message) {
+    panel.fill(0,0,width,nav::bar,false);
+    nav::waiting(panel,message);
+    pages.older = pages.newer = false;
+    transport(panel,pages,false,true);
 }
 
 inline void folder(auto& panel,int x,int y,bool dark) {

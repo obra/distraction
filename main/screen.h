@@ -240,6 +240,7 @@ private:
     std::map<std::string, size_t> bookmarks;
     TranscriptPages transcript;
     bool browsing = false, paging = false, showingConversation = false;
+    bool localPaging = false;
     size_t draftPage = 0, selectedWord = std::string::npos;
     std::weak_ptr<const DraftView> edited;
     enum class Page { Home, Edition, Books, Status, Networks, Password, Network, Settings, Themes, ReadingControls, MacConnection, Hubs, CrossPoint };

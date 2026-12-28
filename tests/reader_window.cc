@@ -1,4 +1,5 @@
 #include "reader.h"
+#include "transcript.h"
 #include "recent_windows.h"
 #include "wire.h"
 #include <cassert>
@@ -189,6 +190,15 @@ int main() {
     cancelled(Operation::Refresh);
     cancelled(Operation::Open);
     turn(Operation::Open,"third","C");
+    TranscriptPages pages;
+    pages.open(5,Operation::Open,*reader.view());
+    assert(pages.page==4 && !pages.moveWithin(-1) && pages.moveWithin(2));
+    pages.open(7,Operation::Open,*reader.view(),true);
+    assert(pages.page==2 && pages.moveWithin(2));
+    assert(!pages.moveWithin(1) && pages.turn(1)==Operation::Older);
+    pages.open(2,Operation::Open,*reader.view());
+    pages.open(5,Operation::Open,*reader.view(),true);
+    assert(pages.page==4);
     auto latest=reader.view()->conversation;
     reader.submit({Operation::Back});
     reader.work(true,2);
@@ -199,6 +209,7 @@ int main() {
     reader.work(true,3);
     reader.submit({Operation::Open,"test"});
     assert(reader.view()->busy && reader.view()->conversation==latest);
+    assert(loadingTranscript(Operation::Open,*reader.view()));
     assert(reader.cancelRead());
     reader.work(true,4);
     assert(*reader.view()==*list);

@@ -507,7 +507,11 @@ void Desk::openTranscript(const Reading& state,Operation op) {
     auto format=newsType;
     format.smooth=false;
     transcriptLayout.compose(messages,format);
-    transcript.open(transcriptLayout.pages.size(),op,state);
+    bool updating=false;
+#ifdef A4_SIMULATOR
+    updating=holding && op==Operation::Open;
+#endif
+    transcript.open(transcriptLayout.pages.size(),op,state,updating);
 }
 
 void Desk::conversationPage() {
@@ -585,6 +589,11 @@ void Desk::session(Operation op,std::string ref) {
     reader.submit({op,std::move(ref)});
 #ifdef A4_SIMULATOR
     if (wire.readOnly() && (op!=Operation::Back || !reader.view()->project.key.empty())) {
+        auto resident=reader.view();
+        if (resident->busy && loadingTranscript(op,*resident)) {
+            if (op==Operation::Open) openTranscript(*resident,op);
+            holding=resident;
+        }
         hubRead=std::async(std::launch::async,[this,previous,time=now,online=pocketlink::online()] {
             reader.work(online,time);
             return reader.view()->conversation!=previous;
@@ -956,14 +965,14 @@ void Desk::drawPage() {
     clear();
 #ifdef A4_SIMULATOR
     if (hubRead.valid()) {
-        auto state=reader.view();
-        bool chat=opening.op==Operation::Open || (opening.op!=Operation::Back && state->conversation);
-        if (auto message=loadingTranscript(opening.op,*state)) {
+        if (holding) {
             books::Publication book;
             screen.sheet(*transcriptLayout.render(book,messages,transcript.page));
-            nav::waiting(screen,message);
+            deck::loading(screen,transcript,loadingTranscript(opening.op,*holding));
             return;
         }
+        auto state=reader.view();
+        bool chat=opening.op==Operation::Open || (opening.op!=Operation::Back && state->conversation);
         nav::waiting(screen,chat ? "Opening conversation…" : "Opening sessions…");
         if (opening.op==Operation::Open) {
             if (auto selected=state->session(opening.ref)) sessionPreview(screen,*selected);
@@ -1216,6 +1225,16 @@ bool Desk::input(Input input) {
         if (input.key==Key::Back || (input.key==Key::Tap && nav::cancelAt(input.x,input.y))) {
             reader.cancelRead();
             if (opening.op==Operation::None) show(View::Home);
+        } else if (holding) {
+            auto k=input.key;
+            if (input.releaseX>=0 && deck::shuttle(transcript,input.x,input.y,input.releaseX-input.x,input.releaseY-input.y))
+                return true;
+            if (k==Key::Tap && input.y>=deck::transportTop) {
+                if (input.x<184) k=Key::Up;
+                if (input.x>=368) k=Key::Down;
+            }
+            if (k==Key::Up || k==Key::Left || k==Key::SwipeRight) return transcript.moveWithin(1);
+            if (k==Key::Down || k==Key::Right || k==Key::SwipeLeft) return transcript.moveWithin(-1);
         }
         return false;
     }
@@ -1642,6 +1661,7 @@ bool Desk::tick(int64_t time) {
     if (hubRead.valid()) {
         if (hubRead.wait_for(std::chrono::seconds(0))!=std::future_status::ready) return false;
         if (hubRead.get()) openTranscript(*reader.view(),opening.op);
+        holding.reset();
         opening={};
         focus=offset=0;
         earlier.clear();
