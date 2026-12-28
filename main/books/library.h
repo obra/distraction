@@ -214,7 +214,8 @@ private:
     void reflow(Format format);
     void typesetting();
     void list(Mode mode, size_t offset = 0);
-    size_t contentsIndex() const;
+    size_t contentsIndex(const Chapter& source,Location place) const;
+    const std::string& heading(const Chapter& source,Location place) const;
     size_t warming=0,remaining=0;
     void loadOpenings(size_t offset,std::span<Row> rows,bool (*stop)());
     void chapterOpenings();

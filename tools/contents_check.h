@@ -71,7 +71,8 @@ inline bool checkContents(auto view,auto tap,auto turn,const std::vector<uint8_t
             walked=true;
         } else if (!tap(45,29) || view().spread!=Spread::Chapters || view().offset!=i-slot)
             return fail("chapters back",i+1);
-        if (!tap(x,y+PageImages::height-26) ||
+        if (!tap(x,y+PageImages::height-26) || view().spread!=Spread::Pages ||
+            view().sheet!=original || !tap(width-88,33) ||
             view().mode!=Mode::Reading || !view().sheet || !view().canReturn) return fail("jump",i+1);
         MiniPage landed;
         landed.reduce(*view().sheet);

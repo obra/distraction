@@ -258,20 +258,30 @@ static Location destination(const Chapter& chapter,size_t section,const std::str
 
 // A spine file can contain several linked chapters. Mark only the last
 // destination reached, even when its heading is partway down the page.
-size_t Library::contentsIndex() const {
+size_t Library::contentsIndex(const Chapter& source,Location place) const {
     size_t current=std::string::npos;
     Location latest{};
     for (size_t i=0;i<book->contents.size();++i) {
         const auto& path=book->contents[i].path;
         size_t section=book->index(path);
-        if (section>view.section) continue;
-        auto at=section==view.section ? destination(chapter,section,path) : Location{section};
-        if (at<=recent.front().at && at>=latest) {
+        if (section>place.section) continue;
+        auto at=section==place.section ? destination(source,section,path) : Location{section};
+        if (at<=place && at>=latest) {
             latest=at;
             current=i;
         }
     }
     return current;
+}
+
+const std::string& Library::heading(const Chapter& source,Location place) const {
+    const auto& file=book->spine[place.section];
+    // A normal page turn within a single-heading file needs no index scan.
+    if (file.headings>1) {
+        auto i=contentsIndex(source,place);
+        if (i!=std::string::npos) return book->contents[i].label;
+    }
+    return file.label;
 }
 
 void Library::chapterOpenings() {
@@ -404,7 +414,13 @@ void Library::explore(size_t entry) {
         }
     }
     if (explorer.leaves.empty()) { view.error="No pages to preview"; return; }
-    spread(Spread::Pages,0);
+    // Open around the passage in hand, even deep inside a long chapter.
+    auto here=std::find_if(explorer.leaves.begin(),explorer.leaves.end(),[&](auto& leaf) {
+        return leaf.at.section==view.section && leaf.page==view.page;
+    });
+    auto group=View::contentsPerPage;
+    size_t start=here==explorer.leaves.end() ? 0 : size_t(here-explorer.leaves.begin())/group*group;
+    spread(Spread::Pages,start);
 }
 
 void Library::spread(Spread kind,size_t offset) {
@@ -496,6 +512,10 @@ void Library::browse(Request request) {
         spread(Spread::Pictures,0);
     } else if (op==Op::Explore && arg<view.rows.size() && kind==Spread::Chapters) {
         explore(index);
+    } else if (kind==Spread::Pages && op==Op::ReadHere && !explorer.leaves.empty()) {
+        auto at=explorer.leaves.front().at;
+        rememberPassage();
+        move(at);
     } else if (op==Op::Up) {
         if (view.enlarged()) spread(kind==Spread::Page ? Spread::Pages : Spread::Pictures,view.offset/group*group);
         else if (kind==Spread::Pages || kind==Spread::Pictures) list(Mode::Contents,explorer.entry/group*group);
@@ -541,7 +561,7 @@ void Library::list(Mode mode, size_t offset) {
     explorer={};
     view.mode = mode;
     auto perPage=view.perPage();
-    size_t current=mode==Mode::Contents ? contentsIndex() : 0;
+    size_t current=mode==Mode::Contents ? contentsIndex(chapter,recent.front().at) : 0;
     if (offset==std::string::npos)
         offset=current==std::string::npos ? 0 : current/perPage*perPage;
     view.rows.clear();
@@ -625,7 +645,7 @@ void Library::open(const std::string& path) {
     if (at.section >= view.sections) at = {};
     view.section = view.sections;
     move(at);
-    auto entry=contentsIndex();
+    auto entry=contentsIndex(chapter,recent.front().at);
     warming=entry==std::string::npos ? 0 : entry/View::contentsPerPage*View::contentsPerPage;
     remaining=book->contents.size();
 }
@@ -657,7 +677,6 @@ bool Library::loadChapter(size_t section) {
             cache = std::move(pages.cache);
             view.sheet.reset();
             view.panel.reset();
-            view.chapter = book->spine[section].label;
             view.section = section;
             view.fontReady = layout.fontReady();
             return true;
@@ -668,7 +687,6 @@ bool Library::loadChapter(size_t section) {
         view.panel.reset();
         chapter = {};
         chapter = book->chapter(section);
-        view.chapter = book->spine[section].label;
         view.section = section;
         if (!chapter.error.empty() || chapter.blocks.empty()) {
             auto message = chapter.error.empty() ? "This section contains no text." : chapter.error;
@@ -688,8 +706,10 @@ bool Library::loadChapter(size_t section) {
 void Library::move(Location at) {
     if (!loadChapter(at.section)) return;
     display(layout.pageAt(at));
-    if (at >= layout.pages.front().start && at.block < chapter.blocks.size())
+    if (at >= layout.pages.front().start && at.block < chapter.blocks.size()) {
         recent.front().at = at;
+        view.chapter=heading(chapter,at);
+    }
 }
 
 bool Library::marked(size_t section,size_t page,const Layout& source) const {
@@ -771,6 +791,7 @@ View Library::prediction() const {
     if (view.mode!=Mode::Reading || !view.sheet) return {};
     auto next=view;
     auto* source=&layout;
+    auto* text=&chapter;
     auto* images=&cache;
     if (++next.page>=next.pages) {
         next.section=adjacent(true);
@@ -780,11 +801,12 @@ View Library::prediction() const {
         source=&it->second.layout;
         next.page=0;
         next.pages=source->pages.size();
-        next.chapter=book->spine[next.section].label;
+        text=&it->second.chapter;
         next.fontReady=source->fontReady();
     }
     auto found=images->find(next.page);
     if (found==images->end()) return {};
+    next.chapter=heading(*text,source->pages[next.page].start);
     next.sheet=found->second.sheet;
     next.previous=true;
     next.next=next.page+1<next.pages || adjacent(next.section,true)<view.sections;
@@ -808,6 +830,7 @@ void Library::display(size_t page) {
     view.canReturn = !history.empty();
     auto& record = recent.front();
     record.at = layout.pages[page].start;
+    view.chapter=heading(chapter,record.at);
     view.marked = marked(view.section,page,layout);
 #if FREEINK_DEVICE_EEGO_A4
     trimWindow(page);
@@ -1059,7 +1082,11 @@ View Library::act(Request request, std::span<const bool> turns) {
             if (format == view.format) typesetting();
             else reflow(format);
         } else if (view.mode == Mode::Contents) follow(book->contents[i].path);
-        else if (view.mode == Mode::Marks) move(recent.front().marks[i]);
+        else if (view.mode == Mode::Marks) {
+            auto at=recent.front().marks[i];
+            if (at.section!=view.section || layout.pageAt(at)!=view.page) rememberPassage();
+            move(at);
+        }
     } else if (view.mode == Mode::Reading && (op == Op::Next || op == Op::Previous)) {
         bool single = op == Op::Next;
         if (turns.empty()) turns = std::span<const bool>(&single,1);

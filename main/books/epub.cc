@@ -276,7 +276,8 @@ void Publication::navigation(const std::string& path, bool ncx) {
         if (pos == std::string::npos) return false;
         auto label = words(ncx ? find(n, "navLabel") : n);
         if (label.empty()) return false;
-        if (spine[pos].label.starts_with("Section ")) spine[pos].label = label;
+        if (!spine[pos].headings) spine[pos].label = label;
+        ++spine[pos].headings;
         contents.push_back({dest, label});
         return false;
     });

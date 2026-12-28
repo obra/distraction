@@ -41,6 +41,7 @@ struct Chapter {
 struct Section {
     std::string path, label;
     bool linear = true, raster = false;
+    size_t headings = 0;
 };
 
 std::string resolve(const std::string& from, const std::string& reference);

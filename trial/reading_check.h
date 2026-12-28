@@ -52,7 +52,8 @@ public:
                     return hit(Resume);
                 if (phase == Resume && command == Op::Menu) return hit(Navigate);
                 if (phase == Navigate && command == Op::Contents) return hit(Contents);
-                if (phase == Contents && command == Op::Select && button.book.index == 1) return hit(LowWater);
+                if (phase == Contents && command == Op::Explore && button.book.index == 1) return hit(Pages);
+                if (phase == Pages && command == Op::ReadHere) return hit(LowWater);
                 if (phase == LowWater && view.section == 1 && command == Op::Menu) return hit(Exit);
 #ifdef EVENER_TRANSFER_CHECK
                 if (phase == Exit && view.card) {
@@ -85,7 +86,7 @@ public:
         return false;
     }
 private:
-    enum Phase { Start, Shelf, Plate, Detail, First, Reverse, Note, Return, Back, Menu, Settings, Faces, Sans, Resume, Navigate, Contents, LowWater, Exit,
+    enum Phase { Start, Shelf, Plate, Detail, First, Reverse, Note, Return, Back, Menu, Settings, Faces, Sans, Resume, Navigate, Contents, Pages, LowWater, Exit,
                  Receive, Saved, Finished, Edition, Headline, Article, List, ChooseFeeds, Directory, Done } phase = Start;
     unsigned rounds = 0;
     uint32_t last = 0;

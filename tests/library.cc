@@ -262,7 +262,10 @@ static void visualContents() {
     snapshot("contents-plus",pixels);
     // The first row is full. The second row is empty.
     assert(screen.touch(520,550,profile)==Action::None);
-    tap(342,382,Op::Select);
+    // The label and page form a single target. Neither may jump silently.
+    tap(342,382,Op::Explore);
+    assert(state.books->spread==Spread::Pages && library.progress()==saved);
+    tap(594,36,Op::ReadHere);
     assert(state.books->section==1 && state.books->page==0 && state.books->canReturn);
     tap(42,32,Op::Return);
     assert(state.books->section==0 && library.progress()==saved);
@@ -355,6 +358,7 @@ static void chapterLinks() {
     assert(book.act({Op::Up}).offset==9);
     auto opened=book.act({Op::Select,1});
     assert(opened.section==1 && opened.page>=10 && opened.canReturn);
+    assert(opened.chapter=="Landfall");
     MiniPage image;
     image.reduce(*opened.sheet);
     assert(last.rows[1].opening && last.rows[1].opening->ink==image.ink);
@@ -555,7 +559,13 @@ int main() {
     auto index = reopened.act({Op::Contents});
     assert(index.rows.size() == 3);
     assert(reopened.act({Op::Select,1}).section == 1);
-    assert(reopened.act({Op::Marks}).rows.size() == 1);
+    auto marks=reopened.act({Op::Marks});
+    assert(marks.rows.size()==1 && marks.rows.front().title==page.chapter);
+    auto jump=reopened.act({Op::Select,0});
+    assert(jump.marked && jump.canReturn);
+    auto home=reopened.act({Op::Return});
+    assert(home.section==1 && home.page==0);
+    reopened.act({Op::Marks});
     assert(reopened.act({Op::Select,0}).marked);
     auto bigger = reopened.act({Op::Size,2});
     assert(bigger.format.size == 2 && bigger.pages >= page.pages);

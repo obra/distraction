@@ -1803,6 +1803,8 @@ static void exerciseBooks() {
     press({Key::Back});
     assert(pixels==chapters);
     press({Key::Tap,273,249});
+    assert(!reader.reading() && pixels==pages);
+    press({Key::Tap,469,32});
     assert(reader.reading() && pixels!=marked);
     press({Key::Back});
 
@@ -1818,10 +1820,15 @@ static void exerciseBooks() {
     openApp(enter,0);
     selectRow(enter,0);
     assert(reopened.reading() && pixels!=marked);
+    auto departure=pixels;
     enter({Key::Confirm});
     selectRow(enter,3);
     selectRow(enter,0);
-    assert(reopened.reading() && pixels==marked);
+    assert(reopened.reading());
+    auto body=books::ReadingPage::header*books::Sheet::stride;
+    assert(std::equal(pixels.begin()+body,pixels.end(),marked.begin()+body));
+    enter({Key::Tap,55,30});
+    assert(reopened.reading() && pixels==departure);
     enter({Key::Back});
     selectRow(enter,1);
     assert(!reopened.reading());

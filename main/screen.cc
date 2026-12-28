@@ -646,11 +646,10 @@ void bookPage(Panel& p, const books::View& view, const Snapshot& state, books::D
     ui::rule(p,nav::inset,nav::bar-4,nav::width-2*nav::inset);
     if (view.mode == Mode::Menu) {
         p.type(Label(),36,166,"NOW READING",260);
-        p.type(Label(),316,166,"Chapter "+number(view.section,view.sections),332,true);
+        p.type(Label(),316,166,"Page "+number(view.page,view.pages),332,true);
         p.type(Title(),34,244,view.title);
         p.type(Italic(),36,298,view.author);
-        p.type(Book(),36,384,view.chapter,390);
-        p.type(Label(),436,384,number(view.page,view.pages),212,true);
+        p.type(Book(),36,384,view.chapter,612);
         p.fill(36,422,612,2);
         int y = 424;
         books::menuItems(view,[&](Op op, const char* name) {

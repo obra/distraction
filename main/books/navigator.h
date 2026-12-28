@@ -122,8 +122,10 @@ struct PageImages {
             nav::choice(panel,x,y,w,h,label,active);
             target(op,x,y,w,h,0);
         };
-        auto count=std::to_string(1+view.offset/view.perPage())+" / "+
-                   std::to_string((view.total+view.perPage()-1)/view.perPage());
+        auto count=std::to_string(view.offset+1);
+        if (!view.enlarged() && view.rows.size()>1)
+            count+="–"+std::to_string(view.offset+view.rows.size());
+        count+=" of "+std::to_string(view.total);
         nav::parent(panel,parent,back);
         target(chapters || pictures ? Op::Read : Op::Up,0,0,back,top,0);
         ui::rule(panel,nav::inset,top-4,wide-2*nav::inset);
@@ -162,21 +164,24 @@ struct PageImages {
             button(Op::Pictures,mid,0,end-mid,top,"Pictures",pictures);
             button(Op::ContentsView,end,0,wide-end,top,view.chapterGrid ? "List" : "Minis");
         } else {
-            panel.text(caption,back,top/2+em/3,view.subject,wide-2*back,true);
-            button(Op::Read,wide-back,0,back,top,"Book");
+            panel.text(ui::title(panel.theme,em),back,top/2+em/3,view.subject,wide-2*back,true);
+            ui::key(panel,wide-back,0,back,top,"Read start");
+            target(Op::ReadHere,wide-back,0,back,top,0);
         }
         if (!view.total) {
             panel.text(caption,0,Sheet::height/2,"No pictures in this book",wide,true);
             return;
         }
-        if (view.previous) button(Op::Previous,0,bottom,width,foot,"Previous");
-        if (view.next) button(Op::Next,2*width,bottom,width,foot,"Next");
-        if (view.previous || view.next) panel.text(digits,width,bottom+foot/2+em/3,count,width,true);
-        else {
-            auto hint=chapters && view.chapterGrid ? "Page to explore  /  Title to read" :
-                      pictures ? "Tap a picture to enlarge" : "Tap to preview";
-            panel.text(evener::Sans(em),0,bottom+foot/2+em/3,view.error.empty() ? hint : view.error,wide,true);
-        }
+        constexpr int step=width-2*em;
+        if (view.previous) button(Op::Previous,0,bottom,step,foot,"Previous");
+        if (view.next) button(Op::Next,wide-step,bottom,step,foot,"Next");
+        auto hint=chapters ? (view.chapterGrid ? "Choose a chapter to explore" : "Choose a chapter to read") :
+                  pictures ? "Tap a picture to enlarge" : "Tap a page to preview";
+        if (view.previous || view.next) {
+            auto unit=chapters ? "Chapters " : pictures ? "Pictures " : "Pages ";
+            if (nav::measure(digits,unit+count)<wide-2*step) count=unit+count;
+            panel.text(digits,step,bottom+foot/2+em/3,count,wide-2*step,true);
+        } else panel.text(evener::Sans(em),0,bottom+foot/2+em/3,view.error.empty() ? hint : view.error,wide,true);
         for (int i=0;i<int(view.rows.size());++i) {
             const auto& row=view.rows[i];
             auto number=std::to_string(view.offset+i+1);
@@ -236,11 +241,7 @@ struct PageImages {
                 panel.text(caption,x+6,baseline,line,width-12,true);
                 baseline+=em+3;
             }
-            if (chapters) {
-                int split=base-y-2;
-                target(Op::Explore,x,y,width,split,size_t(i));
-                target(Op::Select,x,y+split,width,height-split,size_t(i));
-            } else target(Op::Select,x,y,width,height,size_t(i));
+            target(chapters ? Op::Explore : Op::Select,x,y,width,height,size_t(i));
         }
     }
 };

@@ -67,20 +67,12 @@ struct ReadingPage {
             };
             if (view.previous) turn(Op::Previous,0,"Previous");
             if (view.next) turn(Op::Next,width-edge,view.page+1==view.pages ? "Next chapter" : "Next");
-            auto count=std::to_string(view.page+1)+" / "+std::to_string(view.pages);
-            if (view.sections>1) {
-                auto chapter="Ch "+std::to_string(view.section+1)+" · "+count;
-                if (evener::nav::measure(evener::Sans(sizes[3]),chapter)<=number.w) count=chapter;
-            }
+            auto count=std::to_string(view.page+1)+" of "+std::to_string(view.pages);
+            if (evener::nav::measure(evener::Sans(sizes[3]),"Page "+count)<=number.w-10) count="Page "+count;
             label(number,count,false);
             panel.fill(18,footer+2,width-36,1);
-            // Chapters reflow independently. Weight spine items equally so a
-            // chapter transition never resets the progress line.
-            if (view.pages && view.sections) {
-                uint64_t position = uint64_t(view.section)*view.pages+view.page+1;
-                uint64_t total = uint64_t(view.sections)*view.pages;
-                panel.fill(18,footer,std::max<int>(1,(width-36)*position/total),5);
-            }
+            // Follow the same local page count shown below the rule.
+            if (view.pages) panel.fill(18,footer,std::max<int>(1,(width-36)*(view.page+1)/view.pages),5);
         }
         auto regions = [&](const std::vector<Hit>& hits, Op op, int pad) {
             for (size_t i=0; i<hits.size(); ++i) {
