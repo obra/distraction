@@ -389,13 +389,16 @@ void Library::results(size_t offset) {
             if (row.recent && !r->marks.empty()) row.detail=std::to_string(r->marks.size())+" marked  ·  "+row.detail;
             if (b.available && !f.typing) {
                 auto cached=std::find_if(c.jackets.begin(),c.jackets.end(),[&](const auto& j){return j.first==hit.book;});
-                if (cached!=c.jackets.end()) row.cover=cached->second;
+                bool solo=view.total==1;
+                if (!solo && cached!=c.jackets.end()) row.cover=cached->second;
                 else {
                     Publication preview;
                     if (preview.open(filename(b.path))) {
-                        row.cover=Cover::read(preview);
-                        c.jackets.emplace_back(hit.book,row.cover);
-                        if (c.jackets.size()>12) c.jackets.pop_front();
+                        row.cover=Cover::read(preview,solo);
+                        if (!solo) {
+                            c.jackets.emplace_back(hit.book,row.cover);
+                            if (c.jackets.size()>12) c.jackets.pop_front();
+                        }
                     } else row.unavailable=true;
                 }
             }

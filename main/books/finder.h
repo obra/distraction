@@ -208,12 +208,13 @@ struct Finder {
             const auto& row=shelf.rows[i];
             int x=inset+i%cols*w,y=firstRow+i/cols*rowHeight, center=y+rowHeight/2;
             if (grid) {
-                int size=feature ? std::min(rowHeight-8*em,(w-16)*3/2) : rowHeight-3*em-12;
-                int top=y+(feature ? (rowHeight-size-6*em)/3 : 9);
+                int size=shelf.total==1 ? Cover::soloHeight :
+                    feature ? std::min(rowHeight-8*em,(w-16)*3/2) : rowHeight-3*em-12;
+                int top=y+(feature ? (rowHeight-size-7*em)/3 : 9);
                 icon(panel,row,x+w/2,top,size,w-18);
                 caption(panel,row,x+5,top+size+em+4,w-10,true);
                 if (feature) {
-                    auto lines=nav::wrap(row.detail,Sans(em),w-12,2);
+                    auto lines=nav::wrap(row.detail,Sans(em),w-12,shelf.total==1 ? 1 : 2);
                     for (size_t j=0;j<lines.size();++j)
                         panel.text(Sans(em),x+6,top+size+4*em+j*(em+3),lines[j],w-12,true);
                     if (shelf.total==1 && !row.unavailable)

@@ -539,6 +539,54 @@ static void savedMargins() {
     assert(!resumed.catalog("",reader.progress()).error.empty());
 }
 
+static void touchLibrary(Library& reader,View shelf) {
+    using namespace evener;
+    Screen screen;
+    Profile request;
+    Snapshot state;
+    plus_font::Font font;
+    assert(font.Open(plus_font_data,plus_font_data_size));
+    std::vector<uint8_t> pixels(Screen::bytes);
+    auto draw=[&] {
+        state.books=std::make_shared<View>(shelf);
+        screen.draw(font,pixels.data(),state);
+    };
+    auto tap=[&](int x,int y) {
+        assert(screen.touch(x,y,request)==Action::Book);
+        shelf=reader.act(screen.book());
+        draw();
+    };
+    draw();
+    enterBooks(screen);
+    draw();
+    tap(602,44);
+    assert(shelf.index.active && shelf.index.scanning);
+    tap(50,40);
+    assert(!shelf.index.active && shelf.rows.front().folder);
+    tap(603,44);
+    while (shelf.index.scanning) shelf=reader.act({Op::ScanMore});
+    draw();
+    tap(504,1150);
+    assert(!shelf.next && shelf.previous);
+    tap(458,209);
+    assert(shelf.index.alphabet);
+    tap(518,776);
+    assert(shelf.total==1 && shelf.rows.front().title=="The Tidal Railway");
+    tap(50,40);
+    tap(174,209);
+    assert(shelf.index.typing);
+    tap(245,907);
+    assert(shelf.index.query=="R");
+    tap(99,1170);
+    assert(shelf.index.query.empty() && shelf.total==402);
+    tap(560,1180);
+    assert(!shelf.index.typing);
+    tap(595,209);
+    assert(!shelf.icons);
+    tap(50,40);
+    assert(!shelf.index.active && !shelf.icons && shelf.rows.front().folder);
+}
+
 static void collection() {
     auto root=fs::path("build-host")/("collection-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     assert(fs::create_directory(root));
@@ -556,6 +604,8 @@ static void collection() {
     std::ofstream(root/"Fonts"/"ignored.epub");
     std::ofstream(root/"Books"/".hidden.epub");
     Library reader;
+    Library touch;
+    touchLibrary(touch,touch.catalog(root.string(),{}));
     reader.catalog(root.string(),{});
     assert(reader.act({Op::Collection}).index.scanning);
     auto cancelled=reader.act({Op::Parent});
