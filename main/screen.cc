@@ -1466,6 +1466,9 @@ void Screen::compose(const plus_font::Font& font, uint8_t* pixels, const Snapsho
                 state.wifi.connected ? pocket::WifiSsidLabel(state.wifi.ssid) : "Offline",note};
             values.precise=preciseLight;
             values.night=display.night;
+            auto alternate=display;
+            alternate.toggle(settings);
+            values.otherLight=alternate.active(settings);
             values.taildrop=state.taildrop;
             values.hub=view && view->paired ? view->address : "Pair a Hub";
 #ifdef EVENER_TRIAL

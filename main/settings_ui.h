@@ -54,6 +54,7 @@ struct Settings {
     bool crosspoint=false, night=false, taildrop=false;
     std::string hub{};
     bool precise=false;
+    DeviceSettings otherLight{};
 };
 
 inline void macConnection(auto& panel) {
@@ -217,9 +218,41 @@ void root(auto& panel,auto target,const Settings& state,const std::string& from)
         target(Item::Sky,inset,Sky::top,column,Sky::bottom-Sky::top);
     }
     if constexpr (!compact) {
-        nav::toggle(panel,left,423,column,"Night mode",state.night);
-        panel.text(Sans(small),width/2,423+small/3,state.night ? "Night settings" : "Daytime settings",width/2-left,true);
-        target(Item::NightMode,0,378,width,100);
+        // Show both saved lamp positions. Only the sky joined to the
+        // pointer above is editable, the other half recalls its own mix.
+        constexpr int half=width/2, cy=424;
+        for (bool night:{false,true}) {
+            bool selected=night==state.night;
+            int level=selected ? state.brightness : state.otherLight.brightness;
+            int heat=selected ? state.warmth : state.otherLight.warmth;
+            int x=night ? half : inset, w=half-inset;
+            if (night) panel.fill(x,cy-36,w,72);
+            else {
+                panel.fill(x,cy-36,w,2);
+                panel.fill(x,cy+34,w,2);
+                panel.fill(x,cy-36,2,72);
+            }
+            int cx=x+40;
+            if (!night) art::draw(panel,art::sun,cx-23,cy-23,46);
+            else {
+                ui::capsule(panel,cx-21,cy-21,42,42,false);
+                ui::capsule(panel,cx-7,cy-25,40,40);
+            }
+            auto label=night ? "Night" : "Day";
+            panel.text(ui::title(panel.theme,text),cx+40,cy-3,label,w-90,false,night);
+            auto values=(level ? std::to_string(level)+"%" : "Off")+"  /  "+std::to_string(heat)+"% warm";
+            panel.text(Sans(small),cx+40,cy+small+4,values,w-90,false,night);
+            if (selected) {
+                for (int d=0;d<13;++d) panel.fill(cx-d,cy-48+d,2*d+1,1);
+                ui::lozenge(panel,x+w-28,cy-10,9,!night);
+            } else target(Item::NightMode,night ? half : 0,378,half,100);
+        }
+        if (state.night) {
+            panel.fill(width/2,cy-36,half-inset,2,false);
+            panel.fill(width/2,cy+34,half-inset,2,false);
+            panel.fill(width-inset-2,cy-36,2,72,false);
+        }
+        panel.keepContrast(inset,cy-36,column,72);
     }
     int y=compact ? 367 : 478;
     // Lift the screen to expose the fine light controls. The adjacent

@@ -243,7 +243,10 @@ void deviceSettings(const plus_font::Font& font) {
     preview("settings");
     auto original = pixels;
     auto daytime = screen.settings;
+    assert(screen.touch(182,424,profile)==Action::None && !screen.display.night);
     tap(Action::NightMode);
+    preview("sky-night");
+    assert(screen.touch(492,424,profile)==Action::None && screen.display.night);
     assert(screen.display.night && screen.display.active(daytime).brightness==15);
     adjust(Action::Brightness,182);
     adjust(Action::Warmth,502);
@@ -263,7 +266,15 @@ void deviceSettings(const plus_font::Font& font) {
     tap(Action::RefreshEvery, "0");
     tap(Action::Settings);
     draw();
-    assert(original==pixels);
+    // Editing the night profile only changes its own readout in daylight.
+    bool changed=false;
+    for (size_t i=0;i<pixels.size();++i) {
+        if (pixels[i]==original[i]) continue;
+        size_t y=i/Screen::stride,x=i%Screen::stride*8;
+        assert(x>=Screen::width/2 && y>=378 && y<478);
+        changed=true;
+    }
+    assert(changed);
     auto saved = pixels;
     state.storageError = true;
     draw();

@@ -342,6 +342,9 @@ int browse(SDL_Window* window, SDL_Renderer* renderer, SDL_Texture* texture, boo
         if (screen.drag(190,295,308,-103,unused)!=Action::Sky ||
             screen.settings.brightness<70 || screen.settings.warmth<70 ||
             !choose(Action::Scales) || !choose(Action::Scales)) return failed("place the sun");
+        auto day=screen.settings;
+        if (!choose(Action::NightMode) || !screen.display.night || !choose(Action::NightMode) ||
+            screen.display.night || screen.settings!=day) return failed("day and night light recall");
         std::cout<<"Plus: set brightness and warmth together and exposed the fine controls.\n";
         if (!choose(Action::ReadingControls)) return failed("reading model");
         auto model=pixels;
