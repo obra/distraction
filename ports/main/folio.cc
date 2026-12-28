@@ -143,8 +143,8 @@ size_t Canvas::passage(const std::string& title, std::string_view content, const
     return at;
 }
 
-void Keyboard::draw(Canvas& screen, const std::string& title, const std::string& value) {
-    screen.heading(title);
+void Keyboard::draw(Canvas& screen, const std::string& title, const std::string& value, const char* confirm) {
+    if (!title.empty()) screen.heading(title);
     int top = screen.height-430;
     size_t start = value.size()>120 ? value.size()-120 : 0;
     std::vector<std::string_view> lines;
@@ -160,8 +160,10 @@ void Keyboard::draw(Canvas& screen, const std::string& title, const std::string&
         lines.emplace_back(value.data()+start,end-start);
         start = end+(end<value.size() && value[end]=='\n');
     }
-    size_t shown = std::min<size_t>(lines.size(),(top-104)/42);
-    for (size_t i=0;i<shown;++i) screen.text(Serif(textSize),18,126+i*42,lines[lines.size()-shown+i],screen.width-36);
+    int baseline=title.empty() ? 167 : 126;
+    size_t shown=std::min<size_t>(lines.size(),(top-baseline+22)/42);
+    for (size_t i=0;i<shown;++i)
+        screen.text(Serif(textSize),18,baseline+i*42,lines[lines.size()-shown+i],screen.width-36);
     screen.fill(18,top-12,screen.width-36,2);
     hits.clear();
     const std::string letters = symbols ? "12345678\\`!@#$%^&*()-_=+[]{}<>/?:;.,'~|\""
@@ -172,7 +174,7 @@ void Keyboard::draw(Canvas& screen, const std::string& title, const std::string&
         if (capitals && ch>='a' && ch<='z') ch -= 'a'-'A';
         hits.push_back({6+int(i%10)*w,top+int(i/10)*80,w,78,std::string(1,ch)});
     }
-    for (const auto& label : {capitals ? "abc" : "ABC",symbols ? "abc" : "#+","Space","Del","Done"}) {
+    for (const auto& label : {capitals ? "abc" : "ABC",symbols ? "abc" : "#+","Space","Del",confirm}) {
         int i = hits.size()-40;
         hits.push_back({6+2*w*i,top+326,2*w,88,label});
     }
@@ -200,7 +202,7 @@ Edit Keyboard::press(const Canvas& screen, Input input, std::string& value, size
     const auto& label=hits[focus].label;
     if (focus==40) capitals=!capitals;
     else if (focus==41) symbols=!symbols;
-    else if (label=="Done") return Edit::Done;
+    else if (focus==hits.size()-1) return label.empty() ? Edit::Idle : Edit::Done;
     else if (label=="Del") {
         if (!value.empty()) {
             size_t end = value.size()-1;

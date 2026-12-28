@@ -1511,7 +1511,7 @@ void Screen::compose(const plus_font::Font& font, uint8_t* pixels, const Snapsho
         } else if (!state.readOnly && !composing) {
             setting(panel,ui ? Action::Network : Action::Settings,ui ? "Network" : "Settings",542,4,140);
         }
-    } else if (page!=Page::Networks) {
+    } else if (page!=Page::Networks && page!=Page::Password) {
         panel.fill(36, 42, 33, 6);
         panel.fill(36, 55, 23, 6);
         panel.fill(36, 68, 33, 6);
@@ -1716,9 +1716,14 @@ void Screen::compose(const plus_font::Font& font, uint8_t* pixels, const Snapsho
         return;
     }
     if (page == Page::Password) {
-        panel.text(36, 158, pocket::WifiSsidLabel(ssid));
-        panel.text(36, 210, secured ? "Wi-Fi password" : "Open network");
-        if (secured) {
+        buttons.push_back({0,0,nav::parentWidth,nav::bar,Action::Back,{}});
+        if (!secured) {
+            Stations::openNetwork(panel,ssid);
+            buttons.push_back({0,Stations::connectTop,width,height-Stations::connectTop,Action::Join,{}});
+        } else {
+            nav::heading(panel,"Wi-Fi","Password");
+            panel.text(ui::title(panel.theme,books::sizes[1]),36,158,pocket::WifiSsidLabel(ssid),612);
+            panel.text(36,210,"Visible as you type");
             panel.text(543, 210, std::to_string(password.size()) + "/64", 105, true);
             // Four rows fit all 64 keys even at the widest ASCII advance.
             constexpr size_t columns = 16;
@@ -1748,9 +1753,11 @@ void Screen::compose(const plus_font::Font& font, uint8_t* pixels, const Snapsho
             panel.button(Action::Key, " ", 300, 922, 202);
             panel.text(300, 976, "Space", 202, true);
             panel.button(Action::Erase, "Delete", 508, 922, 164);
+            if (!password.empty()) {
+                ui::key(panel,0,Stations::connectTop,width,height-Stations::connectTop,"Connect",true);
+                buttons.push_back({0,Stations::connectTop,width,height-Stations::connectTop,Action::Join,{}});
+            }
         }
-        panel.button(Action::Back, "Back", 36, 1078, 292);
-        if (!secured || !password.empty()) panel.button(Action::Join, "Connect", 356, 1078, 292, 86, true);
         return;
     }
 

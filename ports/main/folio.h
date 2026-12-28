@@ -49,7 +49,7 @@ struct Keyboard {
     std::vector<Hit> hits;
     size_t focus = 0;
     bool capitals = false, symbols = false;
-    void draw(Canvas& screen, const std::string& title, const std::string& value);
+    void draw(Canvas& screen, const std::string& title, const std::string& value, const char* confirm);
     Edit press(const Canvas& screen, pocketboard::Input input, std::string& value, size_t limit);
 };
 }

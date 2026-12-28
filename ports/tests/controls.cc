@@ -39,7 +39,7 @@ int main() {
         page.text(face,20,82,"Café questions and answers",limit);
         assert(ink==fitted);
         std::fill(ink.begin(),ink.end(),0);
-        keys.draw(page,"Reply","Keep the first paragraph.");
+        keys.draw(page,"Reply","Keep the first paragraph.","Done");
         save("keyboard");
         std::string draft;
         auto key = [&](Key k) { return keys.press(page,{k},draft,128); };
@@ -60,7 +60,7 @@ int main() {
         for (int layer=0;layer<3;++layer) {
             keys.symbols=layer==2;
             keys.capitals=layer==1;
-            keys.draw(page,"Wi-Fi password","");
+            keys.draw(page,"Wi-Fi password","","Join");
             for (auto& hit:keys.hits)
                 if (hit.label.size()==1) characters+=hit.label;
         }

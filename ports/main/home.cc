@@ -108,12 +108,13 @@ void Desk::networkList() {
     if (network.stage==Stage::Failed && !network.detail.empty()) note=network.detail;
     for (const auto& ap:wifi.access_points) {
         bool joined=wifi.connected && ap.ssid==wifi.ssid;
-        add(pocket::WifiSsidLabel(ap.ssid),[this,id=ap.ssid]{
+        add(pocket::WifiSsidLabel(ap.ssid),[this,id=ap.ssid,locked=ap.secured]{
             ssid=id;
-            edit(Entry::Password);
+            secured=locked;
+            edit(locked ? Entry::Password : Entry::OpenNetwork);
         },joined ? "Connected" : ap.secured ? "Secured" : "Open");
     }
-    add("Other network",[this]{edit(Entry::Ssid);},"Enter a Wi-Fi name");
+    add("Other network",[this]{secured=false; edit(Entry::Ssid);},"Enter a Wi-Fi name");
     add("Scan again",[this]{
         if (!pocket::RequestWifiScan()) note="Scan unavailable.";
         else focus=0;

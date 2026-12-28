@@ -1764,13 +1764,24 @@ int main(int argc,char** argv) {
         assert(home!=settings);
         tap({Key::Tap,62,485});
         render("network");
+        tap({Key::Tap,133,440}); // Guest is open. A tap on a letter must not enter a password.
+        render("join-open");
+        assert(!desk.input({Key::Tap,32,378}) && chosenNetwork.empty());
+        tap({Key::Tap,63,36});
+        assert(chosenNetwork.empty());
+        tap({Key::Tap,133,440});
+        tap({Key::Tap,388,714});
+        assert(chosenNetwork=="Guest");
+        chosenNetwork.clear();
         tap({Key::Tap,406,178});
         assert(chosenNetwork.empty());
         tap({Key::Down});
         tap({Key::Up});
         tap({Key::Tap,133,378});
-        assert(chosenNetwork.empty());
+        assert(!desk.input({Key::Tap,501,715}) && chosenNetwork.empty());
+        render("join-secured");
         tap({Key::Tap,32,378});
+        render("join-typed");
         assert(!desk.takeClear());
         tap({Key::Tap,501,715});
         assert(desk.takeClear() && !desk.takeClear());

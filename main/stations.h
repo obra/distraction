@@ -15,6 +15,19 @@ struct Stations {
     int at=0,count=0;
     uint32_t revision=0;
 
+    static constexpr int connectTop=books::Sheet::height-(small ? 96 : 144);
+
+    static void openNetwork(auto& panel,const std::string& ssid) {
+        nav::heading(panel,"Wi-Fi","Connect");
+        int y=connectTop/2;
+        int size=span*2/3;
+        art::draw(panel,art::radioPlate,(w-size)/2,y-size*50/96,size);
+        panel.text(ui::title(panel.theme,books::sizes[1]),side,y+60,pocket::WifiSsidLabel(ssid),span,true);
+        panel.text(Sans(ui::em),side,y+115,"Open network   /   No password",span,true);
+        ui::rule(panel,side,connectTop,span);
+        ui::key(panel,0,connectTop,w,books::Sheet::height-connectTop,"Connect",true);
+    }
+
     int first() const { return at/rows*rows; }
     bool step(int delta) {
         if (!count) return false;

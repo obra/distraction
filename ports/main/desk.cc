@@ -954,10 +954,27 @@ void Desk::drawPage() {
     comparing=compare;
     auto previousCode=std::move(url);
     if (!previousCode.empty() && entry!=Entry::None) clean=true;
+    if (entry==Entry::OpenNetwork) {
+        Stations::openNetwork(screen,ssid);
+        return;
+    }
 #endif
     if (entry!=Entry::None) {
+#if FREEINK_DEVICE_EEGO_A4
+        if (view==View::Network) {
+            bool password=entry==Entry::Password;
+            nav::heading(screen,"Wi-Fi",password ? "Password" : "Name");
+            screen.text(Sans(labelSize),nav::cancelLeft,nav::bar/2+labelSize/3,
+                        std::to_string(typed.size())+(password ? "/64" : "/32"),nav::parentWidth,true);
+            screen.text(Sans(labelSize,true),18,115,password ? pocket::WifiSsidLabel(ssid) : "Network name",
+                        screen.width-36,true);
+            const char* confirm=typed.empty() && (secured || !password) ? "" : password ? "Join" : "Next";
+            keyboard.draw(screen,{},typed,confirm);
+            return;
+        }
+#endif
         keyboard.draw(screen,entry==Entry::Ssid ? "Network name" : entry==Entry::Password ? "Wi-Fi password" :
-                      draft.target.source.empty() ? "Reply" : "First prompt",typed);
+                      draft.target.source.empty() ? "Reply" : "First prompt",typed,"Done");
         return;
     }
     list();
@@ -1373,7 +1390,15 @@ bool Desk::dispatch(Input input) {
         return networkInput(input);
 #endif
     if (entry!=Entry::None) {
-        Edit outcome=keyboard.press(screen,input,typed,entry==Entry::Ssid ? 32 : entry==Entry::Password ? 64 : 1024);
+        Edit outcome=Edit::Idle;
+#if FREEINK_DEVICE_EEGO_A4
+        if (view==View::Network && (k==Key::Back || (k==Key::Tap && parent.contains(input))))
+            outcome=Edit::Cancel;
+        else if (entry==Entry::OpenNetwork) {
+            if (k==Key::Confirm || (k==Key::Tap && input.y>=Stations::connectTop)) outcome=Edit::Done;
+        } else
+#endif
+            outcome=keyboard.press(screen,input,typed,entry==Entry::Ssid ? 32 : entry==Entry::Password ? 64 : 1024);
         if (outcome==Edit::Idle) return false;
         if (outcome==Edit::Changed) return true;
         if (outcome==Edit::Done && entry==Entry::Ssid) {
@@ -1381,7 +1406,7 @@ bool Desk::dispatch(Input input) {
             edit(Entry::Password);
             return true;
         }
-        if (outcome==Edit::Done && entry==Entry::Password) {
+        if (outcome==Edit::Done && (entry==Entry::Password || entry==Entry::OpenNetwork)) {
             note=pocketlink::join(ssid,typed) ? "Joining Wi-Fi" : "Check network and password.";
         } else if (entry==Entry::Message) {
             draft.text=typed;

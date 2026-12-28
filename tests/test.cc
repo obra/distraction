@@ -300,6 +300,13 @@ static void setupOnThePanel() {
             screen.appearance.id=id;
             preview("theme-home-"+std::to_string(id));
             auto launcher=pixels;
+            assert(tap(Action::Settings)==Action::Settings);
+            assert(tap(Action::Themes)==Action::Themes);
+            preview("themes-paper-"+std::to_string(id));
+            assert(screen.touch(65,38,request)==Action::Settings);
+            assert(tap(Action::Sessions)==Action::Sessions);
+            draw();
+            assert(pixels==launcher);
             assert(screen.drag(342,24,5,230,request)==Action::Reveal);
             preview("switcher-"+std::to_string(id));
             assert(screen.switcherVisible() && pixels!=launcher);
@@ -939,7 +946,7 @@ static void setupOnThePanel() {
     auto pair=state.wifi.access_points;
     state.wifi.access_points.insert(state.wifi.access_points.end(),{{"Ferry",-48,true},{"Reading room",-54,true},
         {"Courtyard",-62,false},{"Gallery",-71,true},{"Studio",-79,true},{"Loft",-85,false}});
-    draw();
+    preview("networks-full");
     assert(screen.drag(54,220,620,0,request)==Action::Reveal);
     draw();
     assert(screen.touch(227,411,request)==Action::Select);
@@ -990,6 +997,9 @@ static void setupOnThePanel() {
     draw();
     assert(pixels == emptyKeyboard);
     tap(Action::Back);
+    tap(Action::Select, "Guest");
+    preview("join-open");
+    assert(screen.touch(63,37,request)==Action::Back);
     tap(Action::Select, "Guest");
     assert(tap(Action::Join) == Action::Join);
     assert(std::string(request.ssid) == "Guest" && !request.password[0]);

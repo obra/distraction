@@ -76,7 +76,7 @@ public:
 
 private:
     enum class View { Home, Library, Books, Edition, Evener, Network, Type, Review, Files, Settings, Themes, Reading, Turns, Restart, Hubs };
-    enum class Entry { None, Ssid, Password, Message };
+    enum class Entry { None, Ssid, Password, Message, OpenNetwork };
     struct Item {
         std::string title, detail;
         std::function<void()> run;
@@ -151,6 +151,7 @@ private:
 #endif
     evener::ThumbIndex thumb;
     evener::Stations dial;
+    bool secured=false;
     evener::Patchbay hubPanel;
     bool survey=false;
     bool previewItem();
