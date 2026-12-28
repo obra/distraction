@@ -563,9 +563,10 @@ static void setupOnThePanel() {
     pageTap(100,780,books::Op::Marks);
     pageTap(100,880,books::Op::Return);
     pageTap(100,980,books::Op::Shelf);
-    pageTap(10,1150,books::Op::Seek);
+    pageTap(10,1150,books::Op::Inspect);
     assert(screen.book().index==0);
-    pageTap(670,1150,books::Op::Seek);
+    draw();
+    pageTap(670,1150,books::Op::Inspect);
     assert(screen.book().index==1);
     shelf->mode = books::Mode::Type;
     for (uint8_t id:{2,1}) {
@@ -1742,7 +1743,21 @@ Then compare the stored profile on a cold boot.)"}};
     assert(screen.scroll(-1) == Action::Reader && screen.command().op == Operation::Newer);
     reading->busy = true;
     draw();
-    assert(screen.scroll(1) == Action::None);
+    // While the newer batch is in flight, the current window is still
+    // on its last page. Reaching either end must not start another read.
+    assert(screen.earlierPage() && !screen.laterPage());
+    assert(screen.scroll(-1) == Action::None);
+    auto waiting=pixels;
+    assert(screen.scroll(1) == Action::Reveal);
+    draw();
+    assert(waiting!=pixels);
+    assert(screen.scroll(-1) == Action::Reveal);
+    draw();
+    assert(waiting==pixels);
+    for (auto& button:screen.controls())
+        assert(button.action==Action::PageNext || button.action==Action::PageBack || button.op==Operation::CancelRead);
+    choose(Operation::CancelRead);
+    reading->busy = false;
     choose(Operation::Back);
 }
 
