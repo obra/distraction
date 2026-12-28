@@ -289,8 +289,7 @@ bool Desk::settingInput(Input tap) {
             break;
         }
         case Setting::Live: case Setting::Line: return false;
-        case Setting::Directory: return hubPanel.browse(t.value);
-        case Setting::Dial: return hubPanel.spin(tap.x,tap.y,true);
+        case Setting::Reel: return hubPanel.browse(t.value);
         case Setting::Socket: return hubPanel.choose(t.value);
         case Setting::RemoveHub: hubPanel.removing=hubPanel.selected(); break;
         case Setting::SwitchHub:

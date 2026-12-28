@@ -367,51 +367,45 @@ void deviceSettings(const plus_font::Font& font) {
             if (b.action==Action::SwitchHub) assert(b.value==state.hubs[slot]);
     };
     preview("hubs");
-    // Dial a conversation, move its row, and then withdraw it. Opening
-    // must always use the displayed reference, never the old ordinal.
+    // The center strip follows its session across a roster reorder.
     for (int i=0;i<10;++i) {
         auto& s=reading->sessions.emplace_back();
         s.ref="line"+std::to_string(i);
-        s.project=i==2 ? "Harbor" : "Atlas";
-        s.title=i==2 ? "Check the ferry schedule for Sunday" : "Reconcile the route map";
-        s.group=i==2 ? Operation::Attention : Operation::Working;
+        static const char* projects[]={"Atlas","Weather","Harbor","Transit","Radio"};
+        static const char* titles[]={"Redraw the coastline","Watch for storm warnings",
+            "Check the ferry schedule for Sunday","Rebuild the island timetable","Retune the mast at dusk"};
+        static const Operation groups[]={Operation::Working,Operation::Waiting,Operation::Attention,
+            Operation::Working,Operation::Idle};
+        s.project=projects[i%5];
+        s.title=titles[i%5];
+        s.group=groups[i%5];
     }
-    auto route=[&] {
-        for (const auto& b:screen.controls()) if (b.op==Operation::Open) return b.value;
+    auto center=[&] {
+        for (const auto& b:screen.controls())
+            if (b.op==Operation::Open && b.y<=826 && 826<b.y+b.height) return b.value;
         return std::string();
     };
     draw();
-    auto routes=[&] {
-        std::vector<std::string> visible;
-        for (const auto& b:screen.controls()) if (b.op==Operation::Open) visible.push_back(b.value);
-        return visible;
-    };
-    assert(routes()==std::vector<std::string>({"line0","line1","line2","line3"}));
-    preview("jack-names");
-    assert(screen.touch(616,601,profile)==Action::Reveal);
+    assert(center()=="line0");
+    assert(screen.scroll(-1)==Action::Reveal);
     draw();
-    assert(routes().front()=="line4");
-    assert(screen.touch(607,37,profile)==Action::Reveal);
-    draw();
-    assert(screen.touch(308,826,profile)==Action::Reveal);
+    assert(center()=="line1");
+    assert(screen.drag(235,841,0,-97,profile)==Action::Reveal);
     preview("jack-live");
     screen.appearance.id=2;
     preview("jack-diamond");
     screen.appearance.id=1;
-    assert(route()=="line2" && screen.command().op==Operation::None);
-    // A release just outside the rim still points at the same spoke.
-    assert(screen.drag(180,700,202,126,profile)==Action::Reveal);
-    draw();
-    assert(route()=="line2");
+    assert(center()=="line2" && screen.command().op==Operation::None);
     std::swap(reading->sessions[0],reading->sessions[2]);
     draw();
-    assert(route()=="line2");
+    assert(center()=="line2");
     reading->sessions.erase(reading->sessions.begin());
     draw();
-    assert(route().empty());
-    assert(screen.touch(180,826,profile)==Action::Reveal);
+    assert(center().empty());
+    assert(screen.touch(213,826,profile)==Action::None);
+    assert(screen.touch(631,1017,profile)==Action::Reveal);
     draw();
-    assert(route()=="line9");
+    assert(center()=="line1");
     reading->sessions.clear();
     draw();
     // A full reader can renew access without discarding another credential.

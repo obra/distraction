@@ -410,22 +410,18 @@ int browse(SDL_Window* window, SDL_Renderer* renderer, SDL_Texture* texture, boo
             for (auto& session:state.reading->sessions)
                 if (!session.offline && !session.ref.empty()) lines.push_back(session.ref);
             int pin=lines.size()>=3 ? 2 : 0;
-            auto directory=screen.controls();
-            if (lines.empty() || std::none_of(directory.begin(),directory.end(),[&](const Button& b) {
-                    return b.op==Operation::Open && b.value==lines[pin];
-                })) return failed("named live rows");
-            if (screen.touch(606,40,unused)!=Action::Reveal) return failed("select dial");
+            if (lines.empty()) return failed("empty live reel");
+            if (pin && screen.drag(235,930,0,-184,unused)!=Action::Reveal) return failed("jog live reel");
             paint();
-            if (screen.drag(90,736,pin ? 300 : 90,pin ? 90 : -37,unused)!=Action::Reveal)
-                return failed("turn live dial");
-            paint();
-            if (screen.touch(606,40,unused)!=Action::Reveal) return failed("return to names");
-            paint();
+            auto reel=screen.controls();
+            if (std::none_of(reel.begin(),reel.end(),[&](const Button& b) {
+                    return b.op==Operation::Open && b.value==lines[pin] && b.y<=826 && 826<b.y+b.height;
+                })) return failed("center live session");
             if (state.reading->conversation || !choose(Action::Reader,Operation::Open,News::None,lines[pin]) ||
                 !state.reading->conversation || state.reading->conversation->session.ref!=lines[pin] ||
                 state.reading->conversation->previewOnly || !back(Action::Reader) || !back(Action::Home))
-                return failed("open dialed conversation");
-            std::cout<<"Plus: dialed and opened the matching live conversation from "<<lines.size()<<" lines.\n";
+                return failed("open centered conversation");
+            std::cout<<"Plus: centered and opened the matching live conversation from "<<lines.size()<<" lines.\n";
         }
         if (!choose(Action::Evener) || state.reading->sessions.empty()) return failed("Live sessions");
         for (const auto& b : screen.controls()) if (b.op==Operation::NewSession) return failed("read-only session controls");

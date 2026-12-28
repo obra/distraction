@@ -15,164 +15,125 @@ struct Patchbay {
     std::string removing;
     int slot=0;
     bool locked=false;
-    // Each position is bound to the same snapshot as its caption. A
-    // roster refresh can reorder the pins without redirecting an Open.
+    // One detent per session. Keep the center pinned to its reference
+    // if the roster moves. A vanished reference leaves an empty stop
+    // until the next advance, never another conversation under the tap.
     std::vector<std::string> lines;
     std::string tuned;
-    static constexpr int cx=small ? 145 : 180,cy=small ? 519 : 826,radius=small ? 98 : 127;
-    static constexpr int dialWidth=cx*2;
-    static constexpr int dx[]={0,71,100,71,0,-71,-100,-71};
-    static constexpr int dy[]={-100,-71,0,71,100,71,0,-71};
-    int bank=0;
-    bool rotary=false;
-    static constexpr int perPage=small ? 3 : 4;
-    int first=0;
+    static constexpr int middle=(base+actions)/2;
+    static constexpr int roller=w-(small ? 84 : 100);
+    static constexpr int pitch=small ? 78 : 92;
+    static constexpr int focus=small ? 104 : 132;
 
-    bool browse(int direction) {
-        if (lines.empty()) return false;
-        if (!direction) {
-            rotary=!rotary;
-            auto at=std::find(lines.begin(),lines.end(),tuned);
-            if (rotary) tuned=lines[first];
-            else first=at==lines.end() ? 0 : int(at-lines.begin())/perPage*perPage;
-            return true;
-        }
-        int page=first+direction*perPage;
-        if (rotary || page<0 || page>=int(lines.size())) return false;
-        first=page;
+    int currentLine() const {
+        auto found=std::find(lines.begin(),lines.end(),tuned);
+        return found==lines.end() ? -1 : int(found-lines.begin());
+    }
+    bool browse(int steps) {
+        if (locked || lines.empty() || !steps) return false;
+        int current=currentLine(),count=int(lines.size());
+        if (current<0) current=steps>0 ? -1 : count;
+        int next=((current+steps)%count+count)%count;
+        if (tuned==lines[next]) return false;
+        tuned=lines[next];
         return true;
     }
-
-    template<class Item>
-    void directory(auto& panel,const Reading& hub,auto target) {
-        constexpr int em=ui::em, header=small ? 61 : 84;
-        constexpr int pitch=(actions-base-header)/perPage;
-        int count=int(lines.size());
-        first=std::min(first,(count-1)/perPage*perPage);
-        int end=std::min(count,first+perPage);
-        auto& bold=ui::title(panel.theme,em);
-        panel.text(bold,0,base+header/2+em/3,"Live   "+std::to_string(first+1)+" - "+
-                   std::to_string(end)+" of "+std::to_string(count),w,true);
-        for (int step:{-1,1}) {
-            if (step<0 ? !first : end==count) continue;
-            int x=step<0 ? 0 : w-nav::parentWidth;
-            ui::key(panel,x,base,nav::parentWidth,header,step<0 ? "Prev" : "Next");
-            target(Item::Directory,x,base,nav::parentWidth,header,step);
-        }
-        for (int i=first;i<end;++i) {
-            auto& line=*hub.session(lines[i]);
-            int y=base+header+(i-first)*pitch;
-            int middle=y+pitch/2;
-            ui::rule(panel,left,y,span);
-            int tag=small ? 158 : 204;
-            ui::plate(panel,left,middle-em,tag,2*em,8);
-            panel.text(bold,left,middle+em/3,ThumbIndex::status(line),tag,true,true);
-            int x=left+tag+14, width=w-x-left-26;
-            panel.text(bold,x,middle-5,line.project.empty() ? line.host : line.project,width);
-            panel.text(Sans(em),x,middle+em+3,line.title,width);
-            nav::chevron(panel,w-left-13,middle,true);
-            target(Item::Line,0,y,w,pitch,i);
-        }
+    bool step(int steps) {
+        return lines.empty() ? choose(slot+steps) : browse(steps);
     }
-
-    bool spin(int x,int y,bool tap) {
-        if (locked || !rotary || lines.empty()) return false;
-        if (tap && (x<0 || x>=dialWidth || y<base || y>=actions)) return false;
-        int u=x-cx,v=y-cy;
-        if (u*u+v*v<radius*radius/3) {
-            if (!tap || lines.size()<=8) return false;
-            bank=bank+8<int(lines.size()) ? bank+8 : 0;
-            tuned=lines[bank];
-            return true;
-        }
-        int best=0;
-        for (int i=1;i<8;++i)
-            if (u*dx[i]+v*dy[i]>u*dx[best]+v*dy[best]) best=i;
-        if (bank+best>=int(lines.size())) return false;
-        tuned=lines[bank+best];
-        return true;
+    bool pull(int y,int end) {
+        if (y<base || y>=actions || std::abs(y-end)<24) return false;
+        int steps=std::max(1,(std::abs(y-end)+pitch/2)/pitch);
+        return browse(end<y ? steps : -steps);
     }
 
     template<class Item>
     void exchange(auto& panel,const Reading& hub,auto target) {
-        constexpr int em=ui::em,hole=small ? 28 : 37,rim=radius+hole+6;
-        auto& bold=ui::title(panel.theme,em);
-        const bool snow=panel.theme==Theme::SnowCrash;
         for (const auto& s:hub.sessions)
             if (!s.offline && !s.ref.empty()) lines.push_back(s.ref);
-        ui::key(panel,nav::cancelLeft,0,nav::parentWidth,nav::bar,rotary ? "Names" : "Dial");
-        target(Item::Directory,nav::cancelLeft,0,nav::parentWidth,nav::bar,0);
-        if (!rotary) return directory<Item>(panel,hub,target);
         if (tuned.empty()) tuned=lines.front();
-        auto pos=std::find(lines.begin(),lines.end(),tuned);
-        int count=lines.size(),current=pos==lines.end() ? -1 : int(pos-lines.begin());
-        bank=current<0 ? 0 : current/8*8;
-        auto disc=[&](int x,int y,int r,bool ink) {
-            ui::capsule(panel,x-r,y-r,2*r,2*r,ink);
-        };
-        disc(cx,cy,rim,true);
-        disc(cx,cy,rim-3,false);
-        disc(cx,cy,rim-7,true);
-        if (!snow) disc(cx,cy,rim-9,false);
-        for (int i=0;i<8;++i) {
-            int x=cx+radius*dx[i]/100,y=cy+radius*dy[i]/100;
-            if (bank+i>=count) {
-                disc(x,y,6,!snow);
-                continue;
+        int current=currentLine(),count=int(lines.size());
+        auto& bold=ui::title(panel.theme,ui::em);
+        bool snow=panel.theme==Theme::SnowCrash;
+        constexpr int em=ui::em, x=small ? 28 : 36, text=x+(small ? 62 : 85);
+        constexpr int span=roller-text-22;
+        ui::plate(panel,6,base,w-12,actions-base,16);
+        // The paper rolls away under the two combs. The teeth and the
+        // counter both advance with the center strip.
+        for (int side:{-1,1}) {
+            for (int i=0;i<8;++i) {
+                int y=middle+side*(focus/2+8+i*7);
+                panel.fill(roller-11,y,7,2,false);
             }
-            bool active=current==bank+i;
-            disc(x,y,hole+2,!snow);
-            disc(x,y,hole-1,true);
-            if (!active) disc(x,y,hole-4,false);
-            panel.text(bold,x-hole,y+em/3,std::to_string(bank+i+1),2*hole,true,active);
+        }
+        auto strip=[&](int delta,int top,int high) {
+            const bool active=!delta;
+            if (current<0 && active) {
+                panel.text(bold,x,middle+em/3,"Line closed. Turn to continue.",roller-x,true,true);
+                return;
+            }
+            int pos=((current<0 ? (delta<0 ? 0 : -1) : current)+delta+count)%count;
+            auto& s=*hub.session(lines[pos]);
+            int inset=active ? 0 : std::abs(delta)*6;
+            int edge=x+inset, width=roller-edge-14-inset;
+            bool dark=active && snow;
             if (active) {
-                for (int k=hole;k<=radius/2;++k)
-                    disc(x-dx[i]*k/100,y-dy[i]*k/100,5,!snow);
+                ui::plate(panel,edge-4,top,width+8,high,10,false);
+                ui::plate(panel,edge-1,top+3,width+2,high-6,8);
+                for (int i=-13;i<=13;++i) panel.fill(7,middle+i,16-std::abs(i),1,false);
             }
+            if (!dark) ui::plate(panel,edge+1,top+5,width-2,high-10,7,false);
+            int baseline=top+high/2;
+            int codeWidth=text-edge-10;
+            ui::plate(panel,edge+6,baseline-em,codeWidth,2*em,5,!dark);
+            std::string number=(pos<9 ? "0" : "")+std::to_string(pos+1);
+            panel.text(bold,edge+6,baseline+em/3,number,codeWidth,true,!dark);
+            int statusWidth=small ? 146 : 187;
+            int title=baseline-(active ? 15 : 4);
+            panel.text(bold,text,title,s.project.empty() ? s.host : s.project,span-statusWidth-8,false,dark);
+            panel.text(Sans(em,true),text+span-statusWidth,title,ThumbIndex::status(s),statusWidth,true,dark);
+            int y=title+em+6;
+            if (active) {
+                auto rows=nav::wrap(s.title,Sans(em),span-12,2);
+                for (const auto& row:rows) {
+                    panel.text(Sans(em),text,y,row,span-12,false,dark);
+                    y+=em+4;
+                }
+            } else panel.text(Sans(em),text,y,s.title,span-2*inset-7,false,dark);
+            target(Item::Line,0,top,roller-3,high,pos);
+        };
+        int shown=std::min(small ? 3 : 5,count+(current<0));
+        int above=(shown-1)/2,below=shown-1-above;
+        for (int i=-above;i<=below;++i) {
+            int y=i<0 ? middle-focus/2+i*pitch : !i ? middle-focus/2 : middle+focus/2+(i-1)*pitch;
+            strip(i,y,i ? pitch : focus);
         }
-        int spindle=radius/2+6;
-        disc(cx,cy,spindle,!snow);
-        disc(cx,cy,spindle-3,snow);
-        disc(cx,cy,spindle-6,false);
-        if (count>8) {
-            panel.text(bold,cx-spindle,cy-2,bank+8<count ? "More" : "First",2*spindle,true);
-            nav::chevron(panel,cx,cy+em,bank+8<count);
-        } else {
-            if (current>=0) {
-                panel.text(bold,cx-spindle,cy+em/3,"Open",2*spindle,true);
-                target(Item::Line,cx-spindle,cy-spindle,2*spindle,2*spindle,current);
-            }
-        }
-        target(Item::Dial,0,base,dialWidth,actions-base,0);
 
-        constexpr int x=dialWidth+6, width=w-left-x;
-        auto s=current<0 ? nullptr : hub.session(tuned);
-        int y=base+(small ? 39 : 79);
-        panel.text(Sans(em),x,y,std::to_string(count)+(count==1 ? " session" : " sessions"),width);
-        if (!s) {
-            panel.text(bold,x,y+2*em,"Line closed",width);
-            panel.text(Sans(em),x,y+4*em,"Dial another",width);
-            return;
+        constexpr int r=roller+5, rw=w-r-13, mid=r+rw/2;
+        ui::plate(panel,r,base+9,rw,actions-base-18,12,false);
+        ui::plate(panel,r+3,base+12,rw-6,actions-base-24,9);
+        auto arrow=[&](int dir) {
+            int center=dir<0 ? base+45 : actions-45;
+            if (count>1 || current<0) {
+                for (int i=0;i<17;++i)
+                    panel.fill(mid-18+i,center+dir*(i-8),37-2*i,1,false);
+                target(Item::Reel,roller,dir<0 ? base : middle,w-roller,(actions-base)/2,dir);
+            }
+        };
+        arrow(-1);
+        arrow(1);
+        int range=(actions-base)/2-68;
+        for (int i=-range;i<=range;i+=9) {
+            if (std::abs(i)<28) continue;
+            int shrink=i*i*rw/(6*range*range);
+            panel.fill(r+9+shrink,middle+i,rw-18-2*shrink,4,false);
         }
-        y+=small ? 47 : 65;
-        ui::plate(panel,x,y-em-6,width,em+19,9);
-        panel.text(bold,x,y,"#"+std::to_string(current+1)+"   "+ThumbIndex::status(*s),width,true,true);
-        y+=small ? 44 : 67;
-        panel.text(bold,x,y,s->project.empty() ? s->host : s->project,width);
-        for (auto& row:nav::wrap(s->title,Sans(em),width,small ? 2 : 4)) {
-            y+=em+7;
-            panel.text(Sans(em),x,y,row,width);
-        }
-        constexpr int foot=small ? 82 : 106;
-        ui::key(panel,x,actions-foot,width,foot,"Open session");
-        target(Item::Line,x,base,width,actions-base,current);
+        panel.text(bold,r,middle+em/3,"/"+std::to_string(count),rw,true,true);
     }
 
     void load(const std::vector<std::string>& saved) {
         if (ports==saved) return;
         ports=saved;
-        first=0;
-        rotary=false;
         tuned.clear();
         slot=0;
         removing.clear();
@@ -286,7 +247,7 @@ struct Patchbay {
                 target(Item::Socket,i*w/4,jack-r-15,w/4,base-jack+r+15,i);
         }
         bool live=current && online && !locked && notice.empty() && hub.problem.empty() && ThumbIndex::liveReady(hub);
-        if (!live && current && online && !locked && hub.paired) {
+        if (current && online && !locked && hub.paired) {
             ui::key(panel,nav::cancelLeft,0,nav::parentWidth,nav::bar,"Live");
             target(Item::Live,nav::cancelLeft,0,nav::parentWidth,nav::bar,0);
         }

@@ -236,26 +236,30 @@ bool Desk::checkLive() {
         auto available=hubPanel.lines.size();
         int pin=available>=3 ? 2 : 0;
         auto wanted=hubPanel.lines[pin];
-        if (hubPanel.rotary) return false;
-        press({Key::Tap,474,34});
-        if (!hubPanel.rotary) return false;
-        Contact dialTurn;
-        dialTurn.update(1,{Key::Tap,76,450});
-        dialTurn.update(1,{Key::Tap,pin ? 243 : 145,pin ? 519 : 421});
-        press(dialTurn.update(0,{}));
+        if (available>1) {
+            press({Key::Down});
+            if (hubPanel.tuned!=hubPanel.lines[1]) return false;
+            press({Key::Up});
+            if (hubPanel.tuned!=hubPanel.lines[0]) return false;
+        }
+        if (pin) {
+            Contact pull;
+            pull.update(1,{Key::Tap,243,595});
+            pull.update(1,{Key::Tap,243,439});
+            press(pull.update(0,{}));
+        }
         if (hubPanel.tuned!=wanted || reader.view()->conversation) return false;
-        press({Key::Tap,474,34});
         auto named=std::find_if(settingTargets.begin(),settingTargets.end(),[&](const auto& row) {
             return row.link.op==evener::Operation::Open && row.link.ref==wanted;
         });
-        if (hubPanel.rotary || named==settingTargets.end()) return false;
+        if (named==settingTargets.end() || named->y>519 || named->y+named->h<=519) return false;
         press({Key::Tap,named->x+named->w/2,named->y+named->h/2});
         if (!wait([&]{return !hubRead.valid();}) || !reader.view()->conversation ||
             reader.view()->conversation->session.ref!=wanted || reader.view()->conversation->previewOnly) return false;
         press({Key::Back});
         press({Key::Back});
         if (view!=View::Home) return false;
-        std::cout<<"A4: dialed and opened the matching live conversation from "<<available<<" lines.\n";
+        std::cout<<"A4: centered and opened the matching live conversation from "<<available<<" lines.\n";
     }
     press({Key::Tap,400,498});
     if (!wait([&]{return !hubRead.valid();}) ||

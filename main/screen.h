@@ -17,7 +17,7 @@
 #include <optional>
 
 namespace evener {
-enum class Action { None, Home, Evener, SessionMenu, Edition, EditionMenu, News, Books, Book, Typography, Settings, Themes, Compare, ChooseTheme, ReadingControls, MacConnection, Sky, Scales, SampleBack, SampleNext, Brightness, Warmth, NightMode, Immersive, Reveal, Peek, RefreshEvery, Timeout, Feedback, Taildrop, Standby, CleanScreen, Hubs, HubPreview, Socket, Directory, Live, Dial, Line, RemoveHub,
+enum class Action { None, Home, Evener, SessionMenu, Edition, EditionMenu, News, Books, Book, Typography, Settings, Themes, Compare, ChooseTheme, ReadingControls, MacConnection, Sky, Scales, SampleBack, SampleNext, Brightness, Warmth, NightMode, Immersive, Reveal, Peek, RefreshEvery, Timeout, Feedback, Taildrop, Standby, CleanScreen, Hubs, HubPreview, Socket, Reel, Live, Line, RemoveHub,
                     Survey, Tune, TuneRow, Scan, Select, Back, Next, Previous, Practice, Pick, Flip, Insert, End, Key, Shift, Symbols, Erase, Join, Retry, Reader, Network, Sessions, PageBack, PageNext,
                     Approve, Chirp, Listen, Play, Compose, CloseDraft, Talk, Send, Arrange, Remix, Revise, CancelAudio, UndoWord, DraftEarlier, DraftLater,
                     SelectWord, KeepDraft, ResumeDraft, RetryAudio, DropAudio, SwitchHub, ForgetHub, CrossPoint, RestartCrossPoint };

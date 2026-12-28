@@ -1080,23 +1080,24 @@ static void checkSessionLists() {
             calls.address="100.64.9.10:9180";
             Patchbay patch;
             patch.load({calls.address,"100.64.9.11:9180","100.64.9.12:9180"});
-            enum class Port {Directory,Live,Dial,Line,Socket,Hubs,PairHub,Reader,Listen,Evener,Network,SwitchHub,ForgetHub,RemoveHub};
-            auto dial=[&] {
+            enum class Port {Reel,Live,Line,Socket,Hubs,PairHub,Reader,Listen,Evener,Network,SwitchHub,ForgetHub,RemoveHub};
+            auto paintLines=[&] {
                 pixels.assign(width*768/8,0);
                 patch.draw<Port>(panel,calls,true,false,{},[](auto...){});
             };
-            dial();
-            snapshot("552names-"+std::to_string(int(theme)));
-            assert(patch.browse(1) && patch.first==3);
-            assert(patch.browse(0));
-            dial();
-            assert(patch.spin(215,449,true));
-            dial();
-            assert(patch.tuned==calls.sessions[1].ref);
-            snapshot("552dial-"+std::to_string(int(theme)));
-            assert(patch.spin(145,519,true) && patch.tuned==calls.sessions[8].ref);
-            assert(!patch.spin(48,519,true) && patch.tuned==calls.sessions[8].ref);
-            assert(patch.spin(145,519,true) && patch.tuned==calls.sessions[0].ref);
+            paintLines();
+            assert(patch.browse(-1));
+            paintLines();
+            assert(patch.tuned==calls.sessions.back().ref);
+            assert(patch.browse(1));
+            paintLines();
+            assert(patch.tuned==calls.sessions.front().ref);
+            snapshot("552reel-"+std::to_string(int(theme)));
+            calls.sessions.resize(2);
+            paintLines();
+            assert(patch.browse(1));
+            paintLines();
+            assert(patch.tuned==calls.sessions.back().ref);
         }
         pixels.assign(width*768/8,0);
         std::vector<Hit> hits;

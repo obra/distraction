@@ -1160,7 +1160,7 @@ void hubsPage(Panel& panel, const Snapshot& state, bool online, Patchbay& patch)
         [&](Action item,int x,int y,int w,int h,int port) {
             Button hit{x,y,w,h,item,{}};
             if (item==Action::Reader) hit.op=Operation::Pair;
-            if (item==Action::Directory) hit.word=port+1;
+            if (item==Action::Reel) hit.word=port+1;
             if (item==Action::Live) {
                 hit.action=Action::Reader;
                 hit.op=Operation::Live;
@@ -1870,7 +1870,7 @@ Action Screen::scroll(int steps) {
     if (page==Page::Password && secured)
         return typewriter.step(password,-steps) ? Action::Reveal : Action::None;
     if (page==Page::Hubs && steps)
-        return hubPanel.choose(hubPanel.slot+(steps>0 ? -1 : 1)) ? Action::Reveal : Action::None;
+        return hubPanel.step(steps>0 ? -1 : 1) ? Action::Reveal : Action::None;
     if (page==Page::Networks && steps)
         return dial.step(steps>0 ? -1 : 1) ? Action::Reveal : Action::None;
     if (page==Page::Themes && steps) {
@@ -1944,8 +1944,7 @@ Action Screen::drag(int x,int y,int dx,int dy,Profile& request) {
                 return typewriter.drag(password,64,b.action,b.word,dx,dy) ? Action::Reveal : Action::None;
         return Action::None;
     }
-    if (page==Page::Hubs && x<Patchbay::dialWidth && y>=Patchbay::base && y<Patchbay::actions &&
-        hubPanel.spin(x+dx,y+dy,false)) return Action::Reveal;
+    if (page==Page::Hubs && std::abs(dy)>std::abs(dx) && hubPanel.pull(y,y+dy)) return Action::Reveal;
     if (page==Page::Hubs && std::abs(dx)>=24 && hubPanel.patch(y,x+dx)) return Action::Reveal;
     if (page==Page::Networks && y>=Stations::top && y<Stations::base && dial.count) {
         dial.tune(x+dx);
@@ -2136,8 +2135,7 @@ Action Screen::touch(int x, int y, Profile& request) {
                 break;
             case Action::HubPreview:
             case Action::Hubs: selected={}; hubPanel={}; page=Page::Hubs; break;
-            case Action::Directory: return hubPanel.browse(int(b.word)-1) ? Action::Reveal : Action::None;
-            case Action::Dial: return hubPanel.spin(x,y,true) ? Action::Reveal : Action::None;
+            case Action::Reel: return hubPanel.browse(int(b.word)-1) ? Action::Reveal : Action::None;
             case Action::Socket:
                 hubPanel.choose(int(b.word));
                 selected={};
