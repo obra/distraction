@@ -81,7 +81,10 @@ struct SessionList {
             std::string summary;
             if (item.attention) summary = std::to_string(item.attention)+(item.attention==1 ? " needs you" : " need you")+"  /  ";
             if (item.working) summary += std::to_string(item.working)+" working  /  ";
-            summary += std::to_string(item.count)+(item.count==1 ? " session" : " sessions");
+            summary+=std::to_string(item.count);
+            auto units=item.count==1 ? " session" : " sessions";
+            if (nav::measure(Sans(label,item.attention>0),summary+units)>span) units=" total";
+            summary+=units;
             auto name=item.name, location=projectLocation(item);
             bool repeated=std::any_of(state.projects.begin(),state.projects.end(),[&](const Project& other) {
                 return other.key!=item.key && other.name==item.name;

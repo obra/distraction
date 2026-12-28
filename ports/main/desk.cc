@@ -515,13 +515,19 @@ void Desk::conversationPage() {
     screen.sheet(*transcriptLayout.render(book,messages,transcript.page));
     nav::parent(screen,"Sessions");
     nav::menu(screen);
-    screen.button(latest,false);
-    screen.text(Sans(labelSize,!note.empty()),154,41,note.empty() ? title : note,207,true);
+    auto& chat=*reader.view()->conversation;
+    bool snow=screen.theme==Theme::SnowCrash;
+    if (snow) deck::transport(screen,transcript,reader.view()->updates);
+    else screen.button(latest,false);
+    if (snow && note.empty()) {
+        ui::plate(screen,154,5,205,53,9);
+        activity::mask(screen,chat.session,163,14,3,false);
+        screen.text(Sans(labelSize,true),209,39,title,144,false,true);
+    } else screen.text(Sans(labelSize,!note.empty()),154,41,note.empty() ? title : note,207,true);
     screen.fill(18,63,516,1);
-    screen.fill(18,685,516,1);
-    if (!transcript.partial()) screen.fill(18,683,int(516*(transcript.page+1)/transcript.count),4);
-    if (transcript.previous()) screen.button({0,686,184,82,transcript.backLabel()},false);
-    const auto& chat=*reader.view()->conversation;
+    if (!snow) screen.fill(18,685,516,1);
+    if (!snow && !transcript.partial()) screen.fill(18,683,int(516*(transcript.page+1)/transcript.count),4);
+    if (!snow && transcript.previous()) screen.button({0,686,184,82,transcript.backLabel()},false);
     if (wire.readOnly() && !chat.previewOnly && !chat.messages.empty()) {
         screen.button({reply.x,reply.y,reply.w,reply.h,"Remix"},false);
     } else if (wire.readOnly() || chat.previewOnly) {
@@ -529,7 +535,7 @@ void Desk::conversationPage() {
         if (split) screen.text(Sans(labelSize),reply.x,26,transcript.window(),reply.w,true);
         screen.text(Sans(labelSize),reply.x,split ? 51 : 41,transcript.counter(true),reply.w,true);
     } else screen.button(reply,false);
-    if (transcript.next()) screen.button({368,686,184,82,transcript.forwardLabel()},false);
+    if (!snow && transcript.next()) screen.button({368,686,184,82,transcript.forwardLabel()},false);
 }
 
 bool Desk::conversationInput(Input input) {
@@ -1230,6 +1236,9 @@ bool Desk::input(Input input) {
         if (input.releaseY>=0 && hubPanel.pull(input.y,input.releaseY)) return true;
         if (input.releaseX>=0) return hubPanel.patch(input.y,input.releaseX);
     }
+    if (view==View::Evener && reading() && screen.theme==Theme::SnowCrash && input.releaseX>=0 &&
+        deck::shuttle(transcript,input.x,input.y,input.releaseX-input.x,input.releaseY-input.y))
+        return true;
     if (view==View::Evener && !sessionHits.empty() && screen.theme==Theme::SnowCrash &&
         input.releaseY>=0) {
         auto move=deck::drag(input.x,input.y,input.releaseX<0 ? 0 : input.releaseX-input.x,

@@ -1,11 +1,16 @@
 #pragma once
 #include "navigation.h"
 #include "reader.h"
+#include "transcript.h"
+#include "session_activity.h"
 
 namespace evener::deck {
 using Op=Operation;
 inline constexpr int width=nav::width,em=ui::em;
-inline constexpr int rail=width-(nav::compact ? 70 : 82);
+// The A4 reserves the outer 44 pixels for its light gesture.
+// Print the scale there and put every ridge of the grip inboard.
+inline constexpr int scale=width-(nav::compact ? 44 : 42);
+inline constexpr int rail=scale-(nav::compact ? 49 : 43);
 inline constexpr int unit=nav::compact ? 3 : 4;
 
 // Every cable and roller movement commits on release. A move from
@@ -69,24 +74,21 @@ inline void sockets(auto& panel,const Reading& state,int y,int h,auto& target) {
 // The rider is also an index. The same pitch draws the numbered
 // stop and binds its tap to the actual reference, in display order.
 inline void roller(auto& panel,int first,int end,int count,int selected,auto ref,auto& target) {
-    int w=width-rail;
-    ui::plate(panel,rail+1,first+4,w-9,end-first-8,10,false);
-    ui::plate(panel,rail+4,first+7,w-15,end-first-14,8);
+    int w=width-rail,grip=scale-rail;
+    ui::plate(panel,rail+1,first+4,grip-2,end-first-8,10,false);
+    ui::plate(panel,rail+4,first+7,grip-8,end-first-14,8);
     for (int i=0;i<count;++i) {
         int y=first+(end-first)*i/count;
         int h=first+(end-first)*(i+1)/count-y;
         int mid=y+h/2;
-        if (i==selected) {
-            int size=std::min(h-6,em*2);
-            ui::plate(panel,rail+4,mid-size/2,w-15,size,6,false);
-            panel.text(Sans(em,true),rail+4,mid+em/3,std::to_string(i+1),w-15,true);
-        } else {
-            int range=std::min(h/2-8,em);
-            for (int j=-range;j<=range;j+=7) {
-                int bevel=std::abs(j)*8/em;
-                panel.fill(rail+10+bevel,mid+j,w-27-2*bevel,3,false);
-            }
+        int range=std::min(h/2-8,em);
+        bool on=i==selected;
+        if (on) ui::plate(panel,rail+2,mid-range-4,w-7,2*range+8,6,false);
+        for (int j=-range;j<=range;j+=7) {
+            int bevel=std::abs(j)*4/em;
+            panel.fill(rail+8+bevel,mid+j,grip-16-2*bevel,3,on);
         }
+        panel.text(Sans(em,on),scale-3,mid+em/3,std::to_string(i+1),width-scale-3,true,!on);
         target(rail,y,w,h,Request{Op::Locate,ref(i)});
     }
 }
@@ -100,6 +102,35 @@ inline void strip(auto& panel,int y,int h,bool selected,bool joined) {
         for (int i=-11;i<=11;++i) panel.fill(3,y+h/2+i,12-std::abs(i),1,false);
     }
     if (joined) panel.fill(left+12,y-7,7,14,false);
+}
+
+inline constexpr int transportTop=nav::compact ? 686 : 1122;
+inline bool shuttle(TranscriptPages& pages,int x,int y,int dx,int dy) {
+    if (y<transportTop-10 || std::abs(dx)<24 || std::abs(dx)<=std::abs(dy)) return false;
+    pages.seek(x+dx,width);
+    return true;
+}
+
+inline void transport(auto& panel,const TranscriptPages& pages,bool updates) {
+    constexpr int y=transportTop,high=books::Sheet::height-y,third=width/3;
+    panel.fill(0,y-6,width,high+6);
+    constexpr int gap=nav::compact ? 22 : 29;
+    int span=width-2*gap;
+    panel.fill(gap,y+4,span,2,false);
+    int marks=std::min(int(pages.count),span/8);
+    for (int i=0;i<=marks;++i) panel.fill(gap+i*span/marks,y+1,2,8,false);
+    int pos=gap+(2*pages.page+1)*span/(2*pages.count);
+    ui::plate(panel,pos-13,y-3,26,16,5,false);
+    panel.fill(pos-2,y,4,10);
+    auto key=[&](int n,const char* name,bool active) {
+        int x=third*n+8;
+        ui::plate(panel,x,y+17,third-16,high-26,10,false);
+        if (!active) ui::plate(panel,x+3,y+20,third-22,high-32,8);
+        panel.text(Sans(em,true),x,y+high/2+em/3+4,name,third-16,true,!active);
+    };
+    if (pages.previous()) key(0,pages.backLabel(),false);
+    key(1,updates ? "New reply" : "Latest",true);
+    if (pages.next()) key(2,pages.forwardLabel(),false);
 }
 
 inline void folder(auto& panel,int x,int y,bool dark) {

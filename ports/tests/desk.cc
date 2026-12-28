@@ -232,10 +232,20 @@ static void exerciseHub(uint16_t port) {
     assert(!desk.reading() && pixels!=sessions);
     press({Key::Tap,202,38}); // Live
     assert(!desk.reading() && pixels==sessions);
-    press({Key::Tap,76,170}); // First actual session, never New.
+    press({Key::Tap,76,232}); // First actual session, never New.
     assert(desk.reading() && !desk.input({Key::Down}));
     auto latestPage=pixels;
     snapshot("a4-conversation");
+    auto shuttle=[&](int x,int end) {
+        Contact drag;
+        drag.update(1,{Key::Tap,x,713});
+        drag.update(1,{Key::Tap,end,713});
+        press(drag.update(0,{}));
+    };
+    shuttle(275,12);
+    assert(pixels!=latestPage && desk.reading());
+    shuttle(35,532);
+    assert(pixels==latestPage);
     press({Key::Tap,510,32});
     assert(!desk.reading());
     press({Key::Tap,453,36});
@@ -265,7 +275,7 @@ static void exerciseHub(uint16_t port) {
     press({Key::Tap,207,724}); // Previous follows the project grouping control.
     assert(pixels==sessions);
     connected=true;
-    press({Key::Tap,76,170});
+    press({Key::Tap,76,232});
 #else
     selectRow(press,1);
 #endif
@@ -1312,7 +1322,18 @@ static void checkSessionLists() {
                     [&](int x,int y,int w,int h,evener::Request req){
                         for (const auto& b:cells) assert(x+w<=b.x || y+h<=b.y || b.x+b.w<=x || b.y+b.h<=y);
                         cells.push_back({x,y,w,h,{}});
-                        if (x>=width-90 && !req.ref.empty()) stops.push_back(req.ref);
+                        if (req.op==Operation::Locate) {
+                            // The moving grip must contrast in both polarities,
+                            // clear of the 44-pixel frontlight strip.
+                            int mid=(x+width-44)/2;
+                            int changes=0;
+                            for (int j=y+5;j<y+h-5;++j) {
+                                int cell=(j*width+mid)/8;
+                                if ((pixels[cell]^pixels[cell-width/8]) & (128>>(mid%8))) ++changes;
+                            }
+                            assert(changes>=2);
+                            stops.push_back(req.ref);
+                        }
                         if (req.op==Operation::Open) {
                             assert(req.ref==work.sessions[grouped ? order[row] : row].ref);
                             ++row;
@@ -1327,6 +1348,8 @@ static void checkSessionLists() {
             auto projects=sampleList(Operation::Projects);
             pixels.assign(width*768/8,0);
             SessionList rack{projects,true,true,0,{}};
+            auto summary=rack.row(1,369,ui::title(Theme::SnowCrash,SessionList::title));
+            assert(nav::measure(Sans(SessionList::label,true),summary.preview)<=369);
             std::vector<std::string> positions;
             rack.draw(panel,[&](auto& face,int x,int y,const auto& s,int w){panel.text(face,x,y,s,w);},
                 [&](int,int,int,int,evener::Request req) {

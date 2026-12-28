@@ -1616,7 +1616,12 @@ void Screen::compose(const plus_font::Font& font, uint8_t* pixels, const Snapsho
                     transcript.page = std::min(mark->second, transcript.count-1);
             }
             const size_t leaf = transcript.page, leaves = transcript.count;
-            panel.heading(chat->session);
+            if (!chat->starting() && panel.theme==Theme::SnowCrash) {
+                ui::plate(panel,10,84,width-20,112,19);
+                activity::mask(panel,chat->session,30,108,6,false);
+                panel.text(Sans(ui::em),126,124,chat->session.project,width-165,false,true);
+                panel.text(Sans(books::sizes[1],true),126,171,chat->session.title,width-165,false,true);
+            } else panel.heading(chat->session);
             if (chat->starting()) {
                 panel.fill(36, 214, 612, 2);
                 panel.type(Label(), 36, 280, "HOST");
@@ -1705,6 +1710,16 @@ void Screen::compose(const plus_font::Font& font, uint8_t* pixels, const Snapsho
                 if (!chat->instance.empty()) panel.button(Action::Arrange,"Write",464,1042,184,72);
             }
             if (chat->starting()) return;
+            if (panel.theme==Theme::SnowCrash) {
+                deck::transport(panel,transcript,view->updates);
+                auto add=[&](int n,Action action,Operation op=Operation::None) {
+                    buttons.push_back({n*width/3,deck::transportTop,width/3,height-deck::transportTop,action,{},false,op});
+                };
+                if (paging && transcript.previous()) add(0,Action::PageBack);
+                add(1,Action::Reader,Operation::Refresh);
+                if (paging && transcript.next()) add(2,Action::PageNext);
+                return;
+            }
             panel.fill(36,1122,612,1);
             if (!transcript.partial()) panel.fill(36,1120,int(612*(leaf+1)/leaves),4);
             if (paging && transcript.previous()) setting(panel,Action::PageBack,transcript.backLabel(),12,1122,210);
@@ -1944,6 +1959,8 @@ Action Screen::drag(int x,int y,int dx,int dy,Profile& request) {
                 return typewriter.drag(password,64,b.action,b.word,dx,dy) ? Action::Reveal : Action::None;
         return Action::None;
     }
+    if (paging && showingConversation && !switcher && appearance.theme()==Theme::SnowCrash &&
+        deck::shuttle(transcript,x,y,dx,dy)) return Action::Reveal;
     if (browsing && !switcher && appearance.theme()==Theme::SnowCrash) {
         auto hit=deck::drag(x,y,dx,dy,[&](int px,int py) {
             for (const auto& b:buttons)

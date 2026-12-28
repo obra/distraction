@@ -46,6 +46,12 @@ struct TranscriptPages {
         return compact ? position : std::string(window())+"   ·   Page "+position;
     }
 
+    // The transport covers only the resident window. Scrubbing to
+    // either end never asks for another batch of messages.
+    void seek(int x,int width) {
+        page=std::min(count-1,size_t(std::max(0,x))*count/width);
+    }
+
     Operation turn(int steps) {
         if (steps > 0) {
             if (!page && older) return Operation::Older;

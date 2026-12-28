@@ -1154,7 +1154,7 @@ static void setupOnThePanel() {
     assert(screen.drag(58,133,303,0,request)==Action::Reader);
     assert(screen.command().op==Operation::Working);
     // The end of the roller addresses the last loaded session in one stroke.
-    assert(screen.drag(652,310,0,742,request)==Action::Reader);
+    assert(screen.drag(620,310,0,742,request)==Action::Reader);
     assert(screen.command().op==Operation::Locate && screen.command().ref==reading->sessions.back().ref);
     reading->listAnchor=screen.command().ref;
     preview("deck-end-plus");
@@ -1427,6 +1427,14 @@ Then compare the stored profile on a cold boot.)"}};
     reading->conversation = conversation;
     preview("conversation");
     auto latest = pixels;
+    // The transport scans only pages already on the device. A drag
+    // starting on Latest must not ask the Hub for a fresh window.
+    assert(screen.drag(345,1148,-319,0,request)==Action::Reveal);
+    draw();
+    assert(!screen.earlierPage() && screen.laterPage() && pixels!=latest);
+    assert(screen.drag(63,1148,588,0,request)==Action::Reveal);
+    draw();
+    assert(pixels==latest);
     assert(screen.touch(632,30,request)==Action::SessionMenu);
     draw();
     assert(!screen.conversationVisible() && screen.scroll(1)==Action::None);

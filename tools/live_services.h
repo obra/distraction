@@ -122,10 +122,11 @@ inline bool liveServices(evener::Wire& wire) {
 // Inspect actual tap targets in order. Report counts without exposing any
 // titles, identifiers or account data from the read-only services.
 using EvenerTargets = std::vector<std::pair<std::string,int>>;
-inline bool checkEvenerList(evener::Reader& reader,auto visible,auto drive) {
+inline bool checkEvenerList(evener::Reader& reader,auto visible,auto drive,auto drag) {
     using evener::Operation;
+    constexpr bool small=evener::nav::compact;
     if (reader.view()->section==Operation::Live) {
-        if (!drive(Operation::Working) || reader.view()->section!=Operation::Working ||
+        if (!drag(50,small ? 132 : 166,small ? 288 : 358,small ? 132 : 166) || reader.view()->section!=Operation::Working ||
             !drive(Operation::Live) || reader.view()->section!=Operation::Live) return false;
         auto batch=reader.view();
         const auto& sessions=batch->sessions;
@@ -160,6 +161,22 @@ inline bool checkEvenerList(evener::Reader& reader,auto visible,auto drive) {
     bool all=!projects && exhaustive && std::string_view(exhaustive)=="1";
     auto op=projects ? Operation::Project : Operation::Open;
     size_t total=projects ? batch->projects.size() : batch->sessions.size();
+    auto stops=visible(Operation::Locate);
+    if (stops.size()!=total) return false;
+    for (size_t i=0;i<total;++i)
+        if (stops[i].first!=(projects ? batch->projects[i].key : batch->sessions[i].ref)) return false;
+    if (total>1) {
+        int x=evener::nav::width-(small ? 68 : 64);
+        int y=projects ? (small ? 99 : 119) : (small ? 210 : 262);
+        int bottom=small ? 677 : 1087;
+        if (!drag(x,y,x,bottom) || reader.view()->listAnchor!=stops.back().first ||
+            reader.view()->conversation || !reader.view()->project.key.empty()) return false;
+        auto last=visible(op);
+        if (last.empty() || last.back().first!=stops.back().first ||
+            !drive(Operation::Locate,stops.front().first) || reader.view()->listAnchor!=stops.front().first)
+            return false;
+        std::cout<<(projects ? "Projects" : "Sessions")<<": scrubbed to the last record and tapped back to first.\n";
+    }
     std::vector<EvenerTargets> pages;
     size_t position=0;
     auto failed=[&](const char* step) {

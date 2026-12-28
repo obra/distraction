@@ -287,7 +287,14 @@ bool Desk::checkLive() {
         }
         return wait([&]{return !hubRead.valid();}) && reader.view()->problem.empty();
     };
-    if (!checkEvenerList(reader,targets,navigate)) return false;
+    auto slide=[&](int x,int y,int u,int v) {
+        Contact drag;
+        drag.update(1,{Key::Tap,x,y});
+        drag.update(1,{Key::Tap,u,v});
+        press(drag.update(0,{}));
+        return wait([&]{return !hubRead.valid();}) && reader.view()->problem.empty();
+    };
+    if (!checkEvenerList(reader,targets,navigate,slide)) return false;
     auto rows=sessionHits;
     for (const auto& [hit,request]:rows) {
         if (request.op!=evener::Operation::Open) continue;
@@ -331,6 +338,10 @@ bool Desk::checkLive() {
     if (!menu) return false;
     press({Key::Tap,470,32});
     if (menu || !reading()) return false;
+    if (!slide(276,710,0,710) || transcript.page || reader.view()->conversation!=chat ||
+        !slide(75,710,551,710) || transcript.page+1!=transcript.count || reader.view()->conversation!=chat)
+        return false;
+    std::cout<<"A4: scanned "<<transcript.count<<" local pages in both directions.\n";
     if (transcript.page) {
         press({Key::Up});
         if (!transcript.next()) return false;
@@ -340,7 +351,7 @@ bool Desk::checkLive() {
     press({Key::Back});
     press({Key::Tap,342,35}); // Projects
     if (!wait([&]{return !hubRead.valid();})) return false;
-    if (reader.view()->section!=Operation::Projects || !checkEvenerList(reader,targets,navigate)) return false;
+    if (reader.view()->section!=Operation::Projects || !checkEvenerList(reader,targets,navigate,slide)) return false;
     std::cout<<"Evener: "<<chat->messages.size()<<" messages. Latest and return paths passed.\n";
     press({Key::Back});
     press({Key::Tap,405,636});

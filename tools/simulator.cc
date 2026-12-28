@@ -435,7 +435,13 @@ int browse(SDL_Window* window, SDL_Renderer* renderer, SDL_Texture* texture, boo
             bool moved=op==Operation::Back ? back(Action::Reader) : choose(Action::Reader,op,News::None,ref);
             return moved && state.reading->problem.empty();
         };
-        if (!checkEvenerList(reader,targets,navigate)) return failed("Live paging");
+        auto slide=[&](int x,int y,int u,int v) {
+            if (screen.drag(x,y,u-x,v-y,unused)!=Action::Reader) return false;
+            step(Action::Reader);
+            finish();
+            return state.reading->problem.empty();
+        };
+        if (!checkEvenerList(reader,targets,navigate,slide)) return failed("Live paging");
         // A live session can be waiting for its first message.
         for (const auto& [ref,height]:targets(Operation::Open)) {
             if (!choose(Action::Reader,Operation::Open,News::None,ref) ||
@@ -463,12 +469,19 @@ int browse(SDL_Window* window, SDL_Renderer* renderer, SDL_Texture* texture, boo
             original!=chat->messages.back().text) return failed("Remix, undo and discard");
         if (screen.laterPage() || !choose(Action::SessionMenu) || !back(Action::SessionMenu) ||
             !screen.conversationVisible()) return failed("conversation menu");
+        if (screen.drag(338,1150,-338,0,unused)!=Action::Reveal) return failed("shuttle left");
+        paint();
+        if (screen.earlierPage() || state.reading->conversation!=chat ||
+            screen.drag(74,1150,609,0,unused)!=Action::Reveal) return failed("shuttle right");
+        paint();
+        if (screen.laterPage() || state.reading->conversation!=chat) return failed("shuttle return");
+        std::cout<<"Plus: scanned the local transcript window in both directions.\n";
         if (screen.earlierPage() && (!choose(Action::PageBack) || !screen.laterPage() ||
             !choose(Action::Reader,Operation::Refresh) || screen.laterPage() || !state.reading->problem.empty()))
             return failed("return to latest");
         if (!back(Action::Reader) || state.reading->conversation ||
             !choose(Action::Reader,Operation::Projects) || state.reading->section!=Operation::Projects) return failed("Projects");
-        if (!checkEvenerList(reader,targets,navigate)) return failed("project paging and return");
+        if (!checkEvenerList(reader,targets,navigate,slide)) return failed("project paging and return");
         std::cout<<"Plus: "<<messages<<" messages. Latest and return paths passed.\n";
         if (!back(Action::Home) || !choose(Action::Reader,Operation::Live) ||
             state.reading->section!=Operation::Live) return failed("Home to Live");
