@@ -1792,7 +1792,17 @@ static void exerciseBooks() {
     assert(reader.reading() && pixels==marked);
     press({Key::Confirm});
     row(1);
-    row(1);
+    auto chapters=pixels;
+    press({Key::Tap,273,164});
+    assert(!reader.reading() && pixels!=chapters);
+    auto pages=pixels;
+    press({Key::Tap,94,167});
+    assert(!reader.reading() && pixels!=pages);
+    press({Key::Back});
+    assert(pixels==pages);
+    press({Key::Back});
+    assert(pixels==chapters);
+    press({Key::Tap,273,249});
     assert(reader.reading() && pixels!=marked);
     press({Key::Back});
 

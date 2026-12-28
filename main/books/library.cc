@@ -410,9 +410,9 @@ void Library::explore(size_t entry) {
 void Library::spread(Spread kind,size_t offset) {
     bool art=kind==Spread::Pictures || kind==Spread::Picture;
     view.spread=kind;
-    view.fullBleed=layout.fullPage;
     view.rows.clear();
     view.proof.reset();
+    view.sample.reset();
     view.total=art ? pictures.size() : explorer.leaves.size();
     view.offset=offset;
     view.previous=offset>0;
@@ -441,6 +441,12 @@ void Library::spread(Spread kind,size_t offset) {
         if (view.enlarged()) {
             view.proof=image;
             if (!image) view.error="Image unavailable";
+            else if (!art && layout.fullPage) {
+                auto reduced=std::make_shared<PageSample>();
+                reduced->page=leaf.page;
+                reduced->reduce(*image);
+                view.sample=std::move(reduced);
+            }
         } else if (image) {
             mini->reduce(*image);
             if (art || examine(section).fontReady()) store.save(key,leaf.page,*mini,section);
@@ -475,13 +481,13 @@ void Library::browse(Request request) {
             indexed=true;
         }
         explorer={};
+        explorer.entry=view.offset;
         spread(Spread::Pictures,0);
     } else if (op==Op::Explore && arg<view.rows.size() && kind==Spread::Chapters) {
         explore(index);
     } else if (op==Op::Up) {
         if (view.enlarged()) spread(kind==Spread::Page ? Spread::Pages : Spread::Pictures,view.offset/group*group);
-        else if (kind==Spread::Pages) list(Mode::Contents,explorer.entry/group*group);
-        else if (kind==Spread::Pictures) list(Mode::Contents,std::string::npos);
+        else if (kind==Spread::Pages || kind==Spread::Pictures) list(Mode::Contents,explorer.entry/group*group);
         else move(recent.front().at);
     } else if (op==Op::Select && arg<view.rows.size() && !view.enlarged()) {
         spread(kind==Spread::Pages ? Spread::Page : Spread::Picture,index);
@@ -520,6 +526,7 @@ void Library::swap() {
 void Library::list(Mode mode, size_t offset) {
     view.spread=Spread::Chapters;
     view.proof.reset();
+    view.sample.reset();
     explorer={};
     view.mode = mode;
     auto perPage=view.perPage();
@@ -778,6 +785,7 @@ View Library::prediction() const {
 void Library::display(size_t page) {
     view.spread=Spread::Chapters;
     view.proof.reset();
+    view.sample.reset();
     explorer={};
     focus={};
     view.mode = Mode::Reading;

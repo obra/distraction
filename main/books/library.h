@@ -103,7 +103,6 @@ struct View {
     static constexpr size_t contentsPerPage = 9;
     Spread spread=Spread::Chapters;
     std::shared_ptr<const Sheet> proof;
-    bool fullBleed=false;
     std::string subject, held;
     bool enlarged() const { return spread==Spread::Page || spread==Spread::Picture; }
     size_t perPage() const { return mode!=Mode::Contents ? 6 : enlarged() ? 1 : contentsPerPage; }

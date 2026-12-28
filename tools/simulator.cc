@@ -108,6 +108,9 @@ int simulateBooks(SDL_Renderer* renderer, SDL_Texture* texture, const std::strin
     state.books = std::make_shared<books::View>(library.catalog(bookCheck ? card.root : folder,{}));
     screen.draw(font,pixels.data(),state);
     if (bookCheck) {
+        // Exercise the same header targets as a reader with the app switcher.
+        state.reading=std::make_shared<Reading>();
+        state.issue=std::make_shared<Issue>();
         Profile request;
         auto apply=[&](Action action) {
             if (action==Action::Book) state.books=std::make_shared<books::View>(library.act(screen.book()));

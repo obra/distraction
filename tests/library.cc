@@ -268,7 +268,6 @@ static void visualContents() {
     assert(state.books->section==0 && library.progress()==saved);
 }
 
-// An EPUB may link to several different openings in a single spine item.
 static void exploreBook() {
     using namespace evener;
     plus_font::Font font;
@@ -328,6 +327,7 @@ static void exploreBook() {
     assert(screen.touch(342,5,profile)==Action::Reveal && screen.switcherVisible());
 }
 
+// An EPUB may link to several different openings in a single spine item.
 static void chapterLinks() {
     Library book;
     book.catalog("build-host/chapters",{});
@@ -336,8 +336,14 @@ static void chapterLinks() {
     auto group=book.act({Op::Contents});
     assert(group.total==11 && group.rows.size()==9 && group.next && !group.previous);
     assert(group.rows[0].opening && group.rows[1].opening && group.rows[0].opening->ink!=group.rows[1].opening->ink);
+    auto first=book.act({Op::Explore,0});
+    assert(first.total==1 && first.rows.front().opening->ink==group.rows.front().opening->ink);
+    book.act({Op::Up});
     auto last=book.act({Op::Next});
     assert(last.offset==9 && last.rows.size()==2 && !last.next && last.previous && saved==book.progress());
+    auto empty=book.act({Op::Pictures});
+    assert(!empty.total && !empty.next && !empty.previous);
+    assert(book.act({Op::Up}).offset==9);
     auto opened=book.act({Op::Select,1});
     assert(opened.section==1 && opened.page>=10 && opened.canReturn);
     MiniPage image;
@@ -360,6 +366,15 @@ static void chapterLinks() {
     book.act({Op::Read});
     auto enlarged=book.act({Op::Contents});
     assert(enlarged.rows[0].opening && enlarged.rows[0].opening->ink!=outside.rows[0].opening->ink);
+    book.act({Op::Read});
+    book.immersive(true);
+    book.act({Op::Contents});
+    book.act({Op::Explore,0});
+    auto full=book.act({Op::Select,0});
+    assert(full.sample && !full.sample->ink.empty());
+    auto landing=book.act({Op::ReadHere});
+    assert(landing.canReturn && landing.section==1 && landing.sheet->ink==full.proof->ink);
+    assert(!landing.sample && !landing.proof);
 }
 
 static void miniatureCard() {

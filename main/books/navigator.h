@@ -138,11 +138,10 @@ struct PageImages {
             }
             button(Op::Read,wide-arrow,0,arrow,top,"Book");
             if (view.proof) {
-                if (view.spread==Spread::Picture || !view.fullBleed) {
+                if (!view.sample) {
                     panel.sheet(*view.proof,top,top,bottom-top);
                 } else {
-                    PageSample larger;
-                    larger.reduce(*view.proof);
+                    const auto& larger=*view.sample;
                     int y=top+(bottom-top-larger.height)/2;
                     printPage(panel,larger,(wide-larger.width)/2,y);
                     panel.text(caption,nav::inset,top+(y-top)/2+em/3,view.subject,wide-2*nav::inset,true);
