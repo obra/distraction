@@ -121,7 +121,9 @@ struct Finder {
         bool nested=f.typing || f.alphabet || f.initial>=0 || !f.query.empty() || !f.author.empty();
         auto parent=f.scanning ? "Cancel" : nested ? "Back" : "Folders";
         auto unit=f.writers() ? (shelf.total==1 ? " author" : " authors") : (shelf.total==1 ? " book" : " books");
-        nav::heading(panel,parent,f.scanning ? "Library" : std::to_string(shelf.total)+unit);
+        bool editSearch=f.typing && !f.cardQuery.empty() && f.cardQuery!=f.query;
+        nav::heading(panel,parent,f.scanning ? "Library" : editSearch ? "New search" :
+                     f.partial ? "Partial index" : std::to_string(shelf.total)+unit);
         area(Op::Parent,0,0,side,nav::bar,0);
         auto key=[&](Op op,int x,int y,int w,int h,const std::string& label,bool on=false,size_t arg=0) {
             ui::key(panel,x,y,w,h,label,on);
@@ -136,14 +138,16 @@ struct Finder {
                 panel.fill(x+3,y-em/2,em-6,2,false);
             }
             panel.fill(width/2-6*em,y,12*em,4);
-            panel.text(ui::title(panel.theme,sizes[1]),inset,y+2*em,"Finding books",span,true);
-            panel.text(Sans(em),inset,y+4*em,std::to_string(shelf.total)+" found across folders",span,true);
+            panel.text(ui::title(panel.theme,sizes[1]),inset,y+2*em,f.cardQuery.empty() ? "Finding books" : "Searching card",span,true);
+            panel.text(Sans(em),inset,y+4*em,std::to_string(shelf.total)+" files checked",span,true);
             return;
         }
         if (f.typing) key(Op::Letter,width-side,0,side,nav::bar,"Clear",false,0);
         else if (!f.alphabet) key(Op::Refresh,width-side,0,side,nav::bar,"Rescan");
         constexpr const char* groups[]={"Titles","Authors","Recent","Marked"};
-        if (f.author.empty()) {
+        if (!f.cardQuery.empty()) {
+            panel.text(ui::title(panel.theme,em),inset,nav::bar+tabs/2+em/3,"Across all folders",span,true);
+        } else if (f.author.empty()) {
             for (int i=0;i<4;++i) {
                 int x=inset+i*span/4,w=span/4;
                 bool on=int(f.group)==i;
@@ -184,7 +188,7 @@ struct Finder {
             }
             return;
         }
-        bool sorted=f.group==Group::Titles || f.group==Group::Authors;
+        bool sorted=f.cardQuery.empty() && (f.group==Group::Titles || f.group==Group::Authors);
         int modeWidth=f.typing || f.writers() ? 0 : (compact ? 113 : 145);
         int indexWidth=sorted && !f.typing ? (compact ? 94 : 120) : 0;
         int field=span-modeWidth-indexWidth, h=firstRow-bar;
@@ -204,7 +208,7 @@ struct Finder {
         int cols=grid ? std::clamp(int(shelf.total),1,3) : 1, w=span/cols;
         int rowHeight=(bottom-firstRow)/(feature ? 1 : f.typing ? 3 : 6/cols);
         panel.fill(inset,firstRow,span,2);
-        for (int i=0;i<int(shelf.rows.size());++i) {
+        for (int i=0;!editSearch && i<int(shelf.rows.size());++i) {
             const auto& row=shelf.rows[i];
             int x=inset+i%cols*w,y=firstRow+i/cols*rowHeight, center=y+rowHeight/2;
             if (grid) {
@@ -248,8 +252,9 @@ struct Finder {
             }
             area(Op::Select,x,y,w,rowHeight,i);
         }
-        if (!shelf.total) {
-            auto message=!f.query.empty() || f.initial>=0 ? "No matches" : f.group==Group::Recent ?
+        if (editSearch || !shelf.total) {
+            auto message=editSearch ? "Enter a title or author" :
+                f.partial && f.typing ? "No matches in the index" : !f.query.empty() || f.initial>=0 ? "No matches" : f.group==Group::Recent ?
                 "Open a book to see it here" : f.group==Group::Marked ? "Bookmark a page to see its book here" : "No EPUBs found";
             panel.text(ui::title(panel.theme,em),inset,(firstRow+bottom)/2,message,span,true);
         }
@@ -267,7 +272,9 @@ struct Finder {
             }
             key(Op::Letter,0,height-pitch,width/3,pitch,"Delete",false,8);
             key(Op::Letter,width/3,height-pitch,width/3,pitch,"Space",false,' ');
-            key(Op::Find,width*2/3,height-pitch,width/3,pitch,"Results",true);
+            if ((f.partial || editSearch) && !f.query.empty())
+                key(Op::FindCard,width*2/3,height-pitch,width/3,pitch,"Search card",true);
+            else key(Op::Find,width*2/3,height-pitch,width/3,pitch,"Results",true);
             return;
         }
         ui::rule(panel,inset,footer,span);
@@ -288,7 +295,7 @@ struct Finder {
         }
         std::string range=shelf.total>6 ? std::to_string(shelf.offset+1)+" - "+std::to_string(shelf.offset+shelf.rows.size()) : "";
         if (!shelf.error.empty()) range="Unavailable";
-        else if (f.partial) range="Partial index";
+        else if (f.partial) range=std::to_string(shelf.total)+unit;
         panel.text(Sans(em),side,footer+(height-footer)/2-em/6,range,width-2*side,true);
     }
 

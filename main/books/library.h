@@ -9,7 +9,7 @@ enum class Op { None, Sample, Shelf, Select, Previous, Next, Read, Menu, Content
                 Follow, Return, Size, Leading, Margin, VerticalMargin, Justify, Type, Parent, Refresh, Illustration, Fonts, Receive,
                 Preset, Weight, Paragraph, Indent, Hyphens, Page, Face, Smooth, Seek, Margins, ShelfView, Inspect, Minis, ContentsView,
                 Pictures, Explore, Up, ReadHere, Keep, Swap, Release,
-                Collection, ScanMore, Group, Alphabet, Initial, Find, Letter, ShelfPosition };
+                Collection, ScanMore, Group, Alphabet, Initial, Find, Letter, ShelfPosition, FindCard };
 struct Request {
     Op op = Op::None;
     size_t index = 0;

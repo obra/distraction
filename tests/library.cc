@@ -658,6 +658,24 @@ static void collection() {
     assert(reader.act({Op::Group,size_t(Group::Recent)}).total==1);
     assert(!reader.act({Op::Parent}).index.active);
     assert(!reader.act({Op::Collection}).index.scanning);
+    reader.act({Op::Group,size_t(Group::Titles)});
+    reader.act({Op::Find});
+    type("ORTIZ");
+    v=reader.act({Op::FindCard});
+    assert(v.index.scanning);
+    assert(!reader.act({Op::Parent}).index.active);
+    reader.act({Op::Collection});
+    do { v=reader.act({Op::ScanMore}); } while (v.index.scanning);
+    reader.act({Op::Find});
+    type("ORTIZ");
+    v=reader.act({Op::FindCard});
+    while (v.index.scanning) v=reader.act({Op::ScanMore});
+    assert(v.total==1 && v.index.cardQuery=="ORTIZ" && !v.index.partial);
+    reader.act({Op::Find});
+    type("X");
+    v=reader.act({Op::Parent});
+    assert(!v.index.typing && v.index.query=="ORTIZ" && v.total==1);
+    assert(!reader.act({Op::Parent}).index.active);
     fs::remove_all(root);
 }
 

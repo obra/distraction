@@ -266,7 +266,19 @@ std::string parentOf(const std::string& path) {
 }
 }
 
+bool Collection::Volume::matches(std::string_view query) const {
+    while (!query.empty()) {
+        auto space=query.find(' ');
+        auto term=query.substr(0,space);
+        if (titleKey.find(term)==titleKey.npos && authorKey.find(term)==authorKey.npos) return false;
+        if (space==query.npos) break;
+        query.remove_prefix(space+1);
+    }
+    return true;
+}
+
 void Collection::add(const std::string& path,const std::string& file) {
+    ++scanned;
     Publication metadata;
     bool available=metadata.open(file,true);
     auto title=metadata.title, author=metadata.author;
@@ -285,7 +297,10 @@ void Collection::add(const std::string& path,const std::string& file) {
         } else if (!available) author=name(parent);
     }
     if (author.empty()) author="Unknown author";
-    auto& item=books.emplace_back(Volume{path,title,author,searchKey(title),searchKey(author),available});
+    Volume volume{path,title,author,searchKey(title),searchKey(author),available};
+    // A card-wide search spends the same memory budget only on matches.
+    if (!volume.matches(filters.cardQuery)) return;
+    auto& item=books.emplace_back(std::move(volume));
     for (auto prefix:{"The ","A ","An "}) {
         size_t len=std::char_traits<char>::length(prefix);
         if (!strncasecmp(title.c_str(),prefix,len) && item.titleKey.size()>=len)
@@ -321,20 +336,10 @@ void Collection::filter() {
     bool writers=f.writers();
     f.counts={};
     matches.clear();
-    std::vector<std::string_view> terms;
-    std::string_view query=f.query;
-    while (!query.empty()) {
-        auto space=query.find(' ');
-        if (space) terms.push_back(query.substr(0,space));
-        if (space==query.npos) break;
-        query.remove_prefix(space+1);
-    }
     for (auto i:order(writers)) {
         const auto& b=books[i];
         if (!f.author.empty() && f.author!=b.author) continue;
-        if (!std::all_of(terms.begin(),terms.end(),[&](auto word) {
-            return b.titleKey.find(word)!=b.titleKey.npos || b.authorKey.find(word)!=b.authorKey.npos;
-        })) continue;
+        if (!b.matches(f.query)) continue;
         if (writers && !matches.empty() && books[matches.back().book].author==b.author) ++matches.back().count;
         else matches.push_back({i});
     }
@@ -412,13 +417,16 @@ void Library::collect(Request request) {
     auto [op,arg]=request;
     auto& c=collection;
     auto& f=c.filters;
-    if (op==Op::Refresh) {
-        auto icons=c.folderIcons;
+    if (op==Op::FindCard && (!f.typing || f.query.empty())) return;
+    if (op==Op::Refresh || op==Op::FindCard) {
+        auto query=op==Op::FindCard ? f.query : f.cardQuery;
+        view.icons=c.folderIcons;
+        view.offset=c.folderOffset;
         c={};
-        view.icons=icons;
-        scan();
+        f.query=f.cardQuery=query;
+        if (op==Op::Refresh) scan();
     }
-    if (op==Op::Collection || op==Op::Refresh) {
+    if (op==Op::Collection || op==Op::Refresh || op==Op::FindCard) {
         c.folderIcons=view.icons;
         c.folderOffset=view.offset;
         f.active=true;
@@ -436,18 +444,20 @@ void Library::collect(Request request) {
             f.alphabet=false;
             return results(c.offset);
         }
-        else if (f.typing) f.typing=false;
-        else if (!f.author.empty()) {
+        if (f.typing) {
+            if (!f.cardQuery.empty()) f.query=f.cardQuery;
+            f.typing=false;
+        } else if (!f.author.empty()) {
             f.author.clear();
             f.initial=c.authorInitial;
             c.filter();
             return results(c.authorOffset);
         } else if (f.initial>=0) f.initial=-1;
-        else if (!f.query.empty()) f.query.clear();
+        else if (!f.query.empty() && f.cardQuery.empty()) f.query.clear();
         else {
             auto offset=c.folderOffset;
             view.icons=c.folderIcons;
-            if (f.scanning) c={};
+            if (f.scanning || !f.cardQuery.empty()) c={};
             f.active=false;
             view.index={};
             return list(Mode::Shelf,offset);
@@ -496,7 +506,7 @@ void Library::collect(Request request) {
                 break;
             }
         }
-        view.total=c.books.size();
+        view.total=c.scanned;
         if (!c.folders.empty()) return;
         f.scanning=false;
         c.ready=true;
@@ -542,6 +552,7 @@ void Library::collect(Request request) {
         f.initial=arg==27 ? -1 : int(arg);
         f.alphabet=false;
     } else if (op==Op::Find) {
+        if (!f.cardQuery.empty() && f.typing) f.query=f.cardQuery;
         f.typing=!f.typing;
         f.alphabet=false;
     } else if (op==Op::Letter && f.typing) {
