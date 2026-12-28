@@ -12,6 +12,7 @@
 #include "app_index.h"
 #include "stations.h"
 #include "patchbay.h"
+#include "typewriter.h"
 #include "transcript.h"
 #endif
 #include "draft.h"
@@ -76,7 +77,7 @@ public:
 
 private:
     enum class View { Home, Library, Books, Edition, Evener, Network, Type, Review, Files, Settings, Themes, Reading, Turns, Restart, Hubs };
-    enum class Entry { None, Ssid, Password, Message, OpenNetwork };
+    enum class Entry { None, Ssid, Password, Message, OpenNetwork, Practice };
     struct Item {
         std::string title, detail;
         std::function<void()> run;
@@ -89,7 +90,15 @@ private:
     View view = View::Home, origin = View::Home;
     Entry entry = Entry::None;
     std::vector<Item> items;
+#if FREEINK_DEVICE_EEGO_A4
+    enum class Slug { Pick, Flip, Insert, End, Key, Shift, Symbols, Erase, Join };
+    struct Keycap { Slug item; int x,y,w,h,value; };
+    evener::Typewriter typewriter;
+    std::vector<Keycap> keycaps;
+    size_t entryLimit() const;
+#else
     Keyboard keyboard;
+#endif
     size_t focus = 0;
     bool menu = false;
     std::string code, url;
@@ -157,7 +166,7 @@ private:
     bool previewItem();
     bool preciseLight=false;
     int samplePage=0, themeSplit=0;
-    enum class Setting { Sky, Scales, SampleBack, SampleNext, Peek, Jump, Home, Settings, Reveal, Books, Edition, Evener, Themes, Compare, ChooseTheme, Brightness, Warmth, ReadingControls, Network, Survey, Scan, Previous, Next, Select, Other, Tune, TuneRow, Hubs, HubPreview, Socket, Dial, Line, PairHub, SwitchHub, RemoveHub, ForgetHub, MacConnection, CrossPoint, Standby,
+    enum class Setting { Sky, Scales, SampleBack, SampleNext, Peek, Jump, Home, Settings, Reveal, Books, Edition, Evener, Themes, Compare, ChooseTheme, Brightness, Warmth, ReadingControls, Network, Survey, Scan, Previous, Next, Select, Other, Tune, TuneRow, Practice, Hubs, HubPreview, Socket, Dial, Line, PairHub, SwitchHub, RemoveHub, ForgetHub, MacConnection, CrossPoint, Standby,
                          Immersive, LeftEdge, RightEdge, RefreshEvery, CleanScreen, PageTurns, Waveform, ManualClear };
     struct SettingTarget { Setting item; int x,y,w,h,value; evener::Shortcut link{}; };
     std::vector<SettingTarget> settingTargets;

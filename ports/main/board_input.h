@@ -120,8 +120,12 @@ public:
 
     Input update(int fingers,Input point) {
         if (!fingers) {
-            auto event=sliding ? Input{Key::Release} : cancelled ? Input{} :
+            auto event=sliding ? Input{Key::Release,start.x,start.y} : cancelled ? Input{} :
                        (sideways || vertical) ? Input{swipe,start.x,start.y} : start;
+            if (sliding && !cancelled) {
+                event.releaseX=start.releaseX;
+                event.releaseY=start.releaseY;
+            }
             if (!cancelled && swipe!=Key::None && (sideways || vertical)) {
                 if (sideways || swipe==Key::Place) event.releaseX=start.releaseX;
                 event.releaseY=start.releaseY;
@@ -151,7 +155,13 @@ public:
                 return {};
             }
         }
-        if (sliding) return {Key::Slide,start.x,dy};
+        if (sliding) {
+            // The outer letters share the light strips. Retain the stroke
+            // for the keyboard, which commits a capital only on lift.
+            start.releaseX=point.x;
+            start.releaseY=point.y;
+            return {Key::Slide,start.x,dy};
+        }
         // Decide on lift. A short drag or a swipe pulled back over a link
         // must neither turn the page nor activate the link.
         // Diagonal movement is useful on a two-axis surface only.

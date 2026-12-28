@@ -1726,42 +1726,17 @@ void Screen::compose(const plus_font::Font& font, uint8_t* pixels, const Snapsho
             Stations::openNetwork(panel,ssid);
             buttons.push_back({0,Stations::connectTop,width,height-Stations::connectTop,Action::Join,{}});
         } else {
-            nav::heading(panel,"Wi-Fi","Password");
-            panel.text(ui::title(panel.theme,books::sizes[1]),36,158,pocket::WifiSsidLabel(ssid),612);
-            panel.text(36,210,"Visible as you type");
-            panel.text(543, 210, std::to_string(password.size()) + "/64", 105, true);
-            // Four rows fit all 64 keys even at the widest ASCII advance.
-            constexpr size_t columns = 16;
-            for (size_t start = 0; start < password.size(); start += columns) {
-                const auto line = password.substr(start, columns);
-                const int baseline = 262 + 42 * (start / columns);
-                panel.text(36, baseline, line);
-                if (start + line.size() == password.size()) {
-                    const int end = plus_font::MeasureText(font, line.data(), line.size()).width;
-                    panel.fill(39 + end, baseline - 27, 2, 32);
-                }
-            }
-            panel.fill(36, 406, 612, 2);
-            const char* letters[] = {"1234567890", "qwertyuiop", "asdfghjkl", "zxcvbnm"};
-            const char* punctuation[] = {"1234567890", "!@#$%^&*()", "-_=+[]{}|~", R"(;:'",.<>/?)", "\\`"};
-            for (int row = 0; row < (symbols ? 5 : 4); ++row) {
-                std::string keys = symbols ? punctuation[row] : letters[row];
-                int x = (width - 66 * int(keys.size())) / 2;
-                for (char key : keys) {
-                    if (!symbols && shift && key >= 'a' && key <= 'z') key -= 'a' - 'A';
-                    panel.button(Action::Key, std::string(1, key), x, 425 + row * 98, 62, 91);
-                    x += 66;
-                }
-            }
-            panel.button(Action::Symbols, symbols ? "ABC" : "#+=", 12, 922, 133);
-            panel.button(Action::Shift, "Shift", 151, 922, 143, 86, shift);
-            panel.button(Action::Key, " ", 300, 922, 202);
-            panel.text(300, 976, "Space", 202, true);
-            panel.button(Action::Erase, "Delete", 508, 922, 164);
-            if (!password.empty()) {
-                ui::key(panel,0,Stations::connectTop,width,height-Stations::connectTop,"Connect",true);
-                buttons.push_back({0,Stations::connectTop,width,height-Stations::connectTop,Action::Join,{}});
-            }
+            nav::heading(panel,"Wi-Fi",state.readOnly ? "Try keys" : "Password");
+            typewriter.draw<Action>(panel,password,64,
+                state.readOnly ? "Practice only   /   Nothing sent" : pocket::WifiSsidLabel(ssid),
+                state.readOnly ? "Done" : password.empty() ? "" : "Join",
+                [&](Action action,int x,int y,int w,int h,int value) {
+                    if (state.readOnly && action==Action::Join) action=Action::Back;
+                    Button hit{x,y,w,h,action,{}};
+                    if (action==Action::Key) hit.value=std::string(1,char(value));
+                    hit.word=value;
+                    buttons.push_back(hit);
+                });
         }
         return;
     }
@@ -1860,6 +1835,8 @@ Action Screen::previewItem() {
 }
 
 Action Screen::scroll(int steps) {
+    if (page==Page::Password && secured)
+        return typewriter.step(password,-steps) ? Action::Reveal : Action::None;
     if (page==Page::Hubs && steps)
         return hubPanel.choose(hubPanel.slot+(steps>0 ? -1 : 1)) ? Action::Reveal : Action::None;
     if (page==Page::Networks && steps)
@@ -1928,6 +1905,12 @@ Action Screen::scroll(int steps) {
 }
 
 Action Screen::drag(int x,int y,int dx,int dy,Profile& request) {
+    if (page==Page::Password && secured) {
+        for (const auto& b:buttons)
+            if ((b.action==Action::Key || b.action==Action::Pick) && x>=b.x && x<b.x+b.width && y>=b.y && y<b.y+b.height)
+                return typewriter.drag(password,64,b.action,b.word,dx,dy) ? Action::Reveal : Action::None;
+        return Action::None;
+    }
     if (page==Page::Hubs && x<Patchbay::dialWidth && y>=Patchbay::base && y<Patchbay::actions &&
         hubPanel.spin(x+dx,y+dy,false)) return Action::Reveal;
     if (page==Page::Hubs && std::abs(dx)>=24 && hubPanel.patch(y,x+dx)) return Action::Reveal;
@@ -2171,23 +2154,22 @@ Action Screen::touch(int x, int y, Profile& request) {
                 break;
             case Action::Previous: dial.at=dial.first()-Stations::rows; break;
             case Action::Next: dial.at=dial.first()+Stations::rows; break;
+            case Action::Practice:
             case Action::Select:
                 ssid = b.value;
-                secured = b.secured;
-                shift = symbols = false;
+                secured = b.secured || b.action==Action::Practice;
+                password.clear();
+                typewriter={};
                 page = Page::Password;
                 break;
             case Action::Back:
                 password.clear();
                 page = page == Page::Password ? Page::Networks : networkReturn;
                 break;
-            case Action::Key:
-                if (password.size() < 64) password += b.value;
-                break;
-            case Action::Shift: shift = !shift; break;
-            case Action::Symbols: symbols = !symbols; break;
-            case Action::Erase:
-                if (!password.empty()) password.pop_back();
+            case Action::Pick: case Action::Flip: case Action::Insert: case Action::End:
+                return typewriter.apply(password,64,b.action,b.word) ? Action::Reveal : Action::None;
+            case Action::Key: case Action::Shift: case Action::Symbols: case Action::Erase:
+                typewriter.apply(password,64,b.action,b.word);
                 break;
             case Action::Join:
                 request = {};

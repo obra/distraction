@@ -972,6 +972,24 @@ static void setupOnThePanel() {
     tap(Action::Key, "@");
     for (int i = 0; i < 5; ++i) tap(Action::Key, "1");
     preview("password");
+    // Lift Z from the printed row, replace it and restore it. The suffix
+    // and the original length survive both edits.
+    assert(screen.touch(71,222,request)==Action::Reveal);
+    preview("keyboard-repair");
+    tap(Action::Symbols);
+    screen.appearance.id=2;
+    preview("keyboard-diamond");
+    screen.appearance.id=1;
+    tap(Action::Symbols);
+    tap(Action::Key,"2");
+    draw();
+    assert(screen.touch(71,222,request)==Action::Reveal);
+    tap(Action::Symbols);
+    draw();
+    if (std::none_of(screen.controls().begin(),screen.controls().end(),[](auto& b) {
+        return b.action==Action::Key && b.value=="Z";
+    })) tap(Action::Shift);
+    tap(Action::Key,"Z");
     assert(screen.showsPassword());
     assert(tap(Action::Join) == Action::Join);
     assert(!screen.showsPassword());
@@ -985,6 +1003,14 @@ static void setupOnThePanel() {
     for (int i = 0; i < 64; ++i) tap(Action::Key, "@");
     preview("password-long");
     auto full = pixels;
+    assert(screen.touch(71,222,request)==Action::Reveal);
+    tap(Action::Key,"1");
+    draw();
+    assert(full!=pixels);
+    assert(screen.touch(71,222,request)==Action::Reveal);
+    tap(Action::Key,"@");
+    draw();
+    assert(full==pixels);
     tap(Action::Erase);
     tap(Action::Key, "1");
     draw();

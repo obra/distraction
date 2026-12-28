@@ -322,7 +322,7 @@ bool Desk::settingInput(Input tap) {
             break;
         case Setting::CrossPoint: show(View::Restart); break;
         case Setting::Standby: sleep(); break;
-        case Setting::Tune: case Setting::TuneRow: case Setting::Select: case Setting::Scan:
+        case Setting::Practice: case Setting::Tune: case Setting::TuneRow: case Setting::Select: case Setting::Scan:
         case Setting::Other: case Setting::Previous: case Setting::Next:
             return networkInput(tap);
         }
@@ -378,6 +378,10 @@ bool Desk::networkInput(Input tap) {
         if (tap.x<hit.x || tap.x>=hit.x+hit.w || tap.y<hit.y || tap.y>=hit.y+hit.h) continue;
         switch (hit.item) {
         case Setting::Tune: dial.tune(tap.releaseX>=0 ? tap.releaseX : tap.x); return true;
+        case Setting::Practice:
+            if (!wire.readOnly()) return false;
+            edit(Entry::Practice);
+            return true;
         case Setting::TuneRow: dial.at=hit.value; return true;
         case Setting::Previous: dial.at=dial.first()-Stations::rows; return true;
         case Setting::Next: dial.at=dial.first()+Stations::rows; return true;

@@ -703,9 +703,19 @@ void Desk::edit(Entry target) {
         if (!draft.mutation.empty()) { checkDraft(); return; }
         typed=draft.text;
     } else typed.clear();
+#if FREEINK_DEVICE_EEGO_A4
+    typewriter={};
+#else
     keyboard={};
+#endif
     entry=target;
 }
+
+#if FREEINK_DEVICE_EEGO_A4
+size_t Desk::entryLimit() const {
+    return entry==Entry::Ssid ? 32 : entry==Entry::Message ? 1024 : 64;
+}
+#endif
 
 void Desk::checkDraft() {
     show(View::Review);
@@ -961,20 +971,21 @@ void Desk::drawPage() {
 #endif
     if (entry!=Entry::None) {
 #if FREEINK_DEVICE_EEGO_A4
-        if (view==View::Network) {
-            bool password=entry==Entry::Password;
-            nav::heading(screen,"Wi-Fi",password ? "Password" : "Name");
-            screen.text(Sans(labelSize),nav::cancelLeft,nav::bar/2+labelSize/3,
-                        std::to_string(typed.size())+(password ? "/64" : "/32"),nav::parentWidth,true);
-            screen.text(Sans(labelSize,true),18,115,password ? pocket::WifiSsidLabel(ssid) : "Network name",
-                        screen.width-36,true);
-            const char* confirm=typed.empty() && (secured || !password) ? "" : password ? "Join" : "Next";
-            keyboard.draw(screen,{},typed,confirm);
-            return;
-        }
-#endif
+        bool password=entry==Entry::Password, message=entry==Entry::Message, practice=entry==Entry::Practice;
+        nav::heading(screen,message ? "Back" : "Wi-Fi",practice ? "Try keys" :
+                     message ? (draft.target.source.empty() ? "Reply" : "First prompt") : password ? "Password" : "Name");
+        const char* confirm=practice ? "Done" : message ? "Review" :
+                            typed.empty() && (secured || !password) ? "" : password ? "Join" : "Next";
+        keycaps.clear();
+        typewriter.draw<Slug>(screen,typed,entryLimit(),practice ? "Practice only   /   Nothing sent" :
+            message ? "Draft   /   Review before sending" : password ? pocket::WifiSsidLabel(ssid) : "Network name",
+            confirm,[&](Slug item,int x,int y,int w,int h,int value) {
+                keycaps.push_back({item,x,y,w,h,value});
+            });
+#else
         keyboard.draw(screen,entry==Entry::Ssid ? "Network name" : entry==Entry::Password ? "Wi-Fi password" :
                       draft.target.source.empty() ? "Reply" : "First prompt",typed,"Done");
+#endif
         return;
     }
     list();
@@ -1191,7 +1202,8 @@ bool Desk::input(Input input) {
     }
 #endif
 #if FREEINK_DEVICE_EEGO_A4
-    if (view==View::Network && entry==Entry::None && url.empty() && (survey || !wire.readOnly())) {
+    if (entry!=Entry::None) return dispatch(input);
+    if (view==View::Network && url.empty() && (survey || !wire.readOnly())) {
         if (input.key==Key::Up || input.key==Key::Down) return dial.step(input.key==Key::Up ? -1 : 1);
         if (input.releaseX>=0 && input.y>=Stations::top && input.y<Stations::base) return networkInput(input);
         if (input.key==Key::Confirm) return dial.count && !wire.readOnly() && networkInput({Key::Tap,240,Stations::base+40});
@@ -1376,7 +1388,10 @@ bool Desk::dispatch(Input input) {
     if (k==Key::None) return false;
     if (k==Key::Power) { sleep(); return false; }
 #if FREEINK_DEVICE_EEGO_A4
-    if (k==Key::Slide || k==Key::Release) return adjustLight(input);
+    if (k==Key::Slide || k==Key::Release) {
+        if (entry==Entry::None) return adjustLight(input);
+        if (k==Key::Slide || input.releaseY<0) return false;
+    }
     if ((view==View::Hubs || view==View::Settings || view==View::Themes || view==View::Reading || view==View::Turns) && k==Key::Tap) return settingInput(input);
     if (view==View::Evener && !reader.view()->comparison.empty()) {
         if (k!=Key::Back && (k!=Key::Tap || input.y<686)) return false;
@@ -1394,13 +1409,24 @@ bool Desk::dispatch(Input input) {
     if (entry!=Entry::None) {
         Edit outcome=Edit::Idle;
 #if FREEINK_DEVICE_EEGO_A4
-        if (view==View::Network && (k==Key::Back || (k==Key::Tap && parent.contains(input))))
-            outcome=Edit::Cancel;
+        if (k==Key::Back || (k==Key::Tap && parent.contains(input))) outcome=Edit::Cancel;
         else if (entry==Entry::OpenNetwork) {
             if (k==Key::Confirm || (k==Key::Tap && input.y>=Stations::connectTop)) outcome=Edit::Done;
-        } else
+        } else if (k==Key::Up || k==Key::Down) {
+            return typewriter.step(typed,k==Key::Up ? -1 : 1);
+        } else for (const auto& cap:keycaps) {
+            if (input.x<cap.x || input.x>=cap.x+cap.w || input.y<cap.y || input.y>=cap.y+cap.h) continue;
+            if (input.releaseY>=0)
+                return typewriter.drag(typed,entryLimit(),cap.item,cap.value,
+                                       input.releaseX<0 ? 0 : input.releaseX-input.x,input.releaseY-input.y);
+            if (k!=Key::Tap) return false;
+            if (cap.item!=Slug::Join) return typewriter.apply(typed,entryLimit(),cap.item,cap.value);
+            outcome=Edit::Done;
+            break;
+        }
+#else
+        outcome=keyboard.press(screen,input,typed,entry==Entry::Ssid ? 32 : entry==Entry::Password ? 64 : 1024);
 #endif
-            outcome=keyboard.press(screen,input,typed,entry==Entry::Ssid ? 32 : entry==Entry::Password ? 64 : 1024);
         if (outcome==Edit::Idle) return false;
         if (outcome==Edit::Changed) return true;
         if (outcome==Edit::Done && entry==Entry::Ssid) {

@@ -83,7 +83,7 @@ void pocketlink::tick() { ++networkPolls; }
 void pocketlink::begin() {}
 void pocketlink::prioritizeHub(const std::string&) {}
 static pocket::WifiConnectionView nearby;
-static std::string chosenNetwork;
+static std::string chosenNetwork,chosenPassword;
 #ifdef A4_SIMULATOR
 void loadSurvey(pocket::WifiConnectionView scan) { nearby=std::move(scan); }
 #endif
@@ -95,7 +95,11 @@ bool pocket::RequestWifiScan() {
 }
 pocket::WifiConnectionView pocket::WifiConnectionSnapshot() { return nearby; }
 std::string pocket::WifiSsidLabel(const std::string& raw) { return raw; }
-bool pocketlink::join(const std::string& ssid,const std::string&) { chosenNetwork=ssid; return true; }
+bool pocketlink::join(const std::string& ssid,const std::string& password) {
+    chosenNetwork=ssid;
+    chosenPassword=password;
+    return true;
+}
 static bool connected=false;
 bool pocketlink::online() { return connected; }
 evener::Status pocketlink::status() {
@@ -1800,6 +1804,16 @@ int main(int argc,char** argv) {
             assert(reopened.input({Key::Tap,105,710}));
             reopened.draw();
             assert(pixels==chosen);
+            if (id==2) {
+                tap({Key::Tap,62,485});
+                tap({Key::Tap,133,378});
+                for (int x:{28,83,137,193,246}) tap({Key::Tap,x,390});
+                tap({Key::Tap,100,149});
+                render("type-diamond");
+                tap({Key::Back});
+                tap({Key::Back});
+                assert(chosenNetwork.empty() && pixels==chosen);
+            }
         }
         assert(home!=settings);
         tap({Key::Tap,62,485});
@@ -1820,12 +1834,28 @@ int main(int argc,char** argv) {
         tap({Key::Tap,133,378});
         assert(!desk.input({Key::Tap,501,715}) && chosenNetwork.empty());
         render("join-secured");
-        tap({Key::Tap,32,378});
+        Contact edge;
+        edge.update(1,{Key::Tap,32,398});
+        assert(!desk.input(edge.update(1,{Key::Tap,32,319})));
+        tap(edge.update(0,{}));
         render("join-typed");
+        for (int x:{80,137,192,246}) tap({Key::Tap,x,398});
+        // The enlarged middle slug is the last letter. Pull it two
+        // positions to the right, flip e and insert a space before r.
+        Contact strip;
+        strip.update(1,{Key::Tap,276,249});
+        strip.update(1,{Key::Tap,373,249});
+        tap(strip.update(0,{}));
+        render("lifted");
+        tap({Key::Tap,212,328});
+        tap({Key::Tap,215,249});
+        tap({Key::Tap,350,328});
+        tap({Key::Tap,269,719});
+        tap({Key::Tap,484,329});
         assert(!desk.takeClear());
         tap({Key::Tap,501,715});
         assert(desk.takeClear() && !desk.takeClear());
-        assert(chosenNetwork=="Workshop");
+        assert(chosenNetwork=="Workshop" && chosenPassword=="QwE rt");
         tap({Key::Back});
         assert(pixels==settings);
         tap({Key::Tap,82,630});

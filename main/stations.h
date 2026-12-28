@@ -48,7 +48,8 @@ struct Stations {
         bool snow=panel.theme==Theme::SnowCrash;
         nav::heading(panel,small || inspect ? "Settings" : "Back","Wi-Fi");
         if (inspect) {
-            panel.text(Sans(em),nav::cancelLeft,nav::bar/2+em/3,"Read-only",nav::parentWidth,true);
+            ui::key(panel,nav::cancelLeft,0,nav::parentWidth,nav::bar,"Try keys");
+            target(Item::Practice,nav::cancelLeft,0,nav::parentWidth,nav::bar);
         } else {
             ui::key(panel,nav::cancelLeft,0,nav::parentWidth,nav::bar,wifi.scanning ? "Scanning" : "Rescan");
             if (!wifi.scanning) target(Item::Scan,nav::cancelLeft,0,nav::parentWidth,nav::bar);

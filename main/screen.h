@@ -5,6 +5,7 @@
 #include "reading_drawer.h"
 #include "stations.h"
 #include "patchbay.h"
+#include "typewriter.h"
 #include "transcript.h"
 #include "thumb_index.h"
 #include "edition_reader.h"
@@ -16,7 +17,7 @@
 
 namespace evener {
 enum class Action { None, Home, Evener, SessionMenu, Edition, EditionMenu, News, Books, Book, Typography, Settings, Themes, Compare, ChooseTheme, ReadingControls, MacConnection, Sky, Scales, SampleBack, SampleNext, Brightness, Warmth, NightMode, Immersive, Reveal, Peek, RefreshEvery, Timeout, Feedback, Taildrop, Standby, CleanScreen, Hubs, HubPreview, Socket, Dial, Line, RemoveHub,
-                    Survey, Tune, TuneRow, Scan, Select, Back, Next, Previous, Key, Shift, Symbols, Erase, Join, Retry, Reader, Network, Sessions, PageBack, PageNext,
+                    Survey, Tune, TuneRow, Scan, Select, Back, Next, Previous, Practice, Pick, Flip, Insert, End, Key, Shift, Symbols, Erase, Join, Retry, Reader, Network, Sessions, PageBack, PageNext,
                     Approve, Chirp, Listen, Play, Compose, CloseDraft, Talk, Send, CancelAudio, UndoWord, DraftEarlier, DraftLater,
                     SelectWord, KeepDraft, ResumeDraft, RetryAudio, DropAudio, SwitchHub, ForgetHub, CrossPoint, RestartCrossPoint };
 
@@ -218,7 +219,7 @@ private:
     Page networkReturn = Page::Status;
     Page page = Page::Status;
     Stations dial;
-    bool shift = false, symbols = false;
+    Typewriter typewriter;
     std::string ssid, password;
     bool secured = false;
     std::vector<Button> buttons;

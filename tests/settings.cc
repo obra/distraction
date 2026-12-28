@@ -43,6 +43,18 @@ static void saveDeviceSettings() {
 
 void deviceSettings(const plus_font::Font& font) {
     saveDeviceSettings();
+    {
+        Typewriter keys;
+        std::string draft="日a本";
+        assert(keys.drag(draft,64,Action::Key,' ',-89,0));
+        assert(keys.apply(draft,64,Action::Flip) && draft=="日A本");
+        assert(keys.apply(draft,64,Action::Erase) && draft=="日A");
+        assert(keys.step(draft,-2) && keys.apply(draft,64,Action::Insert));
+        assert(keys.apply(draft,64,Action::Key,'!') && draft=="!日A");
+        assert(keys.apply(draft,64,Action::Erase) && draft=="日A");
+        assert(keys.apply(draft,64,Action::Insert) && keys.apply(draft,64,Action::Key,'b'));
+        assert(draft=="bA");
+    }
     for (auto track : {LightControl{552,90,9},settings_ui::lightScale}) {
         for (int i=0;i<=100;++i)
             assert(track.select(track.position(i),0,false)==i);
@@ -343,6 +355,9 @@ void deviceSettings(const plus_font::Font& font) {
     draw();
     assert(screen.touch(308,826,profile)==Action::Reveal);
     preview("jack-live");
+    screen.appearance.id=2;
+    preview("jack-diamond");
+    screen.appearance.id=1;
     assert(route()=="line2" && screen.command().op==Operation::None);
     std::swap(reading->sessions[0],reading->sessions[2]);
     draw();
