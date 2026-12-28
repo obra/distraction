@@ -28,12 +28,12 @@ To see the drawing at the start of the included story, select **Contents → The
 
 ### Find a chapter by sight
 
-Open **••• → Contents**. The grid starts on the group containing your current passage. Each numbered miniature shows the page you will land on, including any illustrations, in your current reading layout. The thick frame and diamond mark the current entry. A title page before the first chapter may have no matching entry.
+Open **••• → Contents**. The grid shows up to nine chapter openings, starting with the group that contains your current passage. Look for the chapter number in the lower left corner of each page. Each miniature shows the page you will land on, including any illustrations, in your current reading layout. The thick frame and diamond mark the current entry. A title page before the first chapter may have no matching entry.
 
 ![Opening pages from The Tidal Railway on the Plus](docs/book-contents.png)
 
 - Tap a miniature or its title to open that passage. Use **Return** to go back.
-- The side keys and **Previous** and **Next** move six entries at a time. **List** and **Minis** switch views without changing groups.
+- The side keys and **Previous** and **Next** move nine entries at a time. Tap **List** for more room to read long titles. Tap **Minis** to see the same group as pages.
 - Tap **Book** to dismiss Contents without moving.
 
 The reader uses the book’s own navigation links. A chapter can start partway through a page, and two links can point to the same page. Books without a contents list use the publication’s reading order. If an opening image cannot be rendered, the title remains available.

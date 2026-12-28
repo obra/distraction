@@ -30,25 +30,39 @@ inline bool checkContents(auto view,auto tap,auto turn,const std::vector<uint8_t
     if (!tap(width-66,33) || view().chapterGrid || !tap(width-66,33) || !view().chapterGrid ||
         !tap(47,30) || view().mode!=Mode::Reading || view().sheet!=origin || !open()) return fail("list and close");
     auto total=view().total;
+    constexpr size_t group=9;
     while (view().previous) if (!turn(false)) return fail("first group");
     for (size_t i=0;i<total;++i) {
-        if (i && i%6==0 && !turn(true)) return fail("next group",i+1);
-        if (view().offset!=i/6*6 || i%6>=view().rows.size()) return fail("group",i+1);
-        auto mini=view().rows[i%6].opening;
+        auto slot=i%group;
+        if (i && !slot && !turn(true)) return fail("next group",i+1);
+        if (view().offset!=i-slot || view().rows.size()!=std::min(group,total-view().offset))
+            return fail("group",i+1);
+        auto mini=view().rows[slot].opening;
         if (!mini || mini->ink.empty()) return fail("missing page",i+1);
-        int column=i%6%PageImages::columns,row=i%6/PageImages::columns;
+        int column=slot%3,row=slot/3;
         if (!tap(column*PageImages::width+PageImages::width/2,PageImages::top+row*PageImages::height+96) ||
             view().mode!=Mode::Reading || !view().sheet || !view().canReturn) return fail("jump",i+1);
         MiniPage landed;
         landed.reduce(*view().sheet);
         if (landed.ink!=mini->ink) return fail("page mismatch",i+1);
-        if (!open() || view().offset!=i/6*6 || i%6>=view().rows.size() || !view().rows[i%6].recent)
+        if (!open() || view().offset!=i-slot || slot>=view().rows.size() || !view().rows[slot].recent)
             return fail("current chapter",i+1);
     }
     if (view().next) return fail("last group");
     while (view().previous) if (!turn(false)) return fail("previous group");
     if (view().offset || !tap(47,30) || view().mode!=Mode::Reading ||
         !tap(47,30) || view().mode!=Mode::Reading) return fail("return");
+    if (total>=group) {
+        if (!open()) return fail("reopen");
+        while (view().previous) if (!turn(false)) return fail("first group");
+        auto ninth=view().rows.at(group-1).opening;
+        if (!tap(width-66,33) || view().chapterGrid || view().offset ||
+            !tap(width/2,PageImages::bottom-32) || view().mode!=Mode::Reading || !view().sheet)
+            return fail("last list row");
+        MiniPage landed;
+        landed.reduce(*view().sheet);
+        if (!ninth || ninth->ink!=landed.ink) return fail("list destination");
+    }
     std::cout<<"Books: "<<total<<" chapter openings matched the selected pages on "<<width
              <<"px. List, side keys, close and return passed.\n";
     return true;
