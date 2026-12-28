@@ -188,13 +188,13 @@ int browse(SDL_Window* window, SDL_Renderer* renderer, SDL_Texture* texture, boo
     reader.start(wire.liveHub);
     Edition paper(wire,wire.liveEdition,{},nullptr);
     SimulatorCard card;
-    if (check) card.stageBook();
+    if (!card.mount(true)) return 1;
     books::Library library;
     Snapshot state;
     state.readOnly = true;
     state.wifi.connected = true;
     state.tailnet.stage = Stage::Online;
-    state.books = std::make_shared<books::View>(library.catalog(check ? card.root : "",{}));
+    state.books = std::make_shared<books::View>(library.catalog(card.root,{}));
     plus_font::Font font;
     if (!font.Open(plus_font_data,plus_font_data_size)) return 1;
     Screen screen;
@@ -280,7 +280,7 @@ int browse(SDL_Window* window, SDL_Renderer* renderer, SDL_Texture* texture, boo
                      <<", Edition error: "<<!state.issue->error.empty()<<"\n";
             return 1;
         };
-        if (std::getenv("DISTRACTION_CHECK_EPUB")) {
+        if (std::getenv("DISTRACTION_SIM_EPUB")) {
             auto tapBook=[&](int x,int y) {
                 if (screen.touch(x,y,unused)!=Action::Book) return false;
                 step(Action::Book);

@@ -314,6 +314,8 @@ make a4-simulator-live EDITION_NODE=my-edition
 make plus-simulator-live EDITION_NODE=my-edition
 ```
 
+To try the Apple library with your own book, set `DISTRACTION_SIM_EPUB` to a DRM-free EPUB path before launching either window. Open **Books → Icons → Shelf**. Each window uses its own temporary copy. The same option adds a walk through the icon grid and opens the book during the read-only checks.
+
 On first use, approve **Distraction Mac Simulator** in your browser. The launcher remembers this separate Edition login in Mac Keychain under the server’s Tailscale DNS name. It uses the existing Mac login for the local Hub. The Hub connection stays on loopback and Edition goes directly to the chosen peer on port 8080. Neither service needs a login from a physical reader.
 
 Look for **Live · Read-only** in the title bar. Open **Edition** to read the paper or **Evener** to browse projects, sessions and conversations. The simulator hides editing controls and only allows browsing requests on its network connections. This restriction belongs to the simulator. The underlying service logins retain their normal permissions. Edition loads on demand. Card sync and file transfers require a reader. Use Escape or right-click to go back. Use the arrow keys for page turns. The Plus also accepts Page Up, Page Down and the scroll wheel. Closing a window discards its local preferences.

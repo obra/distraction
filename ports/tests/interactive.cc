@@ -81,7 +81,7 @@ bool Desk::checkLive() {
         return false;
     };
     draw();
-    if (std::getenv("DISTRACTION_CHECK_EPUB")) {
+    if (std::getenv("DISTRACTION_SIM_EPUB")) {
         press({Key::Tap,130,240});
         if (view!=View::Library) return false;
         press({Key::Tap,480,92});
@@ -324,7 +324,7 @@ bool Desk::checkLive() {
 int simulateA4(bool live,bool check,const std::vector<uint8_t>& ink,const std::vector<uint8_t>& gray,
                const bool& awake,const int& restarts) {
     SimulatorCard card;
-    if (live && check) card.stageBook();
+    if (!card.mount(live)) return 1;
     auto root=card.root;
     int result=1;
     evener::Wire wire;

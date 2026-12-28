@@ -4,7 +4,6 @@
 #include "edition.h"
 #include <cstdlib>
 #include <filesystem>
-#include <stdexcept>
 #include <unistd.h>
 #include <iostream>
 #include <algorithm>
@@ -14,19 +13,26 @@
 struct SimulatorCard {
     char root[64]="/tmp/distraction-card.XXXXXX";
 
-    SimulatorCard() {
-        if (!mkdtemp(root)) throw std::runtime_error("Cannot create a simulator card");
-    }
+    SimulatorCard() = default;
+    SimulatorCard(const SimulatorCard&)=delete;
+    bool mounted=false;
     ~SimulatorCard() {
-        std::error_code error;
-        std::filesystem::remove_all(root,error);
-    }
-    void stageBook() const {
-        if (auto file=std::getenv("DISTRACTION_CHECK_EPUB")) {
-            auto shelf=std::filesystem::path(root)/"Shelf";
-            std::filesystem::create_directory(shelf);
-            std::filesystem::copy_file(file,shelf/"book.epub");
+        if (mounted) {
+            std::error_code error;
+            std::filesystem::remove_all(root,error);
         }
+    }
+    bool mount(bool live) {
+        if (!mkdtemp(root)) return false;
+        mounted=true;
+        auto file=live ? std::getenv("DISTRACTION_SIM_EPUB") : nullptr;
+        if (!file) return true;
+        auto shelf=std::filesystem::path(root)/"Shelf";
+        std::error_code error;
+        if (std::filesystem::create_directory(shelf,error) &&
+            std::filesystem::copy_file(file,shelf/"book.epub",error)) return true;
+        std::cerr<<"Cannot copy DISTRACTION_SIM_EPUB onto the temporary card.\n";
+        return false;
     }
 };
 
