@@ -12,7 +12,7 @@
 #include "app_index.h"
 #include "stations.h"
 #include "patchbay.h"
-#include "typewriter.h"
+#include "manuscript.h"
 #include "transcript.h"
 #endif
 #include "draft.h"
@@ -77,7 +77,7 @@ public:
 
 private:
     enum class View { Home, Library, Books, Edition, Evener, Network, Type, Review, Files, Settings, Themes, Reading, Turns, Restart, Hubs };
-    enum class Entry { None, Ssid, Password, Message, OpenNetwork, Practice };
+    enum class Entry { None, Ssid, Password, Message, OpenNetwork, Practice, Remix };
     struct Item {
         std::string title, detail;
         std::function<void()> run;
@@ -93,6 +93,7 @@ private:
 #if FREEINK_DEVICE_EEGO_A4
     enum class Slug { Pick, Flip, Insert, End, Key, Shift, Symbols, Erase, Join };
     struct Keycap { Slug item; int x,y,w,h,value; };
+    evener::Manuscript writing;
     evener::Typewriter typewriter;
     std::vector<Keycap> keycaps;
     size_t entryLimit() const;

@@ -1006,6 +1006,45 @@ static void checkSessionLists() {
         recent.remember(desk.book);
         Home home{&recent,&desk.issue,&desk.hub,"Online",{},false,true};
         {
+            Manuscript press;
+            using Part=Manuscript::Part;
+            auto id=std::to_string(int(theme));
+            press.open("Meet at the pier by nine. Pack the red sail. Leave before the tide turns.",1024);
+            auto render=[&](const std::string& name="") {
+                pixels.assign(width*768/8,0);
+                press.draw(panel,"Reply");
+                if (!name.empty()) snapshot("552press-"+name+"-"+id);
+            };
+            auto tap=[&](Part item,int value=-1) {
+                for (auto hit:press.hits) if (hit.part==item && (value<0 || hit.value==value)) {
+                    auto result=press.touch(hit.x+hit.w/2,hit.y+hit.h/2);
+                    assert(result==Manuscript::Changed);
+                    render();
+                    return;
+                }
+                assert(false && "Missing press control");
+            };
+            render();
+            tap(Part::Tab,Manuscript::Words);
+            render("words");
+            tap(Part::Piece,8);
+            render("lift");
+            tap(Part::Rewrite);
+            render("rewrite");
+            tap(Part::Clear);
+            for (char key:std::string("blue")) tap(Part::Key,key);
+            tap(Part::Join);
+            assert(press.text=="Meet at the pier by nine. Pack the blue sail. Leave before the tide turns.");
+            tap(Part::Tab,Manuscript::Sentences);
+            tap(Part::Piece,1);
+            tap(Part::Piece,0);
+            render("sentences");
+            assert(press.text=="Pack the blue sail. Meet at the pier by nine. Leave before the tide turns.");
+            tap(Part::Undo);
+            tap(Part::Undo);
+            assert(press.text=="Meet at the pier by nine. Pack the red sail. Leave before the tide turns.");
+        }
+        {
             auto calls=sampleWork();
             calls.address="100.64.9.10:9180";
             Patchbay patch;

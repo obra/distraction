@@ -72,6 +72,7 @@ std::atomic<uint32_t> pressedAt{0};
 std::atomic<bool> held{false};
 std::atomic<Action> edit{Action::None};
 std::shared_ptr<const DraftView> review;
+std::shared_ptr<const Revision> revision;
 Draft draft;
 Hubs hubs;
 std::vector<std::string> hubAddresses;
@@ -383,6 +384,21 @@ bool matches(const Conversation& chat) {
 }
 
 void editDraft(Action action, bool online) {
+    if (action==Action::Revise) {
+        std::shared_ptr<const Revision> change;
+        std::shared_ptr<const DraftView> source;
+        {
+            std::lock_guard lock(guard);
+            change=std::move(revision);
+            source=review;
+        }
+        auto chat=reader.view()->conversation;
+        if (change && change->apply(chat,source,draft))
+            showDraft("Review before sending.");
+        else if (chat && matches(*chat))
+            showDraft("Draft changed. Check the text.");
+        return;
+    }
     if (action == Action::DropAudio) {
         busyTake.reset();
         if (!draft.text.empty()) {
@@ -1042,7 +1058,7 @@ bool pollTalkKey(bool enabled, size_t word, const Snapshot& displayed) {
 }
 
 void handleAction(Action action, const Profile& request, Request command,
-                  const std::shared_ptr<const DraftView>& displayed) {
+                  const std::shared_ptr<const DraftView>& displayed, std::shared_ptr<const Revision> change) {
     if (sleepRequested) return;
     if (edition) edition->interrupt();
     if (action == Action::Immersive) {
@@ -1064,7 +1080,11 @@ void handleAction(Action action, const Profile& request, Request command,
     if (sound == Sound::Preparing || sound == Sound::Recording || sound == Sound::Transcribing) return;
     if (editsDraft(action)) {
         std::lock_guard lock(guard);
-        if (displayed != review) return;
+        if (displayed != review || edit!=Action::None) return;
+        if (action==Action::Revise) {
+            if (!change || change->source!=review) return;
+            revision=std::move(change);
+        }
         if (action == Action::RetryAudio) {
             cancelAudio = false;
             listeningStandbyRevision = plus_hal::StandbyRevision();

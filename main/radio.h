@@ -17,7 +17,8 @@ void soundDisplayed(Sound prompt);
 bool pollTalkKey(bool enabled, size_t word, const Snapshot& displayed);
 Snapshot snapshot();
 void handleAction(Action action, const Profile& request, Request command,
-                  const std::shared_ptr<const DraftView>& displayed = {});
+                  const std::shared_ptr<const DraftView>& displayed = {},
+                  std::shared_ptr<const Revision> revision = {});
 void newsAction(Action action, NewsRequest request);
 void bookAction(Action action, books::Request request);
 void requestSleep();

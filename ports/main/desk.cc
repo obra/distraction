@@ -520,7 +520,10 @@ void Desk::conversationPage() {
     screen.fill(18,685,516,1);
     if (!transcript.partial()) screen.fill(18,683,int(516*(transcript.page+1)/transcript.count),4);
     if (transcript.previous()) screen.button({0,686,184,82,transcript.backLabel()},false);
-    if (wire.readOnly() || reader.view()->conversation->previewOnly) {
+    const auto& chat=*reader.view()->conversation;
+    if (wire.readOnly() && !chat.previewOnly && !chat.messages.empty()) {
+        screen.button({reply.x,reply.y,reply.w,reply.h,"Remix"},false);
+    } else if (wire.readOnly() || chat.previewOnly) {
         bool split=transcript.partial() && transcript.count>1;
         if (split) screen.text(Sans(labelSize),reply.x,26,transcript.window(),reply.w,true);
         screen.text(Sans(labelSize),reply.x,split ? 51 : 41,transcript.counter(true),reply.w,true);
@@ -534,8 +537,13 @@ bool Desk::conversationInput(Input input) {
         if (parent.contains(input)) { back(); return true; }
         if (latest.contains(input)) { session(Operation::Refresh); return true; }
         if (reply.contains(input)) {
-            if (wire.readOnly() || reader.view()->conversation->previewOnly) return false;
-            edit(Entry::Message);
+            auto chat=reader.view()->conversation;
+            if (chat->previewOnly) return false;
+            if (wire.readOnly()) {
+                if (chat->messages.empty()) return false;
+                writing.excerpt(*chat);
+                entry=Entry::Remix;
+            } else edit(Entry::Message);
             return true;
         }
         if (input.y<nav::bar && input.x<nav::menuLeft) return false;
@@ -704,6 +712,7 @@ void Desk::edit(Entry target) {
         typed=draft.text;
     } else typed.clear();
 #if FREEINK_DEVICE_EEGO_A4
+    if (target==Entry::Message) writing.open(std::move(typed),1024);
     typewriter={};
 #else
     keyboard={};
@@ -971,14 +980,17 @@ void Desk::drawPage() {
 #endif
     if (entry!=Entry::None) {
 #if FREEINK_DEVICE_EEGO_A4
-        bool password=entry==Entry::Password, message=entry==Entry::Message, practice=entry==Entry::Practice;
-        nav::heading(screen,message ? "Back" : "Wi-Fi",practice ? "Try keys" :
-                     message ? (draft.target.source.empty() ? "Reply" : "First prompt") : password ? "Password" : "Name");
-        const char* confirm=practice ? "Done" : message ? "Review" :
+        if (entry==Entry::Message || entry==Entry::Remix) {
+            writing.draw(screen,draft.target.source.empty() ? "Reply" : "First prompt");
+            return;
+        }
+        bool password=entry==Entry::Password, practice=entry==Entry::Practice;
+        nav::heading(screen,"Wi-Fi",practice ? "Try keys" : password ? "Password" : "Name");
+        const char* confirm=practice ? "Done" :
                             typed.empty() && (secured || !password) ? "" : password ? "Join" : "Next";
         keycaps.clear();
         typewriter.draw<Slug>(screen,typed,entryLimit(),practice ? "Practice only   /   Nothing sent" :
-            message ? "Draft   /   Review before sending" : password ? pocket::WifiSsidLabel(ssid) : "Network name",
+            password ? pocket::WifiSsidLabel(ssid) : "Network name",
             confirm,[&](Slug item,int x,int y,int w,int h,int value) {
                 keycaps.push_back({item,x,y,w,h,value});
             });
@@ -1412,7 +1424,17 @@ bool Desk::dispatch(Input input) {
     if (entry!=Entry::None) {
         Edit outcome=Edit::Idle;
 #if FREEINK_DEVICE_EEGO_A4
-        if (k==Key::Back || (k==Key::Tap && parent.contains(input))) outcome=Edit::Cancel;
+        if (entry==Entry::Message || entry==Entry::Remix) {
+            auto result=k==Key::Back ? writing.back() :
+                        k==Key::Up || k==Key::Down ? writing.step(k==Key::Up ? -1 : 1) :
+                        k==Key::Tap || input.releaseY>=0 ? writing.touch(input.x,input.y,input.releaseX,input.releaseY) :
+                        Manuscript::Idle;
+            if (result==Manuscript::Idle) return false;
+            if (result==Manuscript::Changed) return true;
+            if (entry==Entry::Message) typed=std::move(writing.text);
+            writing={};
+            outcome=result==Manuscript::Review ? Edit::Done : Edit::Cancel;
+        } else if (k==Key::Back || (k==Key::Tap && parent.contains(input))) outcome=Edit::Cancel;
         else if (entry==Entry::OpenNetwork) {
             if (k==Key::Confirm || (k==Key::Tap && input.y>=Stations::connectTop)) outcome=Edit::Done;
         } else if (k==Key::Up || k==Key::Down) {

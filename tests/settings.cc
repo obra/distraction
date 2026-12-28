@@ -44,6 +44,30 @@ static void saveDeviceSettings() {
 void deviceSettings(const plus_font::Font& font) {
     saveDeviceSettings();
     {
+        Manuscript page;
+        auto sentence="Move red, blue and gold.  Make it 2.5 cm!\nKeep 日本語.";
+        page.open(sentence,1024);
+        page.set(Manuscript::Words);
+        page.move(4,1);
+        assert(page.text=="Move gold, red blue and.  Make it 2.5 cm!\nKeep 日本語.");
+        page.undo();
+        assert(page.text==sentence);
+        page.set(Manuscript::Sentences);
+        assert(page.parts.size()==3);
+        page.move(2,0);
+        assert(page.text=="Keep 日本語.  Move red, blue and gold.\nMake it 2.5 cm!");
+        page.undo();
+        page.cut(1);
+        assert(page.text=="Move red, blue and gold.\nKeep 日本語.");
+        page.undo();
+        assert(page.text==sentence);
+        page.open("Dr. Lane said, \"Check it!\" Then run v2.3.4 again.",1024);
+        page.set(Manuscript::Sentences);
+        assert(page.parts.size()==2);
+        page.move(0,1);
+        assert(page.text=="Then run v2.3.4 again. Dr. Lane said, \"Check it!\"");
+    }
+    {
         Typewriter keys;
         std::string draft="日a本";
         assert(keys.drag(draft,64,Action::Key,' ',-89,0));

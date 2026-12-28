@@ -150,6 +150,7 @@ constexpr auto browseTitle = "Distraction  /  Metalio Plus  ·  Live  ·  Read-o
 
 Action backAction(Screen& screen, const Snapshot& state, Profile& unused) {
     if (screen.switcherVisible()) return screen.touch(60,40,unused);
+    if (screen.writing()) return screen.touch(56,36,unused);
     if (screen.homeVisible()) return Action::None;
     if (screen.controlsHidden()) return screen.touch(Screen::width/2,Screen::height/2,unused);
     auto parent = [&](const Button& b) {

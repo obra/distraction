@@ -5,7 +5,7 @@
 #include "reading_drawer.h"
 #include "stations.h"
 #include "patchbay.h"
-#include "typewriter.h"
+#include "manuscript.h"
 #include "transcript.h"
 #include "thumb_index.h"
 #include "edition_reader.h"
@@ -14,15 +14,16 @@
 #include "markdown.h"
 #include <algorithm>
 #include <map>
+#include <optional>
 
 namespace evener {
 enum class Action { None, Home, Evener, SessionMenu, Edition, EditionMenu, News, Books, Book, Typography, Settings, Themes, Compare, ChooseTheme, ReadingControls, MacConnection, Sky, Scales, SampleBack, SampleNext, Brightness, Warmth, NightMode, Immersive, Reveal, Peek, RefreshEvery, Timeout, Feedback, Taildrop, Standby, CleanScreen, Hubs, HubPreview, Socket, Directory, Live, Dial, Line, RemoveHub,
                     Survey, Tune, TuneRow, Scan, Select, Back, Next, Previous, Practice, Pick, Flip, Insert, End, Key, Shift, Symbols, Erase, Join, Retry, Reader, Network, Sessions, PageBack, PageNext,
-                    Approve, Chirp, Listen, Play, Compose, CloseDraft, Talk, Send, CancelAudio, UndoWord, DraftEarlier, DraftLater,
+                    Approve, Chirp, Listen, Play, Compose, CloseDraft, Talk, Send, Arrange, Remix, Revise, CancelAudio, UndoWord, DraftEarlier, DraftLater,
                     SelectWord, KeepDraft, ResumeDraft, RetryAudio, DropAudio, SwitchHub, ForgetHub, CrossPoint, RestartCrossPoint };
 
 inline bool editsDraft(Action action) {
-    return action == Action::Send || action == Action::UndoWord || action == Action::CloseDraft ||
+    return action == Action::Revise || action == Action::Send || action == Action::UndoWord || action == Action::CloseDraft ||
            action == Action::KeepDraft || action == Action::ResumeDraft ||
            action == Action::RetryAudio || action == Action::DropAudio;
 }
@@ -37,6 +38,27 @@ struct DraftView {
 struct Desktop : DraftView {
     bool composing = false, listening = false;
     std::string liveHub;
+};
+
+struct Revision {
+    std::shared_ptr<const Conversation> chat;
+    std::shared_ptr<const DraftView> source;
+    std::string text;
+
+    bool apply(const std::shared_ptr<const Conversation>& current,
+               const std::shared_ptr<const DraftView>& review,auto& draft) const {
+        if (!current || !chat || current->session.ref!=chat->session.ref || current->instance!=chat->instance ||
+            current->instance.empty() || current->previewOnly || source!=review || !draft.mutation.empty() ||
+            (source && (source->sending || source->retryAudio || source->uncertain || source->draft!=draft.text)) ||
+            (!source && !draft.text.empty()) || (!draft.ref.empty() &&
+                (draft.instance!=chat->instance || draft.ref!=chat->session.ref))) return false;
+        draft.ref=chat->session.ref;
+        draft.instance=chat->instance;
+        draft.target=chat->target;
+        draft.text=text;
+        draft.cursor=text.size();
+        return true;
+    }
 };
 
 struct Button {
@@ -161,6 +183,8 @@ public:
     Action pull(books::Pull direction);
     bool earlierPage() const { return paging && transcript.page > 0; }
     bool laterPage() const { return paging && transcript.page+1 < transcript.count; }
+    const Manuscript* writing() const { return editing ? &*editing : nullptr; }
+    std::shared_ptr<const Revision> takeRevision() { return std::move(revision); }
     size_t replacement() const { return selectedWord; }
     NewsRequest news() const { return newsRequest; }
     books::Request book() const { return bookRequest; }
@@ -185,6 +209,10 @@ public:
 
 private:
     void compose(const plus_font::Font& font, uint8_t* pixels, const Snapshot& state);
+    std::shared_ptr<const Conversation> writingTo;
+    std::optional<Manuscript> editing;
+    std::shared_ptr<const Revision> revision;
+    Action write(Manuscript::Result result);
     ThumbIndex thumb;
     Action previewItem();
     bool switcher = false, canSwitch = false, switcherTab = false;

@@ -346,7 +346,7 @@ void run(const plus_font::Font& font, uint8_t* portrait, uint8_t* native) {
                     bookAction(action, screen.book());
                 } else if (action == Action::Edition || action == Action::News || action == Action::Home)
                     newsAction(action, screen.news());
-                else if (action != Action::EditionMenu && action != Action::SessionMenu && action != Action::Reveal) handleAction(action, request, screen.command(), last.review);
+                else if (action != Action::EditionMenu && action != Action::SessionMenu && action != Action::Reveal) handleAction(action, request, screen.command(), last.review, screen.takeRevision());
                 // The worker publishes these results. Drawing the old page first wastes a frame.
                 dirty = action != Action::Reader && action != Action::News && action != Action::Book &&
                         action != Action::CancelAudio && !editsDraft(action);
@@ -356,7 +356,7 @@ void run(const plus_font::Font& font, uint8_t* portrait, uint8_t* native) {
         // The first PCM block triggers the single Listening frame.
         if (state.sound == Sound::Preparing) continue;
         const auto activity = plus_hal::LastUserActivityUs();
-        const bool sleep = idle.expired(screen.settings.sleepMinutes, activity, esp_timer_get_time(), state.holdAwake());
+        const bool sleep = idle.expired(screen.settings.sleepMinutes, activity, esp_timer_get_time(), state.holdAwake() || screen.writing());
         // A fast card scan should cost one panel update. Let slower cards
         // show the opening screen without holding up Home or the radio.
         if (dirty && screen.booksVisible() && state.books == last.books &&

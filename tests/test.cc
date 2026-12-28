@@ -1435,6 +1435,16 @@ Then compare the stored profile on a cold boot.)"}};
     state.readOnly = true;
     state.desktop = &desktop;
     choose(Operation::Refresh);
+    // A local cut-up of the last message never exposes a send control.
+    auto original=conversation->messages.back().text;
+    auto prior=pixels;
+    assert(screen.touch(555,1080,request)==Action::Reveal);
+    draw();
+    assert(pixels!=prior && !screen.conversationVisible());
+    for (auto& b:screen.controls()) assert(b.action!=Action::Send && b.action!=Action::Reader);
+    assert(screen.touch(64,31,request)==Action::Reveal);
+    draw();
+    assert(pixels==prior && conversation->messages.back().text==original);
     for (const auto& button : screen.controls()) {
         assert(button.action != Action::Compose && button.action != Action::Talk);
         assert(button.action != Action::Send && button.action != Action::ResumeDraft);
@@ -1555,6 +1565,44 @@ Then compare the stored profile on a cold boot.)"}};
     reading->conversation = conversation;
     reading->project = {};
     preview("draft");
+    assert(tap(Action::Arrange)==Action::Reveal);
+    preview("press-words");
+    assert(!screen.conversationVisible() && screen.writing()->text==review->draft);
+    assert(screen.touch(559,124,request)==Action::Reveal);
+    preview("press-sentences");
+    assert(screen.writing()->parts.size()==2);
+    auto pieceAt=[&](int which) {
+        for (auto hit:screen.writing()->hits)
+            if (hit.part==Manuscript::Part::Piece && hit.value==which) return hit;
+        assert(false);
+        return Manuscript::Hit{};
+    };
+    auto one=pieceAt(0),two=pieceAt(1);
+    assert(screen.drag(145,two.y+33,0,one.y-two.y,request)==Action::Reveal);
+    preview("press-moved");
+    auto rearranged="Make sure we catch the first word. Try the same test with the microphone.";
+    assert(screen.writing()->text==rearranged);
+    assert(screen.touch(581,37,request)==Action::Revise);
+    auto result=screen.takeRevision();
+    assert(result && result->text==rearranged && result->source==review);
+    assert(review->draft!=rearranged && !screen.takeRevision());
+    struct {
+        std::string ref,instance,text,mutation;
+        ProjectTarget target;
+        size_t cursor=0;
+    } saved;
+    saved.ref=conversation->session.ref;
+    saved.instance=conversation->instance;
+    saved.text=review->draft;
+    auto other=std::make_shared<Conversation>(*conversation);
+    other->instance="restarted";
+    assert(!result->apply(other,review,saved));
+    assert(!result->apply(conversation,std::make_shared<DraftView>(*review),saved));
+    saved.mutation="unconfirmed";
+    assert(!result->apply(conversation,review,saved) && saved.text==review->draft);
+    saved.mutation.clear();
+    assert(result->apply(conversation,review,saved) && saved.text==rearranged && saved.cursor==saved.text.size());
+    draw();
     auto send = std::find_if(screen.controls().begin(), screen.controls().end(),
                              [](auto& b){ return b.action == Action::Send; });
     assert(send != screen.controls().end());

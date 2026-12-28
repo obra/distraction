@@ -411,7 +411,9 @@ void composer(Panel& panel, const DraftView& ui, const Reading& view, size_t* pa
     panel.fill(36, 289, 612, 3);
     panel.type(Label(), 36, 336, ui.recording ? "Listening" : ui.finishing ? "Transcribing" :
                ui.uncertain ? "Delivery unconfirmed" : ui.sending ? "Sending" : "Draft", 339);
-    panel.type(Label(), 394, 336, page ? "Via Hub" : ui.cloud ? "LunaRoute" : "On this Mac", 254, true);
+    if (page && !ui.sending && !ui.uncertain && !ui.retryAudio)
+        panel.button(Action::Arrange,"Arrange",422,296,226,62);
+    else panel.type(Label(), 394, 336, page ? "Via Hub" : ui.cloud ? "LunaRoute" : "On this Mac", 254, true);
     std::vector<Line> rows;
     auto value = ui.draft;
     if (!page) value.insert(ui.cursor, ui.caption + (ui.sending || ui.uncertain ? "" : "|"));
@@ -1351,7 +1353,10 @@ void Screen::compose(const plus_font::Font& font, uint8_t* pixels, const Snapsho
     std::memset(pixels, 0, bytes);
     Panel panel{font, pixels, buttons, bool(display.night),appearance.theme()};
     const auto& wifi = state.wifi;
-    if (!state.review) selectedWord = std::string::npos;
+    if (!state.review) {
+        selectedWord=std::string::npos;
+        edited.reset();
+    }
     fullPage = false;
     auto view = state.reading.get();
     auto ui = state.desktop;
@@ -1368,6 +1373,15 @@ void Screen::compose(const plus_font::Font& font, uint8_t* pixels, const Snapsho
     const bool paired = view && view->paired && page == Page::Status && view->comparison.empty() &&
                         state.sound != Sound::Starting && state.sound != Sound::Listening;
     showingConversation = paired && !view->picker && view->conversation && state.sound == Sound::Idle;
+    if (editing) {
+        if (showingConversation && writingTo && writingTo->session.ref==view->conversation->session.ref &&
+            writingTo->instance==view->conversation->instance && state.review==edited.lock()) {
+            showingConversation=false;
+            editing->draw(panel,writingTo->starting() ? "First prompt" : "Reply");
+            return;
+        }
+        editing.reset();
+    }
     if (!hasHome && (state.issue || state.books)) {
         page = Page::Home;
         hasHome = true;
@@ -1572,6 +1586,7 @@ void Screen::compose(const plus_font::Font& font, uint8_t* pixels, const Snapsho
                 selectedWord = std::string::npos;
                 draftPage = 0;
             }
+            writingTo=view->conversation;
             composer(panel, *state.review, *view, &draftPage, selectedWord);
             return;
         }
@@ -1671,7 +1686,9 @@ void Screen::compose(const plus_font::Font& font, uint8_t* pixels, const Snapsho
             paging = !view->busy && !chat->starting();
             auto counter=transcript.counter(!state.readOnly && !chat->previewOnly);
             if (state.readOnly || chat->previewOnly) {
-                panel.type(Label(),36,1084,notice.empty() ? counter : notice,612,true);
+                bool sample=state.readOnly && !chat->previewOnly && !chat->messages.empty();
+                panel.type(Label(),36,1084,notice.empty() ? counter : notice,sample ? 410 : 612,true);
+                if (sample) panel.button(Action::Remix,"Remix",460,1042,188,72);
             } else if (ui && notice.empty()) {
                 panel.button(Action::Compose, "Write", 36, 1046, 195, 72);
                 panel.button(Action::Talk, "Hold to talk", 242, 1046, 243, 72);
@@ -1682,11 +1699,10 @@ void Screen::compose(const plus_font::Font& font, uint8_t* pixels, const Snapsho
                 panel.fill(424, 1045, 224, 70);
                 panel.type(Label(), 426, 1090, "Review draft", 220, true, false);
                 buttons.push_back({424,1042,224,76,Action::ResumeDraft,{}});
-            } else if (chat->starting() && view->canTranscribe) {
-                panel.type(Label(), 36, 1084, "Release AI to review. Nothing sent yet.");
             } else {
-                panel.type(Label(),36,1084,view->canTranscribe ? "Hold AI to dictate" : "Dictation unavailable on this Hub",464);
-                if (!chat->starting()) panel.type(Label(),500,1084,counter,148,true);
+                panel.type(Label(),36,1084,view->canTranscribe ? "Hold AI to dictate" : "Reply",277);
+                if (!chat->starting()) panel.type(Label(),317,1084,counter,135,true);
+                if (!chat->instance.empty()) panel.button(Action::Arrange,"Write",464,1042,184,72);
             }
             if (chat->starting()) return;
             panel.fill(36,1122,612,1);
@@ -1839,7 +1855,18 @@ Action Screen::previewItem() {
     return Action::Book;
 }
 
+Action Screen::write(Manuscript::Result result) {
+    if (result==Manuscript::Idle) return Action::None;
+    if (result==Manuscript::Changed) return Action::Reveal;
+    bool apply=result==Manuscript::Review && !editing->local &&
+               editing->text.find_first_not_of(Manuscript::spaces)!=std::string::npos;
+    if (apply) revision=std::make_shared<Revision>(Revision{writingTo,edited.lock(),std::move(editing->text)});
+    editing.reset();
+    return apply ? Action::Revise : Action::Reveal;
+}
+
 Action Screen::scroll(int steps) {
+    if (editing) return steps ? write(editing->step(steps>0 ? -1 : 1)) : Action::None;
     if (page==Page::Password && secured)
         return typewriter.step(password,-steps) ? Action::Reveal : Action::None;
     if (page==Page::Hubs && steps)
@@ -1910,6 +1937,7 @@ Action Screen::scroll(int steps) {
 }
 
 Action Screen::drag(int x,int y,int dx,int dy,Profile& request) {
+    if (editing) return write(editing->touch(x,y,x+dx,y+dy));
     if (page==Page::Password && secured) {
         for (const auto& b:buttons)
             if ((b.action==Action::Key || b.action==Action::Pick) && x>=b.x && x<b.x+b.width && y>=b.y && y<b.y+b.height)
@@ -2009,6 +2037,7 @@ Action Screen::pull(books::Pull direction) {
 }
 
 Action Screen::touch(int x, int y, Profile& request) {
+    if (editing) return write(editing->touch(x,y));
     if (switcherTab && settings_ui::tabAt(x,y)) {
         thumb={};
         switcher=true;
@@ -2142,6 +2171,20 @@ Action Screen::touch(int x, int y, Profile& request) {
             case Action::Timeout: settings.sleepMinutes = std::atoi(b.value.c_str()); break;
             case Action::Feedback: settings.feedback = !settings.feedback; break;
             case Action::Network: page = Page::Network; break;
+            case Action::Remix:
+                if (!displayed || displayed->messages.empty()) return Action::None;
+                writingTo=displayed;
+                editing.emplace().excerpt(*displayed);
+                return Action::Reveal;
+            case Action::Arrange: {
+                auto review=edited.lock();
+                if (!review) writingTo=displayed;
+                if (!writingTo || (review && (review->sending || review->uncertain || review->retryAudio))) return Action::None;
+                editing.emplace().open(review ? review->draft : "",8000);
+                if (review && !review->draft.empty()) editing->set(Manuscript::Words);
+                selectedWord=std::string::npos;
+                return Action::Reveal;
+            }
             case Action::SelectWord:
                 selectedWord = selectedWord == b.word ? std::string::npos : b.word;
                 break;
