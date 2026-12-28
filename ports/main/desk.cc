@@ -3,6 +3,7 @@
 #if FREEINK_DEVICE_EEGO_A4
 #include "books/navigator.h"
 #include "books/finder.h"
+#include "settings_ui.h"
 #endif
 #include "markdown.h"
 #include "transcript.h"
@@ -93,6 +94,7 @@ void Desk::show(View target) {
     note.clear();
     if (view==View::Books && target!=View::Books) bookmark();
 #if FREEINK_DEVICE_EEGO_A4
+    screen.covered=0;
     if (target==View::Home && (view==View::Books || view==View::Library))
         resumeBook=view==View::Books && bookView.sheet;
     if (target==View::Edition && edition) {
@@ -881,6 +883,13 @@ void Desk::page() {
 }
 
 void Desk::draw() {
+    drawPage();
+#if FREEINK_DEVICE_EEGO_A4
+    if (screen.covered) drawSettings(false);
+#endif
+}
+
+void Desk::drawPage() {
     clear();
 #ifdef A4_SIMULATOR
     if (hubRead.valid()) {
@@ -1097,6 +1106,7 @@ bool Desk::turn(bool forward) {
 
 #if FREEINK_DEVICE_EEGO_A4
 bool Desk::paging() {
+    if (screen.covered) return false;
     if (view==View::Books) return reading() && bookView.mode==books::Mode::Reading && bookView.sheet;
     return view==View::Edition && reading() && !edition->navigating() && Newspaper::visible(*edition->view());
 }
@@ -1113,6 +1123,23 @@ bool Desk::input(Input input) {
     }
 #endif
 #if FREEINK_DEVICE_EEGO_A4
+    if (screen.covered) {
+        if (input.key==Key::Back || input.key==Key::SwipeUp) {
+            screen.covered=0;
+            return true;
+        }
+        if (input.key==Key::Tap || input.releaseX>=0) return settingInput(input);
+        if (input.key!=Key::Power) return false;
+        screen.covered=0;
+    }
+    if (input.key==Key::SwipeDown && input.y<nav::bar && edition && !menu &&
+        entry==Entry::None && url.empty() && note.empty() &&
+        (view==View::Home || view==View::Library || paging() ||
+         (view==View::Edition && edition->view()->paired && !edition->view()->storage && !edition->navigating()) ||
+         (view==View::Evener && (!sessionHits.empty() || reading())))) {
+        screen.covered=settings_ui::switcherHeight;
+        return true;
+    }
     // A track owns horizontal motion from press to lift. A short drag
     // outside a track is neither a tap nor a page turn.
     if (input.releaseX>=0) {

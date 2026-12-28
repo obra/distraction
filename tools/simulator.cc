@@ -148,6 +148,7 @@ int simulateBooks(SDL_Renderer* renderer, SDL_Texture* texture, const std::strin
 constexpr auto browseTitle = "Distraction  /  Metalio Plus  ·  Live  ·  Read-only";
 
 Action backAction(Screen& screen, const Snapshot& state, Profile& unused) {
+    if (screen.switcherVisible()) return screen.touch(60,40,unused);
     if (screen.homeVisible()) return Action::None;
     if (screen.controlsHidden()) return screen.touch(Screen::width/2,Screen::height/2,unused);
     auto parent = [&](const Button& b) {
@@ -290,6 +291,15 @@ int browse(SDL_Window* window, SDL_Renderer* renderer, SDL_Texture* texture, boo
                 !tapBook(155,308) || !checkCover(*state.books) ||
                 !tapBook(155,308) || !state.books->sheet || state.books->mode!=books::Mode::Reading)
                 return failed("Finder");
+            auto sheet=state.books->sheet;
+            if (screen.drag(342,25,0,260,unused)!=Action::Reveal) return failed("pull down");
+            paint();
+            if (!screen.switcherVisible() || screen.touch(342,410,unused)!=Action::Brightness ||
+                screen.settings.brightness!=50) return failed("light adjustment");
+            paint();
+            if (!back(Action::Reveal) || screen.switcherVisible() || state.books->sheet!=sheet)
+                return failed("return to the page");
+            std::cout<<"Plus: light adjustment returned to the same sheet.\n";
             std::cout<<"Plus: Finder List, Covers, folder and supplied EPUB opened.\n";
             screen.openHome();
             paint();
@@ -342,7 +352,10 @@ int browse(SDL_Window* window, SDL_Renderer* renderer, SDL_Texture* texture, boo
             state.reading->section!=Operation::Live) return failed("Home to Live");
         if (!back(Action::Home) || !choose(Action::Settings) || !choose(Action::Themes) ||
             !choose(Action::ChooseTheme,Operation::None,News::None,"2") || !back(Action::Sessions) ||
-            !choose(Action::Edition) || !state.issue->paper) return failed("Diamond Age lead");
+            screen.drag(342,32,0,230,unused)!=Action::Reveal) return failed("switcher");
+        paint();
+        if (!screen.switcherVisible() || !choose(Action::Edition) || screen.switcherVisible() ||
+            !state.issue->paper) return failed("Diamond Age lead");
         if (!choose(Action::News,Operation::None,News::Topics) || state.issue->contents!=News::Topics ||
             !back(Action::News) || state.issue->contents!=News::None) return failed("Diamond Age dateline");
         std::cout<<"Plus: Diamond Age sections and return to the front page passed.\n";

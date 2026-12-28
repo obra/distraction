@@ -164,6 +164,7 @@ public:
     bool booksVisible() const { return page == Page::Books; }
     void openEdition() { hasHome = true; page = Page::Edition; }
     void openHome() { editionMenu = false; page = Page::Home; }
+    bool switcherVisible() const { return switcher; }
     bool homeVisible() const { return page == Page::Home; }
     bool controlsHidden() const { return fullPage && revealed.hidden(); }
     bool sessionMenuVisible() const { return sessionMenu; }
@@ -180,6 +181,7 @@ public:
 
 private:
     void compose(const plus_font::Font& font, uint8_t* pixels, const Snapshot& state);
+    bool switcher = false, canSwitch = false;
     bool sessionMenu = false;
     books::Drawer drawer = books::Drawer::Type;
     bool editingEdition = false, editionMenu = false;

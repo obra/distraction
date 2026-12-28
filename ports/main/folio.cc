@@ -82,6 +82,12 @@ void Canvas::choice(const Hit& hit, bool selected) {
 }
 
 void Canvas::sheet(const books::Sheet& page, int first, int y, int rows) {
+    // Keep gray text out of the monochrome panel drawn over the page.
+    int skip=std::max(0,covered-y);
+    if (skip>=rows) return;
+    first+=skip;
+    y+=skip;
+    rows-=skip;
     pagePixels(page.ink.data(),page.gray.empty() ? nullptr : page.gray.data(),first,y,rows);
 }
 #endif

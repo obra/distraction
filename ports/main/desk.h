@@ -43,6 +43,7 @@ public:
     void pollNetwork();
     bool tick(int64_t now);
     void draw();
+    void drawPage();
     bool reading();
 #ifdef A4_SIMULATOR
     bool checkLive();
@@ -142,11 +143,12 @@ private:
 #ifdef EEGO_A4_TURN_SETTINGS
     a4::Turns turnSettings;
 #endif
-    enum class Setting { Themes, ChooseTheme, Brightness, Warmth, ReadingControls, Network, MacConnection, CrossPoint, Standby,
+    enum class Setting { Home, Settings, Reveal, Books, Edition, Evener, Themes, ChooseTheme, Brightness, Warmth, ReadingControls, Network, MacConnection, CrossPoint, Standby,
                          Immersive, LeftEdge, RightEdge, RefreshEvery, CleanScreen, PageTurns, Waveform, ManualClear };
     struct SettingTarget { Setting item; int x,y,w,h,value; };
     std::vector<SettingTarget> settingTargets;
     void drawSettings(bool reading);
+    void launch(evener::Destination to);
     bool clean=false, passwordVisible=false, comparing=false;
     void settings();
     void readingControls();

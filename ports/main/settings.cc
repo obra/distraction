@@ -104,7 +104,13 @@ void Desk::drawSettings(bool reading) {
         return;
     }
 #endif
-    if (view==View::Themes) {
+    if (screen.covered) {
+        auto current=view==View::Home ? Setting::Home : view==View::Evener ? Setting::Evener :
+                     view==View::Edition ? Setting::Edition : Setting::Books;
+        settings_ui::switcher<Setting>(screen,[&](Setting item,int x,int y,int w,int h) {
+            target(item==current ? Setting::Reveal : item,x,y,w,h);
+        },brightness,warmth,current);
+    } else if (view==View::Themes) {
         settings_ui::themes<Setting>(screen,target);
     } else if (reading) {
         settings_ui::reading<Setting>(screen,target,{immersive,wire.readOnly(),interval,note,int(left),int(right)});
@@ -126,7 +132,7 @@ void Desk::drawSettings(bool reading) {
 
 bool Desk::settingInput(Input tap) {
     if (!note.empty()) { note.clear(); return true; }
-    if (tap.y<nav::bar && tap.x<nav::parentWidth) { back(); return true; }
+    if (!screen.covered && tap.y<nav::bar && tap.x<nav::parentWidth) { back(); return true; }
     auto store=[&](const char* name,int value) {
         if (save(name,std::to_string(value))) return true;
         note="Could not save settings.";
@@ -141,6 +147,18 @@ bool Desk::settingInput(Input tap) {
             tap.x=scale.clamp(tap.releaseX);
         }
         switch (t.item) {
+        case Setting::Reveal: screen.covered=0; break;
+        case Setting::Home: show(View::Home); break;
+        case Setting::Settings:
+        case Setting::Books:
+        case Setting::Edition:
+        case Setting::Evener: {
+            auto to=t.item==Setting::Settings ? Destination::Settings : t.item==Setting::Books ?
+                Destination::Books : t.item==Setting::Edition ? Destination::Edition : Destination::Evener;
+            if (view!=View::Home) show(View::Home);
+            launch(to);
+            break;
+        }
         case Setting::Immersive:
             if (store("immersive",!immersive)) immersive=!immersive;
             break;
@@ -257,7 +275,7 @@ void Desk::networks() {
 }
 
 bool Desk::networkInput(Input tap) {
-    if (tap.y<nav::bar && tap.x<nav::parentWidth) { back(); return true; }
+    if (!screen.covered && tap.y<nav::bar && tap.x<nav::parentWidth) { back(); return true; }
     if (wire.readOnly()) return false;
     auto wifi=pocket::WifiConnectionSnapshot();
     if (wifi.revision!=scanVersion) return true;

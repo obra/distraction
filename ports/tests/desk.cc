@@ -1586,6 +1586,14 @@ int main(int argc,char** argv) {
             auto chosen=pixels;
             Desk reopened({w,height},root);
             reopened.draw();
+            auto original=pixels;
+            assert(reopened.input({Key::SwipeDown,276,24}));
+            reopened.draw();
+            snapshot("552switcher-"+std::to_string(id));
+            assert(pixels!=original && !reopened.input({Key::Down}));
+            assert(reopened.input({Key::Tap,276,650}));
+            reopened.draw();
+            assert(pixels==original);
             assert(reopened.input({Key::Tap,105,710}));
             reopened.draw();
             assert(pixels==chosen);

@@ -40,7 +40,7 @@ void themes(auto& panel,auto target) {
             art::draw(sample,art::valley,x,center+34,span-8);
         }
         sample.text(face,x,center+books::sizes[4]/3+6,names[i],span);
-        sample.text(Sans(small),x,end-small*2,i ? "Illustrated paper" : "Live session map",span);
+        sample.text(Sans(small),x,end-small*2,i ? "Illustrated paper" : "Live work & tasks",span);
         target(Item::ChooseTheme,0,y,width,end-y,i+1);
     }
 }
@@ -73,25 +73,123 @@ void footer(auto& panel,auto target,int y,const std::string& note,bool readOnly,
     }
 }
 
+// The thumb is the current setting. A drag lands on the same scale as a
+// tap, regardless of which instrument or sheet shows it.
+inline void dial(auto& panel,int center,int level,bool warmth) {
+    const int start=lightScale.inset, end=width-start, at=lightScale.position(level);
+    constexpr int r=small-1;
+    if (panel.theme==Theme::SnowCrash) {
+        // An illuminated skyline for the lamp and angled fins for heat.
+        panel.fill(start,center+15,end-start,2);
+        int n=0;
+        for (int x=start;x<=end-7;x+=10,++n) {
+            int h=warmth ? 7+(x-start)*26/(end-start) : 10+(n*13+n*n*3)%24;
+            if (warmth) {
+                for (int y=0;y<h;++y)
+                    if (x<=at || y==0 || y==h-1) panel.fill(x+y/5,center+14-y,6,1);
+            } else {
+                panel.fill(x,center+15-h,8,h);
+                if (x>at) panel.fill(x+2,center+17-h,4,h-3,false);
+                else for (int y=4;y<h-3;y+=6) panel.fill(x+2,center+15-h+y,3,2,false);
+            }
+        }
+        ui::plate(panel,at-r,center-r,2*r,2*r,8);
+        for (int d=-6;d<=6;d+=6) panel.fill(at+d-1,center-9,2,18,false);
+        return;
+    }
+    // An engraved scale. The pointer travels with the sun.
+    panel.fill(start,center+8,end-start,1);
+    panel.fill(start,center+12,end-start,2);
+    for (int i=0;i<=40;++i) {
+        int x=start+(end-start)*i/40, h=i%5==0 ? 19 : i%2==0 ? 11 : 6;
+        panel.fill(x-1,center+8-h,i%5 ? 1 : 3,h);
+    }
+    ui::lozenge(panel,at,center,r+4);
+    ui::lozenge(panel,at,center,r+1,false);
+    art::draw(panel,warmth ? art::warmth : art::sun,at-r*2/3,center-r*2/3,4*r/3);
+}
+
+template<class Item>
+void lights(auto& panel,auto target,int offset,int brightness,int warmth) {
+    auto slider=[&](Item item,int y,const char* name,int level) {
+        y+=offset;
+        bool heat=item==Item::Warmth;
+        bool snow=panel.theme==Theme::SnowCrash;
+        auto value=level || heat ? std::to_string(level)+"%" : "Off";
+        auto& face=ui::title(panel.theme,text);
+        int label=nav::measure(face,name);
+        int span=nav::measure(Sans(small,true),value);
+        int x=left+2*text;
+        art::draw(panel,heat ? art::warmth : art::sun,left,y-text,text+8);
+        panel.text(face,x,y,name,label);
+        int right=width-left-span;
+        if (snow) {
+            ui::plate(panel,right-small,y-small-6,span+small,small+11,8);
+            panel.text(Sans(small,true),right-small/2,y-2,value,span,false,true);
+            for (int i=x+label+20;i<right-small-15;i+=10) panel.fill(i,y-8,5,2);
+        } else {
+            for (int i=x+label+15;i<right-14;i+=9) panel.fill(i,y-4,2,2);
+            panel.text(Sans(small,true),right,y,value,span);
+        }
+        int center=y+(compact ? 35 : 54), side=lightScale.inset-lightScale.cap;
+        ui::step(panel,side/2,center,false);
+        ui::step(panel,width-side/2,center,true);
+        dial(panel,center,level,heat);
+        target(item,0,y+(compact ? 3 : 12),width,compact ? 75 : 84);
+    };
+    slider(Item::Brightness,compact ? 137 : 138,"Brightness",brightness);
+    slider(Item::Warmth,compact ? 260 : 280,"Warmth",warmth);
+}
+
+// Opening the sheet keeps the current app alive. Its controls are the only
+// active ones until dismissal, even over a link or a full-bleed page.
+inline constexpr int switcherApps=compact ? 158 : 220;
+inline constexpr int switcherHeight=switcherApps+(compact ? 364 : 406);
+
+template<class Item>
+void switcher(auto& panel,auto target,int brightness,int warmth,Item current) {
+    constexpr int apps=switcherApps, end=switcherHeight;
+    constexpr int third=width/3;
+    bool snow=panel.theme==Theme::SnowCrash;
+    panel.fill(0,0,width,end,false);
+    auto key=[&](Item item,int i,const char* name) {
+        int x=i*third;
+        ui::key(panel,x,0,third,nav::bar,name,item==current);
+        target(item,x,0,third,nav::bar);
+    };
+    key(Item::Reveal,0,"Close");
+    key(Item::Home,1,"Home");
+    key(Item::Settings,2,"Settings");
+    int top=nav::bar;
+    if (snow) panel.fill(0,top,width,apps);
+    else ui::rule(panel,inset,top,column);
+    auto app=[&](Item item,int i,const art::Print& print,const char* name) {
+        int x=i*third;
+        if (i) panel.fill(x,top+14,1,apps-28,!snow);
+        int size=apps-2*text-4;
+        auto& symbol=ui::icon(panel.theme,print);
+        art::draw(panel,symbol,x+(third-size)/2,top+(apps-text-size*symbol.height/symbol.width)/2-6,size,!snow);
+        auto& face=ui::title(panel.theme,text);
+        panel.text(face,x,top+apps-19,name,third,true,snow);
+        if (item==current) panel.fill(x+third/4,top+apps-10,third/2,4,!snow);
+        target(item,x,top,third,apps);
+    };
+    app(Item::Books,0,art::books,"Books");
+    app(Item::Edition,1,art::edition,"Edition");
+    app(Item::Evener,2,art::evener,"Evener");
+    if (!snow) ui::rule(panel,inset,top+apps,column);
+    lights<Item>(panel,target,apps,brightness,warmth);
+    ui::rule(panel,inset,end-11,column);
+    panel.fill(0,end-4,width,4);
+    target(Item::Reveal,0,end,width,books::Sheet::height-end);
+}
+
 template<class Item>
 void root(auto& panel,auto target,const Settings& state,const std::string& from) {
     nav::heading(panel,from,"Settings");
     ui::key(panel,nav::cancelLeft,0,nav::parentWidth,nav::bar,"Themes");
     target(Item::Themes,nav::cancelLeft,0,nav::parentWidth,nav::bar);
-    auto slider=[&](Item item,int y,const char* name,int level) {
-        auto value=level || item==Item::Warmth ? std::to_string(level)+"%" : "Off";
-        int span=plus_font::MeasureText(Sans(small),value.data(),value.size()).width;
-        art::draw(panel,item==Item::Brightness ? art::sun : art::warmth,left,y-text,text+8);
-        panel.text(ui::title(panel.theme,text),left+2*text,y,name,column/2);
-        panel.text(Sans(small),width-left-span,y,value,span);
-        int center=y+(compact ? 35 : 54), side=lightScale.inset-lightScale.cap;
-        ui::step(panel,side/2,center,false);
-        ui::step(panel,width-side/2,center,true);
-        ui::slider(panel,lightScale.inset,width-lightScale.inset,center,lightScale.position(level));
-        target(item,0,y+(compact ? 3 : 12),width,compact ? 75 : 84);
-    };
-    slider(Item::Brightness,compact ? 137 : 138,"Brightness",state.brightness);
-    slider(Item::Warmth,compact ? 260 : 280,"Warmth",state.warmth);
+    lights<Item>(panel,target,0,state.brightness,state.warmth);
     if constexpr (!compact) {
         nav::toggle(panel,left,423,column,"Night mode",state.night);
         panel.text(Sans(small),width/2,423+small/3,state.night ? "Night settings" : "Daytime settings",width/2-left,true);

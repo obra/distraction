@@ -90,6 +90,14 @@ bool Desk::checkLive() {
         if (!checkCover(bookView)) return false;
         press({Key::Tap,122,200});
         if (!bookView.sheet || !reading()) return false;
+        auto sheet=bookView.sheet;
+        press({Key::SwipeDown,271,15});
+        if (!screen.covered || paging()) return false;
+        press({Key::Tap,272,348});
+        if (brightness!=49 || !screen.covered) return false;
+        press({Key::Back});
+        if (screen.covered || bookView.sheet!=sheet || !reading()) return false;
+        std::cout<<"A4: light adjustment returned to the same sheet.\n";
         std::cout<<"A4: Finder List, Covers, folder and supplied EPUB opened.\n";
         press({Key::Back});
         press({Key::Back});
@@ -193,7 +201,10 @@ bool Desk::checkLive() {
     press({Key::Tap,260,640});
     press({Key::Back});
     if (view!=View::Home || screen.theme!=evener::Theme::DiamondAge) return false;
-    press({Key::Tap,140,414});
+    press({Key::SwipeDown,276,23});
+    if (!screen.covered) return false;
+    press({Key::Tap,276,165});
+    if (screen.covered || view!=View::Edition) return false;
     if (!wait([&]{return reading() || !edition->view()->error.empty();}) || !edition->view()->paper) {
         std::cerr<<"Could not open the live paper.\n";
         return false;

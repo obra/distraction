@@ -1293,6 +1293,7 @@ bool Snapshot::needsRefresh(const Snapshot& displayed) const {
 
 void Screen::waiting(const plus_font::Font& font, uint8_t* pixels, const char* message, bool keepPassage,
                      const Session* opening) {
+    switcher=canSwitch=false;
     // Keep the passage stationary. The previous navigation must disappear
     // while only Cancel is available, including in a night-mode window.
     bool chat=keepPassage && paging;
@@ -1316,6 +1317,23 @@ void Screen::waiting(const plus_font::Font& font, uint8_t* pixels, const char* m
 
 void Screen::draw(const plus_font::Font& font, uint8_t* pixels, const Snapshot& state) {
     compose(font,pixels,state);
+    canSwitch=state.books && state.issue && state.reading && !state.review && !adjustingType &&
+              !state.reading->busy && !state.reading->picker && !state.issue->busy &&
+              state.sound==Sound::Idle && (homeVisible() || readingPage ||
+              (booksVisible() && state.books->mode==books::Mode::Shelf) ||
+              (editionVisible() && state.issue->paired && !editionMenu && !state.issue->storage) ||
+              (page==Page::Status && state.reading->paired && (browsing || paging) && !sessionMenu));
+    if (!canSwitch) switcher=false;
+    if (switcher) {
+        Panel panel{font,pixels,buttons,bool(display.night),appearance.theme()};
+        auto active=display.active(settings);
+        auto current=homeVisible() ? Action::Home : booksVisible() ? Action::Books :
+                     editionVisible() ? Action::Edition : Action::Evener;
+        buttons.clear();
+        settings_ui::switcher<Action>(panel,[&](Action action,int x,int y,int w,int h) {
+            buttons.push_back({x,y,w,h,action==current ? Action::Reveal : action,{}});
+        },active.brightness,active.warmth,current);
+    }
     if (display.night) {
         for (size_t i=0; i<bytes; ++i) pixels[i] = ~pixels[i];
         for (int y=0; y<height; ++y) pixels[(y+1)*stride-1] &= 0xf0;
@@ -1823,6 +1841,7 @@ void Screen::compose(const plus_font::Font& font, uint8_t* pixels, const Snapsho
 }
 
 Action Screen::scroll(int steps) {
+    if (switcher) return Action::None;
     if (steps) revealed={};
     if (booksVisible() && steps) {
         auto op = steps > 0 ? books::Op::Previous : books::Op::Next;
@@ -1889,10 +1908,20 @@ Action Screen::drag(int x,int y,int dx,int dy,Profile& request) {
             }
         }
     }
-    return pull(books::pull(width,height,x,y,dx,dy));
+    auto direction=books::pull(width,height,x,y,dx,dy);
+    if (direction==books::Pull::Down && y<nav::bar && canSwitch && !switcher) {
+        switcher=true;
+        return Action::Reveal;
+    }
+    if (switcher && dy<=-height/10 && -dy>=2*std::abs(dx)) {
+        switcher=false;
+        return Action::Reveal;
+    }
+    return pull(direction);
 }
 
 Action Screen::pull(books::Pull direction) {
+    if (switcher) return Action::None;
     if (readingPage && direction==books::Pull::Up) {
         revealed={};
         drawer=books::Drawer::Quick;
@@ -1923,7 +1952,7 @@ Action Screen::pull(books::Pull direction) {
 }
 
 Action Screen::touch(int x, int y, Profile& request) {
-    if (fullPage) {
+    if (fullPage && !switcher) {
         bool link=std::any_of(buttons.begin(),buttons.end(),[&](const Button& b) {
             if (x<b.x || y<b.y || x>=b.x+b.width || y>=b.y+b.height) return false;
             return b.news.action==News::Citation || b.book.op==books::Op::Follow || b.book.op==books::Op::Illustration;
@@ -1934,7 +1963,11 @@ Action Screen::touch(int x, int y, Profile& request) {
     }
     for (const auto& b : buttons) {
         if (x < b.x || y < b.y || x >= b.x + b.width || y >= b.y + b.height) continue;
-        if (fullPage && b.action!=Action::CleanScreen) revealed={};
+        if (switcher) {
+            if (b.action!=Action::Brightness && b.action!=Action::Warmth) switcher=false;
+            if (b.action==Action::Reveal) return Action::Reveal;
+            if (b.action==Action::Settings) settingsReturn=Page::Home;
+        } else if (fullPage && b.action!=Action::CleanScreen) revealed={};
         if (b.action!=Action::SessionMenu) sessionMenu=false;
         switch (b.action) {
             case Action::Reader:
@@ -2068,6 +2101,7 @@ Action Screen::touch(int x, int y, Profile& request) {
         sessionMenu=true;
         return Action::SessionMenu;
     }
+    if (switcher) return Action::None;
     if (editionVisible() && articlePages && !buttons.empty() && !editingEdition && !editionMenu && y>=readingTop) {
         if (y>=readingFooter) {
             if (x>=220 && x<444) return Action::CleanScreen;

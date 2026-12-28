@@ -299,6 +299,14 @@ static void setupOnThePanel() {
         for (uint8_t id:{2,1}) {
             screen.appearance.id=id;
             preview("theme-home-"+std::to_string(id));
+            auto launcher=pixels;
+            assert(screen.drag(342,24,5,230,request)==Action::Reveal);
+            preview("switcher-"+std::to_string(id));
+            assert(screen.switcherVisible() && pixels!=launcher);
+            assert(screen.scroll(-1)==Action::None);
+            assert(screen.touch(501,1060,request)==Action::Reveal);
+            draw();
+            assert(!screen.switcherVisible() && pixels==launcher);
             assert(atHome(110,369)==Action::Books);
             if (id==int(Theme::SnowCrash)) {
                 assert(atHome(126,810)==Action::Edition && atHome(555,810)==Action::Evener);

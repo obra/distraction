@@ -37,29 +37,31 @@ void Desk::home() {
             bool dark=screen.theme==Theme::SnowCrash && y<screen.height-4*books::sizes[0];
             screen.fill(x+5,y+14,5,h-28,!dark);
         }
-        add({},[this,to] {
-            offset=0;
-            passage.clear();
-            earlier.clear();
-            switch (to) {
-            case Destination::Books:
-                show(View::Library);
-                if (resumeBook && !bookView.rows.empty() && bookView.rows.front().recent &&
-                    bookView.rows.front().title==recentBook.title)
-                    bookAction(books::Op::Select,0);
-                break;
-            case Destination::Edition: show(View::Edition); break;
-            case Destination::Evener: show(View::Evener); break;
-            case Destination::Library: show(View::Library); break;
-            case Destination::Sections: show(View::Edition); news(News::Topics); break;
-            case Destination::Projects: show(View::Evener); session(Operation::Projects); break;
-            case Destination::Live: show(View::Evener); session(Operation::Live); break;
-            case Destination::Settings: show(View::Settings); break;
-            case Destination::Receive: show(View::Files); break;
-            case Destination::Sleep: sleep(); break;
-            }
-        });
+        add({},[this,to] { launch(to); });
     });
+}
+
+void Desk::launch(Destination to) {
+    offset=0;
+    passage.clear();
+    earlier.clear();
+    switch (to) {
+    case Destination::Books:
+        show(View::Library);
+        if (resumeBook && !bookView.rows.empty() && bookView.rows.front().recent &&
+            bookView.rows.front().title==recentBook.title)
+            bookAction(books::Op::Select,0);
+        break;
+    case Destination::Edition: show(View::Edition); break;
+    case Destination::Evener: show(View::Evener); break;
+    case Destination::Library: show(View::Library); break;
+    case Destination::Sections: show(View::Edition); news(News::Topics); break;
+    case Destination::Projects: show(View::Evener); session(Operation::Projects); break;
+    case Destination::Live: show(View::Evener); session(Operation::Live); break;
+    case Destination::Settings: show(View::Settings); break;
+    case Destination::Receive: show(View::Files); break;
+    case Destination::Sleep: sleep(); break;
+    }
 }
 
 void Desk::sessionList(const Reading& state) {
