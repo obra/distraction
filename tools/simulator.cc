@@ -361,6 +361,9 @@ int browse(SDL_Window* window, SDL_Renderer* renderer, SDL_Texture* texture, boo
             !back(Action::Settings) || !choose(Action::MacConnection) || !back(Action::Settings) ||
             !back(Action::Sessions) || !screen.homeVisible()) return failed("Reading controls, Mac connection and Home");
         if (!state.reading->sessions.empty()) {
+            if (!choose(Action::Settings) || !choose(Action::MacConnection) || !choose(Action::Evener) ||
+                !back(Action::Home)) return failed("open the Hub from Mac connection");
+            std::cout<<"Plus: opened the Hub from the Mac connection.\n";
             if (screen.touch(342,16,unused)!=Action::Reveal) return failed("open console");
             paint();
             std::string ref;

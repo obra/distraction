@@ -57,10 +57,55 @@ struct Settings {
     DeviceSettings otherLight{};
 };
 
-inline void macConnection(auto& panel) {
+// Each branch terminates in the app it feeds. Read the last
+// snapshot only. Having a credential says nothing about reachability.
+inline constexpr int serviceTop=compact ? 212 : 336;
+inline constexpr int serviceHeight=compact ? 232 : 360;
+
+inline void macConnection(auto& panel,const evener::Reading* hub,const Issue* issue) {
     nav::heading(panel,"Settings","Mac connection");
-    panel.text(Serif(text),left,nav::bar+85,"Edition and Evener are read-only.",width-2*left);
-    panel.text(Sans(small),left,nav::bar+148,"Using the Mac’s network.",width-2*left);
+    constexpr int radioWidth=compact ? 158 : 208;
+    constexpr int joint=width/5, x=joint+radioWidth/2+18, span=width-x-left;
+    constexpr int source=nav::bar+(serviceTop-nav::bar)/2;
+    art::draw(panel,art::radioPlate,joint-radioWidth/2,source-radioWidth*50/192,radioWidth);
+    panel.text(ui::title(panel.theme,text),x,source-5,"Mac network",span);
+    panel.text(Sans(small),x,source+small+6,"Read-only",span);
+    int start=source+radioWidth*50/192;
+    panel.fill(joint-1,start,3,serviceTop+3*serviceHeight/2-start);
+    for (int i:{0,1}) {
+        int top=serviceTop+i*serviceHeight;
+        int mid=top+serviceHeight/2;
+        bool paired=i ? hub && hub->paired : issue && issue->paired;
+        bool error=i ? hub && !hub->problem.empty() : issue && !issue->error.empty();
+        bool busy=i ? hub && hub->busy : issue && issue->busy;
+        std::string status=error ? "Last request failed" : busy ? "Loading…" :
+                           paired ? "Paired" : "Not paired";
+        int count=0;
+        if (paired && !error && !busy) {
+            if (i) {
+                count=hub->sessions.size();
+                if (count) status=std::to_string(count)+(count==1 ? " session loaded" : " sessions loaded");
+            } else if (issue->paper) {
+                count=std::count_if(issue->paper->sections.begin(),issue->paper->sections.end(),
+                                    [](const auto& s){return s.kind=="topic" && s.topicID;});
+                if (count) status=std::to_string(count)+(count==1 ? " section loaded" : " sections loaded");
+            }
+        }
+        // Draw the branch up to its actual load, one tick per resident item.
+        panel.fill(joint,mid,x-joint-10,2);
+        constexpr int icon=compact ? 102 : 142;
+        panel.fill(joint-icon/2-7,mid-icon/2-7,icon+14,icon+14,false);
+        auto& image=ui::icon(panel.theme,i ? art::evener : art::edition);
+        art::draw(panel,image,joint-icon/2,mid-icon*image.height/(2*image.width),icon);
+        ui::rule(panel,x,top,span);
+        panel.text(ui::title(panel.theme,books::sizes[2]),x,mid-text,i ? "Evener" : "Edition",span-28);
+        if (paired) nav::chevron(panel,width-left-12,mid-2*text,true);
+        panel.text(Sans(small),x,mid+small,status,span);
+        int pitch=std::max(1,span/std::max(count,22));
+        for (int k=0;k<count && k<span;++k)
+            panel.fill(x+k*pitch,mid+small+18,std::max(1,pitch-4),k%5 ? 17 : 32);
+    }
+    panel.text(Sans(small),0,books::Sheet::height-38,"Tap a paired app to open it",width,true);
 }
 
 // Each screen registers only the controls it draws. The device owns the

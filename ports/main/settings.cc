@@ -286,7 +286,7 @@ void Desk::restartPage() {
 
 void Desk::networks() {
     if (wire.readOnly()) {
-        settings_ui::macConnection(screen);
+        settings_ui::macConnection(screen,reader.view().get(),edition->view().get());
         return;
     }
     auto wifi=pocket::WifiConnectionSnapshot();
@@ -321,7 +321,14 @@ void Desk::networks() {
 
 bool Desk::networkInput(Input tap) {
     if (tap.y<nav::bar && tap.x<nav::parentWidth) { back(); return true; }
-    if (wire.readOnly()) return false;
+    if (wire.readOnly()) {
+        int y=tap.y-settings_ui::serviceTop;
+        if (y<0 || y>=2*settings_ui::serviceHeight) return false;
+        bool hub=y>=settings_ui::serviceHeight;
+        if (!(hub ? reader.view()->paired : edition->view()->paired)) return false;
+        launch(hub ? Destination::Evener : Destination::Edition);
+        return true;
+    }
     auto wifi=pocket::WifiConnectionSnapshot();
     if (wifi.revision!=scanVersion) return true;
     size_t count=items.size()-2;

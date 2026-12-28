@@ -160,8 +160,15 @@ bool Desk::checkLive() {
     if (view!=View::Settings) return false;
     press({Key::Tap,122,507}); // Mac connection
     if (view!=View::Network || items.size()!=1) return false;
-    press({Key::Tap,88,31});
-    press({Key::Back});
+    if (!reader.view()->sessions.empty()) {
+        press({Key::Tap,350,537});
+        if (view!=View::Evener) return false;
+        press({Key::Back});
+        std::cout<<"A4: opened the Hub from the Mac connection.\n";
+    } else {
+        press({Key::Tap,88,31});
+        press({Key::Back});
+    }
     press({Key::Tap,408,719}); // Receive files
     if (receiverRequested) return false;
     if (view!=View::Home) return false;

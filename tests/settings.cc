@@ -194,6 +194,11 @@ void deviceSettings(const plus_font::Font& font) {
     for (const auto& button:screen.controls())
         assert(button.action!=Action::Standby && button.action!=Action::CleanScreen &&
                button.action!=Action::CrossPoint && button.action!=Action::Feedback);
+    tap(Action::MacConnection);
+    preview("mac-connection");
+    for (const auto& b:screen.controls()) assert(b.action!=Action::Edition);
+    assert(screen.touch(326,473,profile)==Action::None);
+    tap(Action::Settings);
     openReading();
     for (const auto& button:screen.controls()) assert(button.action!=Action::CleanScreen);
     tap(Action::Settings);

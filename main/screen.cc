@@ -1485,7 +1485,12 @@ void Screen::compose(const plus_font::Font& font, uint8_t* pixels, const Snapsho
             values.sleepMinutes=settings.sleepMinutes;
             values.feedback=settings.feedback;
             settings_ui::reading<Action>(panel,target,values);
-        } else if (page==Page::MacConnection) settings_ui::macConnection(panel);
+        } else if (page==Page::MacConnection) {
+            settings_ui::macConnection(panel,view,state.issue.get());
+            constexpr auto top=settings_ui::serviceTop, h=settings_ui::serviceHeight;
+            if (state.issue && state.issue->paired) target(Action::Edition,0,top,width,h);
+            if (view && view->paired) target(Action::Evener,0,top+h,width,h);
+        }
         else {
             nav::parent(panel,"Settings");
             hubsPage(panel,state,online,page==Page::RemoveHub ? removingHub : "");

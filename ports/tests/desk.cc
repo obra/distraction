@@ -1112,6 +1112,9 @@ static void checkSessionLists() {
                 assert(preview()==start.pages-1 && thumb.at==int(start.pages-1));
                 assert(thumb.commitPage(50,300) && !thumb.commitPage(510,300));
                 snapshot("552fan-"+std::to_string(id));
+                pixels.assign(width*768/8,0);
+                settings_ui::macConnection(panel,&work,home.issue);
+                snapshot("552connection-"+std::to_string(id));
                 auto sought=railway.act({books::Op::Seek,size_t(thumb.at)});
                 assert(sought.page==start.pages-1 && savedPlace!=railway.progress());
                 auto back=railway.act({books::Op::Return});
