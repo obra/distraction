@@ -140,7 +140,7 @@ struct Finder {
             panel.text(Sans(em),inset,y+4*em,std::to_string(shelf.total)+" found across folders",span,true);
             return;
         }
-        if (f.typing) key(Op::Find,width-side,0,side,nav::bar,"Done",true);
+        if (f.typing) key(Op::Letter,width-side,0,side,nav::bar,"Clear",false,0);
         else if (!f.alphabet) key(Op::Refresh,width-side,0,side,nav::bar,"Rescan");
         constexpr const char* groups[]={"Titles","Authors","Recent","Marked"};
         if (f.author.empty()) {
@@ -166,8 +166,14 @@ struct Finder {
                 bool all=i==27, on=all ? f.initial<0 : f.initial==i;
                 bool enabled=all || f.counts[i];
                 if (on) ui::plate(panel,x+2,y+4,w-4,h-8,9);
-                else if (enabled) ui::bezel(panel,x+2,y+4,w-4,h-8);
-                if (!enabled) continue;
+                else if (enabled) {
+                    ui::plate(panel,x+2,y+4,w-4,h-8,9);
+                    ui::plate(panel,x+4,y+6,w-8,h-12,8,false);
+                }
+                if (!enabled) {
+                    panel.text(Sans(em),x,y+h/2+em/3,letter(i),w,true);
+                    continue;
+                }
                 auto& font=ui::title(panel.theme,all ? em : sizes[1]);
                 panel.text(font,x,y+(all ? h/2 : h/3)+em/3,all ? "All" : letter(i),w,true,on);
                 if (!all) {
@@ -185,7 +191,7 @@ struct Finder {
         ui::bezel(panel,inset,bar+8,field-4,h-16);
         int mid=bar+h/2;
         auto query=f.query.empty() ? "Find title or author" : f.query;
-        if (f.typing) query=f.query+"|";
+        if (f.typing) query=f.query.empty() ? "Find title or author" : f.query+"|";
         while (query.size()>1 && nav::measure(Sans(em),query)>field-2*em) query.erase(0,1);
         panel.text(Sans(em),inset+em,mid+em/3,query,field-2*em);
         area(Op::Find,inset,bar,field,h,0);
@@ -194,26 +200,37 @@ struct Finder {
         constexpr int pitch=compact ? 57 : 86;
         int bottom=f.typing ? height-5*pitch : footer;
         bool grid=shelf.icons && !f.writers() && !f.typing;
-        int cols=grid ? 3 : 1, w=span/cols;
-        int rowHeight=(bottom-firstRow)/(f.typing ? 3 : 6/cols);
+        bool feature=grid && shelf.total<=3;
+        int cols=grid ? std::clamp(int(shelf.total),1,3) : 1, w=span/cols;
+        int rowHeight=(bottom-firstRow)/(feature ? 1 : f.typing ? 3 : 6/cols);
         panel.fill(inset,firstRow,span,2);
         for (int i=0;i<int(shelf.rows.size());++i) {
             const auto& row=shelf.rows[i];
             int x=inset+i%cols*w,y=firstRow+i/cols*rowHeight, center=y+rowHeight/2;
             if (grid) {
-                int size=rowHeight-3*em-12;
-                icon(panel,row,x+w/2,y+9,size,w-18);
-                caption(panel,row,x+5,y+size+em+13,w-10,true);
+                int size=feature ? std::min(rowHeight-8*em,(w-16)*3/2) : rowHeight-3*em-12;
+                int top=y+(feature ? (rowHeight-size-6*em)/3 : 9);
+                icon(panel,row,x+w/2,top,size,w-18);
+                caption(panel,row,x+5,top+size+em+4,w-10,true);
+                if (feature) {
+                    auto lines=nav::wrap(row.detail,Sans(em),w-12,2);
+                    for (size_t j=0;j<lines.size();++j)
+                        panel.text(Sans(em),x+6,top+size+4*em+j*(em+3),lines[j],w-12,true);
+                    if (shelf.total==1 && !row.unavailable)
+                        ui::key(panel,x,top+size+5*em,w,3*em,row.recent ? "Continue" : "Read");
+                }
                 if (row.unavailable) {
-                    ui::plate(panel,x+6,y+size-em-12,w-12,em+10,6);
-                    panel.text(Sans(em),x+6,y+size-4,"Unavailable",w-12,true,true);
+                    ui::plate(panel,x+6,top+size-em-15,w-12,em+10,6);
+                    panel.text(Sans(em),x+6,top+size-10,"Unavailable",w-12,true,true);
                 }
             } else {
                 if (i) ui::separator(panel,x,y,w);
                 if (f.writers()) {
                     int mark=2*em;
                     ui::plate(panel,x,center-mark/2,mark,mark,8);
-                    panel.text(ui::title(panel.theme,sizes[0]),x,center+em/3,row.title.substr(0,1),mark,true,true);
+                    auto initial=row.title.substr(0,1);
+                    if (initial.empty() || uint8_t(initial[0])>=128) initial="#";
+                    panel.text(ui::title(panel.theme,sizes[0]),x,center+em/3,initial,mark,true,true);
                     caption(panel,row,x+mark+14,center+em/3,w-mark-8*em,false);
                     panel.text(Sans(em),x+w-6*em,center+em/3,row.detail,5*em,true);
                     nav::chevron(panel,x+w-12,center,true);
@@ -247,19 +264,31 @@ struct Finder {
                     start+=keyWidth;
                 }
             }
-            key(Op::Letter,0,height-pitch,width/4,pitch,"Clear",false,0);
-            key(Op::Letter,width/4,height-pitch,width/4,pitch,"Space",false,' ');
-            key(Op::Letter,width/2,height-pitch,width/4,pitch,"Delete",false,8);
-            key(Op::Find,width*3/4,height-pitch,width/4,pitch,"Show",true);
+            key(Op::Letter,0,height-pitch,width/3,pitch,"Delete",false,8);
+            key(Op::Letter,width/3,height-pitch,width/3,pitch,"Space",false,' ');
+            key(Op::Find,width*2/3,height-pitch,width/3,pitch,"Results",true);
             return;
         }
         ui::rule(panel,inset,footer,span);
         if (shelf.previous) key(Op::Previous,0,footer,side,height-footer,"Previous");
         if (shelf.next) key(Op::Next,width-side,footer,side,height-footer,"Next");
-        std::string range=shelf.total ? std::to_string(shelf.offset+1)+" - "+std::to_string(shelf.offset+shelf.rows.size()) : "";
+        if (shelf.total>6) {
+            constexpr int length=width-2*side, y=height-em;
+            panel.fill(side,y,length,2);
+            size_t pages=(shelf.total+5)/6;
+            int stops=std::min(11,int(pages));
+            for (int i=0;i<stops;++i) {
+                int x=side+i*length/stops, right=side+(i+1)*length/stops;
+                panel.fill((x+right)/2,y-4,2,10);
+                size_t page=(i*(pages-1)+(stops-1)/2)/(stops-1);
+                area(Op::ShelfPosition,x,footer,right-x,height-footer,page*6);
+            }
+            ui::lozenge(panel,side+length/(2*stops)+(length-length/stops)*(shelf.offset/6)/(pages-1),y,9);
+        }
+        std::string range=shelf.total>6 ? std::to_string(shelf.offset+1)+" - "+std::to_string(shelf.offset+shelf.rows.size()) : "";
         if (!shelf.error.empty()) range="Unavailable";
         else if (f.partial) range="Partial index";
-        panel.text(Sans(em),side,footer+(height-footer)/2+em/3,range,width-2*side,true);
+        panel.text(Sans(em),side,footer+(height-footer)/2-em/6,range,width-2*side,true);
     }
 
     static void draw(auto& panel,const View& shelf,auto area) {

@@ -540,14 +540,15 @@ static void savedMargins() {
 }
 
 static void collection() {
-    auto root=fs::path("build-host/collection");
+    auto root=fs::path("build-host")/("collection-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    assert(fs::create_directory(root));
     fs::create_directories(root/"Books");
     for (int n=0;n<400;++n) {
         auto folder=root/"Books"/("Writer "+std::to_string(n/10));
         fs::create_directories(folder);
         std::ofstream(folder/("Volume "+std::to_string(1000+n)+".epub"));
     }
-    auto dir=root/"Books"/"María Ortiz"/"Ámbar (433)";
+    auto dir=root/"Books"/"María Ortiz"/"The Ámbar (433)";
     fs::create_directories(dir);
     std::ofstream(dir/"stub.epub");
     fs::copy_file("main/generated/railway.epub",root/"Books"/"untitled.epub",fs::copy_options::overwrite_existing);
@@ -563,10 +564,18 @@ static void collection() {
     for (int step=0;v.index.scanning && step<1000;++step) v=reader.act({Op::ScanMore});
     assert(!v.index.scanning && v.total==402 && v.rows.size()==6 && v.next);
     assert(v.index.counts[0]==1 && v.index.counts['V'-'A']==400);
+    assert(v.index.counts['T'-'A']==1 && v.rows.front().title=="The Tidal Railway");
+    assert(v.icons && !v.rows.front().unavailable);
     v=reader.act({Op::Initial,'V'-'A'});
     assert(v.total==400 && v.rows.front().title=="Volume 1000");
     v=reader.act({Op::Next});
     assert(v.offset==6 && v.rows.front().title=="Volume 1006");
+    v=reader.act({Op::ShelfPosition,399});
+    assert(v.offset==396 && v.rows.back().title=="Volume 1399");
+    v=reader.act({Op::Alphabet});
+    assert(v.index.alphabet && v.rows.empty() && !v.previous && !v.next);
+    v=reader.act({Op::Parent});
+    assert(v.offset==396 && v.index.initial=='V'-'A');
     v=reader.act({Op::Group,size_t(Group::Authors)});
     assert(v.total==42);
     v=reader.act({Op::Next});
@@ -581,7 +590,7 @@ static void collection() {
         for (unsigned char c:keys) v=reader.act({Op::Letter,c});
     };
     type("ORTIZ AMBAR");
-    assert(v.total==1 && v.rows.front().title=="Ámbar" && v.rows.front().unavailable);
+    assert(v.total==1 && v.rows.front().title=="The Ámbar" && v.rows.front().unavailable);
     auto saved=reader.progress();
     v=reader.act({Op::Select,0});
     assert(v.mode==Mode::Shelf && !v.error.empty() && reader.progress()==saved);
@@ -599,6 +608,7 @@ static void collection() {
     assert(reader.act({Op::Group,size_t(Group::Recent)}).total==1);
     assert(!reader.act({Op::Parent}).index.active);
     assert(!reader.act({Op::Collection}).index.scanning);
+    fs::remove_all(root);
 }
 
 int main() {

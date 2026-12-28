@@ -256,7 +256,7 @@ std::string searchKey(const std::string& text) {
     return key;
 }
 
-int initialOf(const std::string& key) {
+int initialOf(std::string_view key) {
     return !key.empty() && key[0]>='A' && key[0]<='Z' ? key[0]-'A' : 26;
 }
 
@@ -286,6 +286,11 @@ void Collection::add(const std::string& path,const std::string& file) {
     }
     if (author.empty()) author="Unknown author";
     auto& item=books.emplace_back(Volume{path,title,author,searchKey(title),searchKey(author),available});
+    for (auto prefix:{"The ","A ","An "}) {
+        size_t len=std::char_traits<char>::length(prefix);
+        if (!strncasecmp(title.c_str(),prefix,len) && item.titleKey.size()>=len)
+            item.article=len-1;
+    }
     bytes+=sizeof(Volume)+sizeof(Hit)*2+96+item.path.capacity()+item.title.capacity()+
            item.author.capacity()+item.titleKey.capacity()+item.authorKey.capacity();
 }
@@ -318,7 +323,8 @@ void Collection::filter() {
             if (a.authorKey!=b.authorKey) return a.authorKey<b.authorKey;
             if (a.author!=b.author) return a.author<b.author;
         }
-        if (a.titleKey!=b.titleKey) return a.titleKey<b.titleKey;
+        if (a.available!=b.available) return a.available;
+        if (a.filingTitle()!=b.filingTitle()) return a.filingTitle()<b.filingTitle();
         return a.path<b.path;
     });
     size_t n=0;
@@ -333,7 +339,7 @@ void Collection::filter() {
     matches.resize(n);
     std::erase_if(matches,[&](Hit hit) {
         auto& b=books[hit.book];
-        int letter=initialOf(writers ? b.authorKey : b.titleKey);
+        int letter=initialOf(writers ? std::string_view(b.authorKey) : b.filingTitle());
         ++f.counts[letter];
         return f.initial>=0 && f.initial!=letter;
     });
@@ -346,7 +352,7 @@ void Library::results(size_t offset) {
     auto record=[&](size_t i) {
         return std::find_if(recent.begin(),recent.end(),[&](const auto& r){return r.path==c.books[i].path;});
     };
-    if (offset==0) {
+    if (offset==0 || f.group==Group::Recent || f.group==Group::Marked) {
         c.filter();
         if (f.group==Group::Recent || f.group==Group::Marked) {
             std::erase_if(hits,[&](auto hit) {
@@ -358,12 +364,13 @@ void Library::results(size_t offset) {
     }
     size_t count=f.typing ? 3 : 6;
     view.index=f;
+    view.icons=c.covers;
     view.mode=Mode::Shelf;
     view.rows.clear();
     view.total=hits.size();
     c.offset=view.offset=offset<view.total ? offset : 0;
-    view.previous=view.offset>0;
-    view.next=view.offset+count<view.total;
+    view.previous=!f.alphabet && view.offset>0;
+    view.next=!f.alphabet && view.offset+count<view.total;
     if (f.alphabet) return;
     std::shared_ptr<Fonts> faces;
     for (size_t i=view.offset;i<std::min(view.total,view.offset+count);++i) {
@@ -381,9 +388,16 @@ void Library::results(size_t offset) {
             row.recent=r!=recent.end();
             if (row.recent && !r->marks.empty()) row.detail=std::to_string(r->marks.size())+" marked  ·  "+row.detail;
             if (b.available && !f.typing) {
-                Publication preview;
-                if (preview.open(filename(b.path))) row.cover=Cover::read(preview);
-                else row.unavailable=true;
+                auto cached=std::find_if(c.jackets.begin(),c.jackets.end(),[&](const auto& j){return j.first==hit.book;});
+                if (cached!=c.jackets.end()) row.cover=cached->second;
+                else {
+                    Publication preview;
+                    if (preview.open(filename(b.path))) {
+                        row.cover=Cover::read(preview);
+                        c.jackets.emplace_back(hit.book,row.cover);
+                        if (c.jackets.size()>12) c.jackets.pop_front();
+                    } else row.unavailable=true;
+                }
             }
         }
         row.lettering=shelfTitle(row.title,faces);
@@ -394,8 +408,15 @@ void Library::collect(Request request) {
     auto [op,arg]=request;
     auto& c=collection;
     auto& f=c.filters;
-    if (op==Op::Refresh) c={};
+    if (op==Op::Refresh) {
+        auto icons=c.folderIcons;
+        c={};
+        view.icons=icons;
+        scan();
+    }
     if (op==Op::Collection || op==Op::Refresh) {
+        c.folderIcons=view.icons;
+        c.folderOffset=view.offset;
         f.active=true;
         if (c.ready) return results(c.offset);
         c.folders.push_back("");
@@ -407,7 +428,10 @@ void Library::collect(Request request) {
         return;
     }
     if (op==Op::Parent) {
-        if (f.alphabet) f.alphabet=false;
+        if (f.alphabet) {
+            f.alphabet=false;
+            return results(c.offset);
+        }
         else if (f.typing) f.typing=false;
         else if (!f.author.empty()) {
             f.author.clear();
@@ -417,10 +441,12 @@ void Library::collect(Request request) {
         } else if (f.initial>=0) f.initial=-1;
         else if (!f.query.empty()) f.query.clear();
         else {
+            auto offset=c.folderOffset;
+            view.icons=c.folderIcons;
             if (f.scanning) c={};
             f.active=false;
             view.index={};
-            return list(Mode::Shelf);
+            return list(Mode::Shelf,offset);
         }
         return results(0);
     }
@@ -475,8 +501,9 @@ void Library::collect(Request request) {
     size_t count=f.typing ? 3 : 6;
     if (op==Op::Next && view.next) return results(view.offset+count);
     if (op==Op::Previous && view.previous) return results(view.offset-count);
+    if (op==Op::ShelfPosition && arg<view.total) return results(arg/count*count);
     if (op==Op::ShelfView) {
-        view.icons=arg==1;
+        c.covers=view.icons=arg==1;
         return;
     }
     if (op==Op::Select && arg<view.rows.size()) {
@@ -503,7 +530,10 @@ void Library::collect(Request request) {
         f.initial=-1;
         f.author.clear();
         f.alphabet=f.typing=false;
-    } else if (op==Op::Alphabet) f.alphabet=!f.alphabet;
+    } else if (op==Op::Alphabet) {
+        f.alphabet=!f.alphabet;
+        return results(c.offset);
+    }
     else if (op==Op::Initial && arg<=27) {
         f.initial=arg==27 ? -1 : int(arg);
         f.alphabet=false;

@@ -4,6 +4,7 @@
 #include <dirent.h>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace books {
@@ -23,6 +24,8 @@ struct Collection {
     struct Volume {
         std::string path,title,author,titleKey,authorKey;
         bool available;
+        size_t article=0;
+        std::string_view filingTitle() const { return std::string_view(titleKey).substr(article); }
     };
     struct Hit { size_t book, count=1; };
     struct Close { void operator()(DIR* dir) const { closedir(dir); } };
@@ -30,9 +33,11 @@ struct Collection {
     std::deque<std::string> folders;
     std::deque<Volume> books;
     std::vector<Hit> matches;
+    std::deque<std::pair<size_t,std::shared_ptr<const struct Cover>>> jackets;
     size_t bytes=0, offset=0, authorOffset=0;
     int authorInitial=-1;
-    bool ready=false;
+    bool ready=false, covers=true, folderIcons=false;
+    size_t folderOffset=0;
     CollectionView filters;
     void add(const std::string& path,const std::string& file);
     void filter();
