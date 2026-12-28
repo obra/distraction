@@ -985,6 +985,16 @@ static void checkSessionLists() {
     using namespace evener;
     width=552;
     Canvas panel{width,768};
+    // The grip can land partway through a title. Never print just its
+    // descenders or the top of a line next to the grip.
+    pixels.assign(width*768/8,0);
+    settings_ui::Proof proof{panel,Theme::DiamondAge,100,240};
+    auto blank=pixels;
+    proof.text(Sans(26),30,104,"Reading",300);
+    proof.text(Sans(26),30,239,"Reading",300);
+    assert(pixels==blank);
+    proof.text(Sans(26),30,160,"Reading",300);
+    assert(pixels!=blank);
     for (auto theme:{Theme::SnowCrash,Theme::DiamondAge}) {
         panel.theme=theme;
         ReadingDesk desk;
@@ -1012,6 +1022,25 @@ static void checkSessionLists() {
             assert(lands(Destination::Books,90,281) && lands(Destination::Edition,130,400));
             assert(lands(Destination::Projects,440,553));
         }
+        // Pulling the split to an edge must reveal the matching Home
+        // rendering without turning the preview into app launch targets.
+        auto launcher=pixels;
+        enum class Choice { Compare,ChooseTheme };
+        auto prove=[&](int y) {
+            std::vector<Hit> cells;
+            pixels.assign(width*768/8,0);
+            settings_ui::themes<Choice>(panel,[&](Choice item,int x,int top,int w,int h,int=0) {
+                for (auto& b:cells) assert(x+w<=b.x || b.x+b.w<=x || top+h<=b.y || b.y+b.h<=top);
+                assert((item==Choice::Compare)==(top<settings_ui::proofEnd));
+                cells.push_back({x,top,w,h,{}});
+            },home,y);
+            assert(cells.size()==3);
+        };
+        prove(theme==Theme::SnowCrash ? settings_ui::proofEnd : nav::bar);
+        assert(std::equal(launcher.begin(),launcher.begin()+width*450/8,pixels.begin()+width*nav::bar/8));
+        prove(settings_ui::proofMiddle);
+        snapshot("552themes-paper-"+std::to_string(int(theme)));
+        pixels=launcher;
         settings_ui::switcherTab(panel,true);
         snapshot("552theme-home-"+std::to_string(int(theme)));
         if (theme==Theme::SnowCrash) {
@@ -2026,10 +2055,9 @@ int main(int argc,char** argv) {
 #endif
         Desk next({w,height},root);
         next.draw();
-        assert(next.input({Key::Tap,40,265}));
-        next.draw();
-        assert(next.input({Key::Tap,40,125}));
-        next.draw();
+        auto press=[&](Input key){assert(next.input(key));next.draw();};
+        openApp(press,0);
+        selectRow(press,0);
         assert(next.reading() && pixels==second);
         assert(next.input({Key::Confirm}));
         next.draw();
@@ -2042,7 +2070,6 @@ int main(int argc,char** argv) {
         assert(next.input({Key::Back}));
         next.draw();
         assert(next.reading() && pixels==second);
-        auto press=[&](Input key){assert(next.input(key));next.draw();};
 #if FREEINK_DEVICE_EEGO_A4
         press({Key::Tap,431,32}); // Aa
         press({Key::Tap,422,420}); // All typefaces

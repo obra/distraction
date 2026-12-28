@@ -26,7 +26,9 @@ struct Proof {
         if (from<end) panel.fill(x,nav::bar+from,w,end-from,ink);
     }
     void text(const auto& font,int x,int y,const std::string& label,int w,bool center=false,bool inverse=false) {
-        if (y>=first && y<last) panel.text(font,x,nav::bar+y,label,w,center,inverse);
+        auto metrics=font.metrics();
+        if (y-metrics.ascent>=first && y+metrics.descent<=last)
+            panel.text(font,x,nav::bar+y,label,w,center,inverse);
     }
 };
 
@@ -44,10 +46,12 @@ void themes(auto& panel,auto target,const Home& home,int split) {
     int seam=splitAt(split ? split : proofMiddle);
     int cut=seam-nav::bar;
     bool divided=seam>nav::bar && seam<proofEnd-1;
+    constexpr int grip=32;
     for (int id:{1,2}) {
         bool snow=id==1;
         if (!divided && snow!=(seam==proofEnd-1)) continue;
-        Proof proof{panel,Theme(id),snow ? 0 : cut,snow ? cut : proofEnd-nav::bar};
+        Proof proof{panel,Theme(id),!snow && divided ? cut+grip : 0,
+                    snow && divided ? cut-grip : proofEnd-nav::bar};
         home.render([&](auto& face,int x,int y,const auto& label,int w){proof.text(face,x,y,label,w);},
                     proof,[](Destination,int,int,int,int){});
     }
@@ -55,7 +59,7 @@ void themes(auto& panel,auto target,const Home& home,int split) {
     // shortcuts. Only an explicit choice below can change the preference.
     target(Item::Compare,0,nav::bar,width,proofEnd-nav::bar);
     if (divided) {
-        panel.fill(0,seam-32,width,64,false);
+        panel.fill(0,seam-grip,width,2*grip,false);
         for (int sign:{-1,1}) {
             panel.fill(0,seam+sign*29,width,3);
             for (int x:{left,width-left}) {
