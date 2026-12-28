@@ -20,6 +20,7 @@
 #include "../../vendor/tjpgd/src/tjpgd.c"
 
 typedef struct {
+    mz_zip_reader_extract_iter_state* stream;
     const uint8_t* cursor;
     size_t remaining;
     int w, h, dw, dh;
@@ -68,6 +69,18 @@ static void png_end(pngle_t* png) {
 
 static size_t jpeg_read(JDEC* jpeg, uint8_t* buffer, size_t count) {
     Picture* p = jpeg->device;
+    if (p->stream) {
+        if (buffer) return mz_zip_reader_extract_iter_read(p->stream,buffer,count);
+        // TJpgDec skips application metadata with a null destination.
+        uint8_t skip[512];
+        size_t n = 0;
+        while (n < count) {
+            size_t piece = MIN(sizeof(skip),count-n);
+            if (mz_zip_reader_extract_iter_read(p->stream,skip,piece) != piece) break;
+            n += piece;
+        }
+        return n;
+    }
     if (count > p->remaining) count = p->remaining;
     if (buffer) memcpy(buffer, p->cursor, count);
     p->cursor += count;
@@ -82,6 +95,16 @@ static int jpeg_block(JDEC* jpeg, void* pixels, JRECT* box) {
         for (int x=box->left; x<=box->right; ++x)
             sample(jpeg->device, x, y, *gray++);
     return 1;
+}
+
+static void jpeg_pixels(JDEC* jpeg, Picture* p) {
+    int scale = 0;
+    while (scale < 3 && p->w/2 >= p->dw && p->h/2 >= p->dh) {
+        p->w /= 2;
+        p->h /= 2;
+        ++scale;
+    }
+    p->done = jd_decomp(jpeg,jpeg_block,scale) == JDR_OK;
 }
 
 static void decode(Picture* p) {
@@ -101,13 +124,7 @@ static void decode(Picture* p) {
         Picture input = *p;
         if (jd_prepare(&jpeg,jpeg_read,pool,sizeof(pool),&input) == JDR_OK &&
             jpeg.width == p->w && jpeg.height == p->h) {
-            int scale = 0;
-            while (scale < 3 && input.w/2 >= p->dw && input.h/2 >= p->dh) {
-                input.w /= 2;
-                input.h /= 2;
-                ++scale;
-            }
-            input.done = jd_decomp(&jpeg,jpeg_block,scale) == JDR_OK;
+            jpeg_pixels(&jpeg,&input);
             *p = input;
             return;
         }
@@ -131,25 +148,26 @@ static void decode(Picture* p) {
     stbi_image_free(gray);
 }
 
-uint8_t* book_image(const uint8_t* bytes, size_t length, int* width, int* height, bool (*stop)(void)) {
-    int w, h, channels;
-    if (!length || length > 2*1024*1024 || *width < 1 || *height < 1 ||
-        !stbi_info_from_memory(bytes,length,&w,&h,&channels) ||
-        w<=0 || h<=0 || w>4096 || h>4096) return NULL;
+static uint8_t* reduce_image(Picture* input, JDEC* jpeg, int* width, int* height) {
+    int w = input->w, h = input->h;
+    if (*width < 1 || *height < 1 || w<=0 || h<=0 || w>4096 || h>4096) return NULL;
     int dw = MIN(w,MIN(*width,w*(*height)/h));
     int dh = MIN(h,MIN(*height,h*(*width)/w));
     if (!dw) dw = 1;
     if (!dh) dh = 1;
     if (((w+dw-1)/dw)*((h+dh-1)/dh) >= 4096) return NULL;
-    Picture p = {.cursor=bytes,.remaining=length,.w=w,.h=h,.dw=dw,.dh=dh,.stop=stop};
-    p.bins = calloc(dw*dh,sizeof(uint32_t));
-    if (!p.bins) return NULL;
-    decode(&p);
+    input->dw = dw;
+    input->dh = dh;
+    input->bins = calloc(dw*dh,sizeof(uint32_t));
+    if (!input->bins) return NULL;
+    if (jpeg) jpeg_pixels(jpeg,input);
+    else decode(input);
+    Picture p = *input;
     // Compact in place after the decoder has released its scanline buffers.
     uint8_t* gray = (uint8_t*)p.bins;
     if (p.done && p.samples == (size_t)p.w*p.h) {
         for (int i=0; i<dw*dh; ++i) {
-            if (!(i%4096) && stop && stop()) { free(gray); return NULL; }
+            if (!(i%4096) && p.stop && p.stop()) { free(gray); return NULL; }
             unsigned count = p.bins[i] >> 20;
             if (!count) { free(gray); return NULL; }
             gray[i] = ((p.bins[i]&0xfffff)+count/2)/count;
@@ -160,4 +178,22 @@ uint8_t* book_image(const uint8_t* bytes, size_t length, int* width, int* height
     }
     free(gray);
     return NULL;
+}
+
+uint8_t* book_image(const uint8_t* bytes, size_t length, int* width, int* height, bool (*stop)(void)) {
+    int channels;
+    Picture p = {.cursor=bytes,.remaining=length,.stop=stop};
+    if (!length || length > 2*1024*1024 || !stbi_info_from_memory(bytes,length,&p.w,&p.h,&channels))
+        return NULL;
+    return reduce_image(&p,NULL,width,height);
+}
+
+uint8_t* book_jpeg(mz_zip_reader_extract_iter_state* stream, int* width, int* height) {
+    JDEC jpeg = {0};
+    uint32_t pool[1024];
+    Picture p = {.stream=stream};
+    if (jd_prepare(&jpeg,jpeg_read,pool,sizeof(pool),&p) != JDR_OK) return NULL;
+    p.w = jpeg.width;
+    p.h = jpeg.height;
+    return reduce_image(&p,&jpeg,width,height);
 }

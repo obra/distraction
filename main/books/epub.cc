@@ -1,6 +1,6 @@
 #include "epub.h"
 #include "sample.h"
-#include "zip.h"
+#include "images.h"
 #include "pugixml.hpp"
 #include <algorithm>
 #include <cstring>
@@ -100,6 +100,33 @@ struct Publication::Archive {
 
 Publication::Publication() = default;
 Publication::~Publication() = default;
+
+uint8_t* Publication::thumbnail(const std::string& path, int& width, int& height) {
+    if (!archive || path.empty()) return nullptr;
+    auto& zip=archive->zip;
+    int id=mz_zip_reader_locate_file(&zip,path.c_str(),nullptr,MZ_ZIP_FLAG_CASE_SENSITIVE);
+    mz_zip_archive_file_stat item{};
+    if (id<0 || !mz_zip_reader_file_stat(&zip,id,&item) || item.m_is_encrypted ||
+        !item.m_is_supported || item.m_uncomp_size>8*1024*1024) return nullptr;
+
+    // Large JPEGs need only the ZIP window and the thumbnail bins.
+    // Drain the trailing bytes so miniz checks the entire member and its CRC.
+    auto ext=path.substr(path.rfind('.')+1);
+    for (auto& c:ext) c=std::tolower(static_cast<unsigned char>(c));
+    if (ext=="jpg" || ext=="jpeg") {
+        auto* stream=mz_zip_reader_extract_iter_new(&zip,id,0);
+        if (!stream) return nullptr;
+        auto* image=book_jpeg(stream,&width,&height);
+        uint8_t tail[512];
+        if (image) while (mz_zip_reader_extract_iter_read(stream,tail,sizeof tail)) {}
+        bool valid=mz_zip_reader_extract_iter_free(stream);
+        if (image && valid) return image;
+        free(image);
+    }
+    // Progressive JPEGs and the other formats use the bounded page decoder.
+    auto data=member(path);
+    return book_image(reinterpret_cast<const uint8_t*>(data.data()),data.size(),&width,&height,nullptr);
+}
 
 std::string Publication::member(const std::string& path, size_t limit) {
     if (!archive || path.empty()) return {};

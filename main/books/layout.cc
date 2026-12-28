@@ -199,10 +199,9 @@ std::shared_ptr<const Cover> Cover::read(Publication& book) {
     if (path.empty() && !book.spine.empty() && book.spine.front().raster) path=book.spine.front().path;
     if (path.empty()) return {};
     try {
-        auto data=book.member(path);
         int w=height*4/5,h=height;
         std::unique_ptr<uint8_t,decltype(&free)> image(
-            book_image(reinterpret_cast<const uint8_t*>(data.data()),data.size(),&w,&h,nullptr),free);
+            book.thumbnail(path,w,h),free);
         if (!image) return {};
         auto cover=std::make_shared<Cover>();
         cover->width=w;

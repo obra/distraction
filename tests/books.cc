@@ -144,6 +144,11 @@ int main(int argc, char** argv) {
     assert(!book.open("build-host/no-book.epub"));
     assert(!book.open("build-host/broken.epub"));
     assert(book.open("build-host/poems.epub"));
+    assert(!book.cover.empty() && book.member(book.cover).empty());
+    auto jacket=Cover::read(book);
+    assert(jacket && jacket->width==16 && jacket->rows==8);
+    for (int row=0; row<8; ++row)
+        assert(jacket->ink[row*2]==255 && jacket->ink[row*2+1]==0);
     assert(book.contents.size() == 2 && book.contents.front().label == "Midnight");
     assert(!book.spine[1].linear && book.index(book.contents.back().path) == 2);
     assert(book.member("oversize").empty());

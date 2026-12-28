@@ -1,4 +1,5 @@
 """Small local EPUB 2 and invalid archives exercising the card reader."""
+from base64 import b64decode
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
 
@@ -25,11 +26,21 @@ for name, transparency in [("mono", b""), ("clear", chunk(b"tRNS", b"\0\0"))]:
     (root / (name+".png")).write_bytes(b"\x89PNG\r\n\x1a\n" + header + transparency
                                      + chunk(b"IDAT",zlib.compress(rows)) + chunk(b"IEND",b""))
 
+# Two 8x8 JPEG blocks, black then white. APP segments make the zipped
+# member exceed the page decoder's input limit without a large fixture.
+split = b64decode(
+    "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAICAgICAQICAgIDAgIDAwYEAwMDAwcFBQQGCAcJCAgH"
+    "CAgJCg0LCQoMCggICw8LDA0ODg8OCQsQERAOEQ0ODg7/wAALCAAIABABAREA/8QAFAABAAAAAAAA"
+    "AAAAAAAAAAAACv/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AP+f4/9k=")
+large = split[:2] + (b"\xff\xee\x80\x02" + bytes(32768))*64 + split[2:]
+
 with ZipFile(root / "poems.epub", "w", ZIP_DEFLATED) as z:
     z.writestr("META-INF/container.xml", '<container><rootfiles><rootfile full-path="poems.opf"/></rootfiles></container>')
+    z.writestr("jacket.JPG", large)
     z.writestr("poems.opf", """<package version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/">
-        <metadata><dc:title>High Water</dc:title><dc:creator>A poet</dc:creator></metadata>
+        <metadata><dc:title>High Water</dc:title><dc:creator>A poet</dc:creator><meta name="cover" content="jacket"/></metadata>
         <manifest>
+          <item id="jacket" href="jacket.JPG" media-type="image/jpeg"/>
           <item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/>
           <item id="a" href="text/poem.xhtml" media-type="application/xhtml+xml"/>
           <item id="b" href="notes.xhtml" media-type="application/xhtml+xml"/>

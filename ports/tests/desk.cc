@@ -1012,6 +1012,14 @@ static void checkSessionLists() {
             snapshot("552home-active");
             auto shelf=sampleShelf();
             shelf.icons=true;
+            books::Publication plates;
+            assert(plates.open("build-host/illustrations/plates0.epub"));
+            auto cover=books::Cover::read(plates);
+            assert(cover && cover->rows==books::Cover::height && cover->width<cover->rows);
+            shelf.rows[2].title=plates.title;
+            shelf.rows[2].cover=cover;
+            plates.cover="missing.jpg";
+            assert(!books::Cover::read(plates));
             pixels.assign(width*768/8,0);
             nav::heading(panel,"Home","Books");
             std::vector<Hit> grid;
