@@ -1019,6 +1019,16 @@ static void checkSessionLists() {
             assert(header!=pixels);
             assert(std::equal(header.begin(),header.begin()+nav::bar*width/8,pixels.begin()));
             snapshot("a4-conversation-opening");
+            pixels.assign(width*768/8,0);
+            panel.theme=Theme::SnowCrash;
+            SessionList list{state,true,true,0,{}};
+            std::map<Operation,Hit> controls;
+            list.draw(panel,[&](auto& face,int x,int y,const auto& s,int w){panel.text(face,x,y,s,w);},
+                [&](int x,int y,int w,int h,evener::Request req){controls.emplace(req.op,Hit{x,y,w,h,{}});});
+            snapshot("console-a4");
+            assert(controls.at(Operation::Working).contains({Key::Tap,287,140}));
+            assert(controls.at(Operation::Open).y>=controls.at(Operation::Working).y+controls.at(Operation::Working).h);
+            panel.theme=Theme::Apple;
         }
         auto op=section==Operation::Live ? Operation::Open : Operation::Project;
         unsigned index=0;

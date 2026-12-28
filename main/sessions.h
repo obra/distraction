@@ -111,6 +111,34 @@ struct SessionList {
         return {std::move(detail), std::move(status), item.preview, nav::headline(item.title,face,span), draft || attention};
     }
 
+    // The Hub can page the roster and can answer a single filter separately.
+    // Count the loaded batch only. A missing group in a filtered reply is unknown.
+    void instruments(auto& panel, int y, int h, auto& target) const {
+        using Op = Operation;
+        constexpr Op groups[]={Op::Live,Op::Attention,Op::Working,Op::Waiting,Op::Idle};
+        constexpr const char* names[]={"Loaded","Needs you","Working","Waiting","Idle"};
+        constexpr int stops[]={0,18,43,65,86,100};
+        constexpr int width=books::Sheet::width;
+        bool all=state.section==Op::Live;
+        for (int i=0;i<5;++i) {
+            int x=width*stops[i]/100, w=width*stops[i+1]/100-x;
+            bool selected=groups[i]==state.section;
+            panel.fill(x,y,w,h);
+            if (!selected) panel.fill(x+2,y+3,w-4,h-6,false);
+            auto& face=Sans(label,true);
+            panel.text(face,x,y+h-label/2,i==0 && !all ? "All" : names[i],w,true,selected);
+            if (all || selected) {
+                size_t n=state.sessions.size();
+                if (i && all) n=std::count_if(state.sessions.begin(),state.sessions.end(),
+                    [&](const Session& s){return s.group==groups[i];});
+                auto value=std::to_string(n);
+                panel.text(Sans(books::sizes[4],true),x,y+h/2,value,w,true,selected);
+                if (i && n && all) panel.fill(x+2,y+3,(w-4)*n/state.sessions.size(),5);
+            } else ui::slashes(panel,x+w/2-16,y+label/2,label,3);
+            target(x,y,w,h,Request{groups[i]});
+        }
+    }
+
     void draw(auto& surface, auto text, auto target) const {
         using Op = Operation;
         constexpr int width = books::Sheet::width, height = books::Sheet::height;
@@ -120,7 +148,8 @@ struct SessionList {
         const bool project = !state.project.key.empty();
         auto location=projectLocation(state.project);
         const int tabs = top+bar+(project && !location.empty() ? line : 0);
-        const int first = catalog ? tabs : tabs+bar;
+        bool console = !project && !catalog && surface.theme==Theme::SnowCrash;
+        const int first = catalog ? tabs : tabs+bar+(console ? label : 0);
         using nav::measure;
         auto control = [&](int x, int y, int w, const std::string& name, Op op, int align = 0, bool selected = false, std::string ref = {}) {
             const auto& face = Sans(label,true);
@@ -156,7 +185,8 @@ struct SessionList {
             int size = home && !project ? width/4 : third;
             control(width-size, top, size, "+ New", Op::NewSession, 1);
         }
-        if (!catalog) {
+        if (console) instruments(surface,tabs,first-tabs,target);
+        else if (!catalog) {
             surface.fill(margin, tabs, span, 1);
             auto filter = [&](int i, const char* name, Op op) {
                 // Leave room for the longest filter on either screen.
@@ -178,7 +208,7 @@ struct SessionList {
             }
         }
 
-        ui::rule(surface,margin,first,span);
+        if (!console) ui::rule(surface,margin,first,span);
         const size_t count = catalog ? state.projects.size() : state.sessions.size();
         auto ref = [&](size_t i) -> const std::string& {
             return catalog ? state.projects[i].key : state.sessions[i].ref;
@@ -186,7 +216,8 @@ struct SessionList {
         size_t anchor = 0;
         for (size_t i=0; i<count; ++i) if (ref(i)==state.listAnchor) anchor=i;
         int space = footer-first-(notice.empty() ? 0 : label*3/2);
-        int column = span-(catalog ? 30 : 0);
+        int gutter = console ? 2*label : 0;
+        int column = span-gutter-(catalog ? 30 : 0);
         auto& headline=ui::title(surface.theme,title);
         nav::ListPage<Row> page(count,anchor,space,[&](size_t i){ return row(i,column,headline); });
         int extra = page.padding(count,label/3);
@@ -195,12 +226,21 @@ struct SessionList {
         for (const auto& item : page.rows) {
             int h = item.height()+2*extra;
             if (y>first) ui::separator(surface,margin,y,span);
+            if (console) {
+                int x=margin+label*3/4, cy=y+extra+padding+line/2;
+                surface.fill(x-1,y,3,h);
+                surface.fill(margin,cy-label*3/4,3*label/2,3*label/2);
+                auto slot=std::to_string(index+1);
+                surface.text(Sans(label,true),margin,cy+label/3,slot,3*label/2,true,true);
+                if (state.sessions[index].group==Op::Working && cy+line+label<y+h)
+                    ui::slashes(surface,x-14,cy+line,label,3);
+            }
             int baseline = y+extra+padding+label/3;
             if (!item.detail.empty() || !item.status.empty()) {
                 const auto& face = Sans(label, item.highlight);
                 int w = std::min(span/2, measure(face, item.status));
                 int badge = w && item.highlight ? w+label : w;
-                text(Sans(label), margin, baseline+line/2, item.detail, column-badge-(w ? 16 : 0));
+                text(Sans(label), margin+gutter, baseline+line/2, item.detail, column-badge-(w ? 16 : 0));
                 if (badge>w) {
                     int center=baseline+line/2-label/3-1;
                     ui::keyFace(surface,right-badge,center-line/2,badge,line);
@@ -209,10 +249,10 @@ struct SessionList {
                 baseline += line;
             }
             for (const auto& name : item.name) {
-                text(headline, margin, baseline+titleLine/2, name, column);
+                text(headline, margin+gutter, baseline+titleLine/2, name, column);
                 baseline += titleLine;
             }
-            if (!item.preview.empty()) text(Sans(label,catalog && item.highlight), margin, baseline+line/2, item.preview, column);
+            if (!item.preview.empty()) text(Sans(label,catalog && item.highlight), margin+gutter, baseline+line/2, item.preview, column);
             if (catalog) nav::chevron(surface,right-16,y+h/2,true);
             if (state.busy && !catalog && ref(index)==opening) surface.fill(8, y+12, 6, h-24);
             target(0, y, width, h, Request{catalog ? Op::Project : Op::Open, ref(index)});

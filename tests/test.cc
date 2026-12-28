@@ -1024,6 +1024,10 @@ static void setupOnThePanel() {
     state.issue = paper;
     assert(tap(Action::Evener) == Action::Evener);
     preview("sessions-read-only");
+    screen.appearance.id=1;
+    preview("console");
+    screen.appearance.id=0;
+    draw();
     for (const auto& button : screen.controls()) assert(button.op != Operation::NewSession);
     choose(Operation::Projects);
     auto liveSessions = *reading;

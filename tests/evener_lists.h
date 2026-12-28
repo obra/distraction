@@ -17,6 +17,8 @@ inline Reading sampleList(Operation section) {
                                 i==3 ? "Update arrival times for the ferry at high tide" : "Route "+key;
             Session item{key,title,"Harbor","idle",i==2 ? "" : "Check the tide tables before departure."};
             if (i==1) item.reason = "Question";
+            item.group=i==1 ? Operation::Attention : i%3==0 ? Operation::Working :
+                       i%3==1 ? Operation::Waiting : Operation::Idle;
             item.host = "studio";
             list.sessions.push_back(item);
         }
