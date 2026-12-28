@@ -2,11 +2,11 @@
 
 ## Read on the device
 
-Open **Home → Books**. Read the included *The Tidal Railway* or browse a microSD card. Put DRM-free, reflowable EPUBs in the card root or folders. Insert the card before boot. **Rescan** rereads the current folder on a mounted card. A card is optional. Books works without Wi-Fi, Tailscale, Edition or a Hub.
+Open **Home → Books**. Read the included *The Tidal Railway* or browse a microSD card. Put DRM-free, reflowable EPUBs in the card root or folders. Insert the card before boot. A card is optional. Books works without Wi-Fi, Tailscale, Edition or a Hub.
 
 In either theme, tap **List** for authors and reading status or **Covers** for two rows of three large jackets. Both views show jacket art from the EPUB and keep the same entries and folder position. In a folder with one book, **Covers** gives it the whole shelf. The Library counts shortcuts to recently read books in folders separately. If a book has no supported cover, its title selects a bookplate.
 
-[Send books and fonts by Taildrop](transfers.md) while the Plus is awake. **Home → Receive files** shows the name to pick on your Mac or phone. It can receive while you read. Return to the Library or tap **Rescan** to see new books on the root shelf. Up to three recent arrivals can appear ahead of your reading history until opened or restarted.
+[Send books and fonts by Taildrop](transfers.md) while the Plus is awake. **Home → Receive files** shows the name to pick on your Mac or phone. It can receive while you read. Return to the root shelf to see new books. If you already have **All books** open, tap **Rescan**. Up to three recent arrivals can appear ahead of your reading history until opened or restarted.
 
 | Gesture | Action |
 | --- | --- |
@@ -27,6 +27,20 @@ In either theme, tap **List** for authors and reading status or **Covers** for t
 The page number counts pages in the current part of the EPUB. The line above it estimates progress through the whole book using the uncompressed sizes of the reading sections. A separate cover image counts as a single small section. Changing type size can change the estimate.
 
 Open **••• → Bookmarks** to pick a passage by its first words. Use **Return** to get back to where you started. If changing the layout puts two saved passages on the same page, tapping the filled bookmark lets you choose which to remove. Tap **Book** to cancel.
+
+### Find a book across folders
+
+Tap **All books** at the top right of any folder. The reader checks EPUBs on the card in small batches. **Cancel** takes you back to the folder. The built-in sample stays on the root shelf.
+
+- **Titles** opens on covers. Books with readable metadata come first. The index ignores an initial *A*, *An* or *The* when filing English titles. Tap **A-Z** to see the distribution, then choose a letter. Use **#** for numbers and other initials.
+- **Authors** groups books by the author name in the EPUB. Tap a name to browse that author’s titles. **Back** takes you to the same place in the author list.
+- **Recent** and **Marked** draw from your saved reading history. Marked shows books with bookmarks. Open a book and choose **••• → Bookmarks** to pick a passage.
+- Tap **Find title or author**. Enter words in any order with the letter and number keys. Common Latin accents match their unaccented letters. Tap a match as you type or choose **Results** to see the full set.
+- Tap the ruler between **Previous** and **Next** to jump far across a shelf. Use the side keys to move one shelf at a time. After opening a book, tap **Library** to return to the results. **Folders** returns to the original directory and view.
+
+The index stays in memory. **Rescan** rebuilds it after you change the card contents. A file without readable metadata can still appear under its filename or Calibre folder label with **Unavailable** on its cover. Selecting it leaves your reading position alone.
+
+**Partial index** means the scan reached its estimated 1.5 MiB catalog budget or could not check part of the directory tree. Type a few words and choose **Search card**. This checks folders again, keeping only matching books in memory. It can take longer than searching the index. If the result still says **Partial index**, narrow the query or return to **Folders**.
 
 ### Find a chapter by sight
 
@@ -117,9 +131,10 @@ With the [simulator dependencies](firmware.md#run-the-desktop-simulator) and sub
 ```sh
 make books-simulator
 make books-simulator CARD="/path/to/a/folder/of/books"
+make a4-simulator CARD="/path/to/a/folder/of/books"
 ```
 
-Click where you would tap, and use the arrow or Page Up and Page Down keys. **Home** or Escape closes this standalone preview. It uses the same one-bit renderer as the Plus. Desktop progress lives only in that process. It does not start audio or connect to the Hub.
+Use a working copy of your books as the simulated card. The reader can write caches inside it. **make books-simulator** opens the Plus. **make a4-simulator** starts at A4 Home. Choose **Books → All books** to search the folder and its subfolders. Click to tap and use the arrow or Page Up and Page Down keys to turn pages. **Home** or Escape closes the standalone Plus preview. Desktop reading progress lasts for the process. Both commands work offline.
 
 ## Rendering and limits
 

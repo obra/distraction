@@ -32,7 +32,7 @@ To fix a typo, tap the character on the paper or the enlarged strip below it. Ty
 
 Try the [miniature reader](docs/reading-controls.png) in **Settings → Reading controls**. Tap the middle to set immersive reading, then turn the sample pages with the side keys. The strip of twenty pages below shows which changes will trigger a full clear.
 
-- **[Books](books.md)** opens DRM-free EPUBs from a microSD card. Try *The Tidal Railway*, an illustrated story built into the reader, without a card or a network. [Taildrop](transfers.md) can send books and fonts to the reader over Wi-Fi.
+- **[Books](books.md)** opens DRM-free EPUBs from a microSD card. [Find a book across folders](books.md#find-a-book-across-folders) by title or author, jump by initial, or return to books you’ve marked. Try *The Tidal Railway*, an illustrated story built into the reader, without a card or a network. [Taildrop](transfers.md) can send books and fonts to the reader over Wi-Fi.
 - **[Edition](edition.md)** opens a newspaper. Page from the lead into **Sections**. Read full briefs, then browse a story list or turn through illustrated stories and posts in order. [Sync](edition-offline.md) saves articles and queues read decisions on the card. Use [Edition `1b8d6ba`](https://github.com/obra/edition/tree/1b8d6baf90ba9bdc468bb191c98d31414a6fbf19) or a newer build with the [reader API](https://github.com/obra/edition/blob/1b8d6baf90ba9bdc468bb191c98d31414a6fbf19/docs/offline-reader.md).
 - **[Evener](firmware.md)** connects to an Evener Hub over Tailscale. Read a conversation, hold the AI key to dictate, then review the draft before sending it.
 
