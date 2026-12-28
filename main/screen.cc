@@ -1158,10 +1158,15 @@ void hubsPage(Panel& panel, const Snapshot& state, bool online, Patchbay& patch)
         [&](Action item,int x,int y,int w,int h,int port) {
             Button hit{x,y,w,h,item,{}};
             if (item==Action::Reader) hit.op=Operation::Pair;
+            if (item==Action::Directory) hit.word=port+1;
+            if (item==Action::Live) {
+                hit.action=Action::Reader;
+                hit.op=Operation::Live;
+            }
             if (item==Action::Line) {
                 hit.action=Action::Reader;
                 hit.op=Operation::Open;
-                hit.value=patch.tuned;
+                hit.value=patch.lines[port];
             }
             if (item==Action::Socket) hit.word=port;
             if (item==Action::SwitchHub || item==Action::RemoveHub || item==Action::ForgetHub)
@@ -2041,7 +2046,7 @@ Action Screen::touch(int x, int y, Profile& request) {
         if (b.action!=Action::SessionMenu) sessionMenu=false;
         switch (b.action) {
             case Action::Reader:
-                if (homeVisible() || (page==Page::Hubs && b.op==Operation::Open)) page=Page::Status;
+                if (homeVisible() || (page==Page::Hubs && (b.op==Operation::Open || b.op==Operation::Live))) page=Page::Status;
                 if (b.op == Operation::Back && displayed && !displayed->starting()) {
                     if (bookmarks.size() >= 32) bookmarks.erase(bookmarks.begin());
                     bookmarks[displayed->instance.empty() ? displayed->session.ref : displayed->instance] = transcript.page;
@@ -2102,6 +2107,7 @@ Action Screen::touch(int x, int y, Profile& request) {
                 break;
             case Action::HubPreview:
             case Action::Hubs: selected={}; hubPanel={}; page=Page::Hubs; break;
+            case Action::Directory: return hubPanel.browse(int(b.word)-1) ? Action::Reveal : Action::None;
             case Action::Dial: return hubPanel.spin(x,y,true) ? Action::Reveal : Action::None;
             case Action::Socket:
                 hubPanel.choose(int(b.word));

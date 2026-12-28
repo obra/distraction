@@ -24,9 +24,60 @@ struct Patchbay {
     static constexpr int dx[]={0,71,100,71,0,-71,-100,-71};
     static constexpr int dy[]={-100,-71,0,71,100,71,0,-71};
     int bank=0;
+    bool rotary=false;
+    static constexpr int perPage=small ? 3 : 4;
+    int first=0;
+
+    bool browse(int direction) {
+        if (lines.empty()) return false;
+        if (!direction) {
+            rotary=!rotary;
+            auto at=std::find(lines.begin(),lines.end(),tuned);
+            if (rotary) tuned=lines[first];
+            else first=at==lines.end() ? 0 : int(at-lines.begin())/perPage*perPage;
+            return true;
+        }
+        int page=first+direction*perPage;
+        if (rotary || page<0 || page>=int(lines.size())) return false;
+        first=page;
+        return true;
+    }
+
+    template<class Item>
+    void directory(auto& panel,const Reading& hub,auto target) {
+        constexpr int em=ui::em, header=small ? 61 : 84;
+        constexpr int pitch=(actions-base-header)/perPage;
+        int count=int(lines.size());
+        first=std::min(first,(count-1)/perPage*perPage);
+        int end=std::min(count,first+perPage);
+        auto& bold=ui::title(panel.theme,em);
+        panel.text(bold,0,base+header/2+em/3,"Live   "+std::to_string(first+1)+" - "+
+                   std::to_string(end)+" of "+std::to_string(count),w,true);
+        for (int step:{-1,1}) {
+            if (step<0 ? !first : end==count) continue;
+            int x=step<0 ? 0 : w-nav::parentWidth;
+            ui::key(panel,x,base,nav::parentWidth,header,step<0 ? "Prev" : "Next");
+            target(Item::Directory,x,base,nav::parentWidth,header,step);
+        }
+        for (int i=first;i<end;++i) {
+            auto& line=*hub.session(lines[i]);
+            int y=base+header+(i-first)*pitch;
+            int middle=y+pitch/2;
+            ui::rule(panel,left,y,span);
+            int tag=small ? 158 : 204;
+            ui::plate(panel,left,middle-em,tag,2*em,8);
+            panel.text(bold,left,middle+em/3,ThumbIndex::status(line),tag,true,true);
+            int x=left+tag+14, width=w-x-left-26;
+            panel.text(bold,x,middle-5,line.project.empty() ? line.host : line.project,width);
+            panel.text(Sans(em),x,middle+em+3,line.title,width);
+            nav::chevron(panel,w-left-13,middle,true);
+            target(Item::Line,0,y,w,pitch,i);
+        }
+    }
 
     bool spin(int x,int y,bool tap) {
-        if (locked || lines.empty() || x<0 || x>=dialWidth || y<base || y>=actions) return false;
+        if (locked || !rotary || lines.empty()) return false;
+        if (tap && (x<0 || x>=dialWidth || y<base || y>=actions)) return false;
         int u=x-cx,v=y-cy;
         if (u*u+v*v<radius*radius/3) {
             if (!tap || lines.size()<=8) return false;
@@ -49,6 +100,9 @@ struct Patchbay {
         const bool snow=panel.theme==Theme::SnowCrash;
         for (const auto& s:hub.sessions)
             if (!s.offline && !s.ref.empty()) lines.push_back(s.ref);
+        ui::key(panel,nav::cancelLeft,0,nav::parentWidth,nav::bar,rotary ? "Names" : "Dial");
+        target(Item::Directory,nav::cancelLeft,0,nav::parentWidth,nav::bar,0);
+        if (!rotary) return directory<Item>(panel,hub,target);
         if (tuned.empty()) tuned=lines.front();
         auto pos=std::find(lines.begin(),lines.end(),tuned);
         int count=lines.size(),current=pos==lines.end() ? -1 : int(pos-lines.begin());
@@ -86,7 +140,7 @@ struct Patchbay {
         } else {
             if (current>=0) {
                 panel.text(bold,cx-spindle,cy+em/3,"Open",2*spindle,true);
-                target(Item::Line,cx-spindle,cy-spindle,2*spindle,2*spindle,0);
+                target(Item::Line,cx-spindle,cy-spindle,2*spindle,2*spindle,current);
             }
         }
         target(Item::Dial,0,base,dialWidth,actions-base,0);
@@ -111,12 +165,14 @@ struct Patchbay {
         }
         constexpr int foot=small ? 82 : 106;
         ui::key(panel,x,actions-foot,width,foot,"Open session");
-        target(Item::Line,x,base,width,actions-base,0);
+        target(Item::Line,x,base,width,actions-base,current);
     }
 
     void load(const std::vector<std::string>& saved) {
         if (ports==saved) return;
         ports=saved;
+        first=0;
+        rotary=false;
         tuned.clear();
         slot=0;
         removing.clear();
@@ -230,6 +286,10 @@ struct Patchbay {
                 target(Item::Socket,i*w/4,jack-r-15,w/4,base-jack+r+15,i);
         }
         bool live=current && online && !locked && notice.empty() && hub.problem.empty() && ThumbIndex::liveReady(hub);
+        if (!live && current && online && !locked && hub.paired) {
+            ui::key(panel,nav::cancelLeft,0,nav::parentWidth,nav::bar,"Live");
+            target(Item::Live,nav::cancelLeft,0,nav::parentWidth,nav::bar,0);
+        }
         if (live) exchange<Item>(panel,hub,target);
         else ui::frame(panel,base,actions-6);
         int y=base+(small ? 69 : 111);

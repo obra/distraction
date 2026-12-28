@@ -236,12 +236,20 @@ bool Desk::checkLive() {
         auto available=hubPanel.lines.size();
         int pin=available>=3 ? 2 : 0;
         auto wanted=hubPanel.lines[pin];
+        if (hubPanel.rotary) return false;
+        press({Key::Tap,474,34});
+        if (!hubPanel.rotary) return false;
         Contact dialTurn;
         dialTurn.update(1,{Key::Tap,76,450});
         dialTurn.update(1,{Key::Tap,pin ? 243 : 145,pin ? 519 : 421});
         press(dialTurn.update(0,{}));
         if (hubPanel.tuned!=wanted || reader.view()->conversation) return false;
-        press({Key::Tap,393,617});
+        press({Key::Tap,474,34});
+        auto named=std::find_if(settingTargets.begin(),settingTargets.end(),[&](const auto& row) {
+            return row.link.op==evener::Operation::Open && row.link.ref==wanted;
+        });
+        if (hubPanel.rotary || named==settingTargets.end()) return false;
+        press({Key::Tap,named->x+named->w/2,named->y+named->h/2});
         if (!wait([&]{return !hubRead.valid();}) || !reader.view()->conversation ||
             reader.view()->conversation->session.ref!=wanted || reader.view()->conversation->previewOnly) return false;
         press({Key::Back});

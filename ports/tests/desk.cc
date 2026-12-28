@@ -1010,11 +1010,15 @@ static void checkSessionLists() {
             calls.address="100.64.9.10:9180";
             Patchbay patch;
             patch.load({calls.address,"100.64.9.11:9180","100.64.9.12:9180"});
-            enum class Port {Dial,Line,Socket,Hubs,PairHub,Reader,Listen,Evener,Network,SwitchHub,ForgetHub,RemoveHub};
+            enum class Port {Directory,Live,Dial,Line,Socket,Hubs,PairHub,Reader,Listen,Evener,Network,SwitchHub,ForgetHub,RemoveHub};
             auto dial=[&] {
                 pixels.assign(width*768/8,0);
                 patch.draw<Port>(panel,calls,true,false,{},[](auto...){});
             };
+            dial();
+            snapshot("552names-"+std::to_string(int(theme)));
+            assert(patch.browse(1) && patch.first==3);
+            assert(patch.browse(0));
             dial();
             assert(patch.spin(215,449,true));
             dial();

@@ -166,7 +166,7 @@ private:
     bool previewItem();
     bool preciseLight=false;
     int samplePage=0, themeSplit=0;
-    enum class Setting { Sky, Scales, SampleBack, SampleNext, Peek, Jump, Home, Settings, Reveal, Books, Edition, Evener, Themes, Compare, ChooseTheme, Brightness, Warmth, ReadingControls, Network, Survey, Scan, Previous, Next, Select, Other, Tune, TuneRow, Practice, Hubs, HubPreview, Socket, Dial, Line, PairHub, SwitchHub, RemoveHub, ForgetHub, MacConnection, CrossPoint, Standby,
+    enum class Setting { Sky, Scales, SampleBack, SampleNext, Peek, Jump, Home, Settings, Reveal, Books, Edition, Evener, Themes, Compare, ChooseTheme, Brightness, Warmth, ReadingControls, Network, Survey, Scan, Previous, Next, Select, Other, Tune, TuneRow, Practice, Hubs, HubPreview, Socket, Directory, Live, Dial, Line, PairHub, SwitchHub, RemoveHub, ForgetHub, MacConnection, CrossPoint, Standby,
                          Immersive, LeftEdge, RightEdge, RefreshEvery, CleanScreen, PageTurns, Waveform, ManualClear };
     struct SettingTarget { Setting item; int x,y,w,h,value; evener::Shortcut link{}; };
     std::vector<SettingTarget> settingTargets;

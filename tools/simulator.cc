@@ -409,8 +409,16 @@ int browse(SDL_Window* window, SDL_Renderer* renderer, SDL_Texture* texture, boo
             for (auto& session:state.reading->sessions)
                 if (!session.offline && !session.ref.empty()) lines.push_back(session.ref);
             int pin=lines.size()>=3 ? 2 : 0;
-            if (lines.empty() || screen.drag(90,736,pin ? 217 : 90,pin ? 90 : -37,unused)!=Action::Reveal)
+            auto directory=screen.controls();
+            if (lines.empty() || std::none_of(directory.begin(),directory.end(),[&](const Button& b) {
+                    return b.op==Operation::Open && b.value==lines[pin];
+                })) return failed("named live rows");
+            if (screen.touch(606,40,unused)!=Action::Reveal) return failed("select dial");
+            paint();
+            if (screen.drag(90,736,pin ? 300 : 90,pin ? 90 : -37,unused)!=Action::Reveal)
                 return failed("turn live dial");
+            paint();
+            if (screen.touch(606,40,unused)!=Action::Reveal) return failed("return to names");
             paint();
             if (state.reading->conversation || !choose(Action::Reader,Operation::Open,News::None,lines[pin]) ||
                 !state.reading->conversation || state.reading->conversation->session.ref!=lines[pin] ||

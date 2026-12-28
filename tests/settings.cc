@@ -353,12 +353,28 @@ void deviceSettings(const plus_font::Font& font) {
         return std::string();
     };
     draw();
+    auto routes=[&] {
+        std::vector<std::string> visible;
+        for (const auto& b:screen.controls()) if (b.op==Operation::Open) visible.push_back(b.value);
+        return visible;
+    };
+    assert(routes()==std::vector<std::string>({"line0","line1","line2","line3"}));
+    preview("jack-names");
+    assert(screen.touch(616,601,profile)==Action::Reveal);
+    draw();
+    assert(routes().front()=="line4");
+    assert(screen.touch(607,37,profile)==Action::Reveal);
+    draw();
     assert(screen.touch(308,826,profile)==Action::Reveal);
     preview("jack-live");
     screen.appearance.id=2;
     preview("jack-diamond");
     screen.appearance.id=1;
     assert(route()=="line2" && screen.command().op==Operation::None);
+    // A release just outside the rim still points at the same spoke.
+    assert(screen.drag(180,700,202,126,profile)==Action::Reveal);
+    draw();
+    assert(route()=="line2");
     std::swap(reading->sessions[0],reading->sessions[2]);
     draw();
     assert(route()=="line2");
