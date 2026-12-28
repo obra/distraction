@@ -340,7 +340,16 @@ int browse(SDL_Window* window, SDL_Renderer* renderer, SDL_Texture* texture, boo
             if (b.action==Action::Scan || b.action==Action::Select || b.action==Action::Join)
                 return failed("read-only survey");
         }
-        if (!back(Action::Back)) return failed("leave survey");
+        if (!choose(Action::Practice) || !choose(Action::Key,Operation::None,News::None,"q") ||
+            screen.drag(99,600,0,-75,unused)!=Action::Reveal) return failed("scratch type");
+        paint();
+        if (screen.touch(41,220,unused)!=Action::Reveal) return failed("lift a letter");
+        paint();
+        if (!choose(Action::Key,Operation::None,News::None,"e") || !screen.showsPassword())
+            return failed("correct a letter");
+        for (auto& b:screen.controls()) if (b.action==Action::Join) return failed("scratch permissions");
+        if (!back(Action::Back) || screen.showsPassword() || !back(Action::Back)) return failed("leave survey");
+        std::cout<<"Plus: flicked, corrected and discarded scratch type.\n";
         if (!choose(Action::HubPreview) || screen.drag(84,420,175,0,unused)!=Action::Reveal)
             return failed("preview second socket");
         paint();
@@ -395,6 +404,19 @@ int browse(SDL_Window* window, SDL_Renderer* renderer, SDL_Texture* texture, boo
                 state.reading->conversation->previewOnly || !back(Action::Reader) ||
                 !back(Action::Home)) return failed("command panel conversation");
             std::cout<<"Plus: command panel opened the exact highlighted session.\n";
+            if (!choose(Action::Settings) || !choose(Action::HubPreview)) return failed("open patch panel");
+            std::vector<std::string> lines;
+            for (auto& session:state.reading->sessions)
+                if (!session.offline && !session.ref.empty()) lines.push_back(session.ref);
+            int pin=lines.size()>=3 ? 2 : 0;
+            if (lines.empty() || screen.drag(90,736,pin ? 217 : 90,pin ? 90 : -37,unused)!=Action::Reveal)
+                return failed("turn live dial");
+            paint();
+            if (state.reading->conversation || !choose(Action::Reader,Operation::Open,News::None,lines[pin]) ||
+                !state.reading->conversation || state.reading->conversation->session.ref!=lines[pin] ||
+                state.reading->conversation->previewOnly || !back(Action::Reader) || !back(Action::Home))
+                return failed("open dialed conversation");
+            std::cout<<"Plus: dialed and opened the matching live conversation from "<<lines.size()<<" lines.\n";
         }
         if (!choose(Action::Evener) || state.reading->sessions.empty()) return failed("Live sessions");
         for (const auto& b : screen.controls()) if (b.op==Operation::NewSession) return failed("read-only session controls");

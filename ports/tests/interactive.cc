@@ -128,6 +128,20 @@ bool Desk::checkLive() {
     if (dial.at+1!=dial.count || entry!=Entry::None) return false;
     press({Key::Tap,180,280});
     if (entry!=Entry::None) return false;
+    press({Key::Tap,481,32});
+    if (entry!=Entry::Practice || !typed.empty()) return false;
+    press({Key::Tap,28,398});
+    Contact flick;
+    flick.update(1,{Key::Tap,80,398});
+    flick.update(1,{Key::Tap,80,323});
+    press(flick.update(0,{}));
+    if (typed!="qW") return false;
+    press({Key::Tap,37,152});
+    press({Key::Tap,133,398});
+    if (typed!="eW") return false;
+    press({Key::Tap,490,716});
+    if (entry!=Entry::None || !typed.empty() || view!=View::Network) return false;
+    std::cout<<"A4: flicked, corrected and discarded scratch type.\n";
     std::cout<<"A4: tuned "<<dial.count<<" Wi-Fi signals, read-only.\n";
     press({Key::Back});
     if (view!=View::Settings || input({Key::Tap,440,715})) return false;
@@ -216,6 +230,24 @@ bool Desk::checkLive() {
         press({Key::Back});
         if (view!=View::Home) return false;
         std::cout<<"A4: command panel opened the exact highlighted session.\n";
+        press({Key::Tap,100,719});
+        press({Key::Tap,376,621});
+        if (view!=View::Hubs || hubPanel.lines.empty()) return false;
+        auto available=hubPanel.lines.size();
+        int pin=available>=3 ? 2 : 0;
+        auto wanted=hubPanel.lines[pin];
+        Contact dialTurn;
+        dialTurn.update(1,{Key::Tap,76,450});
+        dialTurn.update(1,{Key::Tap,pin ? 243 : 145,pin ? 519 : 421});
+        press(dialTurn.update(0,{}));
+        if (hubPanel.tuned!=wanted || reader.view()->conversation) return false;
+        press({Key::Tap,393,617});
+        if (!wait([&]{return !hubRead.valid();}) || !reader.view()->conversation ||
+            reader.view()->conversation->session.ref!=wanted || reader.view()->conversation->previewOnly) return false;
+        press({Key::Back});
+        press({Key::Back});
+        if (view!=View::Home) return false;
+        std::cout<<"A4: dialed and opened the matching live conversation from "<<available<<" lines.\n";
     }
     press({Key::Tap,400,498});
     if (!wait([&]{return !hubRead.valid();}) ||
