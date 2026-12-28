@@ -682,6 +682,31 @@ static void collection() {
     fs::remove_all(root);
 }
 
+static void jacketCache() {
+    auto root=fs::path("build-host")/("jackets-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    fs::create_directories(root/"Poetry");
+    auto path=root/"Poetry"/"one.epub";
+    fs::copy_file("build-host/poems.epub",path);
+    Library reader;
+    reader.catalog(root.string(),{});
+    auto v=reader.act({Op::Collection});
+    while (v.index.scanning) v=reader.act({Op::ScanMore});
+    assert(v.rows.size()==1 && v.rows.front().cover);
+    auto jacket=v.rows.front().cover;
+    reader.release();
+    // A warm cover should not require opening the archive again.
+    fs::rename(path,root/"aside");
+    reader.catalog(root.string(),{});
+    v=reader.act({Op::Collection});
+    assert(!v.index.scanning && v.rows[0].cover && v.rows[0].cover->ink==jacket->ink);
+    assert(!reader.act({Op::Select,0}).error.empty());
+    fs::copy_file("main/generated/railway.epub",path);
+    v=reader.act({Op::Refresh});
+    while (v.index.scanning) v=reader.act({Op::ScanMore});
+    assert(v.total==1 && v.rows[0].title=="The Tidal Railway" && !v.rows[0].cover);
+    fs::remove_all(root);
+}
+
 static void largeCollection() {
     auto root=fs::path("build-host")/("shelves-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     fs::create_directories(root);
@@ -732,6 +757,7 @@ static void largeCollection() {
 int main() {
     collection();
     largeCollection();
+    jacketCache();
     overlappingBookmarks();
     chapterPreview();
     finalGroup();

@@ -15,6 +15,7 @@ public:
         std::string_view titleKey,authorKey,author;
         bool available;
         size_t article;
+        uint32_t edition;
         bool matches(std::string_view query) const;
         std::string_view filingTitle() const { return titleKey.substr(article); }
     };
@@ -30,11 +31,11 @@ public:
     std::vector<uint32_t> titles,authors;
 private:
     struct Entry {
-        uint32_t start,labels,pathHash,checksum;
+        uint32_t start,labels,pathHash,checksum,edition;
         uint16_t path,title,titleKey,authorKey,author;
         uint8_t article,available;
     };
-    static_assert(sizeof(Entry)==28);
+    static_assert(sizeof(Entry)==32);
     static constexpr size_t budget=1536*1024;
     static constexpr size_t perBook=sizeof(Entry)+4*sizeof(uint32_t);
     struct Close { void operator()(FILE* f) const { fclose(f); } };

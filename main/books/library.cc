@@ -299,7 +299,7 @@ bool Collection::add(const std::string& path,const std::string& file) {
     if (author.empty()) author="Unknown author";
     auto titleKey=searchKey(title);
     auto authorKey=searchKey(author);
-    Catalog::Labels labels{titleKey,authorKey,author,available,0};
+    Catalog::Labels labels{titleKey,authorKey,author,available,0,available ? metadata.edition() : 0};
     if (!labels.matches(filters.cardQuery)) return true;
     for (auto prefix:{"The ","A ","An "}) {
         size_t len=std::char_traits<char>::length(prefix);
@@ -404,14 +404,19 @@ void Library::results(size_t offset) {
                 bool solo=view.total==1;
                 if (!solo && cached!=c.jackets.end()) row.cover=cached->second;
                 else {
-                    Publication preview;
-                    if (preview.open(filename(volume.path))) {
-                        row.cover=Cover::read(preview,solo);
-                        if (!solo) {
-                            c.jackets.emplace_back(hit.book,row.cover);
-                            if (c.jackets.size()>12) c.jackets.pop_front();
-                        }
-                    } else row.unavailable=true;
+                    if (!Miniatures::jacket(root,b.edition,solo,row.cover,false)) {
+                        Publication preview;
+                        if (preview.open(filename(volume.path))) {
+                            row.cover=Cover::read(preview,solo);
+                            bool noArt=preview.cover.empty() && !preview.spine.front().raster;
+                            if (row.cover || noArt)
+                                Miniatures::jacket(root,b.edition,solo,row.cover,true);
+                        } else row.unavailable=true;
+                    }
+                    if (!solo && !row.unavailable) {
+                        c.jackets.emplace_back(hit.book,row.cover);
+                        if (c.jackets.size()>12) c.jackets.pop_front();
+                    }
                 }
             }
         }

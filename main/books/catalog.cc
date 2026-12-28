@@ -12,7 +12,7 @@ namespace {
 struct Trailer {
     uint32_t magic,records,books,bytes,checksum;
 };
-constexpr uint32_t magic=0x314b5342;
+constexpr uint32_t magic=0x324b5342;
 static_assert(sizeof(Trailer)==20);
 
 uint32_t crc(const void* bytes,size_t size,uint32_t seed=0) {
@@ -28,7 +28,7 @@ Catalog::Labels Catalog::operator[](size_t n) const {
     const auto& e=entries[n];
     std::string_view words(keys.data()+e.labels,size_t(e.titleKey)+e.authorKey+e.author);
     return {words.substr(0,e.titleKey),words.substr(e.titleKey,e.authorKey),
-            words.substr(e.titleKey+e.authorKey),bool(e.available),e.article};
+            words.substr(e.titleKey+e.authorKey),bool(e.available),e.article,e.edition};
 }
 
 bool Catalog::read(size_t n,Record& record) const {
@@ -65,7 +65,7 @@ bool Catalog::add(const Record& book,Labels labels) {
     if ((entries.size()+1)*perBook+keys.size()+chars+localBytes>budget ||
         bytes>UINT16_MAX || chars>UINT16_MAX) return false;
     auto id=hash(path);
-    Entry e{end,uint32_t(keys.size()),id,crc(title.data(),title.size(),id),
+    Entry e{end,uint32_t(keys.size()),id,crc(title.data(),title.size(),id),labels.edition,
             uint16_t(path.size()),uint16_t(title.size()),uint16_t(labels.titleKey.size()),
             uint16_t(labels.authorKey.size()),uint16_t(labels.author.size()),
             uint8_t(labels.article),uint8_t(labels.available)};
