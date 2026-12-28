@@ -122,7 +122,15 @@ inline bool liveServices(evener::Wire& wire) {
 // Inspect actual tap targets in order. Report counts without exposing any
 // titles, identifiers or account data from the read-only services.
 using EvenerTargets = std::vector<std::pair<std::string,int>>;
-inline bool checkEvenerList(evener::Reader& reader,auto visible,auto drive,auto drag,auto scan) {
+// Captured after drawing, before the simulator collects the worker reply.
+struct WindowPaint {
+    std::shared_ptr<const evener::Conversation> page;
+    uint64_t elapsed = 0;
+    bool turned = false;
+};
+
+inline bool checkEvenerList(evener::Reader& reader,auto visible,auto drive,auto drag,auto scan,
+                            const WindowPaint& resident) {
     using evener::Operation;
     constexpr bool small=evener::nav::compact;
     if (reader.view()->section==Operation::Live) {
@@ -172,13 +180,20 @@ inline bool checkEvenerList(evener::Reader& reader,auto visible,auto drive,auto 
         if (!drag(x,y,x,bottom) || reader.view()->listAnchor!=stops.back().first ||
             reader.view()->conversation || !reader.view()->project.key.empty()) return false;
         auto last=visible(op);
-        if (last.empty() || last.back().first!=stops.back().first ||
-            !drive(Operation::Locate,stops.front().first) || reader.view()->listAnchor!=stops.front().first)
+        if (last.empty() || last.back().first!=stops.back().first) return false;
+        if (all && reader.prefetch(SDL_GetTicks64()+300)) {
+            if (!drive(op,last.back().first) || !reader.view()->conversation ||
+                reader.view()->conversation->session.ref!=last.back().first ||
+                !drive(Operation::Back) || visible(op)!=last) return false;
+            std::cout<<"Prefetch: opened the focused session and restored its list.\n";
+        }
+        if (!drive(Operation::Locate,stops.front().first) || reader.view()->listAnchor!=stops.front().first)
             return false;
         std::cout<<(projects ? "Projects" : "Sessions")<<": scrubbed to the last record and tapped back to first.\n";
     }
     std::vector<EvenerTargets> pages;
     size_t position=0;
+    bool history=false;
     auto failed=[&](const char* step) {
         std::cerr<<(projects ? "Projects" : "Live")<<" failed at "<<step<<" after "<<position
                  <<" records. Hub error: "<<!reader.view()->problem.empty()<<"\n";
@@ -213,6 +228,22 @@ inline bool checkEvenerList(evener::Reader& reader,auto visible,auto drive,auto 
             if (!projects && !scan()) return failed("scan transcript");
             if (!drive(Operation::Back) || visible(op)!=rows) return failed("return to list");
             if (!all) break;
+            auto reopen=SDL_GetTicks64();
+            if (!drive(op,row.first) || resident.page!=state->conversation) return failed("cached first paint");
+            auto fresh=reader.view()->conversation;
+            if (!fresh || fresh==resident.page || fresh->previewOnly || fresh->latestReadMs<0 ||
+                fresh->session.ref!=row.first || reader.view()->busy) return failed("refresh cached page");
+            std::cout<<"Reopen: "<<resident.elapsed<<" ms cached, "<<SDL_GetTicks64()-reopen
+                     <<" ms fresh, "<<resident.page->messages.size()<<" messages, reused="
+                     <<fresh->reusedConnection<<", turned="<<resident.turned<<std::endl;
+            if (!history && resident.turned && !fresh->older.empty()) {
+                if (!drive(Operation::Older) || resident.page!=fresh || !resident.turned || !reader.view()->history ||
+                    !reader.view()->conversation || reader.view()->conversation->session.ref!=row.first)
+                    return failed("read during history");
+                history=true;
+                std::cout<<"History: turned resident pages while fetching earlier messages.\n";
+            }
+            if (!drive(Operation::Back) || visible(op)!=rows) return failed("return after refresh");
         }
     }
     for (size_t i=pages.size();i>1;--i)

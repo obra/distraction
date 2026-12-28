@@ -270,14 +270,31 @@ int browse(SDL_Window* window, SDL_Renderer* renderer, SDL_Texture* texture, boo
     };
     Profile unused;
     if (check) {
+        WindowPaint resident;
+        auto inspect=[&](uint64_t started) {
+            resident={};
+            if (!holding) return true;
+            resident={state.reading->conversation,SDL_GetTicks64()-started};
+            if (screen.earlierPage() || screen.laterPage()) {
+                auto step=screen.earlierPage() ? 1 : -1;
+                if (screen.scroll(step)!=Action::Reveal) return false;
+                paint(true);
+                if (screen.scroll(-step)!=Action::Reveal) return false;
+                paint(true);
+                resident.turned=true;
+            }
+            return true;
+        };
         auto choose = [&](Action action, Operation op = Operation::None, News news = News::None,
                           const std::string& ref = "") {
             for (auto button : screen.controls()) {
                 if (button.action!=action || button.op!=op || button.news.action!=news) continue;
                 if (!ref.empty() && button.value!=ref) continue;
+                auto started=SDL_GetTicks64();
                 auto selected = screen.touch(button.x+button.width/2,button.y+button.height/2,unused);
                 if (selected!=action) return false;
                 step(selected);
+                if (!inspect(started)) return false;
                 finish();
                 return true;
             }
@@ -440,6 +457,16 @@ int browse(SDL_Window* window, SDL_Renderer* renderer, SDL_Texture* texture, boo
             return rows;
         };
         auto navigate=[&](Operation op,const std::string& ref="") {
+            if (op==Operation::Older) {
+                if (screen.drag(338,1150,-338,0,unused)!=Action::Reveal) return false;
+                paint();
+                auto started=SDL_GetTicks64();
+                if (screen.scroll(1)!=Action::Reader || screen.command().op!=op) return false;
+                step(Action::Reader);
+                if (!inspect(started)) return false;
+                finish();
+                return state.reading->problem.empty();
+            }
             bool moved=op==Operation::Back ? back(Action::Reader) : choose(Action::Reader,op,News::None,ref);
             return moved && state.reading->problem.empty();
         };
@@ -460,7 +487,7 @@ int browse(SDL_Window* window, SDL_Renderer* renderer, SDL_Texture* texture, boo
             std::cout<<"Plus: scanned both ends of a "<<(multiple ? "multi-page" : "single-page")<<" window.\n";
             return !screen.laterPage() && state.reading->conversation==chat;
         };
-        if (!checkEvenerList(reader,targets,navigate,slide,scan)) return failed("Live paging");
+        if (!checkEvenerList(reader,targets,navigate,slide,scan,resident)) return failed("Live paging");
         // A live session can be waiting for its first message.
         for (const auto& [ref,height]:targets(Operation::Open)) {
             if (!choose(Action::Reader,Operation::Open,News::None,ref) ||
@@ -494,7 +521,7 @@ int browse(SDL_Window* window, SDL_Renderer* renderer, SDL_Texture* texture, boo
             return failed("return to latest");
         if (!back(Action::Reader) || state.reading->conversation ||
             !choose(Action::Reader,Operation::Projects) || state.reading->section!=Operation::Projects) return failed("Projects");
-        if (!checkEvenerList(reader,targets,navigate,slide,scan)) return failed("project paging and return");
+        if (!checkEvenerList(reader,targets,navigate,slide,scan,resident)) return failed("project paging and return");
         std::cout<<"Plus: "<<messages<<" messages. Latest and return paths passed.\n";
         if (!back(Action::Home) || !choose(Action::Reader,Operation::Live) ||
             state.reading->section!=Operation::Live) return failed("Home to Live");

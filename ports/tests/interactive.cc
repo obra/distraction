@@ -294,8 +294,15 @@ bool Desk::checkLive() {
             if (request.op==op) items.emplace_back(request.ref,hit.h);
         return items;
     };
+    WindowPaint resident;
     auto navigate=[&](Operation op,const std::string& ref="") {
-        if (op==Operation::Back) press({Key::Back});
+        resident={};
+        auto started=SDL_GetTicks64();
+        if (op==Operation::Older) {
+            transcript.seek(0,screen.width);
+            press({Key::Up});
+        }
+        else if (op==Operation::Back) press({Key::Back});
         else if (op==Operation::Next) press({Key::Down});
         else if (op==Operation::Previous) press({Key::Up});
         else {
@@ -304,6 +311,17 @@ bool Desk::checkLive() {
             if (found==sessionHits.end()) return false;
             auto hit=found->first;
             press({Key::Tap,hit.x+hit.w/2,hit.y+hit.h/2});
+        }
+        if (holding) {
+            resident={holding->conversation,SDL_GetTicks64()-started};
+            if (transcript.count>1) {
+                auto original=transcript.page;
+                press({original ? Key::Up : Key::Down});
+                if (transcript.page==original) return false;
+                press({original ? Key::Down : Key::Up});
+                if (transcript.page!=original) return false;
+                resident.turned=true;
+            }
         }
         return wait([&]{return !hubRead.valid();}) && reader.view()->problem.empty();
     };
@@ -322,7 +340,7 @@ bool Desk::checkLive() {
         std::cout<<"A4: scanned both ends of a "<<transcript.count<<"-page window.\n";
         return true;
     };
-    if (!checkEvenerList(reader,targets,navigate,slide,scan)) return false;
+    if (!checkEvenerList(reader,targets,navigate,slide,scan,resident)) return false;
     auto rows=sessionHits;
     for (const auto& [hit,request]:rows) {
         if (request.op!=evener::Operation::Open) continue;
@@ -376,7 +394,7 @@ bool Desk::checkLive() {
     press({Key::Back});
     press({Key::Tap,342,35}); // Projects
     if (!wait([&]{return !hubRead.valid();})) return false;
-    if (reader.view()->section!=Operation::Projects || !checkEvenerList(reader,targets,navigate,slide,scan)) return false;
+    if (reader.view()->section!=Operation::Projects || !checkEvenerList(reader,targets,navigate,slide,scan,resident)) return false;
     std::cout<<"Evener: "<<chat->messages.size()<<" messages. Latest and return paths passed.\n";
     press({Key::Back});
     press({Key::Tap,405,636});
