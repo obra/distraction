@@ -307,7 +307,8 @@ bool Desk::styleInput(Input input) {
         for (auto& [hit,action]:readingTargets)
             if (hit.contains(input)) { request=action; break; }
     } else if (input.releaseY>=0 && drawer==books::Drawer::Margins) {
-        request=books::Typography::drag(input.x,input.y,input.releaseX-input.x,input.releaseY-input.y,
+        int dx=input.releaseX<0 ? 0 : input.releaseX-input.x;
+        request=books::Typography::drag(input.x,input.y,dx,input.releaseY-input.y,
                                         origin==View::Books ? bookType : newsType);
     }
     if (request.op!=books::Op::None) {
@@ -1163,7 +1164,7 @@ bool Desk::input(Input input) {
         input.releaseY>=0) return styleInput(input);
     // A track owns horizontal motion from press to lift. A short drag
     // outside a track is neither a tap nor a page turn.
-    if (input.releaseX>=0 && input.key!=Key::SwipeDown && input.key!=Key::SwipeUp) {
+    if (input.releaseX>=0) {
         if (view==View::Settings) return settingInput(input);
         if (view==View::Books && menu && !bookList() && input.y>=books::PageDial::top) {
             input.x=input.releaseX;
@@ -1450,6 +1451,8 @@ void Desk::pollNetwork() {
 bool Desk::tick(int64_t time) {
     now=time;
 #ifdef A4_SIMULATOR
+    if (livePanel.update(wire,reader,screen.covered && !hubRead.valid() &&
+                         screen.theme==Theme::SnowCrash)) return true;
     if (hubRead.valid()) {
         if (hubRead.wait_for(std::chrono::seconds(0))!=std::future_status::ready) return false;
         if (hubRead.get()) openTranscript(*reader.view(),opening.op);

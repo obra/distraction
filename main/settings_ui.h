@@ -3,6 +3,7 @@
 #include "light_control.h"
 #include "navigation.h"
 #include "theme.h"
+#include "app_index.h"
 
 namespace evener::settings_ui {
 using nav::compact;
@@ -169,11 +170,11 @@ inline void switcherTab(auto& panel,bool home=false) {
     }
 }
 
-inline constexpr int switcherApps=compact ? 158 : 220;
+inline constexpr int switcherApps=AppIndex::height;
 inline constexpr int switcherHeight=switcherApps+(compact ? 364 : 406);
 
 template<class Item>
-void switcher(auto& panel,auto target,int brightness,int warmth,Item current) {
+void switcher(auto& panel,auto target,int brightness,int warmth,Item current,const Home& home,auto jump) {
     constexpr int apps=switcherApps, end=switcherHeight;
     constexpr int third=width/3;
     bool snow=panel.theme==Theme::SnowCrash;
@@ -186,24 +187,9 @@ void switcher(auto& panel,auto target,int brightness,int warmth,Item current) {
     key(Item::Reveal,0,"Close");
     key(Item::Home,1,"Home");
     key(Item::Settings,2,"Settings");
-    int top=nav::bar;
-    if (snow) panel.fill(0,top,width,apps);
-    else ui::rule(panel,inset,top,column);
-    auto app=[&](Item item,int i,const art::Print& print,const char* name) {
-        int x=i*third;
-        if (i) panel.fill(x,top+14,1,apps-28,!snow);
-        int size=apps-2*text-4;
-        auto& symbol=ui::icon(panel.theme,print);
-        art::draw(panel,symbol,x+(third-size)/2,top+(apps-text-size*symbol.height/symbol.width)/2-6,size,!snow);
-        auto& face=ui::title(panel.theme,text);
-        panel.text(face,x,top+apps-19,name,third,true,snow);
-        if (item==current) panel.fill(x+third/4,top+apps-10,third/2,4,!snow);
-        target(item,x,top,third,apps);
-    };
-    app(Item::Books,0,art::books,"Books");
-    app(Item::Edition,1,art::edition,"Edition");
-    app(Item::Evener,2,art::evener,"Evener");
-    if (!snow) ui::rule(panel,inset,top+apps,column);
+    AppIndex index{home};
+    if (snow) index.console(panel,current,target,jump);
+    else index.volumes(panel,current,target,jump);
     lights<Item>(panel,target,apps,brightness,warmth);
     ui::rule(panel,inset,end-11,column);
     panel.fill(0,end-4,width,4);

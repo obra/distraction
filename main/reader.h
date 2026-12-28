@@ -90,8 +90,12 @@ struct Reading {
     // filtered, sorted batch, and a refresh can move the selected record.
     std::string listAnchor;
     bool byProject=false;
-    int offset = 0;
+    int offset = 0, nextOffset = 0;
     std::vector<Session> sessions;
+    bool canFollowLive() const {
+        return paired && !busy && !pending && !picker && !conversation &&
+               section==Operation::Live && !offset && project.key.empty();
+    }
     std::shared_ptr<const Conversation> conversation;
     bool history = false, updates = false, active = false;
     std::shared_ptr<const LaunchMenu> picker;
@@ -137,6 +141,9 @@ public:
     void start(Hub saved);
     void submit(Request command);
     bool cancelRead();
+#if defined(A4_SIMULATOR) || defined(PLUS_SIMULATOR)
+    bool updateLive(const Reading& batch);
+#endif
     std::shared_ptr<const Reading> view();
     void work(bool online, int64_t now);
     // The network worker owns both pairing and authenticated requests.
@@ -163,7 +170,7 @@ private:
     void launchOptions(Reading& next, const Request& command);
     bool finishRead(Reading& next);
     bool browse(Reading& next, const Request& command);
-    int nextOffset = 0, catalogOffset = 0;
+    int catalogOffset = 0;
     std::vector<int> previousOffsets;
     std::vector<std::string> boundaries;
     std::map<std::string, std::vector<std::string>> historyPositions;

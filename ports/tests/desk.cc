@@ -1047,12 +1047,19 @@ static void checkSessionLists() {
                 panel.theme=Theme(id);
                 pixels=page;
                 std::vector<Hit> switches;
-                settings_ui::switcher<Control>(panel,[&](Control,int x,int y,int w,int h) {
+                auto region=[&](auto,int x,int y,int w,int h) {
                     for (const auto& b:switches)
                         assert(x+w<=b.x || y+h<=b.y || b.x+b.w<=x || b.y+b.h<=y);
                     switches.push_back({x,y,w,h,{}});
-                },65,35,Control::Edition);
-                assert(switches.size()==9);
+                };
+                std::vector<Shortcut> links;
+                settings_ui::switcher<Control>(panel,region,65,35,Control::Edition,home,
+                    [&](Shortcut link,int x,int y,int w,int h) {
+                        links.push_back(link);
+                        region(link,x,y,w,h);
+                    });
+                if (id==1) assert(links.size()==4 && links.front().ref=="charts");
+                else assert(links.size()==3 && links[1].to==Destination::Sections);
                 snapshot("552paper-switch-"+std::to_string(id));
             }
             assert(std::any_of(paper.links.begin(),paper.links.end(),[](auto& link) {
@@ -1610,7 +1617,7 @@ int main(int argc,char** argv) {
             reopened.draw();
             snapshot("552switcher-"+std::to_string(id));
             assert(pixels!=original && !reopened.input({Key::Down}));
-            assert(reopened.input({Key::Tap,276,650}));
+            assert(reopened.input({Key::Tap,276,720}));
             reopened.draw();
             assert(pixels==original);
             assert(reopened.input({Key::Tap,276,18}));

@@ -364,6 +364,22 @@ std::shared_ptr<const Reading> Reader::view() {
     return current;
 }
 
+#if defined(A4_SIMULATOR) || defined(PLUS_SIMULATOR)
+// The foreground loop accepts a complete snapshot at an input boundary.
+// Keep its own ordering, selected page and the matching Hub pagination cursor.
+bool Reader::updateLive(const Reading& batch) {
+    auto prior=view();
+    if (!wire.readOnly() || !prior->canFollowLive() || !batch.canFollowLive() ||
+        prior->address!=batch.address || !batch.problem.empty()) return false;
+    Reading next=batch;
+    next.listAnchor=prior->listAnchor;
+    next.byProject=prior->byProject;
+    if (next==*prior) return false;
+    publish(next);
+    return true;
+}
+#endif
+
 void Reader::publish(const Reading& next) {
     auto state = std::make_shared<Reading>(next);
     std::lock_guard lock(mutex);
@@ -693,7 +709,7 @@ bool Reader::browse(Reading& next, const Request& command) {
         start = previousOffsets.empty() ? std::max(0, start-pageSize) : previousOffsets.back();
     } else if (op == Operation::Next) {
         if (!next.more) return true;
-        start = nextOffset;
+        start = next.nextOffset;
     } else if (op != Operation::Refresh) {
         start = op == Operation::Projects && !project.key.empty() ? catalogOffset : 0;
         section = op;
@@ -748,7 +764,7 @@ bool Reader::browse(Reading& next, const Request& command) {
         else next.listAnchor.clear();
     } else if (op == Operation::Projects) next.listAnchor = next.project.key;
     else if (op != Operation::Refresh) next.listAnchor.clear();
-    nextOffset = offset;
+    next.nextOffset = offset;
     next.offset = start;
     next.more = more;
     if (section!=next.section || !project.key.empty() || rows.empty()) next.byProject=false;

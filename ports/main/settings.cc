@@ -107,9 +107,16 @@ void Desk::drawSettings(bool reading) {
     if (screen.covered) {
         auto current=view==View::Home ? Setting::Home : view==View::Evener ? Setting::Evener :
                      view==View::Edition ? Setting::Edition : Setting::Books;
+        auto recent=recentBook;
+        recent.remember(bookView);
+        auto issue=edition->view();
+        auto reading=reader.view();
+        Home page{&recent,issue.get(),reading.get(),{}, {},wire.readOnly(),resumeBook || view==View::Books};
         settings_ui::switcher<Setting>(screen,[&](Setting item,int x,int y,int w,int h) {
             target(item==current ? Setting::Reveal : item,x,y,w,h);
-        },brightness,warmth,current);
+        },brightness,warmth,current,page,[&](Shortcut link,int x,int y,int w,int h) {
+            settingTargets.push_back({Setting::Jump,x,y,w,h,0,std::move(link)});
+        });
     } else if (view==View::Themes) {
         settings_ui::themes<Setting>(screen,target);
     } else if (reading) {
@@ -147,6 +154,13 @@ bool Desk::settingInput(Input tap) {
             tap.x=scale.clamp(tap.releaseX);
         }
         switch (t.item) {
+        case Setting::Jump: {
+            auto link=t.link;
+            if (view!=View::Home) show(View::Home);
+            launch(link.to);
+            if (link.op!=Operation::None) session(link.op,std::move(link.ref));
+            break;
+        }
         case Setting::Reveal: screen.covered=0; break;
         case Setting::Home: show(View::Home); break;
         case Setting::Settings:

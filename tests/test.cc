@@ -332,12 +332,12 @@ static void setupOnThePanel() {
             auto page=pixels;
             assert(screen.drag(341,45,4,215,request)==Action::Reveal);
             preview("paper-switch-"+std::to_string(id));
-            assert(screen.touch(340,830,request)==Action::Reveal);
+            assert(screen.touch(340,1040,request)==Action::Reveal);
             draw();
             assert(screen.touch(342,19,request)==Action::Reveal);
             draw();
             assert(screen.switcherVisible());
-            assert(screen.touch(340,830,request)==Action::Reveal);
+            assert(screen.touch(340,1040,request)==Action::Reveal);
             draw();
             assert(pixels==page);
         }

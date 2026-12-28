@@ -1,6 +1,7 @@
 #include "screen.h"
 #include "input.h"
 #include "live_services.h"
+#include "live_panel.h"
 #include "generated/body/font.h"
 #include <SDL.h>
 #include <atomic>
@@ -187,6 +188,7 @@ int browse(SDL_Window* window, SDL_Renderer* renderer, SDL_Texture* texture, boo
     if (!liveServices(wire)) return 1;
     Reader reader(wire,nullptr,nullptr);
     reader.start(wire.liveHub);
+    LivePanel live;
     Edition paper(wire,wire.liveEdition,{},nullptr);
     SimulatorCard card;
     if (!card.mount(true)) return 1;
@@ -202,6 +204,9 @@ int browse(SDL_Window* window, SDL_Renderer* renderer, SDL_Texture* texture, boo
     std::vector<uint8_t> pixels(Screen::bytes);
     std::vector<uint32_t> surface(Screen::width*Screen::height);
     bool passage=false;
+    auto updatePanel=[&] {
+        return live.update(wire,reader,screen.switcherVisible() && screen.appearance.theme()==Theme::SnowCrash);
+    };
     auto paint = [&] {
         state.reading = reader.view();
         state.issue = paper.view();
@@ -223,6 +228,7 @@ int browse(SDL_Window* window, SDL_Renderer* renderer, SDL_Texture* texture, boo
         paint();
     };
     auto step = [&](Action action) {
+        if (!screen.switcherVisible()) live.update(wire,reader,false);
         if (action == Action::Immersive) {
             state.immersive=!state.immersive;
             library.immersive(state.immersive);
@@ -294,11 +300,19 @@ int browse(SDL_Window* window, SDL_Renderer* renderer, SDL_Texture* texture, boo
             auto sheet=state.books->sheet;
             if (screen.touch(342,17,unused)!=Action::Reveal) return failed("switcher tab");
             paint();
-            if (!screen.switcherVisible() || screen.touch(342,410,unused)!=Action::Brightness ||
+            if (!screen.switcherVisible() || screen.touch(342,660,unused)!=Action::Brightness ||
                 screen.settings.brightness!=50) return failed("light adjustment");
             paint();
+            auto until=SDL_GetTicks64()+15000;
+            while (reader.view()->sessions.empty() && SDL_GetTicks64()<until) {
+                if (updatePanel()) paint();
+                SDL_Delay(10);
+            }
+            if (reader.view()->sessions.empty()) return failed("background activity");
+            std::cout<<"Plus: Hub activity arrived over the open book.\n";
             if (!back(Action::Reveal) || screen.switcherVisible() || state.books->sheet!=sheet)
                 return failed("return to the page");
+            updatePanel();
             std::cout<<"Plus: light adjustment returned to the same sheet.\n";
             std::cout<<"Plus: Finder List, Covers, folder and supplied EPUB opened.\n";
             screen.openHome();
@@ -315,6 +329,17 @@ int browse(SDL_Window* window, SDL_Renderer* renderer, SDL_Texture* texture, boo
             !choose(Action::Immersive) || !state.immersive || !choose(Action::Immersive) || state.immersive ||
             !back(Action::Settings) || !choose(Action::MacConnection) || !back(Action::Settings) ||
             !back(Action::Sessions) || !screen.homeVisible()) return failed("Reading controls, Mac connection and Home");
+        if (!state.reading->sessions.empty()) {
+            if (screen.touch(342,16,unused)!=Action::Reveal) return failed("open console");
+            paint();
+            std::string ref;
+            for (auto& hit:screen.controls()) if (hit.op==Operation::Open) ref=hit.value;
+            if (ref.empty() || !choose(Action::Reader,Operation::Open,News::None,ref) ||
+                !state.reading->conversation || state.reading->conversation->session.ref!=ref ||
+                state.reading->conversation->previewOnly || !back(Action::Reader) ||
+                !back(Action::Home)) return failed("command panel conversation");
+            std::cout<<"Plus: command panel opened the exact highlighted session.\n";
+        }
         if (!choose(Action::Evener) || state.reading->sessions.empty()) return failed("Live sessions");
         for (const auto& b : screen.controls()) if (b.op==Operation::NewSession) return failed("read-only session controls");
         auto targets=[&](Operation op) {
@@ -356,8 +381,11 @@ int browse(SDL_Window* window, SDL_Renderer* renderer, SDL_Texture* texture, boo
         paint();
         if (!screen.switcherVisible() || !choose(Action::Edition) || screen.switcherVisible() ||
             !state.issue->paper) return failed("Diamond Age lead");
-        if (!choose(Action::News,Operation::None,News::Topics) || state.issue->contents!=News::Topics ||
-            !back(Action::News) || state.issue->contents!=News::None) return failed("Diamond Age dateline");
+        if (screen.touch(342,16,unused)!=Action::Reveal) return failed("open illustrated index");
+        paint();
+        if (!screen.switcherVisible() || !choose(Action::News,Operation::None,News::Topics) ||
+            screen.switcherVisible() || state.issue->contents!=News::Topics ||
+            !back(Action::News) || state.issue->contents!=News::None) return failed("Diamond Age tab");
         std::cout<<"Plus: Diamond Age sections and return to the front page passed.\n";
         // Short leads often fit the entire Plus panel at the default size.
         auto format=screen.editionStyle;
@@ -500,6 +528,7 @@ int browse(SDL_Window* window, SDL_Renderer* renderer, SDL_Texture* texture, boo
             } else if (event.type==SDL_WINDOWEVENT) present(renderer,texture,pixels,surface);
             continue;
         }
+        if (!pointer.pressed && !tapped && updatePanel()) paint();
         Action action=Action::None;
         if (back) {
             pointer={};

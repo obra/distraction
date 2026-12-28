@@ -45,7 +45,14 @@ struct ReadingDesk {
         issue.paper=paper;
         hub.paired=true;
         auto& session=hub.sessions.emplace_back();
+        session.ref="charts";
         session.title="Review the winter sailing charts";
+        session.preview="Use the east pier until repairs finish?";
+        session.activity.question=true;
+        session.activity.done=5;
+        session.activity.total=9;
+        session.activity.agents=3;
+        session.activity.jobs=1;
         session.project="Harbor";
         session.group=Operation::Attention;
         session.reason="Question";

@@ -480,6 +480,29 @@ void setting(Panel& panel, Action action, const std::string& title, int x, int y
     panel.controls.push_back({x,y,w,78,action,std::move(value)});
 }
 
+Button destination(const Shortcut& link,int x,int y,int w,int h) {
+    auto to=link.to;
+    Button hit{x,y,w,h,Action::None,{}};
+    switch (to) {
+    case Destination::Books: hit.action=Action::Books; break;
+    case Destination::Edition: hit.action=Action::Edition; break;
+    case Destination::Evener: hit.action=Action::Evener; break;
+    case Destination::Library: hit.action=Action::Book; hit.book={books::Op::Shelf}; break;
+    case Destination::Sections: hit.action=Action::News; hit.news={News::Topics}; break;
+    case Destination::Projects: hit.action=Action::Reader; hit.op=Operation::Projects; break;
+    case Destination::Live: hit.action=Action::Reader; hit.op=Operation::Live; break;
+    case Destination::Settings: hit.action=Action::Settings; break;
+    case Destination::Receive: hit.action=Action::Book; hit.book={books::Op::Receive}; break;
+    case Destination::Sleep: hit.action=Action::Standby; break;
+    }
+    if (link.op!=Operation::None) {
+        hit.action=Action::Reader;
+        hit.op=link.op;
+        hit.value=link.ref;
+    }
+    return hit;
+}
+
 void home(Panel& p, const Snapshot& state) {
     Home::RecentBook book;
     if (state.books) book.remember(*state.books);
@@ -494,20 +517,7 @@ void home(Panel& p, const Snapshot& state) {
     page.render([&](auto& face,int x,int y,const auto& text,int w){ p.type(face,x,y,text,w); },
                 p,
                 [&](Destination to,int x,int y,int w,int h) {
-        Button hit{x,y,w,h,Action::None,{}};
-        switch (to) {
-        case Destination::Books: hit.action=Action::Books; break;
-        case Destination::Edition: hit.action=Action::Edition; break;
-        case Destination::Evener: hit.action=Action::Evener; break;
-        case Destination::Library: hit.action=Action::Book; hit.book={books::Op::Shelf}; break;
-        case Destination::Sections: hit.action=Action::News; hit.news={News::Topics}; break;
-        case Destination::Projects: hit.action=Action::Reader; hit.op=Operation::Projects; break;
-        case Destination::Live: hit.action=Action::Reader; hit.op=Operation::Live; break;
-        case Destination::Settings: hit.action=Action::Settings; break;
-        case Destination::Receive: hit.action=Action::Book; hit.book={books::Op::Receive}; break;
-        case Destination::Sleep: hit.action=Action::Standby; break;
-        }
-        p.controls.push_back(std::move(hit));
+        p.controls.push_back(destination({to},x,y,w,h));
     });
 }
 
@@ -1340,9 +1350,14 @@ void Screen::draw(const plus_font::Font& font, uint8_t* pixels, const Snapshot& 
         auto current=homeVisible() ? Action::Home : booksVisible() ? Action::Books :
                      editionVisible() ? Action::Edition : Action::Evener;
         buttons.clear();
+        Home::RecentBook book;
+        book.remember(*state.books);
+        Home index{&book,state.issue.get(),state.reading.get(),{}, {},state.readOnly,bool(state.books->sheet)};
         settings_ui::switcher<Action>(panel,[&](Action action,int x,int y,int w,int h) {
             buttons.push_back({x,y,w,h,action==current ? Action::Reveal : action,{}});
-        },active.brightness,active.warmth,current);
+        },active.brightness,active.warmth,current,index,[&](const Shortcut& link,int x,int y,int w,int h){
+            buttons.push_back(destination(link,x,y,w,h));
+        });
     }
     if (display.night) {
         for (size_t i=0; i<bytes; ++i) pixels[i] = ~pixels[i];
@@ -1992,6 +2007,10 @@ Action Screen::touch(int x, int y, Profile& request) {
             if (b.action!=Action::Brightness && b.action!=Action::Warmth) switcher=false;
             if (b.action==Action::Reveal) return Action::Reveal;
             if (b.action==Action::Settings) settingsReturn=Page::Home;
+            if (b.action==Action::Reader || b.action==Action::News || b.action==Action::Book) {
+                revealed={};
+                openHome();
+            }
         } else if (fullPage && b.action!=Action::CleanScreen) revealed={};
         if (b.action!=Action::SessionMenu) sessionMenu=false;
         switch (b.action) {

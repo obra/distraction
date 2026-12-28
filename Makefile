@@ -118,7 +118,7 @@ $(HOST)/sim-xml.o: vendor/pugixml/src/pugixml.cpp
 	$(CXX) -std=c++20 -O2 $(BOOKFLAGS) -c $< -o $@
 
 SIM_BOOKS := $(BOOKS) $(HOST)/sim-codec.o $(HOST)/sim-images.o $(HOST)/sim-xml.o $(TYPELIB)
-$(HOST)/simulator: tools/live_services.h main/edition.cc main/edition_sync.cc main/archive.cc $(SIM_BOOKS) $(BOOK_HEADERS) tools/simulator.cc tools/input.cc tools/input.h tools/Info.plist $(HOST)/chirp.c $(CHIRP)/chirp.h $(wildcard main/*.h) $(TRANSPORT) main/screen.cc main/markdown.cc $(MD)/md4c.c $(MD)/md4c.h $(PANEL) $(HUBLIB)
+$(HOST)/simulator: tools/live_services.h tools/live_panel.h main/edition.cc main/edition_sync.cc main/archive.cc $(SIM_BOOKS) $(BOOK_HEADERS) tools/simulator.cc tools/input.cc tools/input.h tools/Info.plist $(HOST)/chirp.c $(CHIRP)/chirp.h $(wildcard main/*.h) $(TRANSPORT) main/screen.cc main/markdown.cc $(MD)/md4c.c $(MD)/md4c.h $(PANEL) $(HUBLIB)
 	$(CC) -std=c99 -c $(JSON)/cJSON.c -o $(HOST)/sim-json.o
 	$(CC) -std=c99 -c $(QR)/qrcodegen.c -o $(HOST)/sim-qr.o
 	$(CC) -std=c99 -c $(MD)/md4c.c -o $(HOST)/sim-md4c.o
@@ -128,7 +128,7 @@ $(HOST)/simulator: tools/live_services.h main/edition.cc main/edition_sync.cc ma
 	    -Wl,-sectcreate,__TEXT,__info_plist,tools/Info.plist -o $@
 	codesign --force --sign - --identifier local.evener.metalio.simulator $@
 
-$(HOST)/a4-simulator: tools/live_services.h Makefile ports/tests/run.sh ports/tests/desk.cc ports/tests/interactive.cc ports/tests/live.cc $(wildcard ports/main/*.cc ports/main/*.h main/*.cc main/*.h main/books/*.cc main/books/*.h) tools/draft.cc
+$(HOST)/a4-simulator: tools/live_services.h tools/live_panel.h Makefile ports/tests/run.sh ports/tests/desk.cc ports/tests/interactive.cc ports/tests/live.cc $(wildcard ports/main/*.cc ports/main/*.h main/*.cc main/*.h main/books/*.cc main/books/*.h) tools/draft.cc
 	BOARD=a4 sh ports/tests/run.sh simulator
 
 # Homebrew's SDL2 compatibility library loads SDL3 at runtime on macOS.

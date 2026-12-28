@@ -93,9 +93,11 @@ bool Desk::checkLive() {
         auto sheet=bookView.sheet;
         press({Key::Tap,276,15});
         if (!screen.covered || paging()) return false;
-        press({Key::Tap,272,348});
-        if (brightness!=49 || !screen.covered) return false;
+        press({Key::Tap,272,473});
+        if (brightness!=49 || !screen.covered || !wait([&]{return !reader.view()->sessions.empty();})) return false;
+        std::cout<<"A4: Hub activity arrived over the open book.\n";
         press({Key::Back});
+        tick(SDL_GetTicks64());
         if (screen.covered || bookView.sheet!=sheet || !reading()) return false;
         std::cout<<"A4: light adjustment returned to the same sheet.\n";
         std::cout<<"A4: Finder List, Covers, folder and supplied EPUB opened.\n";
@@ -128,6 +130,21 @@ bool Desk::checkLive() {
     press({Key::Tap,408,719}); // Receive files
     if (receiverRequested) return false;
     if (view!=View::Home) return false;
+    if (!reader.view()->sessions.empty()) {
+        press({Key::Tap,276,15});
+        auto jump=std::find_if(settingTargets.begin(),settingTargets.end(),[](auto& t) {
+            return t.link.op==evener::Operation::Open;
+        });
+        if (jump==settingTargets.end()) return false;
+        auto ref=jump->link.ref;
+        press({Key::Tap,jump->x+jump->w/2,jump->y+jump->h/2});
+        if (!wait([&]{return !hubRead.valid();}) || !reader.view()->conversation ||
+            reader.view()->conversation->session.ref!=ref || reader.view()->conversation->previewOnly) return false;
+        press({Key::Back});
+        press({Key::Back});
+        if (view!=View::Home) return false;
+        std::cout<<"A4: command panel opened the exact highlighted session.\n";
+    }
     press({Key::Tap,400,498});
     if (!wait([&]{return !hubRead.valid();}) ||
         reader.view()->sessions.empty()) {
@@ -203,14 +220,16 @@ bool Desk::checkLive() {
     if (view!=View::Home || screen.theme!=evener::Theme::DiamondAge) return false;
     press({Key::SwipeDown,276,23});
     if (!screen.covered) return false;
-    press({Key::Tap,276,165});
+    press({Key::Tap,276,213});
     if (screen.covered || view!=View::Edition) return false;
     if (!wait([&]{return reading() || !edition->view()->error.empty();}) || !edition->view()->paper) {
         std::cerr<<"Could not open the live paper.\n";
         return false;
     }
-    press({Key::Tap,449,202});
-    if (edition->view()->contents!=evener::News::Topics) return false;
+    press({Key::Tap,276,14});
+    if (!screen.covered) return false;
+    press({Key::Tap,470,213});
+    if (screen.covered || view!=View::Edition || edition->view()->contents!=evener::News::Topics) return false;
     press({Key::Back});
     if (!reading() || edition->view()->contents!=evener::News::None) return false;
     std::cout<<"A4: Diamond Age sections and return to the front page passed.\n";
@@ -445,6 +464,8 @@ int run(Desk& app,bool check,const std::vector<uint8_t>& ink,const std::vector<u
         auto input=eventInput(contact,event);
         app.pollNetwork();
         bool changed=input.key!=Key::None && app.input(input);
+        // A Hub notification must not move the target under a finger.
+        if (contact.touching() && app.switcherVisible()) return;
         if (app.tick(SDL_GetTicks64()) || changed) paint();
     };
     paint();

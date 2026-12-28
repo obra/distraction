@@ -123,7 +123,7 @@ public:
             auto event=sliding ? Input{Key::Release} : cancelled ? Input{} :
                        (sideways || vertical) ? Input{swipe,start.x,start.y} : start;
             if (!cancelled && swipe!=Key::None && (sideways || vertical)) {
-                event.releaseX=start.releaseX;
+                if (sideways) event.releaseX=start.releaseX;
                 event.releaseY=start.releaseY;
             }
             *this={};

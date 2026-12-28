@@ -139,7 +139,7 @@ int main() {
     touch.update(1,{Key::Tap,220,250});
     touch.update(1,{Key::Tap,220,150});
     auto vertical=touch.update(0,{});
-    assert(vertical.key==Key::Drag && vertical.releaseY==150 && vertical.y==250);
+    assert(vertical.key==Key::Drag && vertical.releaseX==-1 && vertical.releaseY==150 && vertical.y==250);
     touch.update(1,{Key::Tap,5,330});
     touch.update(1,{Key::Tap,85,335});
     assert(touch.update(0,{}).key==Key::None);

@@ -9,13 +9,13 @@
 #if FREEINK_DEVICE_EEGO_A4
 #include "newspaper.h"
 #include "reading_drawer.h"
-#include "home.h"
+#include "app_index.h"
 #include "transcript.h"
 #endif
 #include "draft.h"
 #include <functional>
 #ifdef A4_SIMULATOR
-#include <future>
+#include "live_panel.h"
 #endif
 
 namespace folio {
@@ -47,6 +47,7 @@ public:
     bool reading();
 #ifdef A4_SIMULATOR
     bool checkLive();
+    bool switcherVisible() const { return screen.covered!=0; }
     bool homeVisible() const { return view==View::Home; }
 #endif
 #if FREEINK_DEVICE_EEGO_A4
@@ -103,6 +104,7 @@ private:
     evener::Wire wire;
     evener::Reader reader;
 #ifdef A4_SIMULATOR
+    LivePanel livePanel;
     std::future<bool> hubRead;
     evener::Request opening;
 #endif
@@ -145,9 +147,9 @@ private:
 #ifdef EEGO_A4_TURN_SETTINGS
     a4::Turns turnSettings;
 #endif
-    enum class Setting { Home, Settings, Reveal, Books, Edition, Evener, Themes, ChooseTheme, Brightness, Warmth, ReadingControls, Network, MacConnection, CrossPoint, Standby,
+    enum class Setting { Jump, Home, Settings, Reveal, Books, Edition, Evener, Themes, ChooseTheme, Brightness, Warmth, ReadingControls, Network, MacConnection, CrossPoint, Standby,
                          Immersive, LeftEdge, RightEdge, RefreshEvery, CleanScreen, PageTurns, Waveform, ManualClear };
-    struct SettingTarget { Setting item; int x,y,w,h,value; };
+    struct SettingTarget { Setting item; int x,y,w,h,value; evener::Shortcut link{}; };
     std::vector<SettingTarget> settingTargets;
     void drawSettings(bool reading);
     void launch(evener::Destination to);
