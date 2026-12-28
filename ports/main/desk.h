@@ -148,6 +148,7 @@ private:
     a4::Turns turnSettings;
 #endif
     evener::ThumbIndex thumb;
+    bool previewItem();
     bool preciseLight=false;
     int samplePage=0;
     enum class Setting { Sky, Scales, SampleBack, SampleNext, Peek, Jump, Home, Settings, Reveal, Books, Edition, Evener, Themes, ChooseTheme, Brightness, Warmth, ReadingControls, Network, MacConnection, CrossPoint, Standby,

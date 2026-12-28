@@ -1357,6 +1357,7 @@ void Screen::draw(const plus_font::Font& font, uint8_t* pixels, const Snapshot& 
         Home::RecentBook book;
         book.remember(*state.books);
         Home index{&book,state.issue.get(),state.reading.get(),{}, {},state.readOnly,bool(state.books->sheet)};
+        if (booksVisible()) index.volume=state.books.get();
         settings_ui::switcher<Action>(panel,[&](Action action,int x,int y,int w,int h) {
             buttons.push_back({x,y,w,h,action==current ? Action::Reveal : action,{}});
         },active.brightness,active.warmth,current,index,[&](const Shortcut& link,int x,int y,int w,int h){
@@ -1871,12 +1872,18 @@ void Screen::compose(const plus_font::Font& font, uint8_t* pixels, const Snapsho
         panel.button(Action::Retry, wifi.connected ? "Reconnect" : "Retry Wi-Fi", 356, 1078, 292);
 }
 
+Action Screen::previewItem() {
+    if (!thumb.pages()) return Action::Reveal;
+    bookRequest=thumb.inspect();
+    return Action::Book;
+}
+
 Action Screen::scroll(int steps) {
     if (page==Page::ReadingControls && steps) {
         samplePage=settings_ui::turnSample(samplePage,steps<0);
         return Action::Reveal;
     }
-    if (switcher) return thumb.open && steps && thumb.turn(steps>0 ? -1 : 1) ? Action::Reveal : Action::None;
+    if (switcher) return thumb.open && steps && thumb.turn(steps>0 ? -1 : 1) ? previewItem() : Action::None;
     if (steps) revealed={};
     if (booksVisible() && steps) {
         auto op = steps > 0 ? books::Op::Previous : books::Op::Next;
@@ -1963,9 +1970,10 @@ Action Screen::drag(int x,int y,int dx,int dy,Profile& request) {
         }
     }
     auto direction=books::pull(width,height,x,y,dx,dy);
-    if (switcher && thumb.open && x>=ThumbIndex::edge && y>=nav::bar && std::abs(dy)>=24) {
-        thumb.touch(x,std::max(nav::bar,y+dy));
-        return Action::Reveal;
+    if (switcher && thumb.open && x>=ThumbIndex::edge && y>=nav::bar &&
+        y<ThumbIndex::bottom && std::abs(dy)>=24) {
+        thumb.touch(x,std::clamp(y+dy,nav::bar,ThumbIndex::bottom-1));
+        return previewItem();
     }
     if (direction==books::Pull::Down && y<nav::bar && canSwitch && !switcher) {
         thumb.pull(y+dy);
@@ -2029,8 +2037,13 @@ Action Screen::touch(int x, int y, Profile& request) {
         if (x < b.x || y < b.y || x >= b.x + b.width || y >= b.y + b.height) continue;
         if (switcher) {
             if (b.action==Action::Peek) {
+                if (thumb.commitPage(x,y)) {
+                    switcher=false;
+                    bookRequest={books::Op::Seek,size_t(thumb.at)};
+                    return Action::Book;
+                }
                 thumb.touch(x,y);
-                return Action::Reveal;
+                return previewItem();
             }
             if (b.action!=Action::Brightness && b.action!=Action::Warmth) switcher=false;
             if (b.action==Action::Reveal) return Action::Reveal;

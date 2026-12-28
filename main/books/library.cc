@@ -619,6 +619,24 @@ View Library::act(Request request, std::span<const bool> turns) {
     const auto op = request.op;
     if (op!=Op::ShelfView) view.error.clear();
     size_t arg = request.index;
+    // Read only the already composed lines of the requested page. The
+    // preview belongs to this response, never to the book's saved position.
+    if (op==Op::Inspect && view.mode==Mode::Reading && arg<layout.pages.size()) {
+        auto sample=std::make_shared<PageSample>();
+        sample->page=arg;
+        sample->marked=marked(view.section,arg,layout);
+        for (auto& line:layout.pages[arg].lines) {
+            auto& b=chapter.blocks[line.block];
+            if (!b.media.empty()) { sample->illustrated=true; continue; }
+            auto& excerpt=sample->text;
+            if (excerpt.size()>=1024) continue;
+            if (!excerpt.empty() && (line.first==0 || b.text[line.first-1]==' ')) excerpt+=' ';
+            excerpt.append(b.text,line.first,line.end-line.first);
+        }
+        auto result=view;
+        result.sample=std::move(sample);
+        return result;
+    }
     if (op==Op::ShelfView && view.mode==Mode::Shelf) {
         view.icons=arg==1;
     } else if (op == Op::Sample) {

@@ -205,7 +205,7 @@ int browse(SDL_Window* window, SDL_Renderer* renderer, SDL_Texture* texture, boo
     std::vector<uint32_t> surface(Screen::width*Screen::height);
     bool passage=false;
     auto updatePanel=[&] {
-        return live.update(wire,reader,screen.switcherVisible() && screen.appearance.theme()==Theme::SnowCrash);
+        return live.update(wire,reader,screen.followsLive());
     };
     auto paint = [&] {
         state.reading = reader.view();
@@ -314,6 +314,15 @@ int browse(SDL_Window* window, SDL_Renderer* renderer, SDL_Texture* texture, boo
             if (!screen.switcherVisible() || state.books->sheet!=sheet ||
                 screen.drag(600,108,0,490,unused)!=Action::Reveal) return failed("scan live sessions");
             paint();
+            if (!tapBook(80,906) || !state.books->sample || state.books->sample->page!=state.books->page ||
+                screen.drag(600,141,0,900,unused)!=Action::Book) return failed("book edge");
+            step(Action::Book);
+            if (!state.books->sample || state.books->sample->page+1!=state.books->pages ||
+                state.books->sheet!=sheet || screen.touch(580,906,unused)!=Action::Reveal)
+                return failed("book preview");
+            paint();
+            if (!screen.followsLive()) return failed("switch back to live");
+            std::cout<<"Plus: inspected the chapter end without turning the book.\n";
             std::cout<<"Plus: Hub activity arrived and scrubbed over the open book.\n";
             if (!back(Action::Reveal) || screen.switcherVisible() || state.books->sheet!=sheet)
                 return failed("return to the page");
@@ -402,6 +411,11 @@ int browse(SDL_Window* window, SDL_Renderer* renderer, SDL_Texture* texture, boo
             !state.issue->paper) return failed("Diamond Age lead");
         auto savedLead=state.issue;
         if (screen.drag(342,22,0,570,unused)!=Action::Reveal) return failed("deep pull");
+        paint();
+        if (screen.touch(580,906,unused)!=Action::Reveal) return failed("Live from Paper");
+        paint();
+        if (!screen.followsLive() || screen.touch(342,906,unused)!=Action::Reveal)
+            return failed("Paper from Live");
         paint();
         if (screen.touch(600,101,unused)!=Action::Reveal) return failed("first exposed tab");
         paint();

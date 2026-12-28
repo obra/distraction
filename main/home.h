@@ -34,6 +34,7 @@ struct Home {
     std::string status;
     std::string notice{};
     bool readOnly=false, resumeBook=false;
+    const books::View* volume=nullptr;
 
     std::string editionTitle() const {
         if (!issue->paired) return "Pair with Edition";

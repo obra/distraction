@@ -1169,10 +1169,11 @@ bool Desk::input(Input input) {
     if (input.key==Key::Place) return false;
     if (screen.covered) {
         if (thumb.open && (input.key==Key::Up || input.key==Key::Down))
-            return thumb.turn(input.key==Key::Up ? -1 : 1);
-        if (thumb.open && input.x>=ThumbIndex::edge && input.y>=nav::bar && input.releaseY>=0) {
-            thumb.touch(input.x,std::max(nav::bar,input.releaseY));
-            return true;
+            return thumb.turn(input.key==Key::Up ? -1 : 1) && previewItem();
+        if (thumb.open && input.x>=ThumbIndex::edge && input.y>=nav::bar &&
+            input.y<ThumbIndex::bottom && input.releaseY>=0) {
+            thumb.touch(input.x,std::clamp(input.releaseY,nav::bar,ThumbIndex::bottom-1));
+            return previewItem();
         }
         if (input.key==Key::Back || input.key==Key::SwipeUp) {
             screen.covered=0;
@@ -1481,7 +1482,7 @@ bool Desk::tick(int64_t time) {
     now=time;
 #ifdef A4_SIMULATOR
     if (livePanel.update(wire,reader,screen.covered && !hubRead.valid() &&
-                         screen.theme==Theme::SnowCrash)) return true;
+                         thumb.followsLive(screen.theme))) return true;
     if (hubRead.valid()) {
         if (hubRead.wait_for(std::chrono::seconds(0))!=std::future_status::ready) return false;
         if (hubRead.get()) openTranscript(*reader.view(),opening.op);

@@ -165,6 +165,7 @@ public:
     bool booksVisible() const { return page == Page::Books; }
     void openEdition() { hasHome = true; page = Page::Edition; }
     void openHome() { editionMenu = false; page = Page::Home; }
+    bool followsLive() const { return switcher && thumb.followsLive(appearance.theme()); }
     bool switcherVisible() const { return switcher; }
     bool homeVisible() const { return page == Page::Home; }
     bool controlsHidden() const { return fullPage && revealed.hidden(); }
@@ -183,6 +184,7 @@ public:
 private:
     void compose(const plus_font::Font& font, uint8_t* pixels, const Snapshot& state);
     ThumbIndex thumb;
+    Action previewItem();
     bool switcher = false, canSwitch = false, switcherTab = false;
     bool preciseLight = false;
     int samplePage=0;

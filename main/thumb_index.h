@@ -10,7 +10,7 @@ struct Shortcut {
     NewsRequest news{};
 };
 
-// One release selects a live session or section. The edge is a proportional
+// One release selects a page, live session or section. The edge is a proportional
 // index of the loaded batch. The large leaf is the only way into its contents.
 struct ThumbIndex {
     static constexpr int width=nav::width, top=nav::bar, inset=nav::inset;
@@ -18,7 +18,16 @@ struct ThumbIndex {
     static constexpr int bottom=nav::compact ? 647 : 863;
     static constexpr int em=ui::em, foot=bottom-3*em;
     static constexpr int rowHeight=nav::compact ? 59 : 76;
+    static constexpr int tabs=bottom+11, end=tabs+(nav::compact ? 56 : 78);
+    enum class Source { Default, Pages, Paper, Live };
+    Source source=Source::Default;
     bool open=false;
+    int page=0;
+    bool followsLive(Theme theme) const {
+        return source==Source::Live || (source==Source::Default && theme==Theme::SnowCrash);
+    }
+    bool pages() const { return open && source==Source::Pages; }
+    books::Request inspect() const { return {books::Op::Inspect,size_t(at)}; }
     int peers[2]{}, related=0;
     int at=0, count=0, landing=-1;
     std::string session;
@@ -33,6 +42,7 @@ struct ThumbIndex {
     }
 
     bool turn(int step) {
+        if (!count) return false;
         int next=std::clamp(at+step,0,count-1);
         if (at==next) return false;
         at=next;
@@ -44,6 +54,37 @@ struct ThumbIndex {
     static bool paperReady(const Issue& issue) {
         return issue.paired && issue.front && issue.paper && !issue.busy && !issue.storage &&
                (!issue.article || issue.contents==News::Topic);
+    }
+
+    static bool liveReady(const Reading& hub) {
+        return hub.paired && !hub.conversation && !hub.picker && !hub.busy && !hub.pending &&
+               hub.section==Operation::Live && std::any_of(hub.sessions.begin(),hub.sessions.end(),
+                   [](const Session& s){ return !s.offline && !s.ref.empty(); });
+    }
+
+    // Leave the underlying page exposed. Every lit tab changes only the
+    // preview. A missing source never starts a fetch or becomes a blind tap.
+    template<class Item>
+    void rail(auto& panel,const Home& home,auto target) {
+        bool book=home.volume && home.volume->mode==books::Mode::Reading && home.volume->pages;
+        page=book ? int(home.volume->page) : 0;
+        bool paper=paperReady(*home.issue) &&
+            std::any_of(home.issue->paper->sections.begin(),home.issue->paper->sections.end(),
+                        [](auto& s){ return s.kind=="topic" && s.topicID; });
+        bool live=liveReady(*home.reading);
+        auto tab=[&](Source kind,int i,const char* title,bool available) {
+            constexpr int w=width/3,h=end-tabs;
+            int x=w*i;
+            bool active=open && source==kind;
+            if (!available) return;
+            ui::plate(panel,x+5,tabs-10,w-10,h+6,12);
+            if (!active) ui::plate(panel,x+8,tabs-10,w-16,h+3,10,false);
+            panel.text(ui::title(panel.theme,em),x,tabs+h/2+em/3-4,title,w,true,active);
+            target(Item::Peek,x,tabs,w,h);
+        };
+        tab(Source::Pages,0,"Book pages",book);
+        tab(Source::Paper,1,"Paper",paper);
+        tab(Source::Live,2,"Live",live);
     }
 
     static const char* status(const Session& s) {
@@ -60,11 +101,18 @@ struct ThumbIndex {
         related=0;
         const auto& hub=*home.reading;
         const auto& issue=*home.issue;
-        bool snow=panel.theme==Theme::SnowCrash;
+        if (source==Source::Default)
+            source=panel.theme==Theme::SnowCrash ? Source::Live : Source::Paper;
+        bool snow=source==Source::Live;
         std::vector<size_t> rows;
         bool found=false;
-        if (snow && hub.paired && !hub.conversation && !hub.picker && !hub.busy &&
-            !hub.pending && hub.section==Operation::Live) {
+        if (pages()) {
+            if (!home.volume || !home.volume->sample || !home.volume->pages) {
+                *this={};
+                return false;
+            }
+            at=int(home.volume->sample->page);
+        } else if (snow && liveReady(hub)) {
             for (size_t i=0;i<hub.sessions.size();++i) {
                 auto& s=hub.sessions[i];
                 if (s.offline || s.ref.empty()) continue;
@@ -79,7 +127,7 @@ struct ThumbIndex {
                 rows.push_back(i);
             }
         }
-        count=rows.size();
+        count=pages() ? int(home.volume->pages) : int(rows.size());
         if (!count || (!found && (topic || !session.empty()))) {
             *this={};
             return false;
@@ -119,6 +167,38 @@ struct ThumbIndex {
                 drawRow(rows[i+first],a,b,i+first==at);
             }
         };
+        if (pages()) {
+            const auto& book=*home.volume;
+            const auto& sample=*book.sample;
+            ui::rule(panel,inset,y,span);
+            if (sample.marked) ui::ribbon(panel,edge-inset-22,y);
+            lines(face,book.chapter.empty() ? book.title : book.chapter,em+12,1);
+            y+=em;
+            ui::rule(panel,inset,y,span);
+            if (sample.illustrated) lines(Serif(em,false,true),"Illustration",em+9,1);
+            lines(Serif(em),sample.text,em+8,(foot-y-12)/(em+8));
+            ui::rule(panel,inset,foot,span);
+            panel.text(face,inset,foot+2*em,at==page ? "Keep reading" :
+                       "Go to page "+std::to_string(at+1),span);
+            // Each leaf occupies its true fraction of the chapter. Sample
+            // long chapters at regular intervals and mark both positions.
+            panel.fill(edge,top,width-edge,bottom-top);
+            int h=bottom-top;
+            int here=top+(2*at+1)*h/(2*count);
+            int saved=top+(2*page+1)*h/(2*count);
+            int stride=std::max(1,(count*5+h-1)/h);
+            for (int i=0;i<count;i+=stride) {
+                int x=edge+10+(i%5 ? 19 : 0);
+                panel.fill(x,top+(2*i+1)*h/(2*count),width-x-12,2,false);
+            }
+            ui::lozenge(panel,edge+12,std::clamp(saved,top+10,bottom-11),10,false);
+            int mid=std::clamp(here,top+em,bottom-em);
+            ui::plate(panel,edge+6,mid-em,width-edge-12,2*em,9,false);
+            panel.text(face,edge,mid+em/3,std::to_string(at+1),width-edge,true);
+            nav::chevron(panel,edge-inset-14,foot+3*em/2,true);
+            target(Item::Peek,0,top,edge,h);
+            return true;
+        }
         size_t row=rows[at];
         if (snow) {
             auto& s=hub.sessions[row];
@@ -208,11 +288,23 @@ struct ThumbIndex {
         return true;
     }
 
+    bool commitPage(int x,int y) const { return pages() && x<edge && y>=top && y<bottom; }
+
     void touch(int x,int y) {
-        if (!open) open=true;
+        if (y>=tabs) {
+            auto kind=x<width/3 ? Source::Pages : x<2*width/3 ? Source::Paper : Source::Live;
+            source=kind;
+            open=true;
+            at=pages() ? page : 0;
+            topic=0;
+            session.clear();
+            related=0;
+            landing=-1;
+        } else if (!open) open=true;
         else if (y<top) *this={};
         else {
-            if (x>=edge) at=start+std::clamp(((y-top+1)*shown-1)/(bottom-top),0,shown-1);
+            if (pages() && count) at=std::clamp((y-top)*count/(bottom-top),0,count-1);
+            else if (x>=edge && shown) at=start+std::clamp(((y-top+1)*shown-1)/(bottom-top),0,shown-1);
             else if (y>=foot-related*rowHeight && y<foot) at=peers[related-1-(foot-1-y)/rowHeight];
             session.clear();
             topic=0;

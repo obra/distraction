@@ -1088,6 +1088,33 @@ static void checkSessionLists() {
                     assert(!thumb.open && links.front().ref!=ref);
                 }
                 home.reading=saved;
+                books::Library railway;
+                railway.catalog("",{});
+                auto start=railway.act({books::Op::Sample});
+                auto savedPlace=railway.progress();
+                assert(start.sheet && start.pages>1);
+                home.volume=&start;
+                auto preview=[&] {
+                    auto sample=railway.act(thumb.inspect());
+                    assert(sample.sample && sample.sheet==start.sheet && sample.page==start.page);
+                    assert(sample.sample->illustrated || !sample.sample->text.empty());
+                    assert(savedPlace==railway.progress());
+                    home.volume=&sample;
+                    switches.clear();
+                    links.clear();
+                    unfold();
+                    home.volume=&start;
+                    return sample.sample->page;
+                };
+                thumb.touch(80,ThumbIndex::tabs+24);
+                assert(preview()==start.page);
+                thumb.touch(510,ThumbIndex::bottom-1);
+                assert(preview()==start.pages-1 && thumb.at==int(start.pages-1));
+                assert(thumb.commitPage(50,300) && !thumb.commitPage(510,300));
+                snapshot("552fan-"+std::to_string(id));
+                auto sought=railway.act({books::Op::Seek,size_t(thumb.at)});
+                assert(sought.page==start.pages-1 && savedPlace!=railway.progress());
+                home.volume=nullptr;
             }
             assert(std::any_of(paper.links.begin(),paper.links.end(),[](auto& link) {
                 return link.second.action==News::Topics && link.first.contains({Key::Tap,449,202});

@@ -99,6 +99,13 @@ bool Desk::checkLive() {
         if (!thumb.open || thumb.session.empty()) return false;
         press({Key::Tap,490,501});
         if (!thumb.open || thumb.session.empty() || bookView.sheet!=sheet) return false;
+        press({Key::Tap,77,683});
+        if (!thumb.pages() || !bookView.sample || bookView.sample->page!=bookView.page) return false;
+        press({Key::Tap,490,evener::ThumbIndex::bottom-1});
+        if (!bookView.sample || bookView.sample->page+1!=bookView.pages || bookView.sheet!=sheet) return false;
+        press({Key::Tap,462,683});
+        if (thumb.session.empty()) return false;
+        std::cout<<"A4: inspected the chapter end without turning the book.\n";
         std::cout<<"A4: Hub activity arrived and scrubbed over the open book.\n";
         press({Key::Back});
         tick(SDL_GetTicks64());
@@ -259,6 +266,10 @@ bool Desk::checkLive() {
     pull.update(1,{Key::Tap,276,436});
     press(pull.update(0,{}));
     if (!thumb.open || !thumb.topic) return false;
+    press({Key::Tap,462,683});
+    if (thumb.session.empty()) return false;
+    press({Key::Tap,276,683});
+    if (!thumb.topic) return false;
     press({Key::Tap,490,95});
     if (!thumb.open || !thumb.topic) return false;
     press({Key::Back});

@@ -173,16 +173,17 @@ inline void switcherTab(auto& panel,bool home=false) {
 }
 
 inline constexpr int switcherApps=AppIndex::height;
-inline constexpr int switcherHeight=ThumbIndex::bottom+11;
+inline constexpr int switcherHeight=ThumbIndex::end;
 
 template<class Item>
 void switcher(auto& panel,auto target,int brightness,int warmth,Item current,const Home& home,auto jump,ThumbIndex& thumb) {
-    constexpr int apps=switcherApps, end=switcherHeight;
+    constexpr int apps=switcherApps, end=ThumbIndex::tabs;
     constexpr int third=width/3;
     bool snow=panel.theme==Theme::SnowCrash;
-    panel.fill(0,0,width,end,false);
-    target(Item::Reveal,0,end,width,books::Sheet::height-end);
+    panel.fill(0,0,width,switcherHeight,false);
+    target(Item::Reveal,0,switcherHeight,width,books::Sheet::height-switcherHeight);
     if (thumb.draw<Item>(panel,home,target,jump)) {
+        thumb.rail<Item>(panel,home,target);
         ui::rule(panel,inset,end-11,column);
         panel.fill(0,end-4,width,4);
         return;
@@ -199,6 +200,7 @@ void switcher(auto& panel,auto target,int brightness,int warmth,Item current,con
     if (snow) index.console(panel,current,target,jump);
     else index.volumes(panel,current,target,jump);
     lights<Item>(panel,target,apps,brightness,warmth);
+    thumb.rail<Item>(panel,home,target);
     ui::rule(panel,inset,end-11,column);
     panel.fill(0,end-4,width,4);
 }

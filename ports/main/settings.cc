@@ -112,6 +112,7 @@ void Desk::drawSettings(bool reading) {
         auto issue=edition->view();
         auto reading=reader.view();
         Home page{&recent,issue.get(),reading.get(),{}, {},wire.readOnly(),resumeBook || view==View::Books};
+        if (view==View::Books) page.volume=&bookView;
         settings_ui::switcher<Setting>(screen,[&](Setting item,int x,int y,int w,int h) {
             target(item==current ? Setting::Reveal : item,x,y,w,h);
         },brightness,warmth,current,page,[&](Shortcut link,int x,int y,int w,int h) {
@@ -140,6 +141,11 @@ void Desk::drawSettings(bool reading) {
     }
 }
 
+bool Desk::previewItem() {
+    if (thumb.pages()) bookView=book.act(thumb.inspect());
+    return true;
+}
+
 bool Desk::settingInput(Input tap) {
     if (!note.empty()) { note.clear(); return true; }
     if (!screen.covered && tap.y<nav::bar && tap.x<nav::parentWidth) { back(); return true; }
@@ -166,7 +172,14 @@ bool Desk::settingInput(Input tap) {
             light(brightness,warmth);
             break;
         }
-        case Setting::Peek: thumb.touch(tap.x,tap.y); break;
+        case Setting::Peek:
+            if (thumb.commitPage(tap.x,tap.y)) {
+                screen.covered=0;
+                bookAction(books::Op::Seek,thumb.at);
+                return true;
+            }
+            thumb.touch(tap.x,tap.y);
+            return previewItem();
         case Setting::Jump: {
             auto link=t.link;
             if (view!=View::Home) show(View::Home);
