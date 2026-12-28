@@ -35,6 +35,7 @@ lines = [
     *atlas("titles.svg", 36, ["booksTitle", "editionTitle", "evenerTitle"]),
     *atlas("horizons.svg", 128, ["city", "valley"]),
     *atlas("insignia.svg", 48, ["masthead", "flourish", "notch"]),
+    *atlas("gazette.svg", 112, ["gazette"]),
     "}",
 ]
 (root.parent / "main" / "prints.h").write_text("\n".join(lines) + "\n")

@@ -826,6 +826,7 @@ void editionPage(Panel& p, const Issue& issue, bool online, SectionIndex& index,
         !photo->width || !photo->height || photo->width>576 || photo->height>288 ||
         photo->bits.size()!=size_t((photo->width+7)/8*photo->height))) photo = nullptr;
     int width = immersive ? Screen::width-2*textMargin(f) : Screen::width;
+    edition_ui::FrontPage front(p.theme,issue,immersive);
     int imageWidth = photo ? std::min<int>(photo->width,width) : 0;
     int imageHeight = photo ? std::max(1,imageWidth*photo->height/photo->width) : 0;
     if (!readable) editing = false;
@@ -858,7 +859,7 @@ void editionPage(Panel& p, const Issue& issue, bool online, SectionIndex& index,
                        "/"+section->kind+"/"+std::to_string(section->credits.size())+
                        "/"+std::to_string(std::hash<std::string>{}(section->text));
             last=issue.enterAtEnd && layout.key!=key;
-            composeArticle(p,layout,f,key,section->title,section->text,section,page,origin,imageHeight,immersive);
+            composeArticle(p,layout,f,key,section->title,section->text,section,page,origin,imageHeight+front.height,immersive);
         }
         if (last && !layout.positions.empty()) {
             page = layout.shown = layout.starts.size()-1;
@@ -870,7 +871,16 @@ void editionPage(Panel& p, const Issue& issue, bool online, SectionIndex& index,
             return;
         }
         pages = layout.starts.size();
-        if (photo && !page) p.picture(*photo,imageWidth,imageHeight,articleTop(layout));
+        auto storyLink=[&](int x,int y,int w,int h,NewsRequest request) {
+            p.controls.push_back({x,y,w,h,Action::News,{}});
+            p.controls.back().news=request;
+        };
+        if (front.height && !page) {
+            front.draw(p,issue,articleTop(layout),storyLink);
+            if (pages==1 && !layout.positions.empty())
+                front.inside(p,issue,articleTop(layout)+layout.positions.back().top+2*f.pixels()+20,storyLink);
+        }
+        if (photo && !page) p.picture(*photo,imageWidth,imageHeight,articleTop(layout)+front.height);
         drawArticle(p,layout,section,page,false,issue.article.get());
         layout.previous = !issue.busy && !page ? edition_ui::beforeStory(issue,online) : NewsRequest{};
         layout.forward = !issue.busy && page+1==pages ? edition_ui::afterStory(issue,online) : NewsRequest{};
@@ -982,7 +992,7 @@ void editionPage(Panel& p, const Issue& issue, bool online, SectionIndex& index,
                 ui::key(p,438,0,150,nav::bar,"Full view");
                 target(News::Full,438,0,150,index.stories.resume(issue));
             }
-            p.type(Label(),180,48,notice.empty() ? header.title : notice,(list || directory) ? 254 : readable ? 316 : 404,true);
+            p.type(Label(),180,48,notice.empty() ? (front.height && !page ? "Front page" : header.title) : notice,(list || directory) ? 254 : readable ? 316 : 404,true);
             nav::menu(p);
             p.controls.push_back({588,0,96,80,Action::EditionMenu,{}});
             ui::rule(p,20,nav::bar-4,644);

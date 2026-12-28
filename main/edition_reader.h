@@ -18,6 +18,68 @@ inline constexpr size_t sourceRows=9;
 #endif
 inline constexpr int column=width-2*margin;
 
+// Reserve the engraving in the first page's text flow. The dateline is
+// a single link, leaving taps on the picture available for normal paging.
+struct FrontPage {
+    static constexpr int engraving=width*art::gazette.height/art::gazette.width;
+    static constexpr int dateline=small*5/2;
+    int height=0, sections=0;
+
+    FrontPage(Theme theme,const Issue& issue,bool immersive) {
+        if (theme!=Theme::DiamondAge || immersive || !issue.front || issue.article || issue.topic ||
+            issue.contents!=News::None || !issue.brief() || issue.brief()->kind!="lead") return;
+        height=engraving+dateline+6;
+        sections=std::count_if(issue.paper->sections.begin(),issue.paper->sections.end(),
+                               [](const auto& s){return s.kind=="topic";});
+    }
+
+    void draw(auto& panel,const Issue& issue,int y,auto link) const {
+        art::draw(panel,art::gazette,0,y,width);
+        panel.text(Serif(books::sizes[4],true),0,y+engraving*5/8,"Edition",width,true);
+        y+=engraving;
+        int baseline=y+dateline/2+small/3;
+        int x=width-margin-8*small;
+        panel.text(Serif(small,false,true),margin,baseline,issue.paper->date,sections ? x-2*margin : column,!sections);
+        if (sections) {
+            auto label=std::to_string(sections)+(sections==1 ? " section" : " sections");
+            panel.text(Sans(small,true),x,baseline,label,width-x-2*margin,true);
+            nav::chevron(panel,width-margin-9,y+dateline/2,true);
+            if (!issue.busy) link(x,y,width-x,dateline,NewsRequest{News::Topics});
+        }
+        panel.fill(margin,y+dateline-2,column,2);
+    }
+
+    // Use the space left by a short lead without forcing the lead onto a
+    // second page. A section with only a brief is available via the dateline.
+    void inside(auto& panel,const Issue& issue,int y,auto link) const {
+        if (issue.busy) return;
+        int printed=0;
+        for (size_t i=1;i<issue.paper->sections.size() && printed<3;++i) {
+            const auto& part=issue.paper->sections[i];
+            if (part.kind!="topic" || !part.topicID || part.title.empty()) continue;
+            if (y+dateline>footer-6) break;
+            panel.fill(margin,y,column,1);
+            if (!printed) {
+                panel.fill(width/2-63,y-9,126,18,false);
+                art::draw(panel,art::flourish,width/2-60,y-9,120);
+            }
+            int baseline=y+dateline/2+small/3+3;
+            int w=0;
+            if (part.count>0) {
+                const auto& face=Serif(small,false,true);
+                auto label=std::to_string(part.count)+(part.count==1 ? " story" : " stories");
+                w=nav::measure(face,label);
+                panel.text(face,width-3*margin-w,baseline,label,w);
+            }
+            panel.text(Serif(heading,true),margin,baseline,part.title,column-3*margin-w);
+            nav::chevron(panel,width-margin-9,y+dateline/2,true);
+            link(0,y,width,dateline,NewsRequest{News::Topic,i});
+            ++printed;
+            y+=dateline;
+        }
+    }
+};
+
 inline const char* loadingText(News action) {
     switch (action) {
     case News::None: case News::Paper: return "Opening paper…";
@@ -123,7 +185,8 @@ inline void briefs(auto view,const Issue& issue,const std::vector<Brief>& parts)
         int start=y;
         if (y!=top) view.rule(y);
         y+=line;
-        view.text(Serif(heading,true),margin,y,story.title,column);
+        bool press=view.canvas().theme==Theme::DiamondAge;
+        view.canvas().text(Serif(heading,true),margin,y,story.title,column,press);
         for (const auto& text:part.lines) {
             y+=line;
             view.text(Serif(small),margin,y,text,column);
@@ -406,7 +469,14 @@ struct StoryRow {
     }
 
     void draw(auto view,int y,bool first) const {
-        if (!first) view.rule(y);
+        bool press=view.canvas().theme==Theme::DiamondAge;
+        if (!first) {
+            view.rule(y);
+            if (press) {
+                view.canvas().fill(width/2-42,y-4,84,9,false);
+                art::draw(view.canvas(),art::flourish,width/2-36,y-6,72);
+            }
+        }
         int baseline=y+padding;
         if (!topic.empty()) {
             baseline+=line;
@@ -414,13 +484,13 @@ struct StoryRow {
         }
         for (const auto& text:title) {
             baseline+=titleLine;
-            view.text(Serif(first ? lead : heading,true),margin,baseline-padding,text,column);
+            view.canvas().text(Serif(first ? lead : heading,true),margin,baseline-padding,text,column,press && first);
         }
         for (const auto& text:excerpt) {
             baseline+=bodyLine;
             view.text(Serif(small),margin,baseline-padding+3,text,column);
         }
-        if (!byline.empty()) view.text(Sans(small),margin,baseline+line-padding+3,byline,column);
+        if (!byline.empty()) view.text(press ? Serif(small,false,true) : Sans(small),margin,baseline+line-padding+3,byline,column);
     }
 };
 

@@ -20,7 +20,18 @@ struct ReadingDesk {
         paper->sections.resize(4);
         paper->sections.front().kind="lead";
         paper->sections.front().title="The first ferry returns to the islands";
-        for (size_t i=1;i<paper->sections.size();++i) paper->sections[i].kind="topic";
+        paper->sections.front().text="At first light on Sunday the mail boat put out from the old quay, "
+            "her rails lined with passengers. Across the bay, the lamps in the station were still burning.\n\n"
+            "For the first time in seven winters the evening train will meet the ferry at the foot of the pier. "
+            "A single ticket now covers the crossing and the journey north.";
+        const char* names[]={"","On the waterfront","Science & discovery","Letters and arts"};
+        for (size_t i=1;i<paper->sections.size();++i) {
+            auto& part=paper->sections[i];
+            part.kind="topic";
+            part.title=names[i];
+            part.topicID=i;
+            part.count=7*i;
+        }
         issue.paper=paper;
         hub.paired=true;
         auto& session=hub.sessions.emplace_back();

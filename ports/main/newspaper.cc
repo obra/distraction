@@ -263,6 +263,7 @@ void Newspaper::read(Canvas screen,const Issue& issue,const books::Format& type,
     auto current=issue.topic ? issue.topic : issue.paper;
     auto photo=issue.image.get();
     if (!issue.front || (item && issue.contents!=News::Topic)) photo=nullptr;
+    edition_ui::FrontPage front(screen.theme,issue,layout.fullPage);
     int photoWidth=layout.fullPage ? screen.width-2*type.sideInset() : width;
     int height=photo ? std::min<int>({photo->height,228,photoWidth*photo->height/photo->width}) : 0;
     bool same=!parts.empty() && current==publication.lock() && section==issue.section && article==id;
@@ -277,8 +278,8 @@ void Newspaper::read(Canvas screen,const Issue& issue,const books::Format& type,
         parts=item ? divide(item->text) : std::vector<size_t>{0,0};
         if (issue.enterAtEnd && (!item || issue.contents==News::Topic)) anchor={parts.size()-2,SIZE_MAX,0};
     }
-    if (!same || layout.pages.empty() || layout.pages.front().start.section!=anchor.section || imageHeight!=height) {
-        imageHeight=height;
+    if (!same || layout.pages.empty() || layout.pages.front().start.section!=anchor.section || imageHeight!=height+front.height) {
+        imageHeight=height+front.height;
         layout.pages.clear();
         size_t part=anchor.section;
         compose(chapter,issue,parts[part],parts[part+1]);
@@ -295,10 +296,18 @@ void Newspaper::read(Canvas screen,const Issue& issue,const books::Format& type,
         Hit hit{target.left,y,target.right-target.left,end-y,{}};
         links.push_back({hit,{News::Citation,std::strtoul(target.target.c_str(),nullptr,10)}});
     }
+    if (front.height && !page) {
+        auto storyLink=[&](int x,int y,int w,int h,NewsRequest request) {
+            links.push_back({{x,y,w,h,{}},request});
+        };
+        front.draw(screen,issue,books::Layout::contentTop(false),storyLink);
+        if (layout.pages.size()==1 && !layout.pages.front().lines.empty())
+            front.inside(screen,issue,layout.pages.front().lines.back().y+34,storyLink);
+    }
     if (photo && !page && !anchor.section && height) {
         int w=std::min<int>(photoWidth,photo->width*height/photo->height);
         for (int y=0;y<height;++y) {
-            int rowY=books::Layout::contentTop(layout.fullPage,type.verticalMargin)+y;
+            int rowY=books::Layout::contentTop(layout.fullPage,type.verticalMargin)+front.height+y;
             if (bars.covers(rowY)) continue;
             auto row=photo->bits.data()+(y*photo->height/height)*((photo->width+7)/8);
             for (int x=0;x<w;++x) {
@@ -370,6 +379,7 @@ void Newspaper::draw(Canvas screen,const Issue& issue,const books::Format& type,
         if (layout.fullPage!=immersive) layout.pages.clear();
         layout.fullPage=immersive;
         read(screen,issue,type,online,bars);
+        if (!page && edition_ui::FrontPage(screen.theme,issue,immersive).height) header.title="Front page";
     }
     if (listing && (issue.contents==News::Topics || issue.contents==News::Index) && paper.lock()!=issue.paper) {
         paper=issue.paper;

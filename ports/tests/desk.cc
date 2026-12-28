@@ -1008,6 +1008,19 @@ static void checkSessionLists() {
         }
         snapshot("552theme-home-"+std::to_string(int(theme)));
         if (theme==Theme::Apple) snapshot("552home-active");
+        if (theme==Theme::DiamondAge) {
+            pixels.assign(width*768/8,0);
+            Newspaper paper;
+            paper.draw(panel,desk.issue,books::editionDefaults(),false);
+            snapshot("press-a4");
+            assert(std::any_of(paper.links.begin(),paper.links.end(),[](auto& link) {
+                return link.second.action==News::Topics && link.first.contains({Key::Tap,449,202});
+            }));
+            pixels.assign(width*768/8,0);
+            paper.draw(panel,desk.issue,books::editionDefaults(),false,true);
+            assert(!paper.imageHeight);
+            assert(paper.links.empty());
+        }
     }
     for (auto section:{Operation::Live,Operation::Projects}) {
         auto state=sampleList(section);

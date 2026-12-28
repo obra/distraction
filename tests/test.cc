@@ -312,6 +312,20 @@ static void setupOnThePanel() {
                 assert(atHome(560,id ? 566 : 695)==Action::News);
             }
         }
+        screen.appearance.id=2;
+        draw();
+        assert(tap(Action::Edition)==Action::Edition);
+        preview("press-plus");
+        assert(screen.touch(575,257,request)==Action::News && screen.news().action==News::Topics);
+        size_t section=0;
+        for (const auto& b:screen.controls()) {
+            if (b.news.action!=News::Topic) continue;
+            assert(b.news.row==++section && b.y+b.height<=edition_ui::footer);
+            assert(screen.touch(b.x+b.width/2,b.y+b.height/2,request)==Action::News && screen.news().row==section);
+        }
+        assert(section==3);
+        screen.openHome();
+        screen.appearance.id=0;
         preview("home-active");
         assert(atHome(560,147)==Action::Books);
         assert(atHome(560,484)==Action::Edition);

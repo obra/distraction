@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="552" height="112">
+  <defs>
+    <g id="tower">
+      <path d="M0 0V-32H-3L3-39H6L9-58L12-39H15L21-32H18V0Z"/>
+      <path fill="none" stroke="white" stroke-width="2" d="M1-31H17M3-28V-20M8-28V-20M13-28V-20M2-17H15M3-14V-6M8-14V-6"/>
+    </g>
+    <g id="town">
+      <use xlink:href="#tower" transform="translate(0 100) scale(1.3)"/>
+      <use xlink:href="#tower" x="32" y="100"/>
+      <use xlink:href="#tower" transform="translate(64 100) scale(.7)"/>
+      <path d="M0 101V79H19L26 69L34 77H42V87L56 77L73 89V80H79V73H83V78Q95 78 98 94H110V98H148V101Z"/>
+      <path d="M1 84H20M27 79V83M25 86H39M7 88V91M15 88V91M25 89V93M31 89V93M37 89V93M53 87H65M49 90V95M54 90V95M59 90V95M64 90V95M72 95H91" stroke="white" stroke-width="2"/>
+    </g>
+    <path id="bird" d="M0 0Q6-2 12 3Q14-4 24-4Q16-1 13 7Q8 1 0 0Z"/>
+  </defs>
+  <path fill="none" stroke="black" stroke-width="2" d="M0 7H552M0 12H552M0 107H552M0 111H552"/>
+  <path d="M4 16H118L47 19ZM121 17H253L163 20ZM302 17H529L408 19ZM105 26H189L149 28ZM27 29H75L42 31ZM336 25H408L381 27ZM27 38H52L35 40ZM451 24H534L512 27ZM135 87H223L196 89ZM278 91H408L336 94ZM70 62H155L124 64ZM366 66H439L398 68Z"/>
+  <use xlink:href="#town"/>
+  <use xlink:href="#town" transform="translate(552 0) scale(-1 1)"/>
+  <use xlink:href="#bird" x="377" y="39"/>
+  <use xlink:href="#bird" transform="translate(400 51) scale(.7)"/>
+  <use xlink:href="#bird" transform="translate(357 85) scale(.5)"/>
+  <g transform="translate(71 51) rotate(-10)">
+    <path d="M0-12L21-7C66-22 100-12 101 0C101 11 64 18 19 5L0 10L5 0ZM35 6L44 20H63L71 8Z"/>
+    <path fill="none" stroke="white" stroke-width="2" d="M12-1Q74-20 96-2Q78-11 12-1ZM14 1Q71-4 97 0M29 4Q75 10 92 3M46 15H61"/>
+  </g>
+  <path d="M130 99H189Q211 86 238 99H255Q263 89 277 97Q323 81 350 99H428V101H130Z"/>
+  <g transform="translate(403 82)">
+    <path d="M-22 8H29L20 15H-12ZM0-37V6H-21Q-7-5 0-37ZM3-29L26 6H4Q9-10 3-29ZM0-37L18-32L0-30Z"/>
+    <path stroke="white" stroke-width="2" d="M-11 11H15M-4-9L-13 3M10-11L17 3"/>
+  </g>
+  <path fill="none" stroke="black" stroke-width="2" d="M113 78H163M143 74H177M97 83H154M376 57H396M459 63H493M239 84H283"/>
+</svg>
