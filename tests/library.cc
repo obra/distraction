@@ -139,6 +139,46 @@ static void panelTurns(const View& first, const View& next, const View& marked) 
     }
 }
 
+static void chapterPreview() {
+    using namespace evener;
+    plus_font::Font font;
+    assert(font.Open(plus_font_data,plus_font_data_size));
+    std::vector<uint8_t> pixels(Screen::bytes);
+    Screen screen;
+    Snapshot state;
+    state.reading=std::make_shared<Reading>();
+    state.issue=std::make_shared<Issue>();
+    Profile profile;
+    Library library;
+    library.catalog("",{});
+    auto draw=[&](View page) {
+        state.books=std::make_shared<View>(std::move(page));
+        screen.draw(font,pixels.data(),state);
+    };
+    auto request=[&](int x,int y,Op expected) {
+        assert(screen.touch(x,y,profile)==Action::Book);
+        assert(screen.book().op==expected);
+        draw(library.act(screen.book()));
+    };
+    auto start=library.act({Op::Sample});
+    auto position=library.progress();
+    draw(start);
+    enterBooks(screen);
+    draw(start);
+    auto original=pixels;
+    assert(screen.touch(342,16,profile)==Action::Reveal);
+    draw(start);
+    request(72,902,Op::Inspect);
+    request(610,ThumbIndex::bottom-1,Op::Inspect);
+    assert(state.books->sample && state.books->sample->page+1==start.pages);
+    assert(start.sheet==state.books->sheet && library.progress()==position);
+    snapshot("chapter-edge",pixels);
+    request(130,320,Op::Seek);
+    assert(!screen.switcherVisible() && state.books->page+1==start.pages && state.books->canReturn);
+    request(32,35,Op::Return);
+    assert(pixels==original && position==library.progress());
+}
+
 static void savedMargins() {
     for (size_t side=0; side<3; ++side) for (size_t vertical=0; vertical<3; ++vertical) {
         auto f = adjusted({},{Op::Margin,side},false);
@@ -165,6 +205,7 @@ static void savedMargins() {
 }
 
 int main() {
+    chapterPreview();
     savedMargins();
     const auto root = fs::path("build-host/card");
     fs::create_directories(root/"Fiction");

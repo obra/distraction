@@ -1111,7 +1111,6 @@ static void checkSessionLists() {
                 assert(thumb.lift(80,ThumbIndex::tabs+29,ThumbIndex::bottom-1));
                 assert(preview()==start.pages-1 && thumb.at==int(start.pages-1));
                 assert(thumb.commitPage(50,300) && !thumb.commitPage(510,300));
-                snapshot("552fan-"+std::to_string(id));
                 pixels.assign(width*768/8,0);
                 settings_ui::macConnection(panel,&work,home.issue);
                 snapshot("552connection-"+std::to_string(id));
@@ -1348,6 +1347,26 @@ static void exerciseBooks() {
     pixels.assign(width*height/8,0);
     records.clear();
     mounted=false;
+    for (int id:{1,2}) {
+        records["theme"]=std::to_string(id);
+        Desk reader({width,height},"");
+        reader.draw();
+        auto press=[&](Input key) { assert(reader.input(key)); reader.draw(); };
+        openApp(press,0);
+        selectRow(press,0);
+        auto original=pixels;
+        auto saved=records;
+        press({Key::Tap,276,15});
+        press({Key::Tap,77,683});
+        press({Key::Tap,480,640});
+        assert(!reader.paging() && saved==records);
+        snapshot("552fan-"+std::to_string(id));
+        press({Key::Tap,148,300});
+        assert(reader.paging() && pixels!=original);
+        press({Key::Tap,55,30});
+        assert(pixels==original);
+        records.clear();
+    }
     Desk reader({width,height},"");
     reader.draw();
     auto press=[&](Input key) { assert(reader.input(key)); reader.draw(); };
