@@ -1162,6 +1162,12 @@ static void setupOnThePanel() {
         return button.op==Operation::Open && button.value==reading->listAnchor;
     }));
     reading->listAnchor.clear();
+    // Drag the strips themselves to turn one screen without entering
+    // any of the conversations under the contact.
+    draw();
+    assert(screen.drag(202,683,0,-202,request)==Action::Reader);
+    assert(screen.command().op==Operation::Next && !screen.command().ref.empty());
+    draw();
     reading->byProject=true;
     preview("grouped-plus");
     auto order=reading->projectOrder();

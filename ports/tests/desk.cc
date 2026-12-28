@@ -1345,6 +1345,24 @@ static void checkSessionLists() {
                     assert(stops[i]==work.sessions[grouped ? order[i] : i].ref);
                 snapshot(grouped ? "grouped-a4" : "work-a4");
             }
+            // A short queue has room to read beyond one line of preview.
+            auto single=work;
+            single.sessions={work.sessions[1]};
+            single.section=Operation::Working;
+            single.byProject=false;
+            single.sessions[0].activity={};
+            auto singleStrip=[&](const char* summary) {
+                single.sessions[0].preview=summary;
+                pixels.assign(width*768/8,0);
+                int extent=0;
+                SessionList lane{single,true,true,0,{}};
+                lane.draw(panel,[&](auto& face,int x,int y,const auto& s,int w){panel.text(face,x,y,s,w);},
+                    [&](int,int,int,int h,evener::Request req){if (req.op==Operation::Open) extent=h;});
+                return extent;
+            };
+            int shortStrip=singleStrip("Last ferry at nine.");
+            assert(singleStrip("Moved the last ferry to nine so passengers on the late train have time to reach the pier.")>shortStrip);
+            snapshot("deck-preview-a4");
             auto projects=sampleList(Operation::Projects);
             pixels.assign(width*768/8,0);
             SessionList rack{projects,true,true,0,{}};

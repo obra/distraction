@@ -1247,6 +1247,8 @@ bool Desk::input(Input input) {
                 if (cell.contains({Key::Tap,x,y})) return request;
             return evener::Request{};
         });
+        if (move.op==Operation::Previous || move.op==Operation::Next)
+            return sessionInput({move.op==Operation::Previous ? Key::Up : Key::Down});
         if (move.op!=Operation::None) {
             session(move.op,move.ref);
             return true;

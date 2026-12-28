@@ -1968,6 +1968,8 @@ Action Screen::drag(int x,int y,int dx,int dy,Profile& request) {
                     return Request{b.op,b.value};
             return Request{};
         });
+        if (hit.op==Operation::Previous || hit.op==Operation::Next)
+            return scroll(hit.op==Operation::Previous ? 1 : -1);
         if (hit.op!=Operation::None) {
             selected=std::move(hit);
             return Action::Reader;

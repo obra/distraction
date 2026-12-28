@@ -17,6 +17,8 @@ inline constexpr int unit=nav::compact ? 3 : 4;
 // either bank into the title area must never open a conversation.
 inline Request drag(int x,int y,int dx,int dy,auto find) {
     auto start=find(x,y);
+    if ((start.op==Op::Open || start.op==Op::Project) && std::abs(dy)>=2*em && std::abs(dy)>std::abs(dx))
+        return Request{dy<0 ? Op::Next : Op::Previous};
     if (start.op==Op::Locate && std::abs(dy)>=24) {
         auto stop=find(x,y+dy);
         if (stop.op==Op::Locate && stop.ref!=start.ref) return stop;

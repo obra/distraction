@@ -234,6 +234,17 @@ struct SessionList {
             }
             return result;
         });
+        // Spend slack on the copy only after the page boundaries are
+        // known. Turning the roller must never reflow the other strips.
+        if (mounted && !catalog) for (auto& item:page.rows) {
+            if (page.remaining<line) break;
+            if (item.preview.empty() || !item.context.empty()) continue;
+            auto lines=nav::wrap(item.preview,Sans(label),column,std::min(5,1+page.remaining/line));
+            if (lines.size()<2) continue;
+            page.remaining-=line*(int(lines.size())-1);
+            item.context=std::move(lines);
+            item.preview.clear();
+        }
         int extra = page.padding(count,label/3);
         int y = first;
         size_t index = page.start;
