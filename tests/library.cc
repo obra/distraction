@@ -303,6 +303,41 @@ static void chapterLinks() {
     assert(enlarged.rows[0].opening && enlarged.rows[0].opening->ink!=outside.rows[0].opening->ink);
 }
 
+static void miniatureCard() {
+    const auto root=fs::path("build-host/mini-card");
+    fs::create_directories(root);
+    const auto store=root/".distraction"/"minis";
+    fs::remove_all(store);
+    auto file=root/"signal.epub";
+    fs::copy_file("build-host/chapters/harbor.epub",file,fs::copy_options::overwrite_existing);
+    unsigned hits=0;
+    auto open=[&](Format format={},bool full=false) {
+        Library reader;
+        reader.catalog(root.string(),"",format,full);
+        reader.act({Op::Select,0});
+        auto view=reader.act({Op::Contents});
+        hits=reader.miniatureHits();
+        assert(!view.rows.empty() && view.rows[0].opening);
+        return view;
+    };
+    auto cold=open();
+    assert(!hits && fs::is_directory(store));
+    auto warm=open();
+    assert(hits==9);
+    assert(cold.rows[0].opening->ink==warm.rows[0].opening->ink);
+    Format bigger;
+    bigger.size=4;
+    assert(open(bigger).rows[0].opening->ink!=cold.rows[0].opening->ink);
+    assert(open({},true).rows[0].opening->ink!=cold.rows[0].opening->ink);
+    for (auto& entry:fs::directory_iterator(store)) fs::resize_file(entry,7);
+    assert(open().rows[0].opening->ink==cold.rows[0].opening->ink);
+    fs::copy_file("main/generated/railway.epub",file,fs::copy_options::overwrite_existing);
+    assert(open().rows[0].opening->ink!=cold.rows[0].opening->ink);
+    fs::remove_all(store);
+    std::ofstream(store)<<"Cannot create a cache here";
+    assert(open().rows.size()==3);
+}
+
 static void finalGroup() {
     evener::ThumbIndex stack;
     stack.previewPage(4,13);
@@ -349,6 +384,7 @@ int main() {
     finalGroup();
     visualContents();
     chapterLinks();
+    miniatureCard();
     savedMargins();
     const auto root = fs::path("build-host/card");
     fs::create_directories(root/"Fiction");

@@ -1,4 +1,5 @@
 #include "library.h"
+#include "miniatures.h"
 #include <algorithm>
 #include <bit>
 #include <dirent.h>
@@ -283,12 +284,20 @@ void Library::chapterOpenings() {
     // Never load a preview into the active chapter or its turn cache. Group
     // consecutive anchors so a shared XHTML file is parsed and laid out once.
     auto preview=layout.nextSection();
+    Miniatures store(root,*book,view.format,layout.fullPage,hits);
     for (size_t i=0;i<view.rows.size();) {
         auto path=[&](size_t n)->const std::string& { return book->contents[view.offset+n].path; };
         size_t section=book->index(path(i));
         size_t end=i+1;
         while (end<view.rows.size() && book->index(path(end))==section) ++end;
         try {
+            bool missing=false;
+            for (size_t n=i;n<end;++n) {
+                auto mini=std::make_shared<MiniPage>();
+                if (store.find(Miniatures::Opening,view.offset+n,*mini)) view.rows[n].opening=mini;
+                else missing=true;
+            }
+            if (!missing) { i=end; continue; }
             Chapter temporary;
             if (section!=view.section) temporary=book->chapter(section);
             const auto& source=section==view.section ? chapter : temporary;
@@ -301,9 +310,11 @@ void Library::chapterOpenings() {
             const auto& pages=section==view.section ? layout : preview;
             size_t prior=pages.pages.size();
             for (size_t n=i;n<end && !pages.pages.empty();++n) {
+                if (view.rows[n].opening) { prior=pages.pages.size(); continue; }
                 auto page=pages.pageAt(destination(source,section,path(n)));
                 if (page==prior) {
                     view.rows[n].opening=view.rows[n-1].opening;
+                    if (pages.fontReady()) store.save(Miniatures::Opening,view.offset+n,*view.rows[n].opening);
                     continue;
                 }
                 auto found=cache.find(page);
@@ -315,6 +326,7 @@ void Library::chapterOpenings() {
                 }
                 auto mini=std::make_shared<MiniPage>();
                 mini->reduce(*sheet);
+                if (pages.fontReady()) store.save(Miniatures::Opening,view.offset+n,*mini);
                 view.rows[n].opening=std::move(mini);
                 prior=page;
             }
@@ -779,7 +791,13 @@ View Library::act(Request request, std::span<const bool> turns) {
                 auto end=std::min(first+PageSample::group,layout.pages.size());
                 sample->minis.resize(end-first);
                 // Only one uncached full page is needed at a time.
-                for (size_t i=first;i<end;++i) render(i,sample->minis[i-first]);
+                Miniatures store(root,*book,view.format,layout.fullPage,hits);
+                for (size_t i=first;i<end;++i) {
+                    auto& image=sample->minis[i-first];
+                    if (store.find(Miniatures::Page,i,image,view.section)) continue;
+                    render(i,image);
+                    if (view.fontReady) store.save(Miniatures::Page,i,image,view.section);
+                }
             } else render(arg,*sample);
         } catch (const std::bad_alloc&) {
             // The composed text still makes a usable preview under memory pressure.

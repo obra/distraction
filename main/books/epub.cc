@@ -92,11 +92,31 @@ std::string resolve(const std::string& from, const std::string& reference) {
 
 struct Publication::Archive {
     mz_zip_archive zip{};
+    uint32_t identity=0;
 #if FREEINK_DEVICE_EEGO_A4
     std::string source;
 #endif
     ~Archive() { if (zip.m_pState) mz_zip_reader_end(&zip); }
 };
+
+// The directory includes paths, lengths and member CRCs. Read it lazily so
+// shelf scans never pay for a cache key or rely on FAT timestamp granularity.
+uint32_t Publication::edition() {
+    auto& zip=archive->zip;
+    if (archive->identity) return archive->identity;
+    size_t left=mz_zip_get_central_dir_size(&zip);
+    auto at=zip.m_central_directory_file_ofs;
+    uint32_t id=0;
+    while (left) {
+        uint8_t bytes[512];
+        auto n=std::min(left,sizeof bytes);
+        if (mz_zip_read_archive_data(&zip,at,bytes,n)!=n) return 0;
+        id=mz_crc32(id,bytes,n);
+        at+=n;
+        left-=n;
+    }
+    return archive->identity=id;
+}
 
 Publication::Publication() = default;
 Publication::~Publication() = default;

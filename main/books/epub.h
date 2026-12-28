@@ -55,6 +55,7 @@ public:
     Publication();
     ~Publication();
     bool open(const std::string& file);
+    uint32_t edition();
     std::string member(const std::string& path, size_t limit = 2*1024*1024);
     uint8_t* thumbnail(const std::string& path, int& width, int& height);
     Chapter chapter(size_t index);

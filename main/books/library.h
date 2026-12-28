@@ -134,6 +134,7 @@ public:
     void release();
     void immersive(bool enabled);
     bool cached() const { return hit; }
+    unsigned miniatureHits() const { return hits; }
     std::string progress() const;
 private:
     struct Entry {
@@ -175,6 +176,7 @@ private:
     Layout layout;
     Chapter chapter;
     bool hit = false;
+    unsigned hits=0;
     struct {
         size_t offset=std::string::npos;
         std::array<std::shared_ptr<const MiniPage>,View::contentsPerPage> images;
