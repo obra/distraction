@@ -91,7 +91,7 @@ bool Desk::checkLive() {
         press({Key::Tap,122,200});
         if (!bookView.sheet || !reading()) return false;
         auto sheet=bookView.sheet;
-        press({Key::SwipeDown,271,15});
+        press({Key::Tap,276,15});
         if (!screen.covered || paging()) return false;
         press({Key::Tap,272,348});
         if (brightness!=49 || !screen.covered) return false;

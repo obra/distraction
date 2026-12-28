@@ -1293,7 +1293,7 @@ bool Snapshot::needsRefresh(const Snapshot& displayed) const {
 
 void Screen::waiting(const plus_font::Font& font, uint8_t* pixels, const char* message, bool keepPassage,
                      const Session* opening) {
-    switcher=canSwitch=false;
+    switcher=canSwitch=switcherTab=false;
     // Keep the passage stationary. The previous navigation must disappear
     // while only Cancel is available, including in a night-mode window.
     bool chat=keepPassage && paging;
@@ -1324,6 +1324,12 @@ void Screen::draw(const plus_font::Font& font, uint8_t* pixels, const Snapshot& 
               (editionVisible() && state.issue->paired && !editionMenu && !state.issue->storage) ||
               (page==Page::Status && state.reading->paired && (browsing || paging) && !sessionMenu));
     if (!canSwitch) switcher=false;
+    switcherTab=canSwitch && !switcher && (homeVisible() || booksVisible() || readingPage) &&
+                (!fullPage || revealed.header);
+    if (switcherTab) {
+        Panel panel{font,pixels,buttons,bool(display.night),appearance.theme()};
+        settings_ui::switcherTab(panel,homeVisible());
+    }
     if (switcher) {
         Panel panel{font,pixels,buttons,bool(display.night),appearance.theme()};
         auto active=display.active(settings);
@@ -1952,6 +1958,10 @@ Action Screen::pull(books::Pull direction) {
 }
 
 Action Screen::touch(int x, int y, Profile& request) {
+    if (switcherTab && settings_ui::tabAt(x,y)) {
+        switcher=true;
+        return Action::Reveal;
+    }
     if (fullPage && !switcher) {
         bool link=std::any_of(buttons.begin(),buttons.end(),[&](const Button& b) {
             if (x<b.x || y<b.y || x>=b.x+b.width || y>=b.y+b.height) return false;

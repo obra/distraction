@@ -292,7 +292,7 @@ int browse(SDL_Window* window, SDL_Renderer* renderer, SDL_Texture* texture, boo
                 !tapBook(155,308) || !state.books->sheet || state.books->mode!=books::Mode::Reading)
                 return failed("Finder");
             auto sheet=state.books->sheet;
-            if (screen.drag(342,25,0,260,unused)!=Action::Reveal) return failed("pull down");
+            if (screen.touch(342,17,unused)!=Action::Reveal) return failed("switcher tab");
             paint();
             if (!screen.switcherVisible() || screen.touch(342,410,unused)!=Action::Brightness ||
                 screen.settings.brightness!=50) return failed("light adjustment");

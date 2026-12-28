@@ -1,5 +1,6 @@
 #include "desk.h"
 #include "books/controls.h"
+#include "settings_ui.h"
 #include <new>
 
 namespace folio {
@@ -22,12 +23,16 @@ bool Desk::prepareAhead(size_t distance,bool (*stop)()) {
 bool Desk::drawPrediction() {
     if (!paging() || dragging!=Edge::Off) return false;
     try {
-        if (view==View::Edition)
-            return newsType.smooth && newspaper.predict(screen,*edition->view(),pocketlink::online());
+        if (view==View::Edition) {
+            if (!newsType.smooth || !newspaper.predict(screen,*edition->view(),pocketlink::online())) return false;
+            if (!immersive) settings_ui::switcherTab(screen);
+            return true;
+        }
         auto next=book.prediction();
         if (!next.sheet || next.sheet->gray.empty()) return false;
         clear();
         bookPage(&next);
+        if (!immersive) settings_ui::switcherTab(screen);
         return true;
     } catch (const std::bad_alloc&) {
         // Speculative drawing must never force a turn or advance progress.

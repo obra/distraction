@@ -1008,6 +1008,7 @@ static void checkSessionLists() {
             assert(lands(Destination::Books,90,281) && lands(Destination::Edition,130,400));
             assert(lands(Destination::Projects,440,553));
         }
+        settings_ui::switcherTab(panel,true);
         snapshot("552theme-home-"+std::to_string(int(theme)));
         if (theme==Theme::SnowCrash) {
             snapshot("552home-active");
@@ -1036,6 +1037,7 @@ static void checkSessionLists() {
             pixels.assign(width*768/8,0);
             Newspaper paper;
             paper.draw(panel,desk.issue,books::editionDefaults(),false);
+            settings_ui::switcherTab(panel);
             snapshot("press-a4");
             enum class Control { Brightness,Warmth,Reveal,Home,Settings,Books,Edition,Evener };
             auto page=pixels;
@@ -1609,6 +1611,12 @@ int main(int argc,char** argv) {
             assert(reopened.input({Key::Tap,276,650}));
             reopened.draw();
             assert(pixels==original);
+            assert(reopened.input({Key::Tap,276,18}));
+            reopened.draw();
+            assert(pixels!=original);
+            assert(reopened.input({Key::Tap,75,32}));
+            reopened.draw();
+            assert(pixels==original);
             assert(reopened.input({Key::Tap,105,710}));
             reopened.draw();
             assert(pixels==chosen);
@@ -1766,9 +1774,16 @@ int main(int argc,char** argv) {
         render("immersive-text");
         assert(pixels!=content && !blank(0,62) && !blank(686,768));
         auto text=pixels;
-        read({Key::Tap,240,330});
+        // The first tap at the tab's location only reveals the header.
+        read({Key::Tap,276,16});
+        assert(quiet.paging());
         checkRevealedText(text,pixels,66,686);
         render("immersive-controls");
+        auto revealedPage=pixels;
+        read({Key::Tap,276,16});
+        assert(!quiet.paging() && pixels!=revealedPage);
+        read({Key::Tap,63,30});
+        assert(quiet.paging() && pixels==revealedPage);
         read({Key::Tap,240,330});
         assert(pixels==text);
         read({Key::Up});

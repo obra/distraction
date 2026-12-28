@@ -138,6 +138,8 @@ private:
     int brightness=0, warmth=50, initial=0;
     bool immersive=false;
     Bars revealed;
+    bool canSwitch();
+    bool switcherTab();
     Bars bars() const { return immersive ? revealed : Bars{true,true}; }
     int interval=10;
 #ifdef EEGO_A4_TURN_SETTINGS

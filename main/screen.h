@@ -181,7 +181,7 @@ public:
 
 private:
     void compose(const plus_font::Font& font, uint8_t* pixels, const Snapshot& state);
-    bool switcher = false, canSwitch = false;
+    bool switcher = false, canSwitch = false, switcherTab = false;
     bool sessionMenu = false;
     books::Drawer drawer = books::Drawer::Type;
     bool editingEdition = false, editionMenu = false;

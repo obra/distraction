@@ -143,6 +143,32 @@ void lights(auto& panel,auto target,int offset,int brightness,int warmth) {
 
 // Opening the sheet keeps the current app alive. Its controls are the only
 // active ones until dismissal, even over a link or a full-bleed page.
+// Keep the tab inside the title strip. The narrowest gap is between the
+// chapter label and bookmark on the A4. Hidden headers have no touch target.
+inline bool tabAt(int x,int y) {
+    return std::abs(x-width/2)<2*small && y>=0 && y<books::Layout::contentTop(false);
+}
+
+inline void switcherTab(auto& panel,bool home=false) {
+    constexpr int mid=width/2, half=2*small, depth=compact ? 10 : 12;
+    bool snow=panel.theme==Theme::SnowCrash;
+    bool ink=!(home && snow);
+    for (int y=0;y<depth;++y) {
+        int span=half-y;
+        if (snow) panel.fill(mid-span,y,2*span,1,ink);
+        else {
+            panel.fill(mid-span,y,2*span,1);
+            if (y<depth-2) panel.fill(mid-span+3,y,2*span-6,1,false);
+        }
+    }
+    for (int y=0;y<depth-4;++y)
+        panel.fill(mid-depth+4+y,y+2,2*(depth-4-y),1,snow ? !ink : ink);
+    for (int x:{mid-half/2,mid+half/2}) {
+        if (snow) ui::slashes(panel,x-6,2,depth-4,2,!ink);
+        else ui::lozenge(panel,x,depth/2-1,2);
+    }
+}
+
 inline constexpr int switcherApps=compact ? 158 : 220;
 inline constexpr int switcherHeight=switcherApps+(compact ? 364 : 406);
 
@@ -229,7 +255,7 @@ void root(auto& panel,auto target,const Settings& state,const std::string& from)
             art::draw(panel,scene,inset,y+18,column);
             mid=top-74;
         }
-        panel.text(Sans(small),inset,mid+small/3,"Pull down from the top for apps and light.",column,true);
+        panel.text(Sans(small),inset,mid+small/3,"Tap the top tab for apps and light.",column,true);
     }
     auto note=state.readOnly && state.note.empty() ? "Changes last until you close this window." : state.note;
     footer(panel,target,compact ? 664 : 1136,note,state.readOnly,Item::Standby,"Sleep");

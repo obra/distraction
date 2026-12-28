@@ -307,6 +307,12 @@ static void setupOnThePanel() {
             assert(screen.touch(501,1060,request)==Action::Reveal);
             draw();
             assert(!screen.switcherVisible() && pixels==launcher);
+            assert(screen.touch(342,16,request)==Action::Reveal);
+            draw();
+            assert(screen.switcherVisible());
+            assert(screen.touch(90,32,request)==Action::Reveal);
+            draw();
+            assert(pixels==launcher);
             assert(atHome(110,369)==Action::Books);
             if (id==int(Theme::SnowCrash)) {
                 assert(atHome(126,810)==Action::Edition && atHome(555,810)==Action::Evener);
@@ -328,8 +334,29 @@ static void setupOnThePanel() {
             preview("paper-switch-"+std::to_string(id));
             assert(screen.touch(340,830,request)==Action::Reveal);
             draw();
+            assert(screen.touch(342,19,request)==Action::Reveal);
+            draw();
+            assert(screen.switcherVisible());
+            assert(screen.touch(340,830,request)==Action::Reveal);
+            draw();
             assert(pixels==page);
         }
+        state.immersive=true;
+        draw();
+        assert(screen.controlsHidden());
+        assert(screen.touch(342,19,request)==Action::Reveal);
+        draw();
+        assert(!screen.controlsHidden() && !screen.switcherVisible());
+        auto controls=pixels;
+        assert(screen.touch(342,19,request)==Action::Reveal);
+        draw();
+        assert(screen.switcherVisible());
+        assert(screen.touch(54,32,request)==Action::Reveal);
+        draw();
+        assert(pixels==controls);
+        assert(screen.touch(342,620,request)==Action::Reveal);
+        state.immersive=false;
+        draw();
         assert(screen.touch(575,257,request)==Action::News && screen.news().action==News::Topics);
         size_t section=0;
         for (const auto& b:screen.controls()) {

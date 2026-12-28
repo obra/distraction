@@ -16,7 +16,7 @@ The library uses the same six entry indices for List and Covers. Visible books s
 
 Live presents work by status. A pending decision leads with the Hub’s question. Grouping by project moves named sessions on the same host together and preserves the reference used to open each transcript. The Hub reports roots and agent counts. A shared project does not imply that one session launched another. Counts cover the loaded batch. A filtered response only establishes its own count.
 
-Home, app lists and passages share a pull-down switcher. It temporarily owns touches and paging. Dismissal leaves the visible passage in place. The A4 clips both image planes to keep gray text out of the controls. The two lighting scales also appear in Settings and use the same positions, step buttons and values.
+Home, app lists and passages share a pull-down switcher. Home, the library and reading headers expose a top tab so a tap can also open the switcher. Hiding the header removes its touch target. The switcher temporarily owns touches and paging. Dismissal leaves the visible passage in place. The A4 clips both image planes to keep gray text out of the controls. The two lighting scales also appear in Settings and use the same positions, step buttons and values.
 
 Diamond Age reserves the masthead in the lead’s first-page inset alongside any cached photograph. The section shortcuts below a short lead consume unused space only. Immersive mode leaves out the masthead and shortcuts, so the printed area follows the reader’s margins.
 

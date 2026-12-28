@@ -314,7 +314,7 @@ make a4-simulator-live EDITION_NODE=my-edition
 make plus-simulator-live EDITION_NODE=my-edition
 ```
 
-In either simulator, drag down from the top center of Home or a reading page to switch apps, open Settings, or adjust the lamp without leaving the page. Click **Close**, the current app or the exposed passage to dismiss. The light controls update the simulated settings. The Mac display keeps its own brightness. The A4 input driver recognizes the pull gesture. The physical Plus currently delivers taps.
+In either simulator, tap the small tab at the top center of Home, Library or a reading page to switch apps, open Settings, or adjust the lamp over the page. You can also pull down from the top center, including in Evener and immersive reading. Click **Close**, the current app or the exposed passage to dismiss. The light controls update the simulated settings. The Mac display keeps its own brightness. The A4 input driver recognizes the pull gesture. Use the tab on the Plus, whose touch driver delivers taps.
 
 ![Switching apps over Edition in the two A4 themes](../docs/switcher.png)
 

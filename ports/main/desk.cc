@@ -886,6 +886,7 @@ void Desk::draw() {
     drawPage();
 #if FREEINK_DEVICE_EEGO_A4
     if (screen.covered) drawSettings(false);
+    else if (switcherTab()) settings_ui::switcherTab(screen,view==View::Home);
 #endif
 }
 
@@ -1105,6 +1106,20 @@ bool Desk::turn(bool forward) {
 }
 
 #if FREEINK_DEVICE_EEGO_A4
+bool Desk::canSwitch() {
+#ifdef A4_SIMULATOR
+    if (hubRead.valid()) return false;
+#endif
+    return edition && !menu && entry==Entry::None && url.empty() && note.empty() &&
+        (view==View::Home || view==View::Library || paging() ||
+         (view==View::Edition && edition->view()->paired && !edition->view()->storage && !edition->navigating()) ||
+         (view==View::Evener && (!sessionHits.empty() || reading())));
+}
+
+bool Desk::switcherTab() {
+    return canSwitch() && (view==View::Home || view==View::Library || (paging() && bars().header));
+}
+
 bool Desk::paging() {
     if (screen.covered) return false;
     if (view==View::Books) return reading() && bookView.mode==books::Mode::Reading && bookView.sheet;
@@ -1132,11 +1147,8 @@ bool Desk::input(Input input) {
         if (input.key!=Key::Power) return false;
         screen.covered=0;
     }
-    if (input.key==Key::SwipeDown && input.y<nav::bar && edition && !menu &&
-        entry==Entry::None && url.empty() && note.empty() &&
-        (view==View::Home || view==View::Library || paging() ||
-         (view==View::Edition && edition->view()->paired && !edition->view()->storage && !edition->navigating()) ||
-         (view==View::Evener && (!sessionHits.empty() || reading())))) {
+    if ((input.key==Key::SwipeDown && input.y<nav::bar && canSwitch()) ||
+        (input.key==Key::Tap && settings_ui::tabAt(input.x,input.y) && switcherTab())) {
         screen.covered=settings_ui::switcherHeight;
         return true;
     }
