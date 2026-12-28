@@ -268,6 +268,33 @@ static void visualContents() {
     assert(state.books->section==0 && library.progress()==saved);
 }
 
+// An EPUB may link to several different openings in a single spine item.
+static void chapterLinks() {
+    Library book;
+    book.catalog("build-host/chapters",{});
+    auto title=book.act({Op::Select,0});
+    auto saved=book.progress();
+    auto group=book.act({Op::Contents});
+    assert(group.total==8 && group.rows.size()==6 && group.next && !group.previous);
+    assert(group.rows[0].opening && group.rows[1].opening && group.rows[0].opening->ink!=group.rows[1].opening->ink);
+    auto last=book.act({Op::Next});
+    assert(last.offset==6 && last.rows.size()==2 && !last.next && last.previous && saved==book.progress());
+    auto opened=book.act({Op::Select,1});
+    assert(opened.section==1 && opened.page>=7 && opened.canReturn);
+    MiniPage image;
+    image.reduce(*opened.sheet);
+    assert(last.rows[1].opening && last.rows[1].opening->ink==image.ink);
+    auto here=book.act({Op::Contents});
+    assert(here.offset==6 && !here.rows[0].recent && here.rows[1].recent);
+    assert(!book.act({Op::ContentsView}).chapterGrid);
+    auto earlier=book.act({Op::Previous});
+    assert(!earlier.rows[0].opening && earlier.offset==0);
+    assert(book.act({Op::ContentsView}).rows[0].opening);
+    book.act({Op::Read});
+    auto returned=book.act({Op::Return});
+    assert(returned.section==title.section && returned.page==title.page && saved==book.progress());
+}
+
 static void finalGroup() {
     evener::ThumbIndex stack;
     stack.previewPage(4,13);
@@ -313,6 +340,7 @@ int main() {
     chapterPreview();
     finalGroup();
     visualContents();
+    chapterLinks();
     savedMargins();
     const auto root = fs::path("build-host/card");
     fs::create_directories(root/"Fiction");

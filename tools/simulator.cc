@@ -1,6 +1,7 @@
 #include "screen.h"
 #include "input.h"
 #include "live_services.h"
+#include "contents_check.h"
 #include "live_input.h"
 #include "live_panel.h"
 #include "generated/body/font.h"
@@ -101,8 +102,28 @@ int simulateBooks(SDL_Renderer* renderer, SDL_Texture* texture, const std::strin
     std::vector<uint32_t> surface(Screen::width*Screen::height);
     books::Library library;
     Snapshot state;
-    state.books = std::make_shared<books::View>(library.catalog(folder,{}));
+    SimulatorCard card;
+    bool bookCheck=test && folder.empty() && std::getenv("DISTRACTION_SIM_EPUB");
+    if (bookCheck && !card.mount(true)) return 1;
+    state.books = std::make_shared<books::View>(library.catalog(bookCheck ? card.root : folder,{}));
     screen.draw(font,pixels.data(),state);
+    if (bookCheck) {
+        Profile request;
+        auto apply=[&](Action action) {
+            if (action==Action::Book) state.books=std::make_shared<books::View>(library.act(screen.book()));
+            else if (action!=Action::Books) return false;
+            screen.draw(font,pixels.data(),state);
+            present(renderer,texture,pixels,surface);
+            return true;
+        };
+        auto tap=[&](int x,int y) { return apply(screen.touch(x,y,request)); };
+        auto home=std::find_if(screen.controls().begin(),screen.controls().end(),
+                               [](const auto& b){ return b.action==Action::Books; });
+        if (home==screen.controls().end() || !tap(home->x+5,home->y+5) ||
+            !tap(613,164) || !tap(155,308) || !tap(155,308)) return 1;
+        return checkContents([&]() -> const auto& { return *state.books; },tap,
+                             [&](bool next) { return apply(screen.scroll(next ? -1 : 1)); },pixels) ? 0 : 1;
+    }
     Pointer pointer;
     if (!click(screen,Action::Books)) return 1;
     int step = 0;

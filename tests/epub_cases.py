@@ -34,6 +34,26 @@ split = b64decode(
     "AAAAAAAAAAAACv/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AP+f4/9k=")
 large = split[:2] + (b"\xff\xee\x80\x02" + bytes(32768))*64 + split[2:]
 
+# Several chapters in one XHTML file, with a non-navigable title page.
+chapters = root / "chapters"
+chapters.mkdir(exist_ok=True)
+with ZipFile(chapters / "harbor.epub", "w", ZIP_DEFLATED) as z:
+    z.writestr("META-INF/container.xml", '<container><rootfiles><rootfile full-path="harbor.opf"/></rootfiles></container>')
+    z.writestr("harbor.opf", """<package version="3.0"><metadata><title>Harbor signals</title></metadata>
+        <manifest><item id="title" href="title.xhtml" media-type="application/xhtml+xml"/>
+        <item id="body" href="text.xhtml" media-type="application/xhtml+xml"/>
+        <item id="nav" href="nav.xhtml" properties="nav" media-type="application/xhtml+xml"/></manifest>
+        <spine><itemref idref="title"/><itemref idref="body"/></spine></package>""")
+    z.writestr("title.xhtml", "<html><body><h1>Harbor signals</h1></body></html>")
+    headings = ["Dawn", "Fog", "The turning tide", "Open water", "Over the bar", "The blue hour",
+                "Last light", "Home"]
+    links = "".join(f'<a href="text.xhtml#part{i}">{name}</a>' for i, name in enumerate(headings))
+    z.writestr("nav.xhtml", f'<html><body><nav role="doc-toc">{links}</nav></body></html>')
+    sections = "".join(f'<h1 style="break-before: page" id="part{i}">{name}</h1>' +
+                       "<p>The lamps along the seawall blinked in pairs.</p>" * (i+1)
+                       for i, name in enumerate(headings))
+    z.writestr("text.xhtml", f"<html><body>{sections}</body></html>")
+
 with ZipFile(root / "poems.epub", "w", ZIP_DEFLATED) as z:
     z.writestr("META-INF/container.xml", '<container><rootfiles><rootfile full-path="poems.opf"/></rootfiles></container>')
     z.writestr("jacket.JPG", large)

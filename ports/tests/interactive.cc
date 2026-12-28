@@ -1,4 +1,5 @@
 #include "live_services.h"
+#include "contents_check.h"
 #include "live_input.h"
 #include "archive.h"
 #include "board_input.h"
@@ -600,13 +601,26 @@ bool Desk::checkLive() {
 int simulateA4(bool live,bool check,const std::vector<uint8_t>& ink,const std::vector<uint8_t>& gray,
                const bool& awake,const int& restarts) {
     SimulatorCard card;
-    if (!card.mount(live)) return 1;
+    bool bookCheck=!live && check && std::getenv("DISTRACTION_SIM_EPUB");
+    if (!card.mount(live || bookCheck)) return 1;
     auto root=card.root;
     int result=1;
     evener::Wire wire;
     if (live ? liveServices(wire) && save("hub",wire.liveHub.stored()) : seed(root)) {
         if (live) loadSurvey(radioSurvey());
         Desk app({w,h},root,std::move(wire));
+        if (bookCheck) {
+            auto press=[&](Input input) {
+                if (!app.input(input)) return false;
+                app.draw();
+                return true;
+            };
+            auto tap=[&](int x,int y) { return press({Key::Tap,x,y}); };
+            app.draw();
+            if (!tap(130,240) || !tap(480,92) || !tap(122,200) || !tap(122,200)) return 1;
+            return checkContents([&]() -> const auto& { return app.volume(); },tap,
+                                 [&](bool next) { return press({next ? Key::Down : Key::Up}); },ink) ? 0 : 1;
+        }
         if (live && check) result=app.checkLive() ? 0 : 1;
         else result=run(app,check,ink,gray,awake,restarts);
     }
