@@ -48,7 +48,7 @@ struct Patchbay {
     }
 
     template<class Item>
-    void exchange(auto& panel,const Reading& hub,auto target) {
+    void reel(auto& panel,const Reading& hub,auto target) {
         for (const auto& s:hub.sessions)
             if (!s.offline && !s.ref.empty()) lines.push_back(s.ref);
         if (tuned.empty()) tuned=lines.front();
@@ -62,7 +62,7 @@ struct Patchbay {
         // counter both advance with the center strip.
         for (int side:{-1,1}) {
             for (int i=0;i<8;++i) {
-                int y=middle+side*(focus/2+8+i*7);
+                int y=middle+side*(focus/2+8+(current+1)%7+i*7);
                 panel.fill(roller-11,y,7,2,false);
             }
         }
@@ -123,12 +123,14 @@ struct Patchbay {
         arrow(-1);
         arrow(1);
         int range=(actions-base)/2-68;
-        for (int i=-range;i<=range;i+=9) {
-            if (std::abs(i)<28) continue;
+        for (int i=-range+(current+1)*4%9;i<=range;i+=9) {
+            if (std::abs(i)<em+14) continue;
             int shrink=i*i*rw/(6*range*range);
             panel.fill(r+9+shrink,middle+i,rw-18-2*shrink,4,false);
         }
-        panel.text(bold,r,middle+em/3,"/"+std::to_string(count),rw,true,true);
+        panel.text(bold,r,middle-7,current<0 ? "-" : std::to_string(current+1),rw,true,true);
+        panel.fill(r+11,middle,rw-22,2,false);
+        panel.text(bold,r,middle+em+3,std::to_string(count),rw,true,true);
     }
 
     void load(const std::vector<std::string>& saved) {
@@ -251,7 +253,7 @@ struct Patchbay {
             ui::key(panel,nav::cancelLeft,0,nav::parentWidth,nav::bar,"Live");
             target(Item::Live,nav::cancelLeft,0,nav::parentWidth,nav::bar,0);
         }
-        if (live) exchange<Item>(panel,hub,target);
+        if (live) reel<Item>(panel,hub,target);
         else ui::frame(panel,base,actions-6);
         int y=base+(small ? 69 : 111);
         auto line=[&](const auto& font,const std::string& label) {
