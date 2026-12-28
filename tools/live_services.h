@@ -1,5 +1,7 @@
 #pragma once
 #include "wire.h"
+#include "network.h"
+#include <sstream>
 #include "reader.h"
 #include "edition.h"
 #include "books/library.h"
@@ -9,6 +11,22 @@
 #include <iostream>
 #include <algorithm>
 #include <SDL.h>
+
+// Replay only signal strength and access type, with anonymous station
+// names. An absent RSSI is different from a weak measured signal.
+inline pocket::WifiConnectionView radioSurvey() {
+    pocket::WifiConnectionView wifi;
+    wifi.connected=wifi.ready=wifi.startup_complete=true;
+    const char* survey=std::getenv("DISTRACTION_SIM_WIFI");
+    std::istringstream data(survey ? survey : "-48 -54 -61 67 -70 -82 -85 89");
+    int level;
+    while (data>>level && wifi.access_points.size()<64) {
+        if (level< -127 || level>127) continue;
+        auto name=std::string(survey ? "Signal " : "Sample ")+std::to_string(wifi.access_points.size()+1);
+        wifi.access_points.push_back({name,-std::abs(level),level<=0});
+    }
+    return wifi;
+}
 
 // Any indexes and reading positions belong to the test, never to the source directory.
 struct SimulatorCard {

@@ -264,10 +264,18 @@ bool Desk::settingInput(Input tap) {
         case Setting::SampleNext:
             samplePage=settings_ui::turnSample(samplePage,t.item==Setting::SampleNext);
             break;
+        case Setting::Survey:
         case Setting::MacConnection:
-        case Setting::Network: show(View::Network); break;
+        case Setting::Network:
+            survey=t.item==Setting::Survey;
+            dial={};
+            show(View::Network);
+            break;
         case Setting::CrossPoint: show(View::Restart); break;
         case Setting::Standby: sleep(); break;
+        case Setting::Tune: case Setting::TuneRow: case Setting::Select: case Setting::Scan:
+        case Setting::Other: case Setting::Previous: case Setting::Next:
+            return networkInput(tap);
         }
         return true;
     }
@@ -289,43 +297,23 @@ void Desk::restartPage() {
 }
 
 void Desk::networks() {
-    if (wire.readOnly()) {
+    if (wire.readOnly() && !survey) {
         settings_ui::macConnection(screen,reader.view().get(),edition->view().get());
         return;
     }
     auto wifi=pocket::WifiConnectionSnapshot();
-    nav::heading(screen,"Settings","Network");
-    screen.button({396,3,156,58,wifi.scanning ? "Scanning" : "Scan again"},false);
-    screen.text(Serif(textSize,true),18,122,"Wi-Fi",150);
-    screen.text(Sans(labelSize),187,122,wifi.connected ? pocket::WifiSsidLabel(wifi.ssid) :
-                wifi.connecting ? "Connecting" : "Disconnected",343);
-    screen.text(Serif(textSize,true),18,174,"Tailscale",165);
-    screen.text(Sans(labelSize),187,174,connection(network.stage),343);
-    screen.fill(18,199,516,2);
-    screen.text(Sans(labelSize,true),18,236,note.empty() ? "Nearby networks" : note,516);
-    size_t count=items.size()-2;
-    focus=std::min(focus,items.size()-1);
-    size_t start=focus<count ? focus/5*5 : 0;
-    for (size_t i=start;i<count && i<start+5;++i) {
-        int y=249+int(i-start)*72;
-        if (i!=start) screen.fill(18,y,516,1);
-        if (i==focus) screen.fill(7,y+12,5,47);
-        screen.text(Serif(textSize,true),20,y+46,items[i].title,366);
-        screen.text(Sans(labelSize),392,y+45,items[i].detail,142,true);
-    }
-    if (!count) screen.text(Serif(textSize),18,310,wifi.scanning ? "Looking for Wi-Fi…" : "No networks found",516,true);
-    screen.fill(18,612,516,1);
-    screen.button({12,617,256,66,"Other network"},false);
-    if (count>5) screen.button({274,617,254,66,std::to_string(start+1)+"–"+
-        std::to_string(std::min(start+5,count))+" of "+std::to_string(count)},false);
-    screen.fill(18,689,516,2);
-    if (start) screen.button({0,692,184,76,"Previous"},false);
-    if (start+5<count) screen.button({368,692,184,76,"Next"},false);
+    auto status=wire.readOnly() ? "Signal preview   /   No changes" :
+                !note.empty() ? note : (wifi.connected ? pocket::WifiSsidLabel(wifi.ssid) :
+                wifi.connecting ? "Joining Wi-Fi" : "Wi-Fi offline")+std::string("   /   Tailscale ")+connection(network.stage);
+    settingTargets.clear();
+    dial.draw<Setting>(screen,wifi,status,wire.readOnly(),[&](Setting item,int x,int y,int w,int h,int i=0){
+        settingTargets.push_back({item,x,y,w,h,i});
+    });
 }
 
 bool Desk::networkInput(Input tap) {
     if (tap.y<nav::bar && tap.x<nav::parentWidth) { back(); return true; }
-    if (wire.readOnly()) {
+    if (wire.readOnly() && !survey) {
         int y=tap.y-settings_ui::serviceTop;
         if (y<0 || y>=2*settings_ui::serviceHeight) return false;
         bool hub=y>=settings_ui::serviceHeight;
@@ -336,19 +324,21 @@ bool Desk::networkInput(Input tap) {
     auto wifi=pocket::WifiConnectionSnapshot();
     if (wifi.revision!=scanVersion) return true;
     size_t count=items.size()-2;
-    size_t start=focus<count ? focus/5*5 : 0;
-    size_t index;
-    if (tap.y<nav::bar && tap.x>=396 && !wifi.scanning) index=count+1;
-    else if (tap.y>=249 && tap.y<609) {
-        index=start+(tap.y-249)/72;
-        if (index>=count) return false;
-    } else if (tap.y>=612 && tap.y<689 && tap.x<272) index=count;
-    else if (tap.y>=689) {
-        if (tap.x<184 && start) focus=start-5;
-        else if (tap.x>=368 && start+5<count) focus=start+5;
-        else return false;
-        return true;
-    } else return false;
+    size_t index=items.size();
+    for (const auto& hit:settingTargets) {
+        if (tap.x<hit.x || tap.x>=hit.x+hit.w || tap.y<hit.y || tap.y>=hit.y+hit.h) continue;
+        switch (hit.item) {
+        case Setting::Tune: dial.tune(tap.releaseX>=0 ? tap.releaseX : tap.x); return true;
+        case Setting::TuneRow: dial.at=hit.value; return true;
+        case Setting::Previous: dial.at=dial.first()-Stations::rows; return true;
+        case Setting::Next: dial.at=dial.first()+Stations::rows; return true;
+        case Setting::Select: index=hit.value; break;
+        case Setting::Other: index=count; break;
+        case Setting::Scan: index=count+1; break;
+        default: return false;
+        }
+    }
+    if (wire.readOnly() || index>=items.size() || (wifi.scanning && index<count)) return false;
     auto run=items[index].run;
     run();
     return true;

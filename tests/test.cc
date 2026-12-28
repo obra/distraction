@@ -936,6 +936,17 @@ static void setupOnThePanel() {
     assert(!canRejoin(state.wifi));
     assert(tap(Action::Scan) == Action::Scan);
     state.wifi.access_points = {{"Workshop", -55, true}, {"Guest", -78, false}};
+    auto pair=state.wifi.access_points;
+    state.wifi.access_points.insert(state.wifi.access_points.end(),{{"Ferry",-48,true},{"Reading room",-54,true},
+        {"Courtyard",-62,false},{"Gallery",-71,true},{"Studio",-79,true},{"Loft",-85,false}});
+    draw();
+    assert(screen.drag(54,220,620,0,request)==Action::Reveal);
+    draw();
+    assert(screen.touch(227,411,request)==Action::Select);
+    tap(Action::Join);
+    assert(std::string(request.ssid)=="Loft");
+    tap(Action::Scan);
+    state.wifi.access_points=pair;
     preview("networks");
     const auto networks = pixels;
     tap(Action::Select, "Workshop");

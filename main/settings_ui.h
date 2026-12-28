@@ -340,7 +340,7 @@ void root(auto& panel,auto target,const Settings& state,const std::string& from)
     int y=compact ? 367 : 478;
     // Lift the screen to expose the fine light controls. The adjacent
     // reading label stays in place when the sky switches to scales.
-    const int height=state.readOnly ? (compact ? 126 : 192) : (compact ? 99 : 114);
+    const int height=compact ? (state.readOnly ? 74 : 99) : state.readOnly ? 145 : 114;
     const int span=std::min((height-4)*192/100,width*2/5);
     const int x=inset+width*2/5;
     const bool snow=panel.theme==Theme::SnowCrash;
@@ -388,21 +388,16 @@ void root(auto& panel,auto target,const Settings& state,const std::string& from)
     };
     ui::rule(panel,inset,y-5,column);
     row(Item::ReadingControls,art::displayPlate,"Reading controls",state.immersive ? "Immersive" : "Standard");
-    if (state.readOnly) row(Item::MacConnection,art::radioPlate,"Mac connection","Read-only");
-    else {
+    if (state.readOnly) {
+        row(Item::MacConnection,art::radioPlate,"Mac connection","Read-only");
+        row(Item::Survey,art::storagePlate,"Wi-Fi","Inspect signals");
+    } else {
         row(Item::Network,art::radioPlate,"Network",state.network);
         if constexpr (!compact) {
             row(Item::Hubs,art::hubPlate,"Evener Hubs",state.hub);
             row(Item::Taildrop,art::storagePlate,"Taildrop","");
         }
         if (state.crosspoint) row(Item::CrossPoint,art::bootPlate,"Open CrossPoint","Restart");
-    }
-    if (state.readOnly) {
-        if (!compact) {
-            auto& scene=snow ? art::city : art::valley;
-            art::draw(panel,scene,inset,y+12,column);
-        }
-        panel.text(Sans(small),inset,compact ? 648 : 1105,"Tap the top tab for apps and light.",column,true);
     }
     auto note=state.readOnly && state.note.empty() ? "Changes last until you close this window." : state.note;
     footer(panel,target,compact ? 664 : 1136,note,state.readOnly,Item::Standby,"Sleep");

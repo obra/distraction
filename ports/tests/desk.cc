@@ -84,8 +84,12 @@ void pocketlink::begin() {}
 void pocketlink::prioritizeHub(const std::string&) {}
 static pocket::WifiConnectionView nearby;
 static std::string chosenNetwork;
+#ifdef A4_SIMULATOR
+void loadSurvey(pocket::WifiConnectionView scan) { nearby=std::move(scan); }
+#endif
 bool pocket::RequestWifiScan() {
-    nearby.access_points={{"Workshop", -50, true}};
+    nearby.access_points={{"Workshop",-50,true},{"Guest",-66,false},{"Studio",-74,true},
+                          {"Library",-78,true},{"Café",-81,true},{"Courtyard",-89,false}};
     ++nearby.revision;
     return true;
 }
@@ -1722,9 +1726,13 @@ int main(int argc,char** argv) {
             assert(pixels==chosen);
         }
         assert(home!=settings);
-        tap({Key::Tap,62,558});
+        tap({Key::Tap,62,485});
         render("network");
-        tap({Key::Tap,135,289});
+        tap({Key::Tap,406,178});
+        assert(chosenNetwork.empty());
+        tap({Key::Down});
+        tap({Key::Up});
+        tap({Key::Tap,133,378});
         assert(chosenNetwork.empty());
         tap({Key::Tap,32,378});
         assert(!desk.takeClear());

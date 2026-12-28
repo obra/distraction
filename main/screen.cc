@@ -17,7 +17,6 @@
 
 namespace evener {
 namespace {
-constexpr size_t rows = 7;
 constexpr char fallback = 32;
 
 int textMargin(const books::Format& f) {
@@ -1295,7 +1294,7 @@ bool Snapshot::needsRefresh(const Snapshot& displayed) const {
     if (review != displayed.review || kept != displayed.kept || hubs != displayed.hubs) return true;
     if (!matchesReading(displayed.reading)) return true;
     // Refresh the battery label with the next user or content change. Neither
-    // signal strength nor the Wi-Fi worker's revision is rendered on the panel.
+    // signal drift nor a new Wi-Fi revision should wake a resting page.
     const auto& old = displayed.wifi;
     return tailnet != displayed.tailnet || storageError != displayed.storageError ||
            wifi.connected != old.connected || wifi.connecting != old.connecting ||
@@ -1551,7 +1550,7 @@ void Screen::compose(const plus_font::Font& font, uint8_t* pixels, const Snapsho
         } else if (!state.readOnly && !composing) {
             setting(panel,ui ? Action::Network : Action::Settings,ui ? "Network" : "Settings",542,4,140);
         }
-    } else {
+    } else if (page!=Page::Networks) {
         panel.fill(36, 42, 33, 6);
         panel.fill(36, 55, 23, 6);
         panel.fill(36, 68, 33, 6);
@@ -1740,22 +1739,19 @@ void Screen::compose(const plus_font::Font& font, uint8_t* pixels, const Snapsho
         return;
     }
     if (page == Page::Networks) {
-        panel.text(36, 175, wifi.scanning ? "Searching..." : "Choose Wi-Fi");
-        if (!wifi.scanning && wifi.access_points.empty()) panel.text(36, 290, "No networks found.");
-        if (!wifi.scanning) {
-            for (size_t i = offset; i < std::min(offset + rows, wifi.access_points.size()); ++i) {
-                auto& ap = wifi.access_points[i];
-                int y = 218 + 102 * (i - offset);
-                panel.fill(36, y + 95, 612, 1);
-                panel.text(36, y + 60, pocket::WifiSsidLabel(ap.ssid), 466);
-                panel.text(522, y + 60, ap.secured ? "Locked" : "Open", 126, true);
-                buttons.push_back({36, y, 612, 96, Action::Select, ap.ssid, ap.secured});
+        buttons.push_back({0,0,nav::parentWidth,nav::bar,Action::Back,{}});
+        auto status=state.readOnly ? "Signal preview   /   No changes" :
+                    wifi.connected ? "Joined   /   "+pocket::WifiSsidLabel(wifi.ssid) : std::string("Tap a signal to inspect it");
+        dial.draw<Action>(panel,wifi,status,state.readOnly,[&](Action action,int x,int y,int w,int h,int index=0){
+            Button hit{x,y,w,h,action,{}};
+            if (action==Action::Select) {
+                auto& ap=wifi.access_points[index];
+                hit.value=ap.ssid;
+                hit.secured=ap.secured;
             }
-        }
-        if (offset) panel.button(Action::Previous, "Previous", 36, 946, 292);
-        if (offset + rows < wifi.access_points.size()) panel.button(Action::Next, "More", 356, 946, 292);
-        panel.button(Action::Back, "Back", 36, 1078, 292);
-        panel.button(Action::Scan, "Rescan", 356, 1078, 292);
+            hit.word=index;
+            buttons.push_back(hit);
+        });
         return;
     }
     if (page == Page::Password) {
@@ -1891,6 +1887,8 @@ Action Screen::previewItem() {
 }
 
 Action Screen::scroll(int steps) {
+    if (page==Page::Networks && steps)
+        return dial.step(steps>0 ? -1 : 1) ? Action::Reveal : Action::None;
     if (page==Page::Themes && steps) {
         themeSplit=settings_ui::splitAt(themeSplit-(steps>0 ? 1 : -1)*height/6);
         return Action::Reveal;
@@ -1955,6 +1953,10 @@ Action Screen::scroll(int steps) {
 }
 
 Action Screen::drag(int x,int y,int dx,int dy,Profile& request) {
+    if (page==Page::Networks && y>=Stations::top && y<Stations::base && dial.count) {
+        dial.tune(x+dx);
+        return Action::Reveal;
+    }
     if (page==Page::Themes && y>=nav::bar && y<settings_ui::proofEnd)
         return touch(x,settings_ui::splitAt(y+dy),request);
     if (adjustingType && drawer==books::Drawer::Margins &&
@@ -2174,13 +2176,16 @@ Action Screen::touch(int x, int y, Profile& request) {
             case Action::CloseDraft:
             case Action::UndoWord: draftPage = 0; break;
             case Action::Sessions: page = page == Page::Settings ? settingsReturn : Page::Status; break;
+            case Action::Tune: dial.tune(x); return Action::Reveal;
+            case Action::TuneRow: dial.at=int(b.word); return Action::Reveal;
+            case Action::Survey:
             case Action::Scan:
                 if (page != Page::Networks) networkReturn = page;
                 page = Page::Networks;
-                offset = 0;
+                dial={};
                 break;
-            case Action::Previous: offset -= rows; break;
-            case Action::Next: offset += rows; break;
+            case Action::Previous: dial.at=dial.first()-Stations::rows; break;
+            case Action::Next: dial.at=dial.first()+Stations::rows; break;
             case Action::Select:
                 ssid = b.value;
                 secured = b.secured;

@@ -1145,6 +1145,11 @@ bool Desk::input(Input input) {
     }
 #endif
 #if FREEINK_DEVICE_EEGO_A4
+    if (view==View::Network && entry==Entry::None && url.empty() && (survey || !wire.readOnly())) {
+        if (input.key==Key::Up || input.key==Key::Down) return dial.step(input.key==Key::Up ? -1 : 1);
+        if (input.releaseX>=0 && input.y>=Stations::top && input.y<Stations::base) return networkInput(input);
+        if (input.key==Key::Confirm) return dial.count && !wire.readOnly() && networkInput({Key::Tap,240,Stations::base+40});
+    }
     if (view==View::Themes) {
         if (input.key==Key::Up || input.key==Key::Down) {
             themeSplit=settings_ui::splitAt(themeSplit+(input.key==Key::Down ? 1 : -1)*screen.height/6);

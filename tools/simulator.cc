@@ -195,7 +195,7 @@ int browse(SDL_Window* window, SDL_Renderer* renderer, SDL_Texture* texture, boo
     books::Library library;
     Snapshot state;
     state.readOnly = true;
-    state.wifi.connected = true;
+    state.wifi = radioSurvey();
     state.tailnet.stage = Stage::Online;
     state.books = std::make_shared<books::View>(library.catalog(card.root,{}));
     plus_font::Font font;
@@ -333,7 +333,15 @@ int browse(SDL_Window* window, SDL_Renderer* renderer, SDL_Texture* texture, boo
             paint();
         }
         if (!choose(Action::Settings)) return failed("Settings");
-        // Exercise the two-column deck through its actual touch cells.
+        if (!choose(Action::Survey) || screen.drag(95,205,567,0,unused)!=Action::Reveal)
+            return failed("tune radio");
+        paint();
+        for (auto& b:screen.controls()) {
+            if (b.action==Action::Scan || b.action==Action::Select || b.action==Action::Join)
+                return failed("read-only survey");
+        }
+        if (!back(Action::Back)) return failed("leave survey");
+        std::cout<<"Plus: tuned "<<state.wifi.access_points.size()<<" Wi-Fi signals, read-only.\n";
         for (int id:{2,1}) {
             auto prior=screen.appearance.id;
             if (!choose(Action::Themes)) return failed("open theme proof");

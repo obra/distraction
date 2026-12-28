@@ -10,6 +10,7 @@
 #include "newspaper.h"
 #include "reading_drawer.h"
 #include "app_index.h"
+#include "stations.h"
 #include "transcript.h"
 #endif
 #include "draft.h"
@@ -148,10 +149,12 @@ private:
     a4::Turns turnSettings;
 #endif
     evener::ThumbIndex thumb;
+    evener::Stations dial;
+    bool survey=false;
     bool previewItem();
     bool preciseLight=false;
     int samplePage=0, themeSplit=0;
-    enum class Setting { Sky, Scales, SampleBack, SampleNext, Peek, Jump, Home, Settings, Reveal, Books, Edition, Evener, Themes, Compare, ChooseTheme, Brightness, Warmth, ReadingControls, Network, MacConnection, CrossPoint, Standby,
+    enum class Setting { Sky, Scales, SampleBack, SampleNext, Peek, Jump, Home, Settings, Reveal, Books, Edition, Evener, Themes, Compare, ChooseTheme, Brightness, Warmth, ReadingControls, Network, Survey, Scan, Previous, Next, Select, Other, Tune, TuneRow, MacConnection, CrossPoint, Standby,
                          Immersive, LeftEdge, RightEdge, RefreshEvery, CleanScreen, PageTurns, Waveform, ManualClear };
     struct SettingTarget { Setting item; int x,y,w,h,value; evener::Shortcut link{}; };
     std::vector<SettingTarget> settingTargets;

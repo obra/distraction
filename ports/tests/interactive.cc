@@ -8,6 +8,7 @@
 #include <filesystem>
 #include <iostream>
 
+void loadSurvey(pocket::WifiConnectionView scan);
 using namespace folio;
 using namespace pocketboard;
 
@@ -118,7 +119,17 @@ bool Desk::checkLive() {
         if (view!=View::Home) return false;
     }
     press({Key::Tap,100,719}); // Settings
-    press({Key::Tap,120,645}); // Restart and Sleep need hardware.
+    press({Key::Tap,120,558});
+    if (view!=View::Network || !survey || !dial.count) return false;
+    Contact tune;
+    tune.update(1,{Key::Tap,122,165});
+    tune.update(1,{Key::Tap,531,164});
+    press(tune.update(0,{}));
+    if (dial.at+1!=dial.count || entry!=Entry::None) return false;
+    press({Key::Tap,180,280});
+    if (entry!=Entry::None) return false;
+    std::cout<<"A4: tuned "<<dial.count<<" Wi-Fi signals, read-only.\n";
+    press({Key::Back});
     if (view!=View::Settings || input({Key::Tap,440,715})) return false;
     for (int id:{2,1}) {
         press({Key::Tap,480,33});
@@ -450,6 +461,7 @@ int simulateA4(bool live,bool check,const std::vector<uint8_t>& ink,const std::v
     int result=1;
     evener::Wire wire;
     if (live ? liveServices(wire) && save("hub",wire.liveHub.stored()) : seed(root)) {
+        if (live) loadSurvey(radioSurvey());
         Desk app({w,h},root,std::move(wire));
         if (live && check) result=app.checkLive() ? 0 : 1;
         else result=run(app,check,ink,gray,awake,restarts);

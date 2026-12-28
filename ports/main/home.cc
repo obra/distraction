@@ -94,7 +94,7 @@ bool Desk::sessionInput(pocketboard::Input input) {
 }
 
 void Desk::networkList() {
-    if (wire.readOnly()) {
+    if (wire.readOnly() && !survey) {
         title="Mac connection";
         add("Back to Settings",[this]{back();},"Using the Mac’s network");
         return;
@@ -106,7 +106,6 @@ void Desk::networkList() {
     else if (network.stage==Stage::Connecting || network.stage==Stage::Clock) title=connection(network.stage);
     if (network.stage==Stage::Failed && !network.detail.empty()) note=network.detail;
     for (const auto& ap:wifi.access_points) {
-        if (ap.ssid.empty()) continue;
         bool joined=wifi.connected && ap.ssid==wifi.ssid;
         add(pocket::WifiSsidLabel(ap.ssid),[this,id=ap.ssid]{
             ssid=id;
