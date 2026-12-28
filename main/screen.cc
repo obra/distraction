@@ -2096,7 +2096,8 @@ Action Screen::pull(books::Pull direction) {
 
 Action Screen::touch(int x, int y, Profile& request) {
     if (editing) return write(editing->touch(x,y));
-    if (switcherTab && settings_ui::tabAt(x,y)) {
+    if (switcherTab && settings_ui::tabAt(x,y,booksVisible() && std::any_of(buttons.begin(),buttons.end(),
+        [](const Button& b){ return b.book.op==books::Op::Swap; }))) {
         thumb={};
         switcher=true;
         return Action::Reveal;

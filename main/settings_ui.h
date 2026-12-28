@@ -236,12 +236,15 @@ void lights(auto& panel,auto target,int offset,int brightness,int warmth) {
 // active ones until dismissal, even over a link or a full-bleed page.
 // Keep the tab inside the title strip. The narrowest gap is between the
 // chapter label and bookmark on the A4. Hidden headers have no touch target.
-inline bool tabAt(int x,int y) {
-    return std::abs(x-width/2)<2*small && y>=0 && y<books::Layout::contentTop(false);
+inline constexpr int tabDepth=compact ? 10 : 12;
+inline bool tabAt(int x,int y,bool held=false) {
+    // The tab sits above Swap and Release when a second passage is open.
+    int bottom=held ? tabDepth+4 : books::Layout::contentTop(false);
+    return std::abs(x-width/2)<2*small && y>=0 && y<bottom;
 }
 
 inline void switcherTab(auto& panel,bool home=false) {
-    constexpr int mid=width/2, half=2*small, depth=compact ? 10 : 12;
+    constexpr int mid=width/2, half=2*small, depth=tabDepth;
     bool snow=panel.theme==Theme::SnowCrash;
     bool ink=!(home && snow);
     for (int y=0;y<depth;++y) {

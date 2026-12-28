@@ -619,7 +619,7 @@ int simulateA4(bool live,bool check,const std::vector<uint8_t>& ink,const std::v
             app.draw();
             if (!tap(130,240) || !tap(480,92) || !tap(122,200) || !tap(122,200)) return 1;
             return checkContents([&]() -> const auto& { return app.volume(); },tap,
-                                 [&](bool next) { return press({next ? Key::Down : Key::Up}); },ink) ? 0 : 1;
+                                 [&](bool next) { return press({next ? Key::Down : Key::Up}); },ink,card.root) ? 0 : 1;
         }
         if (live && check) result=app.checkLive() ? 0 : 1;
         else result=run(app,check,ink,gray,awake,restarts);

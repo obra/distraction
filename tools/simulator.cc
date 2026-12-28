@@ -122,7 +122,7 @@ int simulateBooks(SDL_Renderer* renderer, SDL_Texture* texture, const std::strin
         if (home==screen.controls().end() || !tap(home->x+5,home->y+5) ||
             !tap(613,164) || !tap(155,308) || !tap(155,308)) return 1;
         return checkContents([&]() -> const auto& { return *state.books; },tap,
-                             [&](bool next) { return apply(screen.scroll(next ? -1 : 1)); },pixels) ? 0 : 1;
+                             [&](bool next) { return apply(screen.scroll(next ? -1 : 1)); },pixels,card.root) ? 0 : 1;
     }
     Pointer pointer;
     if (!click(screen,Action::Books)) return 1;

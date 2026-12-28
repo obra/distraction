@@ -278,6 +278,8 @@ static void exploreBook() {
     Profile profile;
     Library reader;
     reader.catalog("",{});
+    state.reading=std::make_shared<Reading>();
+    state.issue=std::make_shared<Issue>();
     std::vector<uint8_t> pixels(Screen::bytes);
     auto draw=[&](View page) {
         state.books=std::make_shared<View>(std::move(page));
@@ -318,6 +320,9 @@ static void exploreBook() {
     assert(state.books->section==0 && !state.books->sheet->pictures.empty());
     tap(255,30);
     assert(reader.progress()==next);
+    tap(374,30);
+    assert(state.books->held.empty());
+    assert(screen.touch(342,5,profile)==Action::Reveal && screen.switcherVisible());
 }
 
 static void chapterLinks() {

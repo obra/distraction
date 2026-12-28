@@ -1336,7 +1336,8 @@ bool Desk::input(Input input) {
         screen.covered=0;
     }
     if ((input.key==Key::SwipeDown && input.y<nav::bar && canSwitch()) ||
-        (input.key==Key::Tap && settings_ui::tabAt(input.x,input.y) && switcherTab())) {
+        (input.key==Key::Tap && switcherTab() &&
+         settings_ui::tabAt(input.x,input.y,view==View::Books && !bookView.held.empty()))) {
         thumb.pull(input.releaseY);
         screen.covered=settings_ui::switcherHeight;
         return true;
