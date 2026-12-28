@@ -67,6 +67,34 @@ struct Finder {
         }
     }
 
+    static void caption(auto& panel,const Row& row,int x,int y,int w,bool grid) {
+        if (!row.lettering) {
+            if (!grid) return panel.text(evener::Sans(sizes[0],true),x,y,row.title,w);
+            const auto& face=evener::Sans(ui::em,true);
+            auto lines=evener::nav::wrap(row.title,face,w,2);
+            for (size_t j=0;j<lines.size();++j)
+                panel.text(face,x,y+j*(ui::em+3),lines[j],w,true);
+            return;
+        }
+        auto at=row.lettering->begin(), end=row.lettering->end();
+        for (int line=0;line<(grid ? 2 : 1) && at!=end;++line) {
+            auto last=at;
+            int span=0;
+            while (last!=end && span+last->advance<=w) span+=(last++)->advance;
+            int pen=x+(grid ? (w-span)/2 : 0);
+            for (;at!=last;++at) {
+                for (int j=0;j<at->height;++j)
+                    for (int i=0;i<at->width;++i) {
+                        int bit=j*at->width+i;
+                        if (at->mask[bit/8] & (128>>(bit%8)))
+                            panel.fill(pen+at->left+i,y-at->top+j,1,1);
+                    }
+                pen+=at->advance;
+            }
+            y+=ui::em+3;
+        }
+    }
+
     static void draw(auto& panel,const View& shelf,auto area) {
         using namespace evener;
         constexpr int toggle=compact ? 166 : 204, left=width-inset-toggle;
@@ -106,14 +134,12 @@ struct Finder {
             if (shelf.icons) {
                 int size=Cover::height;
                 icon(panel,row,x+w/2,y+10,size);
-                auto lines=nav::wrap(row.title,Sans(ui::em,true),w-24,2);
-                for (size_t j=0;j<lines.size();++j)
-                    panel.text(Sans(ui::em,true),x+8,y+size+ui::em+19+j*(ui::em+3),lines[j],w-16,true);
+                caption(panel,row,x+12,y+size+ui::em+19,w-24,true);
             } else {
                 if (i) ui::separator(panel,inset,y,width-2*inset);
                 int size=compact ? 54 : 72, tx=inset+size+24;
                 icon(panel,row,inset+size/2,y+(h-size)/2,size);
-                panel.text(Sans(sizes[0],true),tx,y+h/2-3,row.title,width-tx-2*inset);
+                caption(panel,row,tx,y+h/2-3,width-tx-2*inset,false);
                 panel.text(label,tx,y+h/2+ui::em+6,row.detail,width-tx-2*inset);
                 if (row.folder) nav::chevron(panel,width-inset-12,y+h/2,true);
             }

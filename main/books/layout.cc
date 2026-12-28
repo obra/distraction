@@ -192,6 +192,32 @@ bool illustrate(Sheet& page, Publication& book, const std::string& path, int y, 
 }
 }
 
+// Prepare just the visible label on the book worker. List and Covers share
+// the masks, and the large supplement can close before the shelf is displayed.
+std::shared_ptr<const Lettering> shelfTitle(const std::string& title, std::shared_ptr<Fonts>& faces) {
+    constexpr int em = sizes[3];
+    if (!MeasureText(Sans(em,true),title.data(),title.size()).missing_glyphs) return {};
+    try {
+        if (!faces) faces = std::make_shared<Fonts>(Chapter{},"Grotesk",nullptr,"");
+        Block label;
+        label.text = title;
+        label.style = Style::Subheading;
+        auto letters = std::make_shared<Lettering>();
+        int width = 0;
+        for (size_t at=0; at<title.size() && width<Sheet::width; ) {
+            size_t next = after(title,at);
+            auto glyph = faces->lookup(label,at,next-at,em);
+            if (!glyph) return {};
+            letters->push_back(*glyph);
+            width += glyph->advance;
+            at = next;
+        }
+        return letters;
+    } catch (const std::bad_alloc&) {
+        return {};
+    }
+}
+
 // Reduce straight from the publication into a tightly packed thumbnail.
 // Only the few books on the current shelf page keep these dots.
 std::shared_ptr<const Cover> Cover::read(Publication& book) {

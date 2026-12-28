@@ -74,6 +74,7 @@ struct Row {
     std::string title, detail;
     bool folder = false, recent = false;
     std::shared_ptr<const Cover> cover{};
+    std::shared_ptr<const Lettering> lettering{};
 };
 struct PanelPage;
 std::shared_ptr<const PanelPage> preparePanel(const std::shared_ptr<const Sheet>& sheet);

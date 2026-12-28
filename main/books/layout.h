@@ -56,6 +56,15 @@ struct Sheet {
     std::vector<Hit> links;
     std::vector<Hit> pictures;
 };
+struct Glyph {
+    int advance = 0, left = 0, top = 0, width = 0, height = 0;
+    std::vector<uint8_t> mask;
+#if FREEINK_DEVICE_EEGO_A4
+    std::vector<uint8_t> gray;
+#endif
+    void paint(Sheet& page, int x, int baseline) const;
+};
+
 struct Cover {
     static constexpr int height=Sheet::width==552 ? 96 : 146;
     int width, rows;
@@ -73,6 +82,9 @@ struct Page {
     std::vector<Line> lines;
 };
 class Fonts;
+using Lettering = std::vector<Glyph>;
+std::shared_ptr<const Lettering> shelfTitle(const std::string& title, std::shared_ptr<Fonts>& faces);
+
 class Layout {
 public:
     // Transient viewport geometry stays independent of saved type preferences.

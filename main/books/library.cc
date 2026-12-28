@@ -253,6 +253,7 @@ void Library::list(Mode mode, size_t offset) {
                  mode == Mode::Marks ? recent.front().marks.size() : book->contents.size();
     view.previous = offset>0;
     view.next = offset+perPage<view.total;
+    std::shared_ptr<Fonts> faces;
     for (size_t i=offset; i<std::min(view.total,offset+perPage); ++i) {
         auto& row = view.rows.emplace_back();
         if (mode == Mode::Shelf) {
@@ -272,6 +273,7 @@ void Library::list(Mode mode, size_t offset) {
                         row.detail = "Taildrop   /   "+row.detail;
                 } else row.detail = "Unable to open";
             }
+            row.lettering = shelfTitle(row.title,faces);
         } else if (mode == Mode::Fonts) {
             row.title = typefaces[i].empty() ? "Source Serif" : typefaces[i];
             row.recent = typefaces[i] == view.format.font;

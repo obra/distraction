@@ -184,6 +184,11 @@ int main(int argc, char** argv) {
     std::ofstream proof("build-host/japanese.pbm",std::ios::binary);
     proof << "P4\n684 1216\n";
     proof.write(reinterpret_cast<const char*>(sample->ink.data()),sample->ink.size());
+    std::shared_ptr<Fonts> faces;
+    assert(!shelfTitle("Book of Poems",faces) && !faces);
+    auto label = shelfTitle("ID日本",faces);
+    assert(label && label->size()==4);
+    assert(!label->at(2).mask.empty() && label->at(2).mask!=label->at(3).mask);
     Chapter japanese;
     japanese.blocks.emplace_back().text = "日本語の本";
     layout.compose(japanese,{});
