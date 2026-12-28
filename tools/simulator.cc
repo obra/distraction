@@ -300,7 +300,7 @@ int browse(SDL_Window* window, SDL_Renderer* renderer, SDL_Texture* texture, boo
             auto sheet=state.books->sheet;
             if (screen.touch(342,17,unused)!=Action::Reveal) return failed("switcher tab");
             paint();
-            if (!screen.switcherVisible() || screen.touch(342,660,unused)!=Action::Brightness ||
+            if (!screen.switcherVisible() || screen.touch(60,708,unused)!=Action::Sky ||
                 screen.settings.brightness!=50) return failed("light adjustment");
             paint();
             auto until=SDL_GetTicks64()+15000;
@@ -339,7 +339,7 @@ int browse(SDL_Window* window, SDL_Renderer* renderer, SDL_Texture* texture, boo
                 !choose(Action::ChooseTheme,Operation::None,News::None,std::to_string(id)) ||
                 screen.appearance.id!=id) return failed("Theme selection");
         }
-        if (screen.drag(98,295,400,-103,unused)!=Action::Sky ||
+        if (screen.drag(190,295,308,-103,unused)!=Action::Sky ||
             screen.settings.brightness<70 || screen.settings.warmth<70 ||
             !choose(Action::Scales) || !choose(Action::Scales)) return failed("place the sun");
         std::cout<<"Plus: set brightness and warmth together and exposed the fine controls.\n";
@@ -412,7 +412,7 @@ int browse(SDL_Window* window, SDL_Renderer* renderer, SDL_Texture* texture, boo
         auto savedLead=state.issue;
         if (screen.drag(342,22,0,570,unused)!=Action::Reveal) return failed("deep pull");
         paint();
-        if (screen.touch(580,906,unused)!=Action::Reveal) return failed("Live from Paper");
+        if (screen.drag(580,906,0,-845,unused)!=Action::Reveal) return failed("Live from Paper");
         paint();
         if (!screen.followsLive() || screen.touch(342,906,unused)!=Action::Reveal)
             return failed("Paper from Live");

@@ -1950,10 +1950,13 @@ Action Screen::drag(int x,int y,int dx,int dy,Profile& request) {
         editionStyle=books::adjusted(editionStyle,edit,true);
         return Action::Typography;
     }
-    if (page==Page::Settings && !preciseLight && y>=Sky::top && y<Sky::bottom &&
-        x>=Sky::left && x<width-Sky::left && std::max(std::abs(dx),std::abs(dy))>=24)
-        return touch(std::clamp(x+dx,Sky::west,Sky::east),
-                     std::clamp(y+dy,Sky::top,Sky::bottom-1),request);
+    if (std::max(std::abs(dx),std::abs(dy))>=24) {
+        for (const auto& b:buttons) {
+            if (b.action!=Action::Sky || y<b.y || y>=b.y+b.height || x<b.x || x>=b.x+b.width) continue;
+            int release=x<Sky::scale ? x : std::clamp(x+dx,Sky::west,Sky::east);
+            return touch(release,std::clamp(y+dy,b.y,b.y+b.height-1),request);
+        }
+    }
     if (std::abs(dx)>=24 && std::abs(dx)>=2*std::abs(dy)) {
         for (const auto& b:buttons) {
             if (y<b.y || y>=b.y+b.height || x<b.x || x>=b.x+b.width) continue;
@@ -1970,6 +1973,7 @@ Action Screen::drag(int x,int y,int dx,int dy,Profile& request) {
         }
     }
     auto direction=books::pull(width,height,x,y,dx,dy);
+    if (switcher && dy<=-24 && thumb.lift(x,y,std::max(0,y+dy))) return previewItem();
     if (switcher && thumb.open && x>=ThumbIndex::edge && y>=nav::bar &&
         y<ThumbIndex::bottom && std::abs(dy)>=24) {
         thumb.touch(x,std::clamp(y+dy,nav::bar,ThumbIndex::bottom-1));
@@ -2045,7 +2049,7 @@ Action Screen::touch(int x, int y, Profile& request) {
                 thumb.touch(x,y);
                 return previewItem();
             }
-            if (b.action!=Action::Brightness && b.action!=Action::Warmth) switcher=false;
+            if (b.action!=Action::Sky) switcher=false;
             if (b.action==Action::Reveal) return Action::Reveal;
             if (b.action==Action::Settings) settingsReturn=Page::Home;
             if (b.action==Action::Reader || b.action==Action::News || b.action==Action::Book) {
@@ -2125,8 +2129,8 @@ Action Screen::touch(int x, int y, Profile& request) {
                 break;
             case Action::Scales: preciseLight=!preciseLight; break;
             case Action::Sky:
-                (display.night ? display.brightness : settings.brightness)=Sky::brightness(y);
-                (display.night ? display.warmth : settings.warmth)=Sky::warmth(x);
+                (display.night ? display.brightness : settings.brightness)=Sky::brightness(y-b.y+Sky::top);
+                if (x>=Sky::scale) (display.night ? display.warmth : settings.warmth)=Sky::warmth(x);
                 break;
             case Action::NightMode: display.toggle(settings); break;
             case Action::RefreshEvery: display.interval = std::atoi(b.value.c_str()); break;

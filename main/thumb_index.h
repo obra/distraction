@@ -22,7 +22,8 @@ struct ThumbIndex {
     enum class Source { Default, Pages, Paper, Live };
     Source source=Source::Default;
     bool open=false;
-    int page=0;
+    int page=0, pageCount=0;
+    bool hasPaper=false, hasLive=false;
     bool followsLive(Theme theme) const {
         return source==Source::Live || (source==Source::Default && theme==Theme::SnowCrash);
     }
@@ -68,23 +69,30 @@ struct ThumbIndex {
     void rail(auto& panel,const Home& home,auto target) {
         bool book=home.volume && home.volume->mode==books::Mode::Reading && home.volume->pages;
         page=book ? int(home.volume->page) : 0;
-        bool paper=paperReady(*home.issue) &&
+        pageCount=book ? int(home.volume->pages) : 0;
+        hasPaper=paperReady(*home.issue) &&
             std::any_of(home.issue->paper->sections.begin(),home.issue->paper->sections.end(),
                         [](auto& s){ return s.kind=="topic" && s.topicID; });
-        bool live=liveReady(*home.reading);
+        hasLive=liveReady(*home.reading);
         auto tab=[&](Source kind,int i,const char* title,bool available) {
             constexpr int w=width/3,h=end-tabs;
             int x=w*i;
             bool active=open && source==kind;
             if (!available) return;
-            ui::plate(panel,x+5,tabs-10,w-10,h+6,12);
-            if (!active) ui::plate(panel,x+8,tabs-10,w-16,h+3,10,false);
-            panel.text(ui::title(panel.theme,em),x,tabs+h/2+em/3-4,title,w,true,active);
+            ui::plate(panel,x+5,tabs-5,w-10,h+2,12);
+            if (!active) ui::plate(panel,x+8,tabs-5,w-16,h-1,10,false);
+            // These are the exposed ends of the stacks. The notch points
+            // in the direction they can be pulled.
+            for (int d=0;d<10;++d)
+                panel.fill(x+w/2-d,tabs+1+d,2*d+1,1,!active);
+            panel.text(ui::title(panel.theme,em),x,tabs+h/2+em/3+3,title,w,true,active);
             target(Item::Peek,x,tabs,w,h);
         };
         tab(Source::Pages,0,"Book pages",book);
-        tab(Source::Paper,1,"Paper",paper);
-        tab(Source::Live,2,"Live",live);
+        tab(Source::Paper,1,"Paper",hasPaper);
+        tab(Source::Live,2,"Live",hasLive);
+        if (!book && (hasPaper || hasLive))
+            panel.text(Sans(em),0,tabs+(end-tabs)/2+em/3,"Preview",width/3,true);
     }
 
     static const char* status(const Session& s) {
@@ -285,6 +293,18 @@ struct ThumbIndex {
             jump({Destination::Edition,Operation::None,{}, {News::Topic,row}},0,top,edge,bottom-top);
         }
         nav::chevron(panel,edge-inset-14,foot+3*em/2,true);
+        return true;
+    }
+
+    // Pull from a visible tab to a depth in the entire stack. A tap on
+    // the exposed edge instead selects among the visible neighbours.
+    bool lift(int x,int y,int release) {
+        if (y<tabs || y>=end || release<0 || release>bottom) return false;
+        if (x<width/3 ? !pageCount : x<2*width/3 ? !hasPaper : !hasLive) return false;
+        touch(x,y);
+        int position=std::clamp(release,top,bottom-1);
+        if (pages()) at=(position-top)*pageCount/(bottom-top);
+        else landing=position;
         return true;
     }
 

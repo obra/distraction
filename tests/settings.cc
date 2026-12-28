@@ -211,6 +211,8 @@ void deviceSettings(const plus_font::Font& font) {
     assert(screen.drag(345,220,300,-100,profile)==Action::Sky);
     assert(screen.settings.brightness==100 && screen.settings.warmth==100);
     assert(screen.touch(30,318,profile)==Action::Sky);
+    assert(!screen.settings.brightness && screen.settings.warmth==100);
+    assert(screen.touch(Sky::west,318,profile)==Action::Sky);
     assert(!screen.settings.brightness && !screen.settings.warmth);
     assert(screen.touch(92,536,profile)==Action::Scales);
     // The track spans x=142 to x=542, with fine adjustments on either side.

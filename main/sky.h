@@ -22,9 +22,10 @@ struct Sky {
         return std::clamp(((x-west)*100+range/2)/range,0,100);
     }
 
-    static void draw(auto& panel,int brightness,int warmth) {
+    static void draw(auto& panel,int brightness,int warmth,int offset=0) {
+        int top=Sky::top+offset, bottom=Sky::bottom+offset;
         constexpr int span=width-2*left, em=ui::em;
-        int x=azimuth(warmth), y=altitude(brightness);
+        int x=azimuth(warmth), y=altitude(brightness)+offset;
         bool snow=panel.theme==Theme::SnowCrash;
         auto& face=ui::title(panel.theme,em);
         auto level=brightness ? std::to_string(brightness)+"%" : std::string("Off");
@@ -76,7 +77,7 @@ struct Sky {
         }
         for (int i=0;i<=100;i+=10) {
             int length=i%50==0 ? 14 : 7;
-            panel.fill(scale-length,altitude(i)-1,length-2,2);
+            panel.fill(scale-length,altitude(i)+offset-1,length-2,2);
         }
         panel.text(Sans(em,true),left,top+em,"Bright",scale-left-3);
         panel.text(Sans(em,true),left,bottom-5,"Off",scale-left-2);

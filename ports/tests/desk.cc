@@ -1041,7 +1041,7 @@ static void checkSessionLists() {
             paper.draw(panel,desk.issue,books::editionDefaults(),false);
             settings_ui::switcherTab(panel);
             snapshot("press-a4");
-            enum class Control { Brightness,Warmth,Reveal,Home,Settings,Books,Edition,Evener,Peek };
+            enum class Control { Sky,Reveal,Home,Settings,Books,Edition,Evener,Peek };
             auto page=pixels;
             for (int id:{1,2}) {
                 panel.theme=Theme(id);
@@ -1108,12 +1108,14 @@ static void checkSessionLists() {
                 };
                 thumb.touch(80,ThumbIndex::tabs+24);
                 assert(preview()==start.page);
-                thumb.touch(510,ThumbIndex::bottom-1);
+                assert(thumb.lift(80,ThumbIndex::tabs+29,ThumbIndex::bottom-1));
                 assert(preview()==start.pages-1 && thumb.at==int(start.pages-1));
                 assert(thumb.commitPage(50,300) && !thumb.commitPage(510,300));
                 snapshot("552fan-"+std::to_string(id));
                 auto sought=railway.act({books::Op::Seek,size_t(thumb.at)});
                 assert(sought.page==start.pages-1 && savedPlace!=railway.progress());
+                auto back=railway.act({books::Op::Return});
+                assert(back.page==start.page && savedPlace==railway.progress());
                 home.volume=nullptr;
             }
             assert(std::any_of(paper.links.begin(),paper.links.end(),[](auto& link) {

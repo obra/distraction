@@ -1145,8 +1145,11 @@ bool Desk::input(Input input) {
     }
 #endif
 #if FREEINK_DEVICE_EEGO_A4
-    if (view==View::Settings && !preciseLight && input.releaseY>=0 &&
-        input.y>=Sky::top && input.y<Sky::bottom) return settingInput(input);
+    if (input.releaseY>=0 && (view==View::Settings || screen.covered)) {
+        for (const auto& t:settingTargets)
+            if (t.item==Setting::Sky && input.y>=t.y && input.y<t.y+t.h &&
+                input.x>=t.x && input.x<t.x+t.w) return settingInput(input);
+    }
     if (view==View::Reading && !screen.covered) {
         if (input.key==Key::Down || input.key==Key::Up) {
             samplePage=settings_ui::turnSample(samplePage,input.key==Key::Down);
@@ -1166,6 +1169,7 @@ bool Desk::input(Input input) {
             }
         }
     }
+    if (screen.covered && thumb.lift(input.x,input.y,input.releaseY)) return previewItem();
     if (input.key==Key::Place) return false;
     if (screen.covered) {
         if (thumb.open && (input.key==Key::Up || input.key==Key::Down))

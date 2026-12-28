@@ -165,8 +165,8 @@ bool Desk::settingInput(Input tap) {
         switch (t.item) {
         case Setting::Scales: preciseLight=!preciseLight; break;
         case Setting::Sky: {
-            int level=Sky::brightness(tap.releaseY>=0 ? tap.releaseY : tap.y);
-            int heat=Sky::warmth(tap.releaseX>=0 ? tap.releaseX : tap.x);
+            int level=Sky::brightness((tap.releaseY>=0 ? tap.releaseY : tap.y)-t.y+Sky::top);
+            int heat=tap.x<Sky::scale ? warmth : Sky::warmth(tap.releaseX>=0 ? tap.releaseX : tap.x);
             if (brightness!=level && store("lamp",level)) brightness=level;
             if (warmth!=heat && store("warmth",heat)) warmth=heat;
             light(brightness,warmth);

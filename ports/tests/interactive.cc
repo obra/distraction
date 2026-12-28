@@ -93,8 +93,9 @@ bool Desk::checkLive() {
         auto sheet=bookView.sheet;
         press({Key::Tap,276,15});
         if (!screen.covered || paging()) return false;
-        press({Key::Tap,272,473});
-        if (brightness!=49 || !screen.covered || !wait([&]{return !reader.view()->sessions.empty();})) return false;
+        int mix=warmth;
+        press({Key::Tap,67,503});
+        if (brightness!=50 || warmth!=mix || !screen.covered || !wait([&]{return !reader.view()->sessions.empty();})) return false;
         press({Key::Tap,50,227});
         if (!thumb.open || thumb.session.empty()) return false;
         press({Key::Tap,490,501});
@@ -266,8 +267,11 @@ bool Desk::checkLive() {
     pull.update(1,{Key::Tap,276,436});
     press(pull.update(0,{}));
     if (!thumb.open || !thumb.topic) return false;
-    press({Key::Tap,462,683});
-    if (thumb.session.empty()) return false;
+    Contact stack;
+    stack.update(1,{Key::Tap,462,683});
+    stack.update(1,{Key::Tap,462,79});
+    press(stack.update(0,{}));
+    if (thumb.session.empty() || thumb.at!=0) return false;
     press({Key::Tap,276,683});
     if (!thumb.topic) return false;
     press({Key::Tap,490,95});
