@@ -14,7 +14,12 @@
 // Namespace the decoder separately from the S31 ROM's JDEC layout.
 #define jd_prepare book_jpeg_prepare
 #define jd_decomp book_jpeg_decode
-#include "../../vendor/tjpgd/src/tjpgd.h"
+// The fast Huffman lookup tables change JDEC itself. Use the same
+// configuration for the declaration and the implementation.
+#include "../generated/tjpgd.h"
+#if JD_FASTDECODE != 2
+#error "Missing JPEG lookup tables"
+#endif
 #undef JD_FORMAT
 #define JD_FORMAT 2
 #include "../../vendor/tjpgd/src/tjpgd.c"
@@ -87,6 +92,16 @@ static size_t jpeg_read(JDEC* jpeg, uint8_t* buffer, size_t count) {
     p->remaining -= count;
     return count;
 }
+// Keep the decoder tables off the reader task stacks.
+static void* jpeg_prepare(JDEC* jpeg, Picture* p) {
+    const size_t bytes = 4096 + 6144; // Base pool and both pairs of lookup tables.
+    void* pool = malloc(bytes);
+    if (!pool) return NULL;
+    if (jd_prepare(jpeg,jpeg_read,pool,bytes,p) == JDR_OK) return pool;
+    free(pool);
+    return NULL;
+}
+
 static int jpeg_block(JDEC* jpeg, void* pixels, JRECT* box) {
     Picture* p = jpeg->device;
     if (!box->left && p->stop && p->stop()) return 0;
@@ -120,14 +135,15 @@ static void decode(Picture* p) {
     }
     if (p->cursor[0] == 0xff) {
         JDEC jpeg = {0};
-        uint32_t pool[1024];
         Picture input = *p;
-        if (jd_prepare(&jpeg,jpeg_read,pool,sizeof(pool),&input) == JDR_OK &&
-            jpeg.width == p->w && jpeg.height == p->h) {
+        void* pool = jpeg_prepare(&jpeg,&input);
+        if (pool && jpeg.width == p->w && jpeg.height == p->h) {
             jpeg_pixels(&jpeg,&input);
+            free(pool);
             *p = input;
             return;
         }
+        free(pool);
     }
     // Progressive JPEG and the first GIF frame need a full raster.
     if (p->w > 800000/p->h) return;
@@ -190,10 +206,12 @@ uint8_t* book_image(const uint8_t* bytes, size_t length, int* width, int* height
 
 uint8_t* book_jpeg(mz_zip_reader_extract_iter_state* stream, int* width, int* height) {
     JDEC jpeg = {0};
-    uint32_t pool[1024];
     Picture p = {.stream=stream};
-    if (jd_prepare(&jpeg,jpeg_read,pool,sizeof(pool),&p) != JDR_OK) return NULL;
+    void* pool = jpeg_prepare(&jpeg,&p);
+    if (!pool) return NULL;
     p.w = jpeg.width;
     p.h = jpeg.height;
-    return reduce_image(&p,&jpeg,width,height);
+    uint8_t* image = reduce_image(&p,&jpeg,width,height);
+    free(pool);
+    return image;
 }

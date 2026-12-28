@@ -26,7 +26,14 @@ main/generated/pngle.inc: vendor/pngle/src/pngle.c main/books/png.patch
 	mkdir -p $(@D)
 	patch -s -i main/books/png.patch -o $@ $<
 
-assets: main/generated/pngle.inc main/generated/railway.cc main/generated/body/font.cc main/generated/app_assets.h main/generated/reading.cc main/generated/packed.cc main/generated/a4.cc
+main/generated/tjpgdcnf.h: vendor/tjpgd/src/tjpgdcnf.h Makefile
+	mkdir -p $(@D)
+	sed 's/^#define JD_FASTDECODE[[:space:]].*/#define JD_FASTDECODE 2/' $< > $@
+
+main/generated/tjpgd.h: vendor/tjpgd/src/tjpgd.h main/generated/tjpgdcnf.h
+	cp $< $@
+
+assets: main/generated/tjpgd.h main/generated/pngle.inc main/generated/railway.cc main/generated/body/font.cc main/generated/app_assets.h main/generated/reading.cc main/generated/packed.cc main/generated/a4.cc
 
 main/generated/a4.cc: tools/typefaces.py main/generated/app_assets.h fonts/OFL.txt $(wildcard fonts/a4/*.ntf.zlib fonts/*.ttf)
 	python3 -B $< --a4 --packed
@@ -109,7 +116,7 @@ $(HOST)/sim-codec.o: main/books/codec.c main/books/zip.h
 	mkdir -p $(HOST)
 	$(CC) -std=gnu11 -O2 $(BOOKFLAGS) -c $< -o $@
 
-$(HOST)/sim-images.o: main/books/images.c main/books/images.h main/books/zip.h main/generated/pngle.inc
+$(HOST)/sim-images.o: main/books/images.c main/books/images.h main/books/zip.h main/generated/pngle.inc main/generated/tjpgd.h vendor/tjpgd/src/tjpgd.c
 	mkdir -p $(HOST)
 	$(CC) -std=gnu11 -O2 $(BOOKFLAGS) -c $< -o $@
 
@@ -213,7 +220,7 @@ $(HOST)/codec.o: main/books/codec.c main/books/zip.h
 	mkdir -p $(HOST)
 	$(CC) -std=gnu11 $(SANITIZE) $(BOOKFLAGS) -c $< -o $@
 
-$(HOST)/images.o: main/books/images.c main/books/images.h main/books/zip.h main/generated/pngle.inc
+$(HOST)/images.o: main/books/images.c main/books/images.h main/books/zip.h main/generated/pngle.inc main/generated/tjpgd.h vendor/tjpgd/src/tjpgd.c
 	mkdir -p $(HOST)
 	$(CC) -std=gnu11 $(SANITIZE) $(BOOKFLAGS) -c $< -o $@
 
