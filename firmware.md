@@ -70,6 +70,17 @@ The [microphone driver](main/microphone.cc) configures the audio chip over UART1
 
 The [reader](main/reader.cc) requests session identity and status with content and diagnostics disabled. It fetches the newest eight turns plus one lookahead via `thread/turns/list` on the same authenticated AppWire v7 connection. A combined windowed `thread/read` can include more than 900 KiB of diagnostics outside the requested content budget. The reader keeps a 64 KiB page budget, a 32 KiB per-message cap and a 192 KiB frame limit. Only conversation messages are rendered. The active subscription marks new content without replacing the displayed page. The last page stays readable offline. Transcripts remain in RAM.
 
+## Compose a reply on the A4 or Plus
+
+Open a conversation and choose **Reply** on the A4 or **Write** on the Plus. On the Plus you can also choose **Arrange** when reviewing dictation.
+
+- **Type** works like the Wi-Fi keyboard. Touch a character to replace it or use **Insert** to write before it.
+- **Words** makes each word a movable piece. **Sentences** gives you numbered strips. Tap a piece to lift it, then tap its destination. Tap it again to let go. On the A4 and in both simulators you can also drag it onto another piece. To move farther, lift it and turn pages with the side keys before placing it.
+- Tap the printed passage below the pieces to edit that word or sentence. You can also lift a piece and choose **Before**, **Rewrite** or **Cut**. **Set** applies the revised text. **Undo** can reverse the last four whole-piece changes. Direct typing in the main text clears that history.
+- **Review** returns to the outgoing draft. Read it through before choosing **Send**, **Queue** or **Start**. Sentence breaks use punctuation and line breaks, so check abbreviations and unusual spacing in the proof.
+
+The read-only simulators offer **Remix** on a loaded conversation. It copies the beginning of the last message into memory. Try **Blank** for a fresh composition. Closing the scratch copy discards it.
+
 ## Dictate on the Plus
 
 1. Use an Evener Hub with native speech support. Under **Settings → Hub → Dictation**, select the local LunaRoute provider and enter `whisper-large-v3` or the exact speech model supported by that provider. Save the selection. The initial setting is **Off**. The Hub resolves provider credentials through **Providers & credentials**. Configuration alone cannot verify the provider's model access or quota.

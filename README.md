@@ -22,7 +22,9 @@ In [Settings](docs/themes-settings.png), put the sun where you want it. Higher i
 
 [Tune Wi-Fi, route a Hub and compare themes on the A4](docs/controls-a4.png) or [see the same controls on the Plus](docs/controls-plus.png). Tap a signal peak or a Hub socket to inspect it. The network or Hub changes only when you confirm. The page keys move through signals and sockets or shift the theme divider.
 
-On the current Hub, try the [rotary dial on the A4](docs/patch-panel-a4.png) or [on the Plus](docs/patch-panel-plus.png). When Live is loaded, tap a number to see the project, title and status. **More** steps through banks of eight. Tap the preview to open that conversation. The solid cable stays plugged into the current Hub while you inspect another socket.
+Open **Settings → Evener Hubs** after loading **Live**. The solid cable stays plugged into your current Hub. Below it, the [A4 shows three session strips](docs/patch-panel-a4.png) and the [Plus shows five](docs/patch-panel-plus.png). Each names the project, the work and its status. Tap any strip to open it. Turn the reel with its arrows or the page keys, or swipe vertically on the A4 or in either simulator. The counter follows the center strip.
+
+Try [movable type on the A4](docs/compose-a4.png) or [on the Plus](docs/compose-plus.png). **Words** breaks a draft into individual pieces. **Sentences** gives each sentence a handle. Tap once to pick one up and again where it should land. Tap the printed text below to rewrite it in place. In a read-only simulator, open a conversation and tap **Remix** to experiment on a disposable copy. **Blank** gives you an empty page. Nothing leaves the simulator.
 
 To fix a typo, tap the character on the paper or the enlarged strip below it. Type its replacement, flip its case, or choose **Insert** to type before it. **End** takes you back to the end of the text. The side keys move one character. On the A4 and in both simulators, flick a letter up to change its case or slide along **Space** to move. Try **Settings → Wi-Fi → Try keys** in the read-only simulators. **Done** discards the practice text.
 
