@@ -189,6 +189,43 @@ def navigation(socket):
     socket.send(json.dumps({"id": request["id"], "result": {"data": data}}))
 
 
+paired = []
+
+
+def paired_windows(socket):
+    init = json.loads(socket.recv())
+    socket.send(json.dumps({"id": init["id"], "result": {"protocolVersion": "evener-appwire-v7",
+                              "features": {"speechTranscriptionV1": True}}}))
+    assert json.loads(socket.recv())["method"] == "initialized"
+    request = json.loads(socket.recv())
+    if request["method"] == "evener/navigation/read":
+        result = {"data": {"metadata": {"offset": 0}, "entities": [{"key": "book", "value": {"ref": "book"}}],
+                           "containers": [{"owner": {"kind": "resource_root"}, "children": ["book"]}]}}
+        socket.send(json.dumps({"id": request["id"], "result": result}))
+        return
+    subscribed = bool(request["params"].get("subscribe"))
+    paired.append(subscribed)
+    for i, identity in enumerate(("one", "two")):
+        if i:
+            request = json.loads(socket.recv())
+        assert request["method"] == "thread/read" and request["id"] == 2+i*2
+        assert bool(request["params"].get("subscribe")) == subscribed
+        socket.send(json.dumps({"id": request["id"], "result": {
+            "thread": {"evener": {"ref": "book", "instanceId": identity}}}}))
+        turn = json.loads(socket.recv())
+        assert turn["method"] == "thread/turns/list" and turn["id"] == request["id"]+1
+        if i and subscribed:
+            socket.send(json.dumps({"method": "history/updated", "params": {"ref": "book"}}))
+        socket.send(json.dumps({"id": turn["id"], "result": {"window": {"servedTurns": 0}, "data": []}}))
+
+
+with serve(paired_windows, "127.0.0.1", 0) as rpc:
+    threading.Thread(target=rpc.serve_forever, daemon=True).start()
+    subprocess.run([sys.argv[1], "paired-windows", str(rpc.socket.getsockname()[1])],
+                   check=True, timeout=12)
+    assert paired == [False, True]
+
+
 windows = []
 
 

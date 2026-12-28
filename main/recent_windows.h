@@ -1,11 +1,11 @@
 #pragma once
 #include "reader.h"
 #include <chrono>
-#include <future>
+#include "read_job.h"
 
 namespace evener {
 
-// One signed-in, read-only reader owns these latest windows. History cursors
+// One signed-in reader owns these latest windows. History cursors
 // and drafts never travel with them. The most recently used entry is last.
 class RecentWindows {
     using Clock = std::chrono::steady_clock;
@@ -32,12 +32,12 @@ public:
         Clock::time_point fetched;
     };
     std::shared_ptr<Subscription> channel;
-    std::future<Result> fetching;
+    ReadJob<Result> fetching;
     Session focus;
     int64_t due = 0;
 
     void collect(bool stopped) {
-        if (!fetching.valid() || fetching.wait_for(std::chrono::seconds(0))!=std::future_status::ready) return;
+        if (!fetching.ready()) return;
         auto result = fetching.get();
         if (stopped) return;
         if (!channel) channel = std::move(result.channel);
@@ -52,14 +52,20 @@ public:
     void save(const std::shared_ptr<const Conversation>& chat, Clock::time_point fetched = Clock::now()) {
         forget(chat->session.ref);
         size_t bytes = retained(*chat);
-        if (chat->previewOnly || !chat->instance.empty() || chat->starting() || bytes>budget) return;
+        if (chat->previewOnly || chat->starting() || bytes>budget) return;
         size_t total = bytes;
         for (const auto& entry : windows) total += entry.bytes;
         while (windows.size()>=8 || total>budget) {
             total -= windows.front().bytes;
             windows.erase(windows.begin());
         }
-        windows.push_back({chat,fetched,bytes});
+        if (chat->instance.empty()) windows.push_back({chat,fetched,bytes});
+        else {
+            // Only a fresh thread header can authorize dictation or a draft.
+            auto preview=std::make_shared<Conversation>(*chat);
+            preview->instance={};
+            windows.push_back({std::move(preview),fetched,bytes});
+        }
     }
     std::shared_ptr<const Conversation> find(const Session& row, Clock::time_point now = Clock::now()) {
         std::erase_if(windows,[&](const Entry& entry){ return now-entry.fetched>=lifetime; });

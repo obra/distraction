@@ -140,6 +140,27 @@ static void navigation(uint16_t port) {
 int main(int argc, char** argv) {
     using namespace evener;
     assert(sodium_init() >= 0);
+    if (argc == 3 && std::string(argv[1])=="paired-windows") {
+        Hub hub{"100.64.1.2",9180,"fixture"};
+        Wire wire{uint16_t(std::stoi(argv[2])),hub.authority()};
+        for (auto follow : {Follow::Manual,Follow::Conversation}) {
+            Reader reader(wire,nullptr,nullptr,follow);
+            reader.start(hub);
+            reader.work(true,0);
+            reader.submit({Operation::Open,"book"});
+            reader.work(true,1);
+            assert(reader.view()->canDictate() && reader.view()->conversation->instance=="one");
+            reader.submit({Operation::Refresh});
+            assert(reader.view()->busy && !reader.view()->canDictate());
+            reader.work(true,2);
+            assert(reader.view()->canDictate() && reader.view()->conversation->instance=="two");
+            if (follow==Follow::Conversation) {
+                reader.work(true,3);
+                assert(reader.view()->updates);
+            }
+        }
+        return 0;
+    }
     if (argc == 3 && std::string(argv[1])=="windows") {
         Wire wire{uint16_t(std::stoi(argv[2]))};
         wire.liveHub={"100.64.1.2",9180,"fixture"};

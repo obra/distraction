@@ -219,7 +219,7 @@ Wire wire;
 Reader reader(wire, readInvitation, saveHub, Follow::Conversation, selectHub);
 
 std::unique_ptr<Edition> edition;
-std::atomic<bool> readingNews = false, openingCatalog = false;
+std::atomic<bool> readingNews = false, openingCatalog = false, browsingSessions = false;
 
 #ifdef EDITION_HOST
 bool saveEdition(const Hub& access) {
@@ -826,6 +826,7 @@ void networkWorker(void*) {
 #else
             const bool foreground = readingNews.load();
             if (!foreground) reader.work(next.stage == Stage::Online, now);
+            reader.prefetch(now,!foreground && browsingSessions && next.stage==Stage::Online && !plus_hal::IsStandby());
             bool cardBusy;
             {
                 std::lock_guard lock(guard);
@@ -1100,8 +1101,10 @@ void handleAction(Action action, const Profile& request, Request command,
         return;
     }
     sound = Sound::Idle;
-    if (action == Action::Reader || action == Action::SwitchHub || action == Action::ForgetHub)
+    if (action == Action::Reader || action == Action::SwitchHub || action == Action::ForgetHub) {
         reader.submit(std::move(command));
+        if (workerStarted) xTaskNotifyGive(radioTask);
+    }
     if (action == Action::Scan) pocket::RequestWifiScan();
     if (action == Action::Retry) {
         auto wifi = pocket::WifiConnectionSnapshot();
@@ -1150,7 +1153,12 @@ void newsAction(Action action, NewsRequest request) {
     if (workerStarted) xTaskNotifyGive(radioTask);
 }
 
+void sessionListVisible(bool visible) {
+    browsingSessions=visible;
+}
+
 void requestSleep() {
+    reader.cancelRead();
     cancelAudio = true;
     if (edition) edition->interrupt();
     if (workerStarted) sleepRequested = true;

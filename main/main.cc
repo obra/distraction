@@ -373,6 +373,7 @@ void run(const plus_font::Font& font, uint8_t* portrait, uint8_t* native) {
         auto compose = esp_timer_get_time();
 #endif
         screen.draw(font, portrait, state);
+        sessionListVisible(screen.sessionListVisible());
 #ifdef EVENER_READING_CHECK
         auto rotate = esp_timer_get_time();
 #endif

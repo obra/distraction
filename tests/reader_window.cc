@@ -13,6 +13,7 @@ static bool toolOnly=false;
 static bool unavailable=false;
 static bool loseReply=false;
 static bool refused=false;
+static std::string identity="instance";
 static bool staleRow=false;
 
 static Json missingSession(Json* error) {
@@ -70,7 +71,7 @@ Json Wire::call(const Hub&, const std::string& method, const std::string& params
         *watch = std::make_shared<Subscription>(Subscription{cancel});
         if (cancel && cancel->load()) return {nullptr, cJSON_Delete};
         auto ref = field(parse(params).get(), "ref");
-        return parse(R"({"thread":{"evener":{"ref":)" + quote(ref) + R"(,"instanceId":"instance"}}})");
+        return parse(R"({"thread":{"evener":{"ref":)" + quote(ref) + R"(,"instanceId":)" + quote(identity) + "}}}");
     }
     assert(method == "thread/turns/list");
     auto request = parse(params);
@@ -360,4 +361,39 @@ int main() {
     device.work(true,2);
     auto chat=device.view()->conversation;
     assert(chat && chat->instance=="instance" && chat->messages.size()==2);
+    for (auto follow : {Follow::Manual, Follow::Conversation}) {
+        Reader firmware(paired,nullptr,nullptr,follow);
+        firmware.start(wire.liveHub);
+        firmware.work(true,0);
+        identity="first";
+        firmware.submit({Operation::Open,"test"});
+        firmware.work(true,1);
+        assert(firmware.view()->conversation->instance=="first");
+        firmware.submit({Operation::Back});
+        firmware.work(true,2);
+        firmware.submit({Operation::Open,"test"});
+        auto cached=firmware.view();
+        assert(cached->busy && cached->conversation && cached->conversation->messages.size()==2);
+        assert(!cached->canDictate() && cached->conversation->instance.empty());
+        identity="replacement";
+        firmware.work(true,3);
+        assert(firmware.view()->conversation->instance=="replacement");
+        auto original=firmware.view();
+        firmware.submit({Operation::Older});
+        assert(firmware.view()->busy && firmware.view()->conversation==original->conversation);
+        assert(firmware.cancelRead());
+        firmware.work(true,4);
+        assert(*firmware.view()==*original);
+        firmware.submit({Operation::Back});
+        firmware.work(true,5);
+        firmware.submit({Operation::Locate,"desk"});
+        firmware.work(true,6);
+        assert(firmware.prefetch(310));
+        firmware.start(wire.liveHub);
+        firmware.submit({Operation::Live});
+        firmware.work(true,311);
+        firmware.submit({Operation::Open,"test"});
+        assert(!firmware.view()->conversation);
+        firmware.work(true,312);
+    }
 }

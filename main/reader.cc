@@ -1,6 +1,6 @@
 #include "reader.h"
 #include "wire.h"
-#if defined(A4_SIMULATOR) || defined(PLUS_SIMULATOR)
+#if !FREEINK_DEVICE_X4
 #include "recent_windows.h"
 #endif
 #include <algorithm>
@@ -282,7 +282,8 @@ void readFailure(Reading& next, const Json& error) {
 // A daemon restart between the two responses invalidates the session identity.
 std::shared_ptr<Conversation> latestPage(const Wire& wire, const Hub& hub, const Session& session,
                                          Reading& next, std::shared_ptr<Subscription>* watch, int limit,
-                                         const std::atomic<bool>* cancel = nullptr) {
+                                         const std::atomic<bool>* cancel = nullptr,
+                                         std::shared_ptr<Subscription>* idle = nullptr) {
     auto request = turnPage(session.ref, R"({"latest":)" + std::to_string(limit) + "}");
     Json error(nullptr, cJSON_Delete);
 #if defined(A4_SIMULATOR) || defined(PLUS_SIMULATOR)
@@ -290,20 +291,21 @@ std::shared_ptr<Conversation> latestPage(const Wire& wire, const Hub& hub, const
     // Fetching the thread header would add a second trip to the remote host.
     if (wire.readOnly() && cancel) {
         auto start = std::chrono::steady_clock::now();
-        auto previous = watch ? *watch : nullptr;
-        auto turns = wire.call(hub, "thread/turns/list", request, watch, &error, nullptr, cancel);
+        auto previous = idle ? *idle : nullptr;
+        auto turns = wire.call(hub, "thread/turns/list", request, idle, &error, nullptr, cancel);
         if (!turns) readFailure(next, error);
         next.active = session.state == "active";
         auto page = transcript(turns.get(), session);
         if (page) {
             auto elapsed = std::chrono::steady_clock::now() - start;
-            page->reusedConnection = previous && watch && previous==*watch;
+            page->reusedConnection = previous && idle && previous==*idle;
             page->latestReadMs = std::chrono::duration_cast<std::chrono::milliseconds>(elapsed).count();
         }
         return page;
     }
 #endif
     std::shared_ptr<Subscription> connection;
+    if (idle) connection=std::move(*idle);
     auto params = threadHeader(session.ref);
     if (watch) params += R"(,"subscribe":true,"replaceSubscription":true)";
     auto header = wire.call(hub, "thread/read", params + "}", &connection, &error, &next.canTranscribe, cancel);
@@ -323,6 +325,7 @@ std::shared_ptr<Conversation> latestPage(const Wire& wire, const Hub& hub, const
     page->instance = field(meta, "instanceId");
     next.active = field(get(thread, "status"), "type") == "active";
     if (watch) *watch = std::move(connection);
+    else if (idle) *idle = std::move(connection);
     return page;
 }
 }
@@ -330,7 +333,7 @@ std::shared_ptr<Conversation> latestPage(const Wire& wire, const Hub& hub, const
 Reader::Reader(const Wire& w, std::string (*i)(), bool (*s)(const Hub&), Follow live, HubSelection selection)
     : wire(w), invite(i), save(s), follow(live), select(selection) {}
 
-#if defined(A4_SIMULATOR) || defined(PLUS_SIMULATOR)
+#if !FREEINK_DEVICE_X4
 Reader::~Reader() {
     stopPrefetch = true;
     recent.reset();
@@ -351,20 +354,35 @@ bool Reader::prefetch(int64_t now,bool visible) {
     if (!row || row->offline || current->conversation || windows.find(*row)) return false;
     windows.focus = *row;
     stopPrefetch = false;
-    windows.fetching = std::async(std::launch::async,
+    return windows.fetching.start(
         [this,server=hub,session=*row,channel=std::move(windows.channel)]() mutable {
             Reading state;
-            auto page = latestPage(wire,server,session,state,&channel,remote(session) ? 2 : transcriptRows+1,&stopPrefetch);
+            auto page = latestPage(wire,server,session,state,nullptr,remote(session) ? 2 : transcriptRows+1,&stopPrefetch,&channel);
             return RecentWindows::Result{std::move(channel),std::move(page),state.problem,std::chrono::steady_clock::now()};
         });
-    return true;
+}
+
+// Thread creation failed before the request could leave the device.
+void Reader::failRead() {
+    std::lock_guard lock(mutex);
+    auto failed=std::make_shared<Reading>(*current);
+    failed->problem="Not enough memory to read.";
+    current=std::move(failed);
+    request={};
+    beforeRead.reset();
+    provisional.reset();
+}
+
+bool Reader::prefetching() {
+    std::lock_guard lock(mutex);
+    return recent && recent->fetching.valid() && !recent->fetching.ready();
 }
 #endif
 
 void Reader::start(Hub saved) {
-#if defined(A4_SIMULATOR) || defined(PLUS_SIMULATOR)
+#if !FREEINK_DEVICE_X4
     stopPrefetch = true;
-    if (wire.readOnly() && follow==Follow::Manual) recent = std::make_unique<RecentWindows>();
+    if (follow!=Follow::All) recent = std::make_unique<RecentWindows>();
 #endif
     Reading next;
     if (saved.valid()) {
@@ -376,6 +394,10 @@ void Reader::start(Hub saved) {
 }
 
 void Reader::submit(Request command) {
+    if (command.op==Operation::CancelRead) {
+        cancelRead();
+        return;
+    }
     std::lock_guard lock(mutex);
     if (command.op == Operation::CancelModels) {
         if (current && current->loadingModels) cancelModels = true;
@@ -383,31 +405,29 @@ void Reader::submit(Request command) {
     }
     if (beforeRead) return;
     if (command.op == Operation::Cancel || (request.op == Operation::None && current && !current->busy)) {
-        if (wire.readOnly() && follow == Follow::Manual) {
-            beforeRead = current;
-            stopRead = false;
-#if defined(A4_SIMULATOR) || defined(PLUS_SIMULATOR)
-            // Publish the resident page before dispatching network work. Keep
-            // the exact prior state separately for cancellation and failures.
+#if !FREEINK_DEVICE_X4
+        if (recent) {
             auto op = command.op;
             auto row = op==Operation::Open ? current->session(command.ref) : nullptr;
-            if (recent) {
-                recent->due = 0;
-                recent->collect(stopPrefetch);
-                if (!row || *row!=recent->focus) stopPrefetch = true;
+            recent->due = 0;
+            recent->collect(stopPrefetch);
+            if (!row || *row!=recent->focus || follow==Follow::Conversation) stopPrefetch = true;
+            bool turning = current->conversation &&
+                (op==Operation::Older || op==Operation::Newer || op==Operation::Refresh);
+            if (wire.readOnly() || row || turning) {
+                beforeRead = current;
+                stopRead = false;
+                auto chat = row ? recent->find(*row) : turning ? current->conversation : nullptr;
+                if (chat) {
+                    auto reading = std::make_shared<Reading>(*current);
+                    reading->busy = true;
+                    reading->problem.clear();
+                    reading->conversation = chat;
+                    provisional = std::move(reading);
+                }
             }
-            std::shared_ptr<const Conversation> chat;
-            if (row && recent) chat = recent->find(*row);
-            else if (op==Operation::Older || op==Operation::Newer || op==Operation::Refresh) chat = current->conversation;
-            if (chat) {
-                auto reading = std::make_shared<Reading>(*current);
-                reading->busy = true;
-                reading->problem.clear();
-                reading->conversation = chat;
-                current = std::move(reading);
-            }
-#endif
         }
+#endif
         request = std::move(command);
     }
 }
@@ -416,7 +436,7 @@ bool Reader::cancelRead() {
     std::lock_guard lock(mutex);
     if (!beforeRead) return false;
     stopRead = true;
-#if defined(A4_SIMULATOR) || defined(PLUS_SIMULATOR)
+#if !FREEINK_DEVICE_X4
     stopPrefetch = true;
 #endif
     return true;
@@ -434,6 +454,9 @@ bool Reader::finishRead(Reading& next) {
 
 std::shared_ptr<const Reading> Reader::view() {
     std::lock_guard lock(mutex);
+#if !FREEINK_DEVICE_X4
+    if (provisional) return provisional;
+#endif
     return current;
 }
 
@@ -456,7 +479,12 @@ bool Reader::updateLive(const Reading& batch) {
 void Reader::publish(const Reading& next) {
     auto state = std::make_shared<Reading>(next);
     std::lock_guard lock(mutex);
-    if (!state->busy && request.op == Operation::None) beforeRead.reset();
+    if (!state->busy && request.op == Operation::None) {
+        beforeRead.reset();
+#if !FREEINK_DEVICE_X4
+        provisional.reset();
+#endif
+    }
     // Serialize completion with a final Cancel tap on the loading page.
     if (current && current->loadingModels && cancelModels) {
         state->picker.reset();
@@ -489,8 +517,8 @@ void Reader::poll(Reading& next, int64_t now) {
             }
             watch.reset();
             hub = std::move(candidate);
-#if defined(A4_SIMULATOR) || defined(PLUS_SIMULATOR)
-            recent.reset();
+#if !FREEINK_DEVICE_X4
+            if (recent) recent = std::make_unique<RecentWindows>();
 #endif
             next = {};
             next.paired = true;
@@ -558,14 +586,14 @@ void Reader::load(Reading& next, const Request& command, std::string before) {
         // Reading a remote turn requires another Hub hop. Fetch one display
         // turn plus the lookahead needed for an exclusive before cursor.
         int limit = remote(selected) ? 2 : transcriptRows + 1;
-        auto cancel = wire.readOnly() && !subscribe ? &stopRead : nullptr;
+        auto cancel = beforeRead ? &stopRead : nullptr;
         std::shared_ptr<Conversation> chat;
-        auto channel = subscribe ? &watch : nullptr;
-#if defined(A4_SIMULATOR) || defined(PLUS_SIMULATOR)
+        std::shared_ptr<Subscription>* channel = nullptr;
+#if !FREEINK_DEVICE_X4
         if (recent) channel = &recent->channel;
 #endif
         if (before.empty()) {
-#if defined(A4_SIMULATOR) || defined(PLUS_SIMULATOR)
+#if !FREEINK_DEVICE_X4
             // A tap on the focused row joins its one pending read on the
             // worker. A different row never waits for abandoned speculation.
             if (recent && recent->fetching.valid() && !stopPrefetch && selected==recent->focus) {
@@ -576,20 +604,26 @@ void Reader::load(Reading& next, const Request& command, std::string before) {
                 next.active = selected.state=="active";
             } else
 #endif
-            chat = latestPage(wire, hub, selected, next, channel, limit, cancel);
+            {
+                auto idle = subscribe && watch && channel ? &watch : channel;
+                chat = latestPage(wire, hub, selected, next, subscribe ? &watch : nullptr, limit, cancel, idle);
+            }
             if (chat) next.updates = false;
         } else {
             auto window = R"({"before":{"turnId":)" + quote(before) + R"(,"limit":)" +
                 std::to_string(limit) + "}}";
             Json error(nullptr, cJSON_Delete);
             auto result = wire.call(hub, "thread/turns/list", turnPage(selected.ref, window),
-                                    subscribe ? nullptr : channel, &error, &next.canTranscribe, cancel);
+                                    channel, &error, &next.canTranscribe, cancel);
             if (!result) readFailure(next, error);
             chat = transcript(result.get(), selected);
             if (chat) chat->instance = next.conversation->instance;
         }
-        if (cancel && !finishRead(next)) return;
-#if defined(A4_SIMULATOR) || defined(PLUS_SIMULATOR)
+        if (cancel && !finishRead(next)) {
+            if (op==Operation::Open) watch.reset();
+            return;
+        }
+#if !FREEINK_DEVICE_X4
         if (recent && before.empty()) {
             if (chat) recent->save(chat);
             else recent->forget(selected.ref);
@@ -960,9 +994,7 @@ void Reader::work(bool online, int64_t now) {
     const bool restore = command.op == Operation::None && !pairing && reconnect && hub.valid() && !current->conversation;
     if (restore) command.op = Operation::Refresh;
     if (command.op == Operation::None && (!pairing || (now < expires && (!online || now < nextPoll)))) return;
-    // A cached first paint is provisional. Build every outcome, including
-    // loss of connectivity before dispatch, from the last completed view.
-    Reading next = current->busy && beforeRead ? *beforeRead : *current;
+    Reading next = *current;
     next.problem.clear();
     if (command.op == Operation::Cancel || (pairing && now >= expires)) {
         if (command.op != Operation::Cancel) next.problem = "Invitation expired.";
@@ -980,8 +1012,8 @@ void Reader::work(bool online, int64_t now) {
             historyPositions.clear();
             connected = false;
             hub = std::move(chosen);
-#if defined(A4_SIMULATOR) || defined(PLUS_SIMULATOR)
-            recent.reset();
+#if !FREEINK_DEVICE_X4
+            if (recent) recent = std::make_unique<RecentWindows>();
 #endif
             next = {};
             next.address = hub.authority();
@@ -1009,7 +1041,7 @@ void Reader::work(bool online, int64_t now) {
         next.listAnchor = std::move(command.ref);
     } else if (!online && command.op != Operation::Back && command.op != Operation::Started) {
         next.problem = "Connect Tailscale to refresh.";
-        if (wire.readOnly() && follow==Follow::Manual) finishRead(next);
+        if (beforeRead) finishRead(next);
     } else if (command.op == Operation::Pair) {
         auto attempt = std::make_unique<Pairing>();
         Pairing::Secret key;
@@ -1044,15 +1076,18 @@ void Reader::work(bool online, int64_t now) {
             next.restoringList = restore && (!next.sessions.empty() || !next.projects.empty());
             next.loadingModels = command.op == Operation::Models;
             next.busy = true;
-            if (!current->busy) publish(next);
+            publish(next);
         }
         load(next, command);
         next.busy = next.loadingModels = next.restoringList = false;
     }
-#if defined(A4_SIMULATOR) || defined(PLUS_SIMULATOR)
+#if !FREEINK_DEVICE_X4
     if (recent && online && next.problem.empty() && !next.conversation && !next.picker &&
         (command.op==Operation::Locate || command.op==Operation::Next || command.op==Operation::Previous) &&
-        next.session(next.listAnchor)) recent->due = now+300;
+        next.session(next.listAnchor)) {
+        std::lock_guard lock(mutex);
+        if (request.op==Operation::None) recent->due = now+300;
+    }
 #endif
     publish(next);
 }

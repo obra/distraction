@@ -1595,6 +1595,14 @@ void Screen::compose(const plus_font::Font& font, uint8_t* pixels, const Snapsho
             composer(panel, *ui, *view);
             return;
         }
+        if (view->busy && !view->conversation && selected.op==Operation::Open) {
+            buttons.clear();
+            panel.fill(0,0,width,nav::bar,false);
+            nav::waiting(panel,"Opening conversation…");
+            buttons.push_back({nav::cancelLeft,0,nav::parentWidth,nav::bar,Action::Reader,{},false,Operation::CancelRead});
+            if (auto session=view->session(selected.ref)) sessionPreview(panel,*session);
+            return;
+        }
         // Keep the cached page unchanged until automatic recovery has fresh rows.
         auto notice = !view->problem.empty() ? view->problem :
                       !online || view->restoringList ? "Offline. Last loaded copy." :
@@ -1690,11 +1698,12 @@ void Screen::compose(const plus_font::Font& font, uint8_t* pixels, const Snapsho
                 panel.button(Action::CancelAudio, "Cancel", 440, 1070, 208, 94);
                 return;
             }
-            if (state.readOnly && view->busy) {
+            if (view->busy) {
                 if (auto message=loadingTranscript(selected.op,*view)) {
                     paging = localPaging = true;
                     buttons.clear();
                     deck::loading(panel,transcript,message);
+                    buttons.push_back({nav::cancelLeft,0,nav::parentWidth,nav::bar,Action::Reader,{},false,Operation::CancelRead});
                     auto turn=[&](int x,Action action) {
                         buttons.push_back({x,deck::transportTop,width/3,height-deck::transportTop,action,{}});
                     };

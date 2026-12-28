@@ -118,7 +118,7 @@ public:
     bool cancelled() const { return cancel && cancel->load(); }
     void timeout(int seconds) { deadline = Clock::now() + std::chrono::seconds(seconds); }
 
-#if defined(A4_SIMULATOR) || defined(PLUS_SIMULATOR)
+#if !FREEINK_DEVICE_X4
     void stopOn(const std::atomic<bool>* stop) { cancel = stop; }
 #endif
     bool available() {
@@ -463,9 +463,12 @@ Json Wire::dictate(const Hub& hub, const std::string& pcm, bool final) const {
 
 struct Subscription {
     Socket socket;
-#if defined(A4_SIMULATOR) || defined(PLUS_SIMULATOR)
+#if !FREEINK_DEVICE_X4
     Hub owner;
+#ifndef ESP_PLATFORM
     uint16_t port = 0;
+#endif
+    bool speech = false;
     int sequence = 1;
 #endif
 };
@@ -491,9 +494,18 @@ std::string threadHeader(const std::string& ref) {
 
 Json latestTurns(Subscription& subscription, const std::string& ref, const std::string& params, Json* error) {
     auto& socket = subscription.socket;
-    if (!socket.frame(R"({"id":3,"method":"thread/turns/list","params":)" + params + "}"))
+#if !FREEINK_DEVICE_X4
+    const int id=++subscription.sequence;
+#else
+    constexpr int id=3;
+#endif
+    if (!socket.frame(R"({"id":)" + std::to_string(id) + R"(,"method":"thread/turns/list","params":)" + params + "}"))
         return {nullptr, cJSON_Delete};
-    return socket.response(3, error, ref);
+    auto turns = socket.response(id,error,ref);
+#if !FREEINK_DEVICE_X4
+    socket.stopOn(nullptr);
+#endif
+    return turns;
 }
 
 std::shared_ptr<Subscription> Wire::initialize(const Hub& hub, bool* canTranscribe,
@@ -520,18 +532,27 @@ Json Wire::call(const Hub& hub, const std::string& method, const std::string& pa
                 const std::atomic<bool>* cancel) const {
 #if defined(A4_SIMULATOR) || defined(PLUS_SIMULATOR)
     if (readOnly() && (!browse(method) || !accepts(hub) || (cancel && *cancel))) return {nullptr, cJSON_Delete};
-    // Only the read-only window caller lends its previous socket back.
-    // Discard an idle connection with pending bytes (including FIN/close)
-    // before writing. An interrupted request is never replayed.
-    bool reuse = readOnly() && watch && method=="thread/turns/list";
+#endif
+#if !FREEINK_DEVICE_X4
+    // A window request can borrow an initialized channel. Never lend a
+    // subscribed connection to another operation or across credentials.
+    bool reuse = watch && (method=="thread/turns/list" || method=="thread/read");
     auto connection = reuse ? std::move(*watch) : nullptr;
     if (connection && (connection->owner.authority()!=hub.authority() || connection->owner.token!=hub.token ||
-                       connection->port!=loopbackPort || connection->socket.available())) connection.reset();
-    if (!connection) connection = initialize(hub, canTranscribe, cancel);
-    if (!connection) return {nullptr, cJSON_Delete};
+#ifndef ESP_PLATFORM
+                       connection->port!=loopbackPort ||
+#endif
+                       !connection->socket.changes.empty() || connection->socket.available())) connection.reset();
+    if (!connection) {
+        connection = initialize(hub, canTranscribe, cancel);
+        if (!connection) return {nullptr, cJSON_Delete};
+        connection->speech = canTranscribe && *canTranscribe;
+    } else if (canTranscribe) *canTranscribe = connection->speech;
     if (reuse) {
         connection->owner = hub;
+#ifndef ESP_PLATFORM
         connection->port = loopbackPort;
+#endif
         connection->socket.stopOn(cancel);
         connection->socket.timeout(12);
     }
@@ -556,11 +577,13 @@ Json Wire::call(const Hub& hub, const std::string& method, const std::string& pa
     // lifetime without resending the request or extending it on notifications.
     if (cancel && method == "thread/turns/list") socket.timeout(conversationSeconds);
     auto result = socket.response(id, error);
-#if defined(A4_SIMULATOR) || defined(PLUS_SIMULATOR)
+#if !FREEINK_DEVICE_X4
     if (reuse) {
         if (socket.cancelled()) return {nullptr, cJSON_Delete};
-        socket.stopOn(nullptr);
+        if (method!="thread/read") socket.stopOn(nullptr);
     }
+#endif
+#if defined(A4_SIMULATOR) || defined(PLUS_SIMULATOR)
     if (readOnly() && !result && !socket.cancelled()) {
         auto code = get(error->get(), "code");
         if (cJSON_IsNumber(code)) std::fprintf(stderr, "%s: Hub error %d\n", method.c_str(), code->valueint);

@@ -8,7 +8,7 @@
 #endif
 #include "markdown.h"
 #include "transcript.h"
-#ifdef A4_SIMULATOR
+#if FREEINK_DEVICE_EEGO_A4
 #include "sessions.h"
 #endif
 #include <algorithm>
@@ -507,10 +507,7 @@ void Desk::openTranscript(const Reading& state,Operation op) {
     auto format=newsType;
     format.smooth=false;
     transcriptLayout.compose(messages,format);
-    bool updating=false;
-#ifdef A4_SIMULATOR
-    updating=holding && op==Operation::Open;
-#endif
+    bool updating=holding && op==Operation::Open;
     transcript.open(transcriptLayout.pages.size(),op,state,updating);
 }
 
@@ -581,23 +578,30 @@ void Desk::session(Operation op,std::string ref) {
         return;
     }
 #if FREEINK_DEVICE_EEGO_A4
+    if (hubRead.valid()) return;
     auto previous=reader.view()->conversation;
-#endif
-#ifdef A4_SIMULATOR
     opening={op,ref};
 #endif
     reader.submit({op,std::move(ref)});
-#ifdef A4_SIMULATOR
-    if (wire.readOnly() && (op!=Operation::Back || !reader.view()->project.key.empty())) {
+#if FREEINK_DEVICE_EEGO_A4
+    bool window=op==Operation::Open || op==Operation::Older || op==Operation::Newer ||
+                (op==Operation::Refresh && previous);
+    if (window || (wire.readOnly() && (op!=Operation::Back || !reader.view()->project.key.empty()))) {
         auto resident=reader.view();
         if (resident->busy && loadingTranscript(op,*resident)) {
             if (op==Operation::Open) openTranscript(*resident,op);
             holding=resident;
         }
-        hubRead=std::async(std::launch::async,[this,previous,time=now,online=pocketlink::online()] {
+        bool started=hubRead.start([this,previous,time=now,online=pocketlink::online()] {
             reader.work(online,time);
             return reader.view()->conversation!=previous;
         });
+        if (!started) {
+            reader.failRead();
+            if (holding && !previous) openTranscript(*reader.view(),op);
+            holding.reset();
+            opening={};
+        }
         menu=false;
         return;
     }
@@ -963,7 +967,7 @@ void Desk::draw() {
 
 void Desk::drawPage() {
     clear();
-#ifdef A4_SIMULATOR
+#if FREEINK_DEVICE_EEGO_A4
     if (hubRead.valid()) {
         if (holding) {
             books::Publication book;
@@ -1199,9 +1203,7 @@ bool Desk::turn(bool forward) {
 
 #if FREEINK_DEVICE_EEGO_A4
 bool Desk::canSwitch() {
-#ifdef A4_SIMULATOR
     if (hubRead.valid()) return false;
-#endif
     return edition && !menu && entry==Entry::None && url.empty() && note.empty() &&
         (view==View::Home || view==View::Library || paging() ||
          (view==View::Edition && edition->view()->paired && !edition->view()->storage && !edition->navigating()) ||
@@ -1220,7 +1222,7 @@ bool Desk::paging() {
 #endif
 
 bool Desk::input(Input input) {
-#ifdef A4_SIMULATOR
+#if FREEINK_DEVICE_EEGO_A4
     if (hubRead.valid()) {
         if (input.key==Key::Back || (input.key==Key::Tap && nav::cancelAt(input.x,input.y))) {
             reader.cancelRead();
@@ -1645,6 +1647,7 @@ bool Desk::dispatch(Input input) {
 
 void Desk::pollNetwork() {
 #if FREEINK_DEVICE_EEGO_A4
+    if (hubRead.valid() || reader.prefetching()) return;
     // Edition borrows the live tunnel. Poll the route only between
     // steps, after the socket is closed and the worker has joined.
     if (edition && (edition->working() || edition->canCancelLoad())) return;
@@ -1655,12 +1658,16 @@ void Desk::pollNetwork() {
 bool Desk::tick(int64_t time) {
     now=time;
 #ifdef A4_SIMULATOR
-    if (!hubRead.valid()) reader.prefetch(time,view==View::Evener && !screen.covered && !sessionHits.empty());
     if (livePanel.update(wire,reader,screen.covered && !hubRead.valid() &&
                          thumb.followsLive(screen.theme))) return true;
+#endif
+#if FREEINK_DEVICE_EEGO_A4
+    if (!hubRead.valid())
+        reader.prefetch(time,view==View::Evener && pocketlink::online() && !screen.covered && !sessionHits.empty());
     if (hubRead.valid()) {
-        if (hubRead.wait_for(std::chrono::seconds(0))!=std::future_status::ready) return false;
+        if (!hubRead.ready()) return false;
         if (hubRead.get()) openTranscript(*reader.view(),opening.op);
+        pocketlink::prioritizeHub(reader.peerHost());
         holding.reset();
         opening={};
         focus=offset=0;

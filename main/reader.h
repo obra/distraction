@@ -9,7 +9,7 @@
 namespace evener {
 enum class Operation { None, Pair, Cancel, Live, Attention, Working, Waiting, Idle, Projects, Project,
                        Current, Recent, Archived, NewSession, Started, Previous, Next, Refresh, Open, Older, Newer,
-                       Back, SwitchHub, ForgetHub, Locations, LaunchProjects, Folders, UseFolder, Models, Providers, CancelModels, Choose, ByProject, ByStatus, Locate };
+                       Back, SwitchHub, ForgetHub, Locations, LaunchProjects, Folders, UseFolder, Models, Providers, CancelModels, Choose, ByProject, ByStatus, Locate, CancelRead };
 
 struct LaunchChoice {
     ProjectTarget target;
@@ -145,10 +145,13 @@ public:
     void start(Hub saved);
     void submit(Request command);
     bool cancelRead();
-#if defined(A4_SIMULATOR) || defined(PLUS_SIMULATOR)
+#if !FREEINK_DEVICE_X4
     ~Reader();
-    // Called from the idle simulator loop while browsing session rows.
     bool prefetch(int64_t now,bool visible=true);
+    bool prefetching();
+    void failRead();
+#endif
+#if defined(A4_SIMULATOR) || defined(PLUS_SIMULATOR)
     bool updateLive(const Reading& batch);
 #endif
     std::shared_ptr<const Reading> view();
@@ -157,7 +160,8 @@ public:
     const Hub& pairedHub() const { return hub; }
     const std::string& peerHost() const { return pairing ? pairing->destination().host : hub.host; }
 private:
-#if defined(A4_SIMULATOR) || defined(PLUS_SIMULATOR)
+#if !FREEINK_DEVICE_X4
+    std::shared_ptr<const Reading> provisional;
     std::atomic<bool> stopPrefetch{false};
     std::unique_ptr<class RecentWindows> recent;
 #endif

@@ -8,6 +8,7 @@
 #include "edition.h"
 #if FREEINK_DEVICE_EEGO_A4
 #include "newspaper.h"
+#include "read_job.h"
 #include "reading_drawer.h"
 #include "app_index.h"
 #include "stations.h"
@@ -118,7 +119,9 @@ private:
     evener::Reader reader;
 #ifdef A4_SIMULATOR
     LivePanel livePanel;
-    std::future<bool> hubRead;
+#endif
+#if FREEINK_DEVICE_EEGO_A4
+    evener::ReadJob<bool> hubRead;
     evener::Request opening;
     std::shared_ptr<const evener::Reading> holding;
 #endif

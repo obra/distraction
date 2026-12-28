@@ -21,5 +21,6 @@ void handleAction(Action action, const Profile& request, Request command,
                   std::shared_ptr<const Revision> revision = {});
 void newsAction(Action action, NewsRequest request);
 void bookAction(Action action, books::Request request);
+void sessionListVisible(bool visible);
 void requestSleep();
 }
