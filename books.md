@@ -1,10 +1,10 @@
-# Books on the Plus
+# Books on the Plus and A4
 
 ## Read on the device
 
 Open **Home → Books**. Read the included *The Tidal Railway* or browse a microSD card. Put DRM-free, reflowable EPUBs in the card root or folders. Insert the card before boot. **Rescan** rereads the current folder on a mounted card. A card is optional. Books works without Wi-Fi, Tailscale, Edition or a Hub.
 
-In either theme, tap **List** for authors and reading status or **Covers** for two rows of three large jackets. Both views show jacket art from the EPUB. They keep the same six entries and folder position. If a book has no supported cover, its title selects a bookplate.
+In either theme, tap **List** for authors and reading status or **Covers** for two rows of three large jackets. Both views show jacket art from the EPUB and keep the same entries and folder position. In a folder with one book, **Covers** gives it the whole shelf. The Library counts shortcuts to recently read books in folders separately. If a book has no supported cover, its title selects a bookplate.
 
 [Send books and fonts by Taildrop](transfers.md) while the Plus is awake. **Home → Receive files** shows the name to pick on your Mac or phone. It can receive while you read. Return to the Library or tap **Rescan** to see new books on the root shelf. Up to three recent arrivals can appear ahead of your reading history until opened or restarted.
 
@@ -12,7 +12,7 @@ In either theme, tap **List** for authors and reading status or **Covers** for t
 | --- | --- |
 | Upper or lower side key | Previous or next page, also in the shelf, contents and bookmarks |
 | Tap the left or right edge | Turn one page, continuing across chapters |
-| Tap an illustration | Fill the page. Tap anywhere to return to the same passage. |
+| Tap an illustration | Fill the page. Tap anywhere to return to the same passage, or use a side key to turn the page. |
 | Tap the center of a text page | Open the book menu |
 | Tap the page count at bottom center | Clear residual ink and redraw this page in place |
 | Tap the bookmark beside **Aa** | Add or remove a bookmark. A filled bookmark marks a saved page. |
@@ -24,7 +24,9 @@ In either theme, tap **List** for authors and reading status or **Covers** for t
 | **Library** | Return to your shelf |
 | **Home** | Switch apps. Return to Books to resume. |
 
-To see the drawing at the start of the included story, tap the title **The last train** in **Contents**. Use a side key to turn a page covered by a picture.
+The page number counts pages in the current part of the EPUB. The line above it estimates progress through the whole book using the uncompressed sizes of the reading sections. A separate cover image counts as a single small section. Changing type size can change the estimate.
+
+Open **••• → Bookmarks** to pick a passage by its first words. Use **Return** to get back to where you started. If changing the layout puts two saved passages on the same page, tapping the filled bookmark lets you choose which to remove. Tap **Book** to cancel.
 
 ### Find a chapter by sight
 
@@ -32,10 +34,11 @@ Open **••• → Contents**. The grid shows up to nine chapter openings, sta
 
 ![Opening pages from The Tidal Railway on the Plus](docs/book-contents.png)
 
-- Tap the **title** below a chapter to start reading there immediately. Use **Return** to go back.
-- Tap the **miniature** to explore that chapter in groups of nine pages. The first words under each miniature help you recognize a passage. Tap a page to enlarge it. The side keys now move one page at a time. Tap the enlarged page or **Read here** to move your reading position.
+- Tap anywhere on a chapter, including its title, to explore it in groups of nine pages. In your current chapter the grid opens around your reading position.
+- Tap **Read start** to go straight to the chapter opening. Use **Return** to go back.
+- The first words under each miniature help you recognize a passage. Tap a page to enlarge it. The side keys now move one page at a time. Tap the enlarged page or **Read here** to move your reading position.
 - Use the top left control to go back one level. **Pages** restores the same page group and **Chapters** restores the chapter group.
-- The side keys and **Previous** and **Next** move nine entries at a time. Tap **List** for more room to read long titles. Tap **Minis** to see the same group as pages.
+- The side keys and **Previous** and **Next** move nine entries at a time. **List** gives long titles more room and opens a chapter directly. **Minis** restores the same group as pictures. Chapters and Pictures remember their own view while the book is open.
 - Tap **Book** to dismiss Contents without moving.
 
 The reader uses the book’s own navigation links. A chapter can start partway through a page, and two links can point to the same page. Books without a contents list use the publication’s reading order. If an opening image cannot be rendered, the title remains available.
@@ -44,9 +47,9 @@ The reader uses the book’s own navigation links. A chapter can start partway t
 
 In **Contents**, tap **Pictures** to see illustrations in reading order. A repeated image appears once, at its first use. In a gallery of up to three pictures, tap anywhere on the row, including the caption. Tap a picture to enlarge it, then use **Read here** to open its source page in context. The reader scans the book the first time you open Pictures. Large books can take longer.
 
-To keep a map nearby while you read, enlarge it and tap **Keep open**. The book returns to your passage. Tap **Swap** in the header to see the map, then **Swap** again to come back. Each place follows your page turns independently. You can also hold an ordinary page from the chapter explorer. In immersive mode, tap the middle of the page to reveal the header first.
+To keep a map nearby while you read, enlarge it and tap **Keep open**. The book returns to your passage. Tap **Swap** in the header to see the map, then **Swap** again to come back. Each place follows your page turns independently. You can also hold an ordinary page from the chapter explorer. In immersive mode, the header appears when you keep a page. Tap the middle third of the page to bring it back later.
 
-Tap **×** beside **Swap** to release the other place. **Replace held** trades it for a new one. The second place is temporary and belongs to the open book. Use a bookmark for a passage you want to keep after closing the book.
+Choose **••• → End swap** to release the other place. If you close the book while viewing a held picture, reopening takes you back to the reading passage. **Replace held** trades it for a new one. The second place is temporary and belongs to the open book. Use a bookmark for a passage you want to keep after closing the book.
 
 ### Look ahead in a chapter
 
@@ -56,13 +59,13 @@ Open **••• → Jump in chapter** and tap the ruler. On the A4 and in both 
 
 - **Minis** shows nearby pages. Use the side keys to move a group at a time. Tap a miniature to enlarge it. **Page** enlarges the outlined page.
 - In the large preview, the keys move one page at a time. The right edge spans the whole chapter in both views. The diamond marks your reading position.
-- Tap the enlarged page to move there. **Close** or a tap on the exposed book dismisses the panel without moving. After jumping, use **Return to passage** in the book menu to go back.
+- Tap the enlarged page to move there. **Close** or **Back to page** dismisses the panel without moving. After jumping, use **Return to passage** in the book menu to go back.
 
 The images use your book’s current type, margins, line breaks and illustrations. If memory is tight the reader can show a text excerpt instead.
 
 ### Tune the page
 
-Tap **Aa** for the full reading drawer. Tap the handle across its top to leave just size and line spacing under your passage. Try a setting, then tap the passage or **Done** to keep reading. Tap **All type** or **Page layout** to expand the drawer.
+Tap **Aa** for the full reading drawer. Tap **Larger sample** to leave just size and line spacing under your passage. Try a setting, then tap the passage or **Done** to keep reading. Tap **All type** or **Page layout** to expand the drawer.
 
 The quick controls follow **Settings → Themes**. On **Snow Crash**, tap a letter for size and one of the three line samples for spacing. Each control leaves the other setting alone. On **Diamond Age**, tap a book spine for the size and a sample of three lines for the spacing.
 
@@ -76,7 +79,7 @@ With immersive reading on, open **Aa → Page** and tap **Margins** or the minia
 
 On either reader you can also tap a line sample or pick one of [nine printed areas](docs/margins.png) to set both margins with one tap. Side margins grow from left to right and vertical margins grow from top to bottom. Tap **Layout** for the individual **Left/right** and **Top/bottom** controls. Choose **Slim**, **Normal** or **Wide** independently for each pair. Side margins also apply in standard mode. Standard pages reserve space for the controls and leave your immersive top and bottom setting alone. Books and Edition remember separate choices.
 
-Choose **Compact**, **Classic** or **Open** to set a starting point and keep your typeface. The preview uses the actual book page. On a cover or plate, turn to a page of text first.
+Choose **Compact**, **Classic** or **Open** to adjust the layout while keeping your typeface, ink weight and smoothing. The preview shows lines from the current page. On a cover or title page without body text it shows a type specimen. Tap **All controls** to return from the larger sample.
 
 - **Type** shows the four built-in faces in their own lettering. Choose from five sizes (21–39 pixels on A4 and 26–49 on Plus), regular or darker ink and three line spacings.
 - **Page** adjusts the margins, alignment, space between paragraphs and first-line indent. **Hyphens → Book** lets the reader break at soft hyphens the publisher included. **Off** leaves these words intact when they fit on a line.
