@@ -204,7 +204,12 @@ inline bool checkEvenerList(evener::Reader& reader,auto visible,auto drive,auto 
             if (projects ? state->project.key!=row.first :
                 !state->conversation || state->conversation->previewOnly || state->conversation->session.ref!=row.first)
                 return failed("opened identity");
-            if (all) std::cout<<"Conversation opened in "<<SDL_GetTicks64()-started<<" ms"<<std::endl;
+            if (all) {
+                const auto& chat=*state->conversation;
+                if (chat.latestReadMs<0) return failed("latest window");
+                std::cout<<"Conversation opened in "<<SDL_GetTicks64()-started<<" ms (Hub read "
+                         <<chat.latestReadMs<<" ms, "<<chat.messages.size()<<" messages)"<<std::endl;
+            }
             if (!projects && !scan()) return failed("scan transcript");
             if (!drive(Operation::Back) || visible(op)!=rows) return failed("return to list");
             if (!all) break;

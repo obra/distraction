@@ -1,6 +1,7 @@
 #include "reader.h"
 #include "wire.h"
 #include <algorithm>
+#include <chrono>
 #include <sodium.h>
 #if defined(EVENER_TRIAL) || defined(EVENER_HOME)
 #include "esp_log.h"
@@ -281,14 +282,22 @@ std::shared_ptr<Conversation> latestPage(const Wire& wire, const Hub& hub, const
                                          const std::atomic<bool>* cancel = nullptr) {
     auto request = turnPage(session.ref, R"({"latest":)" + std::to_string(limit) + "}");
     Json error(nullptr, cJSON_Delete);
+#if defined(A4_SIMULATOR) || defined(PLUS_SIMULATOR)
     // A read-only preview needs no subscription or writable instance identity.
     // Fetching the thread header would add a second trip to the remote host.
     if (wire.readOnly() && !watch) {
+        auto start = std::chrono::steady_clock::now();
         auto turns = wire.call(hub, "thread/turns/list", request, nullptr, &error, nullptr, cancel);
         if (!turns) readFailure(next, error);
         next.active = session.state == "active";
-        return transcript(turns.get(), session);
+        auto page = transcript(turns.get(), session);
+        if (page) {
+            auto elapsed = std::chrono::steady_clock::now() - start;
+            page->latestReadMs = std::chrono::duration_cast<std::chrono::milliseconds>(elapsed).count();
+        }
+        return page;
     }
+#endif
     std::shared_ptr<Subscription> connection;
     auto params = threadHeader(session.ref);
     if (watch) params += R"(,"subscribe":true,"replaceSubscription":true)";

@@ -67,6 +67,9 @@ struct Conversation {
     std::vector<Message> messages;
     bool partial = false;
     bool previewOnly = false;
+#if defined(A4_SIMULATOR) || defined(PLUS_SIMULATOR)
+    int64_t latestReadMs = -1;
+#endif
     ProjectTarget target{};
     bool starting() const { return !target.source.empty(); }
     std::string emptyText(bool history, bool active) const {

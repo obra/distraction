@@ -131,6 +131,8 @@ int main() {
         auto state = reader.view();
         auto chat = state->conversation;
         assert(state->problem.empty() && chat && chat->older == older);
+        if (op==Operation::Open || op==Operation::Refresh) assert(chat->latestReadMs>=0);
+        if (op==Operation::Older) assert(chat->latestReadMs<0);
         assert(chat->messages.size() == (older.empty() ? 1 : 2));
         assert(chat->messages.front().text == prompt);
         if (!older.empty()) assert(chat->messages.back().text == prompt+" reply");
@@ -186,6 +188,7 @@ int main() {
         auto fallback=reader.view();
         assert(fallback->conversation && !fallback->problem.empty() && fallback->listAnchor=="test");
         assert(fallback->conversation->messages.empty() && fallback->conversation->instance.empty());
+        assert(fallback->conversation->latestReadMs<0);
         assert(fallback->conversation->emptyText(false,false).find("From the list")!=std::string::npos);
         assert(!fallback->canDictate() && !fallback->history);
         unavailable=loseReply=false;
