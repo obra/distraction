@@ -1685,7 +1685,7 @@ int main(int argc,char** argv) {
         read({Key::Tap,220,424}); // Slim sides
         read({Key::Tap,466,486}); // Wide top and bottom
         render("immersive-page");
-        read({Key::Tap,314,30}); // Pick a complete page by its printed area.
+        read({Key::Tap,216,30}); // Open the picker from the miniature page.
         read({Key::Tap,450,388});
         assert(savedStyle("bookType").margin==2 && savedStyle("bookType").verticalMargin==0);
         read({Key::Tap,104,674});

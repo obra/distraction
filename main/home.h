@@ -156,6 +156,8 @@ struct Home {
             art::draw(panel,symbol,left,middle-size/2,size);
             left+=size+g/2;
             int right=edge-(key ? actionWidth : g/2);
+            int split=desktop ? (nav::compact ? middle-2*g : bottom-3*g-10)
+                              : (nav::compact ? y+80 : middle-3*g/2);
             if (desktop) {
                 auto& headline=Sans(nav::compact ? small : g,true);
                 int span=nav::compact ? right-left : edge-left-g/2;
@@ -183,7 +185,7 @@ struct Home {
                     for (int x=lead;x<right-4;x+=10) panel.fill(x,base-6,3,3);
                     ui::key(panel,right,base-2*g,actionWidth,3*g,key);
                 }
-                int line=base+g+8;
+                int line=split+g;
                 for (auto& part:nav::wrap(title,Serif(g),edge-left,nav::compact ? 2 : 3)) {
                     text(Serif(g),left,line,part,edge-left);
                     line+=g+5;
@@ -195,11 +197,9 @@ struct Home {
             else {
                 target(to,0,y,right,bottom-y);
                 if (desktop) {
-                    int split=nav::compact ? middle-2*g : bottom-4*g;
                     target(to,right,y,w-right,split-y);
                     target(shortcut,right,split,w-right,bottom-split);
                 } else {
-                    int split=std::max(y+80,middle);
                     target(to,right,split,w-right,bottom-split);
                     target(shortcut,right,y,w-right,split-y);
                 }

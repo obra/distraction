@@ -84,7 +84,8 @@ bool Desk::checkLive() {
     press({Key::Tap,100,719}); // Settings
     press({Key::Tap,120,614}); // Restart and Sleep need hardware.
     if (view!=View::Settings || input({Key::Tap,440,715})) return false;
-    for (int id:{1,2,0}) {
+    // Navigate the paper from the illustrated contents layout.
+    for (int id:{1,0,2}) {
         press({Key::Tap,480,33});
         if (view!=View::Themes) return false;
         press({Key::Tap,260,180+id*230});
@@ -106,7 +107,7 @@ bool Desk::checkLive() {
     press({Key::Tap,408,719}); // Receive files
     if (receiverRequested) return false;
     if (view!=View::Home) return false;
-    press({Key::Tap,140,510});
+    press({Key::Tap,140,570});
     if (!wait([&]{return !hubRead.valid();}) ||
         reader.view()->sessions.empty()) {
         std::cerr<<"Could not load a live Hub session list.\n";
@@ -170,11 +171,11 @@ bool Desk::checkLive() {
     if (reader.view()->section!=Operation::Projects || !checkEvenerList(reader,targets,navigate)) return false;
     std::cout<<"Evener: "<<chat->messages.size()<<" messages. Latest and return paths passed.\n";
     press({Key::Back});
-    press({Key::Tap,440,635});
+    press({Key::Tap,440,558});
     if (!wait([&]{return !hubRead.valid();}) || view!=View::Evener ||
         reader.view()->section!=Operation::Live) return false;
     press({Key::Back});
-    press({Key::Tap,140,340});
+    press({Key::Tap,140,414});
     if (!wait([&]{return reading() || !edition->view()->error.empty();}) || !edition->view()->paper) {
         std::cerr<<"Could not open the live paper.\n";
         return false;
@@ -211,7 +212,7 @@ bool Desk::checkLive() {
     draw();
     press({Key::Back});
     if (view!=View::Home) return false;
-    press({Key::Tap,440,434});
+    press({Key::Tap,440,392});
     if (view!=View::Edition || edition->view()->contents!=evener::News::Topics) return false;
     press({Key::Back});
     std::cout<<"A4: Home shortcuts to Live and Sections passed.\n";

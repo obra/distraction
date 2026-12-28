@@ -279,7 +279,8 @@ int browse(SDL_Window* window, SDL_Renderer* renderer, SDL_Texture* texture, boo
             return 1;
         };
         if (!choose(Action::Settings)) return failed("Settings");
-        for (int id:{1,2,0}) {
+        // Exercise the two-column deck through its actual touch cells.
+        for (int id:{2,0,1}) {
             if (!choose(Action::Themes) ||
                 !choose(Action::ChooseTheme,Operation::None,News::None,std::to_string(id)) ||
                 screen.appearance.id!=id) return failed("Theme selection");

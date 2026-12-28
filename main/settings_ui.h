@@ -34,8 +34,12 @@ void themes(auto& panel,auto target) {
             ui::keyFace(sample,x/2-radius+11,center-radius+6,2*radius-12,2*radius-12);
         if (sample.theme==Theme::SnowCrash) {
             ui::slashes(sample,x,center-49,16,6);
+            art::draw(sample,art::city,x,center+34,span-8);
         } else if (sample.theme==Theme::DiamondAge) {
             art::draw(sample,art::flourish,x,center-67,span-8);
+            art::draw(sample,art::valley,x,center+34,span-8);
+        } else {
+            for (int i=0;i<6;++i) sample.fill(x,center-59+4*i,span-8,2);
         }
         sample.text(face,x,center+books::sizes[4]/3+6,names[i],span);
         target(Item::ChooseTheme,0,y,width,end-y,i);

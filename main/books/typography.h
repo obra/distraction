@@ -99,11 +99,12 @@ struct Typography {
         if (page) {
             if (immersive) {
                 choice(Op::Page,size_t(Drawer::Margins),{done.x-164,done.y,156,done.h},"Margins",false);
-                int x=done.x-212;
-                panel.fill(x,7,40,50);
-                panel.fill(x+2,9,36,46,false);
+                int x=done.x-212, y=done.y+(done.h-50)/2;
+                panel.fill(x,y,40,50);
+                panel.fill(x+2,y+2,36,46,false);
                 int h=5+3*f.margin, v=5+4*f.verticalMargin;
-                for (int y=v;y<50-v;y+=5) panel.fill(x+h,7+y,40-2*h,2);
+                for (int i=v;i<50-v;i+=5) panel.fill(x+h,y+i,40-2*h,2);
+                choice(Op::Page,size_t(Drawer::Margins),{x-8,done.y,56,done.h},"",false);
             }
             int top = immersive ? (compact ? 393 : 676) : (compact ? 406 : 692);
             int gap = immersive ? (compact ? 62 : 90) : (compact ? 70 : 103);
