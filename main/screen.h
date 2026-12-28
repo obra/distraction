@@ -223,7 +223,7 @@ private:
     books::Drawer drawer = books::Drawer::Type;
     books::Format previewStyle;
     bool editingEdition = false, editionMenu = false;
-    bool readingPage = false, adjustingType = false;
+    bool readingPage = false, viewingIllustration = false, adjustingType = false;
     NewsRequest newsRequest;
     books::Request bookRequest;
     bool hasHome = false, receiveFromHome = false;

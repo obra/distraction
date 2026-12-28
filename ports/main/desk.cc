@@ -301,7 +301,7 @@ void Desk::type() {
     ui::rule(screen,18,63,516);
     auto page=paper ? newspaper.sheet(f) : bookView.sheet;
     if (page) {
-        int first=books::Layout::contentTop(immersive,f.verticalMargin);
+        int first=paper ? books::Layout::contentTop(immersive,f.verticalMargin) : bookView.previewTop;
         if (paper && !newspaper.page && !newspaper.anchor.section) {
             first+=newspaper.imageHeight;
             for (const auto& line:newspaper.layout.pages.front().lines) {
@@ -908,6 +908,9 @@ void Desk::list() {
 
 bool Desk::reading() {
     if (menu || entry!=Entry::None) return false;
+#if FREEINK_DEVICE_EEGO_A4
+    if (bookList()) return false;
+#endif
     if (view==View::Books || view==View::Review) return true;
     if (view==View::Evener) {
         auto live=reader.view();
@@ -1079,7 +1082,9 @@ void Desk::drawPage() {
         return;
     }
     if (menu && !bookList()) {
-        nav::heading(screen,view==View::Review ? "Draft" : "Home",view==View::Books ? "Books" : view==View::Evener ? "Evener" : title);
+        bool held=view==View::Books && !bookView.held.empty();
+        nav::heading(screen,view==View::Review ? "Draft" : "Home",held ? "" : view==View::Books ? "Books" : view==View::Evener ? "Evener" : title);
+        if (held) ui::key(screen,nav::parentWidth,0,400-nav::parentWidth,nav::bar,"End swap");
         ui::key(screen,400,0,152,nav::bar,"Close");
     } else {
         auto from = view==View::Library ? (bookView.folder.empty() ? "Home" : "Up") :
@@ -1440,8 +1445,9 @@ bool Desk::input(Input input) {
                         [&](const auto& target){return target.first.contains(input);});
         if (revealed.tap(input.x,input.y,link)) return true;
     }
+    bool preview=view==View::Books && bookView.enlarged();
     bool changed=dispatch(input);
-    if (changed) revealed={};
+    if (changed) revealed={preview && bookView.mode==books::Mode::Reading && !bookView.held.empty(),false};
     if (view==View::Edition && edition && edition->navigating()) {
         loadHeaderAt=0;
         return false;
@@ -1621,6 +1627,10 @@ bool Desk::dispatch(Input input) {
             return true;
         }
         if (menu && !bookList() && input.x>=400) { back(); return true; }
+        if (menu && view==View::Books && !bookList() && !bookView.held.empty()) {
+            bookAction(books::Op::Release);
+            return true;
+        }
         return false;
     }
     if (k==Key::Tap && input.y>=screen.height-76) {

@@ -79,6 +79,7 @@ struct Row {
     std::shared_ptr<const Cover> cover{};
     std::shared_ptr<const Lettering> lettering{};
     std::shared_ptr<const struct MiniPage> opening{};
+    bool bundled=false;
 };
 struct PanelPage;
 std::shared_ptr<const PanelPage> preparePanel(const std::shared_ptr<const Sheet>& sheet);
@@ -117,10 +118,19 @@ struct View {
     std::vector<Row> rows;
     Format format;
     size_t section = 0, sections = 0, page = 0, pages = 0, offset = 0, total = 0;
+    size_t shortcuts=0;
+    int previewTop=0;
+    uint32_t sectionStart=0, sectionEnd=0, bookLength=0;
+    unsigned bookProgress() const {
+        if (!pages || !bookLength) return 0;
+        uint64_t through=uint64_t(sectionStart)*pages+uint64_t(sectionEnd-sectionStart)*(page+1);
+        return through*10000/(uint64_t(bookLength)*pages);
+    }
     bool canReceive = false, icons = false;
     bool fontReady = true;
     bool opening = false;
-    bool chapterGrid = true;
+    bool chapterGrid = true, pictureGrid = true;
+    bool grid() const { return spread==Spread::Pictures ? pictureGrid : chapterGrid; }
     bool removingMark = false;
     bool previous = false, next = false, marked = false, canReturn = false, card = false;
 };
@@ -231,6 +241,7 @@ private:
     void rememberPassage();
     void follow(const std::string& path);
     bool marked(size_t section,size_t page,const Layout& source) const;
+    void position(View& frame,const Chapter& text,Location at) const;
     void display(size_t page);
     CachedPage& pageImage(size_t page);
     size_t adjacent(size_t section,bool forward) const;

@@ -101,6 +101,26 @@ struct Publication::Archive {
 
 // The directory includes paths, lengths and member CRCs. Read it lazily so
 // shelf scans never pay for a cache key or rely on FAT timestamp granularity.
+// Estimate reading length from the ZIP directory, without inflating chapters
+// during open or counting a separate raster cover as megabytes of prose.
+void Publication::measureSpine() {
+    auto& zip=archive->zip;
+    uint32_t total=0;
+    for (auto& section:spine) {
+        if (section.linear) {
+            uint32_t weight=1;
+            if (!section.raster) {
+                int id=mz_zip_reader_locate_file(&zip,section.path.c_str(),nullptr,MZ_ZIP_FLAG_CASE_SENSITIVE);
+                mz_zip_archive_file_stat item{};
+                if (id>=0 && mz_zip_reader_file_stat(&zip,id,&item))
+                    weight=1+std::min<uint64_t>(item.m_uncomp_size,2*1024*1024)/256;
+            }
+            total+=weight;
+        }
+        section.cumulative=total;
+    }
+}
+
 uint32_t Publication::edition() {
     auto& zip=archive->zip;
     if (archive->identity) return archive->identity;

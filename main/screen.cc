@@ -623,7 +623,7 @@ void bookPage(Panel& p, const books::View& view, const Snapshot& state, books::D
         return;
     }
     if (view.mode == Mode::Type) {
-        if (view.sheet) books::Typography::preview(p,*view.sheet,books::Layout::contentTop(state.immersive,view.format.verticalMargin),!view.fontReady,drawer,view.format);
+        if (view.sheet) books::Typography::preview(p,*view.sheet,view.previewTop,!view.fontReady,drawer,view.format);
         typography(p,view.format,false,drawer,state.immersive,view.fontReady);
         return;
     }
@@ -637,7 +637,10 @@ void bookPage(Panel& p, const books::View& view, const Snapshot& state, books::D
         nav::parent(p,shelf ? "Up" : view.mode==Mode::Fonts ? "Type" : "Book");
         area(shelf ? Op::Parent : view.mode==Mode::Fonts ? Op::Type : Op::Read,0,0,nav::parentWidth,nav::bar);
     }
-    p.type(ui::title(p.theme,35),nav::parentWidth,52,"Books",nav::width-2*nav::parentWidth,true);
+    if (view.mode==Mode::Menu && !view.held.empty()) {
+        ui::key(p,nav::parentWidth,0,512-nav::parentWidth,nav::bar,"End swap");
+        area(Op::Release,nav::parentWidth,0,512-nav::parentWidth,nav::bar);
+    } else p.type(ui::title(p.theme,35),nav::parentWidth,52,"Books",nav::width-2*nav::parentWidth,true);
     if (shelf && (!state.readOnly || view.card)) link(Op::Refresh,"Rescan",512,0,155);
     else if (view.mode==Mode::Menu) {
         ui::key(p,512,0,155,nav::bar,"Close");
@@ -646,7 +649,7 @@ void bookPage(Panel& p, const books::View& view, const Snapshot& state, books::D
     ui::rule(p,nav::inset,nav::bar-4,nav::width-2*nav::inset);
     if (view.mode == Mode::Menu) {
         p.type(Label(),36,166,"NOW READING",260);
-        p.type(Label(),316,166,"Page "+number(view.page,view.pages),332,true);
+        p.type(Label(),316,166,std::to_string(view.bookProgress()/100)+"% of book",332,true);
         p.type(Title(),34,244,view.title);
         p.type(Italic(),36,298,view.author);
         p.type(Book(),36,384,view.chapter,612);
@@ -694,12 +697,17 @@ void bookPage(Panel& p, const books::View& view, const Snapshot& state, books::D
     else if (shelf && !view.total) p.type(Label(),36,536,"This folder is empty",612,true);
     else if (view.mode == Mode::Fonts) p.type(Label(),36,1068,"Add TTF or OTF files in /Fonts on your card.",612,true);
     else if (shelf && !view.card) p.type(Label(),36,1068,"Add EPUBs on a microSD card.",612,true);
-    else if (shelf && view.canReceive) {
-        p.type(Sans(books::sizes[3],true),36,1068,"Read sample",288,true);
-        p.type(Sans(books::sizes[3],true),360,1068,"Receive files",288,true);
-        area(Op::Sample,36,1029,288,58);
-        area(Op::Receive,360,1029,288,58);
-    } else if (shelf) link(Op::Sample,"Read sample",234,1031,216);
+    else if (shelf) {
+        bool sample=std::any_of(view.rows.begin(),view.rows.end(),[](const books::Row& row){return row.bundled;});
+        if (view.canReceive) {
+            p.type(Sans(books::sizes[3],true),360,1068,"Receive files",288,true);
+            area(Op::Receive,360,1029,288,58);
+        }
+        if (!sample && view.canReceive) {
+            p.type(Sans(books::sizes[3],true),36,1068,"Read sample",288,true);
+            area(Op::Sample,36,1029,288,58);
+        } else if (!sample && view.folder.empty()) link(Op::Sample,"Read sample",234,1031,216);
+    }
     p.fill(36,1087,612,2);
     if (view.previous) link(Op::Previous,"Previous",36,1101,186);
     if (view.next) link(Op::Next,"Next",462,1101,186);
@@ -1352,7 +1360,7 @@ void Screen::compose(const plus_font::Font& font, uint8_t* pixels, const Snapsho
     buttons.clear();
     bool updating = localPaging;
     browsing = paging = localPaging = false;
-    readingPage = adjustingType = false;
+    readingPage = viewingIllustration = adjustingType = false;
     std::memset(pixels, 0, bytes);
     Panel panel{font, pixels, buttons, bool(display.night),appearance.theme()};
     const auto& wifi = state.wifi;
@@ -1396,6 +1404,7 @@ void Screen::compose(const plus_font::Font& font, uint8_t* pixels, const Snapsho
     }
     if (booksVisible() && state.books) {
         readingPage = state.books->mode==books::Mode::Reading && state.books->sheet;
+        viewingIllustration=state.books->mode==books::Mode::Illustration;
         adjustingType = state.books->mode==books::Mode::Type;
         fullPage = state.immersive && readingPage;
         bookPage(panel, *state.books, state, drawer, receiveFromHome, fullPage ? revealed : nav::Bars{true,true});
@@ -1926,6 +1935,10 @@ Action Screen::scroll(int steps) {
     if (steps) revealed={};
     if (booksVisible() && steps) {
         auto op = steps > 0 ? books::Op::Previous : books::Op::Next;
+        if (viewingIllustration) {
+            bookRequest={op};
+            return Action::Book;
+        }
         for (auto& b : buttons) if (b.book.op == op) {
             bookRequest = b.book;
             return Action::Book;
@@ -2152,6 +2165,7 @@ Action Screen::touch(int x, int y, Profile& request) {
                     page = Page::Books;
                 }
                 if (b.book.op == books::Op::Type) drawer = books::Drawer::Type;
+                if (b.book.op==books::Op::Keep) revealed={true,false};
                 bookRequest = b.book;
                 if (b.book.op==books::Op::Inspect) {
                     thumb.previewPage(books::PageDial::destination(x,b.book.index),b.book.index);

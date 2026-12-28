@@ -46,10 +46,8 @@ struct ReadingPage {
             if (view.held.empty() || !notice.empty()) {
                 label({left,0,mark-left,header},notice.empty() ? (view.page || view.section ? view.chapter : view.title) : notice,false);
             } else {
-                constexpr int close=mark-header;
-                evener::ui::key(panel,left,0,close-left,header,"Swap");
-                button(Op::Swap,left,close,"");
-                button(Op::Release,close,mark,"×");
+                evener::ui::key(panel,left,0,mark-left,header,"Swap · "+view.held);
+                button(Op::Swap,left,mark,"");
             }
             button(Op::ToggleMark,mark,type,"");
             evener::nav::bookmark(panel,(mark+type)/2,header/2,view.marked);
@@ -71,8 +69,7 @@ struct ReadingPage {
             if (evener::nav::measure(evener::Sans(sizes[3]),"Page "+count)<=number.w-10) count="Page "+count;
             label(number,count,false);
             panel.fill(18,footer+2,width-36,1);
-            // Follow the same local page count shown below the rule.
-            if (view.pages) panel.fill(18,footer,std::max<int>(1,(width-36)*(view.page+1)/view.pages),5);
+            if (view.bookLength) panel.fill(18,footer,std::max<int>(1,(width-36)*view.bookProgress()/10000),5);
         }
         auto regions = [&](const std::vector<Hit>& hits, Op op, int pad) {
             for (size_t i=0; i<hits.size(); ++i) {

@@ -179,6 +179,7 @@ void Library::release() {
 
 void Library::scan() {
     entries.clear();
+    view.shortcuts=0;
     auto parent = root+"/"+folder;
     auto* dir = root.empty() ? nullptr : opendir(parent.c_str());
     if (dir) {
@@ -222,6 +223,7 @@ void Library::scan() {
                 struct stat st{};
                 if (stat(filename(r.path).c_str(), &st) != 0 || !S_ISREG(st.st_mode)) continue;
                 entries.insert(entries.begin()+front, {r.path,false,true});
+                ++view.shortcuts;
             } else {
                 auto it = std::find_if(entries.begin()+front, entries.end(),
                     [&](auto& e) { return e.path == r.path; });
@@ -528,7 +530,7 @@ void Library::browse(Request request) {
         spread(kind,op==Op::Next ? view.offset+view.perPage() : view.offset-view.perPage());
     } else if (view.enlarged() && (op==Op::ReadHere || op==Op::Keep)) {
         auto place=kind==Spread::Picture ? pictures[view.offset] :
-            Place{explorer.leaves[view.offset].at,view.rows.front().title,{}};
+            Place{explorer.leaves[view.offset].at,"p"+std::to_string(explorer.leaves[view.offset].page+1),{}};
         explorer={};
         if (op==Op::Keep) {
             other=place;
@@ -600,7 +602,9 @@ void Library::list(Mode mode, size_t offset) {
         if (mode == Mode::Shelf) {
             auto& entry = entries[i];
             row.title = name(entry.path);
-            row.recent = entry.recent;
+            row.bundled=entry.path==sample;
+            auto record=std::find_if(recent.begin(),recent.end(),[&](const Record& r) {return r.path==entry.path;});
+            row.recent=entry.recent || (!folder.empty() && record!=recent.end());
             row.folder = entry.folder;
             row.detail = "Folder";
             if (!row.folder) {
@@ -609,8 +613,12 @@ void Library::list(Mode mode, size_t offset) {
                     row.title = preview.title;
                     row.cover = Cover::read(preview);
                     row.detail = preview.author.empty() ? "EPUB" : preview.author;
-                    if (row.recent) row.detail = "Continue   /   "+row.detail;
-                    else if (std::find(arrivals.files.begin(),arrivals.files.end(),entry.path) != arrivals.files.end())
+                    if (row.recent && record!=recent.end()) {
+                        auto index=record->at.section;
+                        if (index<preview.spine.size() && preview.spine[index].headings==1)
+                            row.detail=preview.spine[index].label;
+                        row.detail="Continue · "+row.detail;
+                    } else if (std::find(arrivals.files.begin(),arrivals.files.end(),entry.path) != arrivals.files.end())
                         row.detail = "Taildrop   /   "+row.detail;
                 } else row.detail = "Unable to open";
             }
@@ -639,7 +647,6 @@ void Library::list(Mode mode, size_t offset) {
             }
             const auto& text=place.section==view.section ? chapter : borrowed;
             row.title=heading(text,place);
-            if (view.removingMark) row.title="Remove · "+row.title;
             if (place.block<text.blocks.size()) {
                 auto& block=text.blocks[place.block];
                 size_t start=place.byte;
@@ -650,7 +657,9 @@ void Library::list(Mode mode, size_t offset) {
                 }
                 if (row.detail.empty() && !block.media.empty()) row.detail="Illustration";
             }
+            if (row.detail==row.title) row.detail="Chapter opening";
             if (row.detail.empty()) row.detail="Paragraph "+std::to_string(place.block+1);
+            if (view.removingMark) row.title="Remove · "+row.title;
         }
     }
     if (mode==Mode::Contents && view.chapterGrid) chapterOpenings();
@@ -677,6 +686,8 @@ void Library::open(const std::string& path) {
     book = std::move(candidate);
     view.title = book->title;
     view.author = book->author;
+    book->measureSpine();
+    view.bookLength=book->spine.back().cumulative;
     view.sections = book->spine.size();
     history.clear();
     auto record = std::find_if(recent.begin(), recent.end(), [&](auto& r) { return r.path == path; });
@@ -746,12 +757,18 @@ bool Library::loadChapter(size_t section) {
     return true;
 }
 
+void Library::position(View& frame,const Chapter& text,Location at) const {
+    frame.sectionStart=at.section ? book->spine[at.section-1].cumulative : 0;
+    frame.sectionEnd=book->spine[at.section].cumulative;
+    frame.chapter=heading(text,at);
+}
+
 void Library::move(Location at) {
     if (!loadChapter(at.section)) return;
     display(layout.pageAt(at));
     if (at >= layout.pages.front().start && at.block < chapter.blocks.size()) {
         recent.front().at = at;
-        view.chapter=heading(chapter,at);
+        position(view,chapter,at);
     }
 }
 
@@ -849,7 +866,7 @@ View Library::prediction() const {
     }
     auto found=images->find(next.page);
     if (found==images->end()) return {};
-    next.chapter=heading(*text,source->pages[next.page].start);
+    position(next,*text,source->pages[next.page].start);
     next.sheet=found->second.sheet;
     next.previous=true;
     next.next=next.page+1<next.pages || adjacent(next.section,true)<view.sections;
@@ -875,7 +892,7 @@ void Library::display(size_t page) {
     view.canReturn = !history.empty();
     auto& record = recent.front();
     record.at = layout.pages[page].start;
-    view.chapter=heading(chapter,record.at);
+    position(view,chapter,record.at);
     view.marked = marked(view.section,page,layout);
 #if FREEINK_DEVICE_EEGO_A4
     trimWindow(page);
@@ -972,6 +989,22 @@ void Library::typesetting() {
     view.rows.clear();
     auto current = cache.find(view.page);
     if (current != cache.end()) view.sheet = current->second.sheet;
+    // Crop the rendered passage at the saved line. Reflow can move the
+    // anchor below a heading or plate without changing the passage.
+    auto at=recent.front().at;
+    view.previewTop=Layout::contentTop(layout.fullPage,view.format.verticalMargin);
+    const auto& lines=layout.pages[view.page].lines;
+    for (auto it=lines.begin();it!=lines.end();++it) {
+        const auto& block=chapter.blocks[it->block];
+        if (it->block<at.block || (it->block==at.block && it->end<=at.byte) ||
+            !block.media.empty() || block.style==Style::Heading || block.style==Style::Subheading) continue;
+        // Include preceding lines if the anchor is at the foot of a page.
+        while (it!=lines.begin() && lines.back().y-it->y<3*view.format.pixels() &&
+               chapter.blocks[(it-1)->block].media.empty()) --it;
+        view.previewTop=std::max(view.previewTop,it->y-view.format.pixels());
+        return;
+    }
+    view.sheet=layout.specimen(*book);
 }
 
 void Library::immersive(bool enabled) {
@@ -1046,6 +1079,7 @@ View Library::act(Request request, std::span<const bool> turns) {
     hit = false;
     const auto op = request.op;
     if (op!=Op::ShelfView) view.error.clear();
+    if (view.mode==Mode::Illustration && (op==Op::Next || op==Op::Previous)) resume();
     size_t arg = request.index;
     // Inspecting a distant page must not move the bookmark or displace
     // the prepared turns on either side of the reader's actual position.
@@ -1170,6 +1204,7 @@ View Library::act(Request request, std::span<const bool> turns) {
             if (!focus.image.empty()) move(other.at);
             other={};
             view.held.clear();
+            if (view.mode==Mode::Menu) resume();
         }
         if (op == Op::Type) typesetting();
         if (op == Op::Fonts) {
@@ -1195,11 +1230,11 @@ View Library::act(Request request, std::span<const bool> turns) {
         }
         if (op == Op::Read) resume();
         if (op == Op::Contents) {
-            view.chapterGrid=true;
             list(Mode::Contents,std::string::npos);
         }
         if (op==Op::ContentsView && view.mode==Mode::Contents) {
-            view.chapterGrid=!view.chapterGrid;
+            if (view.spread==Spread::Pictures) view.pictureGrid=!view.pictureGrid;
+            else view.chapterGrid=!view.chapterGrid;
             if (view.chapterGrid && view.spread==Spread::Chapters) chapterOpenings();
         }
         if (op == Op::Marks) list(Mode::Marks);

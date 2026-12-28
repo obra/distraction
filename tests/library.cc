@@ -349,7 +349,8 @@ static void exploreBook(evener::Theme theme) {
     assert(restored.section==1 && restored.page==1);
     tap(255,30);
     assert(reader.progress()==next);
-    tap(374,30);
+    tap(641,33);
+    tap(342,30);
     assert(state.books->held.empty());
     assert(screen.touch(342,5,profile)==Action::Reveal && screen.switcherVisible());
 }
@@ -360,6 +361,9 @@ static void chapterLinks() {
     book.catalog("build-host/chapters",{});
     auto title=book.act({Op::Select,0});
     auto saved=book.progress();
+    auto specimen=book.act({Op::Type});
+    assert(specimen.sheet && specimen.sheet->ink!=title.sheet->ink && specimen.sheet->pictures.empty());
+    assert(book.act({Op::Read}).sheet==title.sheet && saved==book.progress());
     auto group=book.act({Op::Contents});
     assert(group.total==11 && group.rows.size()==9 && group.next && !group.previous);
     assert(group.rows[0].opening && group.rows[1].opening && group.rows[0].opening->ink!=group.rows[1].opening->ink);
@@ -375,6 +379,7 @@ static void chapterLinks() {
     auto opened=book.act({Op::Select,1});
     assert(opened.section==1 && opened.page>=10 && opened.canReturn);
     assert(opened.chapter=="Landfall");
+    assert(title.bookProgress()>0 && title.bookProgress()<1000 && opened.bookProgress()>title.bookProgress());
     MiniPage image;
     image.reduce(*opened.sheet);
     assert(last.rows[1].opening && last.rows[1].opening->ink==image.ink);
@@ -382,6 +387,8 @@ static void chapterLinks() {
     assert(here.offset==9 && !here.rows[0].recent && here.rows[1].recent);
     assert(here.rows[1].opening==last.rows[1].opening);
     assert(!book.act({Op::ContentsView}).chapterGrid);
+    book.act({Op::Read});
+    assert(!book.act({Op::Contents}).chapterGrid);
     auto earlier=book.act({Op::Previous});
     assert(earlier.rows.size()==9 && !earlier.rows[0].opening && earlier.offset==0);
     assert(book.act({Op::ContentsView}).rows[0].opening);
@@ -572,6 +579,12 @@ int main() {
     assert(width(detail) > width(start));
     assert(!detail.previous && !detail.next && reader.progress() == original);
     assert(reader.act({Op::Read}).sheet == start.sheet && reader.progress() == original);
+    reader.act({Op::Illustration,0});
+    assert(reader.act({Op::Next}).page==1);
+    assert(reader.act({Op::Previous}).sheet==start.sheet);
+    auto fromArt=reader.act({Op::Type});
+    assert(fromArt.sheet==start.sheet && fromArt.previewTop>=start.sheet->pictures.front().bottom);
+    assert(reader.act({Op::Read}).sheet==start.sheet && reader.progress()==original);
     reader.prepare();
     auto now = std::chrono::steady_clock::now();
     auto page = reader.act({Op::Next});
@@ -587,6 +600,11 @@ int main() {
     Library reopened;
     auto last = reopened.catalog(root.string(), saved);
     assert(last.rows.at(0).recent);
+    assert(last.shortcuts==1 && last.total-last.shortcuts==shelf.total);
+    assert(last.rows.back().bundled);
+    auto nested=reopened.act({Op::Select,1});
+    assert(!nested.shortcuts && nested.rows.size()==1 && nested.rows[0].recent);
+    reopened.act({Op::Parent});
     auto resumed = reopened.act({Op::Select,0});
     reopened.immersive(true);
     auto full = reopened.act({Op::Read});

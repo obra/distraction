@@ -10,7 +10,7 @@ struct Finder {
     static constexpr int width=Sheet::width, inset=evener::nav::inset;
     static constexpr int first=compact ? 118 : 221, end=compact ? 658 : 1013;
 
-    static void icon(auto& panel,const Row& row,int center,int y,int h) {
+    static void icon(auto& panel,const Row& row,int center,int y,int h,int limit=Cover::maxWidth) {
         if (row.folder) {
             int w=std::min(h*5/4,Cover::maxWidth-8), x=center-w/2;
             int height=w*4/5;
@@ -26,7 +26,7 @@ struct Finder {
         }
         if (row.cover) {
             const auto& cover=*row.cover;
-            int w=std::clamp(h*cover.width/cover.rows,1,std::min(h*4/5,Cover::maxWidth));
+            int w=std::clamp(h*cover.width/cover.rows,1,std::min(h*4/5,limit));
             int height=std::clamp(w*cover.rows/cover.width,1,h);
             y+=(h-height)/2;
             h=height;
@@ -46,7 +46,7 @@ struct Finder {
             if (row.recent) ui::lozenge(panel,x+w,y+4,8);
             return;
         }
-        int w=std::min(h*3/4,Cover::maxWidth-4), x=center-w/2;
+        int w=std::min(h*3/4,limit-4), x=center-w/2;
         panel.fill(x+4,y+4,w,h);
         panel.fill(x,y,w,h);
         panel.fill(x+3,y+3,w-6,h-6,false);
@@ -120,7 +120,9 @@ struct Finder {
         auto folder=shelf.folder;
         if (folder.ends_with('/')) folder.pop_back();
         auto name=folder.empty() ? "Library" : folder.substr(folder.rfind('/')+1);
-        auto count=std::to_string(shelf.total)+(shelf.total==1 ? " item" : " items");
+        auto items=shelf.total-shelf.shortcuts;
+        auto count=std::to_string(items)+(items==1 ? " item" : " items");
+        if (shelf.shortcuts) count+=" + "+std::to_string(shelf.shortcuts)+" recent";
         int room=left-inset-8;
         int span=nav::measure(label,count);
         if (compact || !folder.empty()) {
@@ -138,11 +140,17 @@ struct Finder {
             area(Op::ShelfView,x,top,w,first-top,i);
         }
         panel.fill(inset,first,width-2*inset,2);
-        int cols=shelf.icons ? 3 : 1, w=width/cols, h=(end-first)/(6/cols);
+        bool solo=shelf.icons && shelf.total==1 && shelf.rows.size()==1 && !shelf.rows.front().folder;
+        int cols=shelf.icons && !solo ? 3 : 1, w=width/cols, h=solo ? end-first : (end-first)/(6/cols);
         for (int i=0;i<int(shelf.rows.size());++i) {
             auto& row=shelf.rows[i];
             int y=first+i/cols*h, x=i%cols*w;
-            if (shelf.icons) {
+            if (solo) {
+                int size=h-6*ui::em-28;
+                icon(panel,row,width/2,y+20,size,width-4*inset);
+                caption(panel,row,inset,y+size+2*ui::em+20,width-2*inset,true);
+                panel.text(label,inset,end-ui::em,row.detail,width-2*inset,true);
+            } else if (shelf.icons) {
                 int size=Cover::height;
                 icon(panel,row,x+w/2,y+10,size);
                 caption(panel,row,x+12,y+size+ui::em+19,w-24,true);
@@ -154,7 +162,7 @@ struct Finder {
                 panel.text(label,tx,y+h/2+ui::em+6,row.detail,width-tx-2*inset);
                 if (row.folder) nav::chevron(panel,width-inset-12,y+h/2,true);
             }
-            area(Op::Select,x,y,w,h,i);
+            area(row.bundled && shelf.card ? Op::Sample : Op::Select,x,y,w,h,i);
         }
     }
 };

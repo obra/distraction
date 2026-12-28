@@ -152,7 +152,9 @@ void Desk::bookPage(const books::View* forecast) {
 
 bool Desk::bookHit(Input tap,bool activate) {
     if (bookView.mode==Mode::Illustration) {
-        bookAction(Op::Read);
+        if (tap.key==Key::Down || tap.key==Key::Right) bookAction(Op::Next);
+        else if (tap.key==Key::Up || tap.key==Key::Left) bookAction(Op::Previous);
+        else bookAction(Op::Read);
         return true;
     }
     for (auto& [hit,request]:readingTargets) {

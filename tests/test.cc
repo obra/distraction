@@ -433,6 +433,11 @@ static void setupOnThePanel() {
         assert(screen.book().op==books::Op::Select && screen.book().index==i);
     }
     assert(screen.touch(460,165,request)==Action::Book && screen.book().op==books::Op::ShelfView && screen.book().index==0);
+    shelf->rows.resize(1);
+    shelf->total=1;
+    shelf->rows[0].folder=false;
+    draw();
+    assert(screen.touch(355,625,request)==Action::Book && screen.book().op==books::Op::Select && !screen.book().index);
     shelf->icons=false;
     draw();
     assert(screen.touch(111,300,request) == Action::Book && screen.book().op == books::Op::Select);
@@ -441,6 +446,8 @@ static void setupOnThePanel() {
     shelf->mode = books::Mode::Reading;
     shelf->pages = 2;
     shelf->sections = 3;
+    shelf->bookLength=10;
+    shelf->sectionEnd=2;
     shelf->next = true;
     auto image = std::make_shared<books::Sheet>();
     image->links.push_back({504,530,552,575,"note"});
@@ -454,6 +461,7 @@ static void setupOnThePanel() {
     shelf->mode = books::Mode::Illustration;
     draw();
     assert(pixels[100*Screen::stride+2]==0xf8 && image->ink==ink);
+    assert(screen.scroll(-1)==Action::Book && screen.book().op==books::Op::Next);
     screen.display.night = 0;
     shelf->mode = books::Mode::Reading;
     for (uint8_t id:{2,1}) {
@@ -471,6 +479,8 @@ static void setupOnThePanel() {
     };
     shelf->page=1;
     int endOfFirst=widthRead();
+    shelf->sectionStart=2;
+    shelf->sectionEnd=7;
     shelf->section=1;
     shelf->page=0;
     assert(endOfFirst>0 && widthRead()>endOfFirst);

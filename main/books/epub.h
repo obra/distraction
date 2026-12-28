@@ -42,6 +42,7 @@ struct Section {
     std::string path, label;
     bool linear = true, raster = false;
     size_t headings = 0;
+    uint32_t cumulative = 0;
 };
 
 std::string resolve(const std::string& from, const std::string& reference);
@@ -56,6 +57,7 @@ public:
     Publication();
     ~Publication();
     bool open(const std::string& file);
+    void measureSpine();
     uint32_t edition();
     std::string member(const std::string& path, size_t limit = 2*1024*1024);
     uint8_t* thumbnail(const std::string& path, int& width, int& height);

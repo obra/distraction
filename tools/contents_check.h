@@ -59,20 +59,26 @@ inline bool checkContents(auto view,auto tap,auto turn,const std::vector<uint8_t
             if (!tap(45,29) || view().offset!=9 || !tap(92,180) ||
                 !tap(width*3/4,foot) || view().sheet!=original || view().held.empty() ||
                 !tap(swap,30) || view().sheet->ink!=held->ink) return fail("hold page",i+1);
+            if (!open() || !tap(x,y+88) || view().spread!=Spread::Pages || view().offset!=9 ||
+                !tap(45,29) || !tap(45,29) || view().mode!=Mode::Reading || view().sheet->ink!=held->ink)
+                return fail("return to held page group",i+1);
             if (!turn(false)) return fail("turn held",i+1);
             auto moved=view().sheet;
             if (!save(".turn.pbm") || !tap(swap,30)) return fail("tap swap after turn",i+1);
             if (view().sheet->ink!=original->ink) return fail("original passage",i+1);
             if (!tap(swap,30) || view().sheet->ink!=moved->ink) return fail("turned passage",i+1);
-            if (!tap(swap,30) || !tap(small ? 303 : 395,30)) return fail("tap release",i+1);
+            if (!tap(swap,30) || !tap(width-38,30) || !tap(width/2,30)) return fail("tap release",i+1);
             if (!view().held.empty()) return fail("release page",i+1);
             if (!open()) return fail("reopen after swap",i+1);
             while (view().offset<i-slot) if (!turn(true)) return fail("resume group");
             walked=true;
         } else if (!tap(45,29) || view().spread!=Spread::Chapters || view().offset!=i-slot)
             return fail("chapters back",i+1);
-        if (!tap(x,y+PageImages::height-26) || view().spread!=Spread::Pages ||
-            view().sheet!=original || !tap(width-88,33) ||
+        if (!tap(x,y+PageImages::height-26) || view().spread!=Spread::Pages)
+            return fail("caption opens pages",i+1);
+        // Swapping between sections can evict and re-render the departure page.
+        if (!view().sheet || view().sheet->ink!=original->ink) return fail("preview moved passage",i+1);
+        if (!tap(width-88,33) ||
             view().mode!=Mode::Reading || !view().sheet || !view().canReturn) return fail("jump",i+1);
         MiniPage landed;
         landed.reduce(*view().sheet);
@@ -94,6 +100,8 @@ inline bool checkContents(auto view,auto tap,auto turn,const std::vector<uint8_t
         MiniPage landed;
         landed.reduce(*view().sheet);
         if (!ninth || ninth->ink!=landed.ink) return fail("list destination");
+        if (!tap(width-38,32) || !tap(80,small ? 232 : 568) || view().chapterGrid ||
+            !tap(width-66,33) || !view().chapterGrid || !tap(47,30)) return fail("remember list");
     }
     if (!open() || !tap(small ? 387 : 450,32) || view().spread!=Spread::Pictures ||
         !save(".pictures.pbm")) return fail("pictures");

@@ -162,7 +162,7 @@ struct PageImages {
             if (chapters) nav::choice(panel,back,0,mid-back,top,"Chapters",true);
             else button(Op::Up,back,0,mid-back,top,"Chapters");
             button(Op::Pictures,mid,0,end-mid,top,"Pictures",pictures);
-            button(Op::ContentsView,end,0,wide-end,top,view.chapterGrid ? "List" : "Minis");
+            button(Op::ContentsView,end,0,wide-end,top,view.grid() ? "List" : "Minis");
         } else {
             panel.text(ui::title(panel.theme,em),back,top/2+em/3,view.subject,wide-2*back,true);
             ui::key(panel,wide-back,0,back,top,"Read start");
@@ -175,7 +175,7 @@ struct PageImages {
         constexpr int step=width-2*em;
         if (view.previous) button(Op::Previous,0,bottom,step,foot,"Previous");
         if (view.next) button(Op::Next,wide-step,bottom,step,foot,"Next");
-        auto hint=chapters ? (view.chapterGrid ? "Choose a chapter to explore" : "Choose a chapter to read") :
+        auto hint=chapters ? (view.grid() ? "Choose a chapter to explore" : "Choose a chapter to read") :
                   pictures ? "Tap a picture to enlarge" : "Tap a page to preview";
         if (view.previous || view.next) {
             auto unit=chapters ? "Chapters " : pictures ? "Pictures " : "Pages ";
@@ -185,7 +185,7 @@ struct PageImages {
         for (int i=0;i<int(view.rows.size());++i) {
             const auto& row=view.rows[i];
             auto number=std::to_string(view.offset+i+1);
-            if (!view.chapterGrid && (chapters || pictures)) {
+            if (!view.grid() && (chapters || pictures)) {
                 constexpr int full=Sheet::width, inset=nav::inset, indent=inset+3*em;
                 constexpr int span=full-indent-inset-2*em;
                 int y=top+i*(bottom-top)/View::contentsPerPage;

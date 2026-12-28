@@ -94,9 +94,17 @@ struct Typography {
         choice(Op::Read,0,done,"Done",true);
         const int top=lip(drawer);
         choice(Op::Read,0,{0,done.y+done.h,Sheet::width,top-done.y-done.h},"",false);
-        evener::ui::drawer(panel,top);
         const bool quick=drawer==Drawer::Quick;
         const bool page=drawer==Drawer::Page;
+        if (edition) evener::ui::drawer(panel,top);
+        else {
+            constexpr int h=compact ? 44 : 62;
+            constexpr int span=10*evener::ui::em;
+            int gap=(width-span)/2;
+            panel.fill(left,top+h/2,gap,2);
+            panel.fill(left+gap+span,top+h/2,gap,2);
+            evener::ui::key(panel,left+gap,top,span,h,quick ? "All controls" : "Larger sample");
+        }
         choice(Op::Page,size_t(quick ? Drawer::Type : Drawer::Quick),
                {0,top,Sheet::width,compact ? 44 : 62},"",false);
         constexpr int valuesLeft = compact ? 174 : 216;

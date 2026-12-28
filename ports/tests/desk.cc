@@ -1645,6 +1645,40 @@ static void exerciseBooks() {
         assert(pixels==original);
         records.clear();
     }
+    {
+        using books::Op;
+        books::Library library;
+        library.catalog("",{},books::Format{4,2,2});
+        library.act({Op::Sample});
+        library.act({Op::ToggleMark});
+        library.act({Op::Next});
+        library.act({Op::ToggleMark});
+        library.act({Op::Preset,0});
+        library.act({Op::Size,3});
+        library.act({Op::Seek,0});
+        records["books"]=library.progress();
+        auto marks=library.act({Op::ToggleMark});
+        assert(marks.removingMark && marks.rows.size()==2);
+        Desk chooser({width,height},"");
+        chooser.draw();
+        auto tap=[&](Input key){assert(chooser.input(key)); chooser.draw();};
+        openApp(tap,0);
+        selectRow(tap,0);
+        auto page=pixels;
+        tap({Key::Tap,365,32});
+        assert(!chooser.reading() && pixels!=page);
+        tap({Key::Back});
+        assert(chooser.reading() && pixels==page);
+        tap({Key::Tap,365,32});
+        selectRow(tap,0);
+        assert(chooser.reading());
+        books::Library saved;
+        saved.catalog("",records.at("books"));
+        saved.act({Op::Sample});
+        auto remaining=saved.act({Op::Marks});
+        assert(remaining.rows.size()==1 && remaining.rows.front().detail==marks.rows[1].detail);
+        records.clear();
+    }
     Desk reader({width,height},"");
     reader.draw();
     auto press=[&](Input key) { assert(reader.input(key)); reader.draw(); };
@@ -1756,7 +1790,13 @@ static void exerciseBooks() {
     assert(pixels!=first && pixels==source.act({Op::Illustration}).sheet->ink);
     press({Key::Tap,width/2,height/2});
     assert(pixels==first);
-    page=source.act({Op::Read});
+    touch(page.sheet->pictures.front());
+    press({Key::Down});
+    page=source.act({Op::Next});
+    samePage();
+    press({Key::Up});
+    assert(pixels==first);
+    page=source.act({Op::Previous});
     while (page.sheet->links.empty()) {
         assert(page.next && page.section==0);
         press({Key::Down});
