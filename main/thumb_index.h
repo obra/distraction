@@ -34,6 +34,13 @@ struct ThumbIndex {
     std::string session;
     uint64_t topic=0;
 
+    void previewPage(size_t index) {
+        *this={};
+        source=Source::Pages;
+        open=true;
+        at=int(index);
+    }
+
     void pull(int y) {
         *this={};
         constexpr int start=books::Sheet::height/3;
@@ -183,8 +190,25 @@ struct ThumbIndex {
             lines(face,book.chapter.empty() ? book.title : book.chapter,em+12,1);
             y+=em;
             ui::rule(panel,inset,y,span);
-            if (sample.illustrated) lines(Serif(em,false,true),"Illustration",em+9,1);
-            lines(Serif(em),sample.text,em+8,(foot-y-12)/(em+8));
+            if (!sample.ink.empty()) {
+                constexpr int w=books::PageSample::width,h=books::PageSample::height;
+                int left=(edge-w)/2,first=y+(foot-y-h)/2;
+                panel.fill(left+4,first+4,w+2,h+2);
+                panel.fill(left-2,first-2,w+4,h+4);
+                panel.fill(left,first,w,h,false);
+                for (int j=0;j<h;++j) {
+                    auto row=sample.ink.data()+j*books::PageSample::stride;
+                    int run=0;
+                    for (int i=0;i<=w;++i) {
+                        if (i<w && (row[i/8] & (128>>(i%8)))) continue;
+                        if (i>run) panel.fill(left+run,first+j,i-run,1);
+                        run=i+1;
+                    }
+                }
+            } else {
+                if (sample.illustrated) lines(Serif(em,false,true),"Illustration",em+9,1);
+                lines(Serif(em),sample.text,em+8,(foot-y-12)/(em+8));
+            }
             ui::rule(panel,inset,foot,span);
             panel.text(face,inset,foot+2*em,at==page ? "Keep reading" :
                        "Go to page "+std::to_string(at+1),span);

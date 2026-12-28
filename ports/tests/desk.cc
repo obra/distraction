@@ -1248,11 +1248,13 @@ static void checkSessionLists() {
                     auto sample=railway.act(thumb.inspect());
                     assert(sample.sample && sample.sheet==start.sheet && sample.page==start.page);
                     assert(sample.sample->illustrated || !sample.sample->text.empty());
+                    assert(!sample.sample->ink.empty());
                     assert(savedPlace==railway.progress());
                     home.volume=&sample;
                     switches.clear();
                     links.clear();
                     unfold();
+                    snapshot("552chapter-"+std::to_string(id)+"-"+std::to_string(sample.sample->page));
                     home.volume=&start;
                     return sample.sample->page;
                 };

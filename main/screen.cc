@@ -660,7 +660,7 @@ void bookPage(Panel& p, const books::View& view, const Snapshot& state, books::D
         });
         books::PageDial::draw(p,view);
         if (books::PageDial::enabled(view))
-            area(Op::Seek,0,books::PageDial::top,Screen::width,Screen::height-books::PageDial::top,view.pages);
+            area(Op::Inspect,0,books::PageDial::top,Screen::width,Screen::height-books::PageDial::top,view.pages);
         return;
     }
     auto title = shelf ? (view.folder.empty() ? "Library" : view.folder.substr(0,view.folder.size()-1)) :
@@ -2033,7 +2033,7 @@ Action Screen::drag(int x,int y,int dx,int dy,Profile& request) {
                 return touch(std::clamp(x+dx,nav::inset,width-nav::inset-1),y,request);
             if (page==Page::ReadingControls && y>=settings_ui::sampleTop && y<settings_ui::sampleBottom)
                 return scroll(dx<0 ? -1 : 1);
-            if (b.book.op==books::Op::Seek) return touch(std::clamp(x+dx,0,width-1),y,request);
+            if (b.book.op==books::Op::Inspect) return touch(std::clamp(x+dx,0,width-1),y,request);
             if (b.action==Action::Brightness || b.action==Action::Warmth) {
                 auto scale=settings_ui::lightScale;
                 if (!scale.onTrack(x)) return Action::None;
@@ -2150,8 +2150,11 @@ Action Screen::touch(int x, int y, Profile& request) {
                 }
                 if (b.book.op == books::Op::Type) drawer = books::Drawer::Type;
                 bookRequest = b.book;
-                if (b.book.op==books::Op::Seek)
-                    bookRequest.index=books::PageDial::destination(x,b.book.index);
+                if (b.book.op==books::Op::Inspect) {
+                    thumb.previewPage(books::PageDial::destination(x,b.book.index));
+                    switcher=true;
+                    return previewItem();
+                }
                 break;
             case Action::Typography:
                 if (b.book.op == books::Op::Type) {

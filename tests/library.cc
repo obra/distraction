@@ -169,14 +169,35 @@ static void chapterPreview() {
     assert(screen.touch(342,16,profile)==Action::Reveal);
     draw(start);
     request(72,902,Op::Inspect);
+    assert(state.books->sample && !state.books->sample->ink.empty());
+    auto first=state.books->sample;
+    snapshot("chapter-page",pixels);
     request(610,ThumbIndex::bottom-1,Op::Inspect);
     assert(state.books->sample && state.books->sample->page+1==start.pages);
     assert(start.sheet==state.books->sheet && library.progress()==position);
+    auto last=state.books->sample;
+    assert(!last->ink.empty() && first->ink!=last->ink);
     snapshot("chapter-edge",pixels);
     request(130,320,Op::Seek);
+    // A black thumbnail pixel must come from ink on the page we landed on.
+    size_t printed=0;
+    for (int y=0;y<PageSample::height;++y) for (int x=0;x<PageSample::width;++x) {
+        if (!(last->ink[y*PageSample::stride+x/8] & (128>>(x%8)))) continue;
+        auto i=y*2*Sheet::stride+x/4;
+        auto& sheet=state.books->sheet->ink;
+        assert((sheet[i]|sheet[i+Sheet::stride]) & (0xc0>>(2*(x%4))));
+        ++printed;
+    }
+    assert(printed>100);
     assert(!screen.switcherVisible() && state.books->page+1==start.pages && state.books->canReturn);
     request(32,35,Op::Return);
     assert(pixels==original && position==library.progress());
+    request(642,36,Op::Menu);
+    request(670,1148,Op::Inspect);
+    assert(screen.switcherVisible() && state.books->sample && state.books->sample->ink==last->ink);
+    assert(state.books->sheet==start.sheet && position==library.progress());
+    request(130,320,Op::Seek);
+    assert(state.books->page+1==start.pages && state.books->canReturn);
 }
 
 static void savedMargins() {

@@ -614,14 +614,40 @@ void Library::reflow(Format format) {
     if (picker) typesetting();
 }
 
+// Preserve the page's aspect ratio and actual line breaks. Count all four
+// source dots so a one-pixel shift cannot make a thin stroke disappear.
+// Pictures are already halftoned, so distribute their coverage over a cell.
+void PageSample::reduce(const Sheet& sheet) {
+    static constexpr int dots[]={0,1,1,2};
+    static constexpr int threshold[2][2]={{1,3},{4,2}};
+    ink.assign(height*stride,0);
+    for (int y=0;y<height;++y) {
+        auto top=sheet.ink.data()+2*y*Sheet::stride;
+        auto bottom=top+Sheet::stride;
+        int left=width,right=0;
+        for (const auto& image:sheet.pictures) {
+            if (2*y>=image.bottom || 2*y+1<image.top) continue;
+            left=std::min(left,image.left/2);
+            right=std::max(right,(image.right+1)/2);
+        }
+        for (int x=0;x<width;++x) {
+            int shift=6-2*(x%4);
+            int coverage=dots[(top[x/4]>>shift)&3]+dots[(bottom[x/4]>>shift)&3];
+            if (coverage>=(x>=left && x<right ? threshold[y%2][x%2] : 2))
+                ink[y*stride+x/8]|=128>>(x%8);
+        }
+    }
+}
+
 View Library::act(Request request, std::span<const bool> turns) {
     hit = false;
     const auto op = request.op;
     if (op!=Op::ShelfView) view.error.clear();
     size_t arg = request.index;
-    // Read only the already composed lines of the requested page. The
-    // preview belongs to this response, never to the book's saved position.
-    if (op==Op::Inspect && view.mode==Mode::Reading && arg<layout.pages.size()) {
+    // Inspecting a distant page must not move the bookmark or displace
+    // the prepared turns on either side of the reader's actual position.
+    if (op==Op::Inspect && (view.mode==Mode::Reading || view.mode==Mode::Menu) && arg<layout.pages.size()) {
+        if (view.mode==Mode::Menu) display(view.page);
         auto sample=std::make_shared<PageSample>();
         sample->page=arg;
         sample->marked=marked(view.section,arg,layout);
@@ -632,6 +658,13 @@ View Library::act(Request request, std::span<const bool> turns) {
             if (excerpt.size()>=1024) continue;
             if (!excerpt.empty() && (line.first==0 || b.text[line.first-1]==' ')) excerpt+=' ';
             excerpt.append(b.text,line.first,line.end-line.first);
+        }
+        try {
+            auto found=cache.find(arg);
+            auto sheet=found==cache.end() ? layout.render(*book,chapter,arg) : found->second.sheet;
+            if (sheet) sample->reduce(*sheet);
+        } catch (const std::bad_alloc&) {
+            // The composed text still makes a usable preview under memory pressure.
         }
         auto result=view;
         result.sample=std::move(sample);

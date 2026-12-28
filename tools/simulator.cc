@@ -339,10 +339,10 @@ int browse(SDL_Window* window, SDL_Renderer* renderer, SDL_Texture* texture, boo
             if (!screen.switcherVisible() || state.books->sheet!=sheet ||
                 screen.drag(600,108,0,490,unused)!=Action::Reveal) return failed("scan live sessions");
             paint();
-            if (!tapBook(80,906) || !state.books->sample || state.books->sample->page!=state.books->page ||
+            if (!tapBook(80,906) || !state.books->sample || state.books->sample->ink.empty() || state.books->sample->page!=state.books->page ||
                 screen.drag(600,141,0,900,unused)!=Action::Book) return failed("book edge");
             step(Action::Book);
-            if (!state.books->sample || state.books->sample->page+1!=state.books->pages ||
+            if (!state.books->sample || state.books->sample->ink.empty() || state.books->sample->page+1!=state.books->pages ||
                 state.books->sheet!=sheet || screen.touch(580,906,unused)!=Action::Reveal)
                 return failed("book preview");
             paint();
@@ -353,6 +353,19 @@ int browse(SDL_Window* window, SDL_Renderer* renderer, SDL_Texture* texture, boo
                 return failed("return to the page");
             updatePanel();
             std::cout<<"Plus: light adjustment returned to the same sheet.\n";
+            for (int i=0; i<12 && state.books->pages==1 && state.books->next; ++i) {
+                if (screen.scroll(-1)!=Action::Book) return failed("book next");
+                step(Action::Book);
+            }
+            if (state.books->pages>1) {
+                sheet=state.books->sheet;
+                if (!tapBook(642,36) || !tapBook(670,1148) || !screen.switcherVisible() ||
+                    !state.books->sample || state.books->sample->ink.empty() ||
+                    state.books->sample->page+1!=state.books->pages || state.books->sheet!=sheet ||
+                    !back(Action::Reveal) || screen.switcherVisible() || state.books->sheet!=sheet)
+                    return failed("chapter ruler");
+                std::cout<<"Plus: previewed the last page from Jump in chapter and cancelled.\n";
+            }
             std::cout<<"Plus: Finder List, Covers, folder and supplied EPUB opened.\n";
             screen.openHome();
             paint();

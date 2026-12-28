@@ -122,9 +122,9 @@ bool Desk::checkLive() {
         press({Key::Tap,490,501});
         if (!thumb.open || thumb.session.empty() || bookView.sheet!=sheet) return false;
         press({Key::Tap,77,683});
-        if (!thumb.pages() || !bookView.sample || bookView.sample->page!=bookView.page) return false;
+        if (!thumb.pages() || !bookView.sample || bookView.sample->ink.empty() || bookView.sample->page!=bookView.page) return false;
         press({Key::Tap,490,evener::ThumbIndex::bottom-1});
-        if (!bookView.sample || bookView.sample->page+1!=bookView.pages || bookView.sheet!=sheet) return false;
+        if (!bookView.sample || bookView.sample->ink.empty() || bookView.sample->page+1!=bookView.pages || bookView.sheet!=sheet) return false;
         press({Key::Tap,462,683});
         if (thumb.session.empty()) return false;
         std::cout<<"A4: inspected the chapter end without turning the book.\n";
@@ -133,6 +133,17 @@ bool Desk::checkLive() {
         tick(SDL_GetTicks64());
         if (screen.covered || bookView.sheet!=sheet || !reading()) return false;
         std::cout<<"A4: light adjustment returned to the same sheet.\n";
+        for (int i=0; i<12 && bookView.pages==1 && bookView.next; ++i) press({Key::Down});
+        if (bookView.pages>1) {
+            sheet=bookView.sheet;
+            press({Key::Tap,512,32});
+            press({Key::Tap,548,720});
+            if (!screen.covered || !thumb.pages() || !bookView.sample || bookView.sample->ink.empty() ||
+                bookView.sample->page+1!=bookView.pages || bookView.sheet!=sheet) return false;
+            press({Key::Back});
+            if (screen.covered || bookView.sheet!=sheet) return false;
+            std::cout<<"A4: previewed the last page from Jump in chapter and cancelled.\n";
+        }
         std::cout<<"A4: Finder List, Covers, folder and supplied EPUB opened.\n";
         press({Key::Back});
         press({Key::Back});

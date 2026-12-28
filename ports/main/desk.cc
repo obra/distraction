@@ -1524,8 +1524,10 @@ bool Desk::dispatch(Input input) {
     }
     if (view==View::Books && menu && !bookList() && k==Key::Tap && input.y>=books::PageDial::top) {
         if (!books::PageDial::enabled(bookView)) return false;
-        bookAction(books::Op::Seek,books::PageDial::destination(input.x,bookView.pages));
-        return true;
+        menu=false;
+        thumb.previewPage(books::PageDial::destination(input.x,bookView.pages));
+        screen.covered=settings_ui::switcherHeight;
+        return previewItem();
     }
     if (view==View::Evener && !sessionHits.empty()) return sessionInput(input);
     if (view==View::Type && !bookList()) return styleInput(input);

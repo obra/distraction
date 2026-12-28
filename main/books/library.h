@@ -80,6 +80,9 @@ struct PanelPage;
 std::shared_ptr<const PanelPage> preparePanel(const std::shared_ptr<const Sheet>& sheet);
 
 struct PageSample {
+    static constexpr int width=Sheet::width/2, height=Sheet::height/2, stride=(width+7)/8;
+    std::vector<uint8_t> ink;
+    void reduce(const Sheet& sheet);
     size_t page;
     std::string text;
     bool illustrated=false, marked=false;
