@@ -339,6 +339,16 @@ Reader::~Reader() {
     recent.reset();
 }
 
+void Reader::resetWindows() {
+    if (follow==Follow::All) return;
+    auto empty=std::make_unique<RecentWindows>();
+    // Exchange the cache under the same lock as submit(). Retire a pending
+    // read outside the lock so a Hub change cannot stall the display.
+    std::lock_guard lock(mutex);
+    stopPrefetch = true;
+    recent.swap(empty);
+}
+
 bool Reader::prefetch(int64_t now,bool visible) {
     std::lock_guard lock(mutex);
     if (!recent || beforeRead || !current || current->busy) return false;
@@ -381,8 +391,7 @@ bool Reader::prefetching() {
 
 void Reader::start(Hub saved) {
 #if !FREEINK_DEVICE_X4
-    stopPrefetch = true;
-    if (follow!=Follow::All) recent = std::make_unique<RecentWindows>();
+    resetWindows();
 #endif
     Reading next;
     if (saved.valid()) {
@@ -518,7 +527,7 @@ void Reader::poll(Reading& next, int64_t now) {
             watch.reset();
             hub = std::move(candidate);
 #if !FREEINK_DEVICE_X4
-            if (recent) recent = std::make_unique<RecentWindows>();
+            resetWindows();
 #endif
             next = {};
             next.paired = true;
@@ -1013,7 +1022,7 @@ void Reader::work(bool online, int64_t now) {
             connected = false;
             hub = std::move(chosen);
 #if !FREEINK_DEVICE_X4
-            if (recent) recent = std::make_unique<RecentWindows>();
+            resetWindows();
 #endif
             next = {};
             next.address = hub.authority();

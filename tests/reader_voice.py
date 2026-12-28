@@ -89,7 +89,6 @@ def appwire(socket):
     else:
         assert request["method"] == "thread/read"
         params = request["params"]
-        subscribing = params.get("subscribe")
         thread = {"evener": {"instanceId": "one", "ref": "fixture"}}
         if "turnWindow" in params or params.get("includeDiagnostics", True):
             # Hub window responses can carry diagnostics larger than the Plus frame limit.
@@ -101,8 +100,10 @@ def appwire(socket):
         assert request["params"]["ref"] == "fixture"
         assert request["params"]["itemTypes"] == ["messages"]
         assert 0 < request["params"]["windowBudgetBytes"] <= 65536
-        if subscribing:
-            socket.send(json.dumps({"method": "evener/auth/updated", "params": {}}))
+        # Each entry in features describes a different provider configuration.
+        # Announce the change before the reply so the next read must negotiate
+        # it even if the peer has yet to receive the closing frame.
+        socket.send(json.dumps({"method": "evener/auth/updated", "params": {}}))
         result = {"data": [{"items": [{"type": "agentMessage", "text": "Ready."}]}],
                   "window": {"servedTurns": 1}, "bootGeneration": "a"}
     socket.send(json.dumps({"id": request["id"], "result": result}))

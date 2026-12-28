@@ -164,6 +164,7 @@ private:
     std::shared_ptr<const Reading> provisional;
     std::atomic<bool> stopPrefetch{false};
     std::unique_ptr<class RecentWindows> recent;
+    void resetWindows();
 #endif
     const Wire& wire;
     std::string (*invite)();

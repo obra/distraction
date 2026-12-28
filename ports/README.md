@@ -351,13 +351,15 @@ The upper-left arrow names the parent. Open the menu from the upper right or tap
 
 #### Opening conversations
 
-In either read-only simulator, pause on a session using the roller or page to another screen of sessions. After 300 ms the reader can fetch the latest messages for that one position. Moving away interrupts the request. Opening the same row while it loads uses the request already in flight.
+On the A4, Plus and both simulators, pause on a session using the roller or page to another screen of sessions. After 300 ms the reader can fetch the latest messages for that one position. Moving away interrupts the request. The A4 and read-only simulators can join the matching request in flight. The Plus needs a live subscription when opening a conversation, so it uses completed previews and requests its own subscribed window.
 
-- **Cached · Updating…** means you’re reading the previous window while the simulator checks the Hub. When the reply arrives, the reader keeps your page if you’ve moved back and follows the end if you’re on the last page.
+- **Cached · Updating…** means you’re reading the previous window while the reader checks the Hub. When the reply arrives, the reader keeps your page if you’ve moved back and follows the end if you’re on the last page.
 - Without a saved window, a slow open shows the session title and any preview from the list. If the host drops out, **Latest** requests the same session again.
 - While earlier or newer messages load, the local page keys and bottom corners still turn pages. The center shows your position in the loaded text. Use **Cancel** at the upper right or press Escape to return to the prior view.
 
-Each simulator keeps up to eight latest windows in RAM, with a 512 KiB budget for their contents. Windows expire two minutes after fetching. Reopening a window does not extend its lifetime without a successful response. The reader reuses its authenticated connection for message windows and discards it on interruptions. Closing the simulator discards the cache. The physical readers and writable clients use their existing session and draft handling.
+Each reader keeps up to eight latest windows in RAM, with a 512 KiB budget for their contents. Windows expire two minutes after fetching. A successful refresh renews the entry. Closing a simulator, restarting a reader, pairing or switching Hubs drops the cache. The reader reuses a clean authenticated connection within the same login and drops it on interruptions. The Plus keeps the open conversation’s subscription separate from other reads.
+
+On paired readers, a cached preview has no writable session identity. Opening the conversation checks the current identity and fetches the messages before enabling input. Cached pages never carry drafts or paging history into another session. Live simulator checks stay read-only.
 
 **Feeds** in a live window lists subscriptions from Edition’s feed directory. It skips the web sidebar’s additional social links. Opening a post leaves its read state unchanged. Back returns to the same feed page. **‹ Feeds** returns to that feed’s place in the directory.
 
