@@ -28,18 +28,22 @@ To see the drawing at the start of the included story, select **Contents → The
 
 Tap **Aa** for the full reading drawer. Tap the handle across its top to leave just size and line spacing under your passage. Try a setting, then tap the passage or **Done** to keep reading. Tap **All type** or **Page layout** to expand the drawer.
 
+The quick controls follow **Settings → Themes**. On **Apple**, tap a type key, then a spacing sample. On **Snow Crash**, find a size across the top and a spacing down the left. Tap their intersection to change both together. On **Diamond Age**, tap a book spine for the size and a sample of three lines for the spacing.
+
+![Apple keys, Snow Crash size and spacing grid and Diamond Age spines on the A4](docs/themes-books.png)
+
 On the A4 and in both simulators, pull up from the lower third of a page, away from the side edges, for the small drawer. Pull up again for **Type**. Swipe left for **Page**, right for **Type** or down to close. Lift your finger to apply each gesture. On the physical Plus use the tap controls.
 
 For a page with just the book, turn on **Settings → Reading controls → Immersive reading** from Home on either touch reader. The text fills the space used by the toolbars. Tap the left third to go back or the right third to go forward, even at the corners. Tap the middle third to show the controls, then tap the text in the middle to hide them. A link or illustration in an outer third opens directly. In the middle, tap it a second time. The side keys always turn pages.
 
-With immersive reading on, **Aa → Page** offers **Left/right** and **Top/bottom**. Choose **Slim**, **Normal** or **Wide** independently for each pair. Side margins also apply in standard mode. Standard pages reserve space for the controls and leave your immersive top and bottom setting alone. Books and Edition remember separate choices.
+With immersive reading on, open **Aa → Page** and tap **Margins** or the miniature page next to it. Pick one of [nine printed areas](docs/margins.png) to set both margins with one tap. Side margins grow from left to right and vertical margins grow from top to bottom. Tap **Layout** for the individual **Left/right** and **Top/bottom** controls. Choose **Slim**, **Normal** or **Wide** independently for each pair. Side margins also apply in standard mode. Standard pages reserve space for the controls and leave your immersive top and bottom setting alone. Books and Edition remember separate choices.
 
 Choose **Compact**, **Classic** or **Open** to set a starting point and keep your typeface. The preview uses the actual book page. On a cover or plate, turn to a page of text first.
 
-- **Type** offers four faces directly, five sizes from 26 to 49 pixels, regular or darker ink and three line spacings.
+- **Type** shows the four built-in faces in their own lettering. Choose from five sizes (21–39 pixels on A4 and 26–49 on Plus), regular or darker ink and three line spacings.
 - **Page** adjusts the margins, alignment, space between paragraphs and first-line indent. **Hyphens → Book** lets the reader break at soft hyphens the publisher included. **Off** leaves these words intact when they fit on a line.
 
-![Quick settings in Books on the A4 and full Type controls in Edition on the Plus](docs/reading-controls.png)
+![Quick reading controls in Edition on the Plus](docs/themes-controls.png)
 
 The same taps work in [Edition](edition.md#make-the-paper-yours). Your choices apply across Books. Edition keeps its own settings. The controls work without a network connection.
 

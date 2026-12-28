@@ -231,6 +231,7 @@ The first two columns measure rendering after layout. Turn times start at simula
 |---|---|
 | Turn one page in Books or Edition | Swipe left to advance or right to go back. Start in the text area away from the light controls and lift your finger. The side keys also work. |
 | Adjust type in Books or Edition | Pull up near the bottom center for size and spacing. Pull up again for the full drawer or tap **Aa** directly. Swipe left for **Page**, right for **Type** or down to close. |
+| Choose both margins in immersive mode | Tap **Aa → Page → Margins** and choose a miniature page. Side margins grow across the grid. Top and bottom margins grow down it. |
 | Turn pages in immersive mode | Tap the left or right third, swipe or use the side keys. Tap the middle third to show the controls. |
 | Clean a ghosted page | Tap the page count or progress indicator at bottom center in Books or an Edition story. In immersive mode, tap the middle third to reveal it first. With anti-aliasing on, the screen flashes white and repaints the same passage. |
 | Page through the library, contents, bookmarks or fonts | Use the side keys for a page at a time. Tap a row to open it. |

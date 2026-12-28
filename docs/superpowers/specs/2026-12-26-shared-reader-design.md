@@ -8,7 +8,9 @@ Use shared controllers for navigation and tap targets as well as for the common 
 
 ## Themes
 
-Apple, Snow Crash and Diamond Age share navigation, control bounds and page gestures. The canvas carries the theme so each picker card can render the actual controls with its own style in a single frame. Shared widgets draw the outlines, depth, dividers and selection marks. Home uses one-bit illustrations packed from the original artwork in `art/`. No screen needs a second framebuffer for theme selection.
+Apple, Snow Crash and Diamond Age share destinations and page gestures. Each layout registers its own active areas while drawing. Keep a shortcut separate from the title or preview that resumes an app. Apple places shortcuts in the window, Snow Crash gives each station a jump pad, and Diamond Age follows a dotted leader to the shortcut. The canvas carries the theme so each picker card can render the actual controls with its own style in a single frame. Shared widgets draw the outlines, depth, dividers and selection marks. Home uses one-bit illustrations packed from the original artwork in `art/`. No screen needs a second framebuffer for theme selection.
+
+The quick drawer displays the actual built-in type strikes in increasing size order. Apple and Diamond Age expose independent size and leading choices. On Snow Crash a single cell chooses both, so the reader lays out the chapter once. The immersive margin picker uses the same principle for two insets. Both operations update the existing reading format in a single action.
 
 Each reader stores one theme independently of night mode and the two apps’ reading preferences. Evener measures list headings with the same face it draws. In Books and Edition, themed controls stay outside the visible passage. The simulator tests check the first rows below the book header and compare the same Edition passage across themes.
 
