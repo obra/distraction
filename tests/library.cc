@@ -607,11 +607,14 @@ static void collection() {
     Library touch;
     touchLibrary(touch,touch.catalog(root.string(),{}));
     reader.catalog(root.string(),{});
-    assert(reader.act({Op::Collection}).index.scanning);
+    auto warm=reader.act({Op::Collection});
+    assert(!warm.index.scanning && warm.total==402);
+    assert(reader.act({Op::Refresh}).index.scanning);
+    reader.act({Op::ScanMore});
     auto cancelled=reader.act({Op::Parent});
     assert(!cancelled.index.active && cancelled.rows.front().folder);
     auto v=reader.act({Op::Collection});
-    for (int step=0;v.index.scanning && step<1000;++step) v=reader.act({Op::ScanMore});
+    assert(!v.index.scanning);
     assert(!v.index.scanning && v.total==402 && v.rows.size()==6 && v.next);
     assert(v.index.counts[0]==1 && v.index.counts['V'-'A']==400);
     assert(v.index.counts['T'-'A']==1 && v.rows.front().title=="The Tidal Railway");
@@ -679,8 +682,56 @@ static void collection() {
     fs::remove_all(root);
 }
 
+static void largeCollection() {
+    auto root=fs::path("build-host")/("shelves-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    fs::create_directories(root);
+    for (int i=0;i<100;++i) {
+        auto folder=root/("Writer "+std::to_string(100+i));
+        fs::create_directory(folder);
+        for (int j=0;j<100;++j) std::ofstream(folder/("Volume "+std::to_string(10000+100*i+j)+".epub"));
+    }
+    auto index=[&](Library& reader,bool warm) {
+        reader.catalog(root.string(),{});
+        auto v=reader.act({Op::Collection});
+        assert(v.index.scanning!=warm);
+        while (v.index.scanning) v=reader.act({Op::ScanMore});
+        assert(!v.index.partial && v.total==10000);
+        assert(reader.act({Op::ShelfPosition,9999}).rows.back().title=="Volume 19999");
+        assert(reader.act({Op::Group,size_t(Group::Authors)}).total==100);
+        reader.act({Op::Find});
+        for (unsigned char c:std::string("19999")) v=reader.act({Op::Letter,c});
+        assert(v.total==1 && v.rows.front().title=="Writer 199");
+        v=reader.act({Op::Select,0});
+        assert(v.total==1 && v.rows.front().title=="Volume 19999");
+    };
+    Library reader;
+    index(reader,false);
+    reader.release();
+    index(reader,true);
+    fs::remove(root/"Writer 199"/"Volume 19999.epub");
+    reader.act({Op::Refresh});
+    reader.act({Op::ScanMore});
+    reader.act({Op::Parent});
+    reader.release();
+    index(reader,true);
+    auto changed=reader.act({Op::Refresh});
+    while (changed.index.scanning) changed=reader.act({Op::ScanMore});
+    assert(changed.total==9999);
+    reader.release();
+    reader.catalog(root.string(),{});
+    auto reload=reader.act({Op::Collection});
+    assert(!reload.index.scanning && reload.total==9999);
+    reader.release();
+    for (auto& entry:fs::directory_iterator(root/".distraction"))
+        if (entry.is_regular_file()) fs::resize_file(entry.path(),7);
+    std::ofstream(root/"Writer 199"/"Volume 19999.epub");
+    index(reader,false);
+    fs::remove_all(root);
+}
+
 int main() {
     collection();
+    largeCollection();
     overlappingBookmarks();
     chapterPreview();
     finalGroup();

@@ -54,7 +54,7 @@ case "${BOARD:-a4}" in
             "$sodium/lib/libsodium.a" -o build-host/a4-optics
         mkdir -p build-host/targets
         build-host/a4-optics build-host/targets
-        books="$layout ports/main/home.cc ports/main/settings.cc ports/main/newspaper.cc ports/main/books.cc main/books/library.cc" ;;
+        books="$layout ports/main/home.cc ports/main/settings.cc ports/main/newspaper.cc ports/main/books.cc main/books/library.cc main/books/catalog.cc" ;;
     x4) target="-DFREEINK_DEVICE_X4=1"; books="ports/main/volume.cc main/generated/reading.cc" ;;
     *) echo "Set BOARD to a4 or x4" >&2; exit 1 ;;
 esac

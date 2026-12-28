@@ -93,7 +93,7 @@ $(TYPELIB): main/books/fonts/CMakeLists.txt $(wildcard main/books/fonts/*.h)
 	cmake --build $(HOST)/type -j4
 
 BOOKFLAGS := -I vendor/freetype/include -I main/books -I vendor/pugixml/src -DPUGIXML_NO_XPATH
-BOOKS := main/books/type.cc main/books/library.cc main/books/epub.cc main/books/layout.cc main/generated/railway.cc
+BOOKS := main/books/type.cc main/books/library.cc main/books/catalog.cc main/books/epub.cc main/books/layout.cc main/generated/railway.cc
 BOOK_HEADERS := $(wildcard main/books/*.h)
 TRANSPORT := tools/draft.cc main/wire.cc main/pairing.cc main/reader.cc main/setup_sound.cc
 $(HOST)/live: tests/live.cc $(TRANSPORT) $(wildcard main/*.h) $(HOST)/chirp.c $(CHIRP)/chirp.h $(HUBLIB) $(HOST)/codec.o

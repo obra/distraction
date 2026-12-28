@@ -1,7 +1,7 @@
 get_filename_component(root "${CMAKE_CURRENT_LIST_DIR}/../.." ABSOLUTE)
 set(shared "${root}/main")
 if(IDF_TARGET STREQUAL "esp32s3")
-    set(books "home.cc" "settings.cc" "newspaper.cc" "books.cc" "${shared}/books/type.cc" "${shared}/books/epub.cc" "${shared}/books/library.cc"
+    set(books "home.cc" "settings.cc" "newspaper.cc" "books.cc" "${shared}/books/type.cc" "${shared}/books/epub.cc" "${shared}/books/library.cc" "${shared}/books/catalog.cc"
               "${shared}/books/layout.cc" "${shared}/books/pictures.cc" "${shared}/books/images.c" "${root}/vendor/pugixml/src/pugixml.cpp"
               "${shared}/packed.cc" "${shared}/generated/a4.cc")
 else()

@@ -25,7 +25,7 @@ if(NOT CMAKE_BUILD_EARLY_EXPANSION)
         DEPENDS "${WIFI}/pocket_wifi_connection.cc" "${CMAKE_CURRENT_SOURCE_DIR}/wifi-target.patch" VERBATIM)
 endif()
 idf_component_register(
-    SRCS "books/type.cc" "books/codec.c" "books/images.c" "books/layout.cc" "books/epub.cc" "books/library.cc"
+    SRCS "books/type.cc" "books/codec.c" "books/images.c" "books/layout.cc" "books/epub.cc" "books/library.cc" "books/catalog.cc"
          "generated/railway.cc" "../vendor/pugixml/src/pugixml.cpp"
          "edition.cc" "archive.cc" "edition_sync.cc" "main.cc" "pairing.cc" "wire.cc" "taildrop.cc" "reader.cc" "radio.cc" "tunnel.cc" "screen.cc" "panel.cc" "network.cc" "packed.cc" "generated/packed.cc"
          "markdown.cc" "../vendor/md4c/src/md4c.c" "setup_sound.cc" "microphone.cc" "../tools/draft.cc" "${CHIRP_SOURCE}" "${WIFI_SOURCE}" "${QR}/qrcodegen.c"
