@@ -95,9 +95,9 @@ inline void roller(auto& panel,int first,int end,int count,int selected,auto ref
     }
 }
 
-inline void strip(auto& panel,int y,int h,bool selected,bool joined) {
+inline void strip(auto& panel,int y,int h,int end,bool selected,bool joined) {
     int left=nav::compact ? 16 : 21;
-    int span=rail-left-6;
+    int span=end-left-6;
     ui::plate(panel,left,y+3,span,h-6,10,false);
     if (selected) {
         ui::plate(panel,left+3,y+6,span-6,h-12,8);

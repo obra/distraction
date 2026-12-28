@@ -201,11 +201,9 @@ struct SessionList {
         int space = footer-first-(notice.empty() ? 0 : label*3/2);
         constexpr int unit=deck::unit;
         int gutter=mounted ? unit*17 : 0;
-        int edge=mounted ? deck::rail-16 : right;
-        if (mounted && count) {
-            ui::plate(surface,3,first,width-6,space,13);
-            deck::roller(surface,first,first+space,count,anchor,ref,target);
-        }
+        bool indexed=mounted && count>1;
+        int stripEnd=indexed ? deck::rail : width;
+        int edge=mounted ? stripEnd-16 : right;
         if (console && count) {
             control(0,footer,width/4,state.byProject ? "By status" : "By project",
                     state.byProject ? Op::ByStatus : Op::ByProject,0,true,ref(anchor));
@@ -246,6 +244,16 @@ struct SessionList {
             item.preview.clear();
         }
         int extra = page.padding(count,label/3);
+        if (mounted && count) {
+            int used=space-page.remaining+2*extra*int(page.rows.size());
+            // Leave unused paper white. A single result has no index
+            // to travel, so give the full width to the strip.
+            ui::plate(surface,3,first,width-6,used,13);
+            if (indexed) {
+                surface.fill(deck::rail-1,first,width-deck::rail-2,space);
+                deck::roller(surface,first,first+space,count,anchor,ref,target);
+            }
+        }
         int y = first;
         size_t index = page.start;
         for (const auto& item : page.rows) {
@@ -254,7 +262,7 @@ struct SessionList {
             bool joined=console && state.byProject && index>page.start &&
                         state.sessions[indexOf(index)].sameProject(state.sessions[indexOf(index-1)]);
             if (mounted) {
-                deck::strip(surface,y,h,inverse,joined);
+                deck::strip(surface,y,h,stripEnd,inverse,joined);
                 int iconTop=y+extra+padding+7;
                 if (catalog) deck::folder(surface,margin+unit,iconTop,!inverse);
                 else activity::mask(surface,state.sessions[indexOf(index)],margin+unit,iconTop,unit,!inverse);
@@ -301,7 +309,7 @@ struct SessionList {
                                                   margin+gutter,baseline+line/2-label/3,column,inverse);
             if (catalog && !mounted) nav::chevron(surface,right-16,y+h/2,true);
             if (state.busy && !catalog && ref(index)==opening) surface.fill(8, y+12, 6, h-24);
-            target(0, y, mounted ? deck::rail : width, h, Request{catalog ? Op::Project : Op::Open, ref(index)});
+            target(0, y, stripEnd, h, Request{catalog ? Op::Project : Op::Open, ref(index)});
             y += h;
             ++index;
         }

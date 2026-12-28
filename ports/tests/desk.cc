@@ -1357,7 +1357,13 @@ static void checkSessionLists() {
                 int extent=0;
                 SessionList lane{single,true,true,0,{}};
                 lane.draw(panel,[&](auto& face,int x,int y,const auto& s,int w){panel.text(face,x,y,s,w);},
-                    [&](int,int,int,int h,evener::Request req){if (req.op==Operation::Open) extent=h;});
+                    [&](int,int,int w,int h,evener::Request req) {
+                        assert(req.op!=Operation::Locate);
+                        if (req.op==Operation::Open) {
+                            assert(w==width);
+                            extent=h;
+                        }
+                    });
                 return extent;
             };
             int shortStrip=singleStrip("Last ferry at nine.");

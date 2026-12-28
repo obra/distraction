@@ -162,8 +162,8 @@ inline bool checkEvenerList(evener::Reader& reader,auto visible,auto drive,auto 
     auto op=projects ? Operation::Project : Operation::Open;
     size_t total=projects ? batch->projects.size() : batch->sessions.size();
     auto stops=visible(Operation::Locate);
-    if (stops.size()!=total) return false;
-    for (size_t i=0;i<total;++i)
+    if (stops.size()!=(total>1 ? total : 0)) return false;
+    for (size_t i=0;i<stops.size();++i)
         if (stops[i].first!=(projects ? batch->projects[i].key : batch->sessions[i].ref)) return false;
     if (total>1) {
         int x=evener::nav::width-(small ? 68 : 64);
