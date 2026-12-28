@@ -2,7 +2,7 @@
 
 Distraction is experimental firmware for the **Metalio E-Ink 4 Plus** (ESP32-S31). Pick a book, catch up on the news, or check in on a coding session. The side keys turn pages in all three apps. In Books and Edition, tap **Aa** to preview a new reading style on the current passage. Each app remembers its own reading style. [Immersive reading](books.md#tune-the-page) hides the toolbars and lets you choose the side and vertical margins independently. [Night mode and full refresh frequency](firmware.md#device-settings) apply across the Plus.
 
-Open **Settings → Themes** on the EEGO A4 or Metalio Plus. **Snow Crash** puts pending questions and work in progress on Evener’s Live screen. Tap **By project** to bring related sessions together. **Diamond Age** gives Edition an engraved masthead and a shortcut to Sections. Both have [EPUB covers and reading controls](books.md).
+Open **Settings → Themes** on the EEGO A4 or Metalio Plus. Slide the divider across your own Home screen or tap where you want it. Choose a theme at the bottom to keep it. **Snow Crash** puts pending questions and work in progress on Evener’s Live screen. Tap **By project** to bring related sessions together. **Diamond Age** gives Edition an engraved masthead and a shortcut to Sections. Both have [EPUB covers and reading controls](books.md).
 
 ![Snow Crash Live and the Diamond Age front page on the EEGO A4](docs/themes-apps.png)
 
@@ -19,6 +19,8 @@ Each theme also has a **Peek** shortcut. In Snow Crash, tap a face to inspect a 
 On the A4 and in either simulator, pull from the top center past a third of the screen to go straight to a preview. How far you pull decides which item you land on. A shorter pull opens the app switcher and light controls. Tap an app name to resume or its shortcut to jump to Library, Sections or the other Evener list.
 
 In [Settings](docs/themes-settings.png), put the sun where you want it. Higher is brighter. Right is warmer. Touch the scale at the left to dim the light without changing its warmth. Tap **Fine tune** on the display layer for separate controls.
+
+[Tune Wi-Fi, route a Hub and compare themes on the A4](docs/controls-a4.png) or [see the same controls on the Plus](docs/controls-plus.png). Tap a signal peak or a Hub socket to inspect it. The network or Hub changes only when you confirm. The page keys move through signals and sockets or shift the theme divider.
 
 Try the [miniature reader](docs/reading-controls.png) in **Settings → Reading controls**. Tap the middle to set immersive reading, then turn the sample pages with the side keys. The strip of twenty pages below shows which changes will trigger a full clear.
 

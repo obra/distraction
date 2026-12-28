@@ -251,6 +251,10 @@ Horizontal swipes leave links and pictures alone. To follow a link or enlarge an
 
 ## Connected features
 
+On the A4, open **Settings → Network**. [The peaks across the top](../docs/controls-a4.png) show all networks in scan order. Taller means stronger. Tap or drag across the peaks to inspect a signal, then tap the large name or a row. A secured network shows its name above the password and offers **Join** after the first character. An open network has a single **Connect** confirmation. Use **Other Wi-Fi** to type a hidden network’s name.
+
+In **Settings → Evener Hubs**, the solid cable goes to the current Hub. Touch a socket, move the cable or use the side keys. Check the full address, then tap **Switch Hub**. To remove another saved pairing, select that socket and choose **Forget… → Forget Hub**. **Add → Use invitation** accepts a temporary invitation. Up to four addresses share a single saved record. A failed write keeps the current route. Finish an Evener draft before switching.
+
 The X4 defers Wi-Fi until a network feature is opened. A4 starts it at boot. **Network** accepts an SSID and visible password. Successful association with a new IP lease saves the profile. Tailscale requires time sync, enough free memory and approval via its QR code. The A4 has room for a larger peer table. On the X4, Wi-Fi association alone does not establish a tunnel.
 
 - **Evener** uses a temporary `evener.invite` at the card root. On A4 open **Receive files** to receive that exact filename by authenticated Taildrop. The reader refuses an invalid file, an overwrite or a partial transfer. **Pair with Hub** validates and removes the file before submitting the claim. Compare every group on the Hub and reader before approving. On X4 remove the file manually. Select an existing conversation or pick a directory and model for a new session. Use touch or move the highlight with the directional keys and press OK. The keyboard supports printable ASCII and up to 1,024 bytes per prompt. **Done** opens a paginated review. Read through the end, then explicitly choose **Send reply** or **Start session**. Neither profile needs a microphone.
@@ -317,6 +321,10 @@ make plus-simulator-live EDITION_NODE=my-edition
 In either simulator, tap the small tab at the top center of Home, Library or a reading page to switch apps, open Settings, or adjust the lamp over the page. You can also pull down from the top center, including in Evener and immersive reading. Click **Close**, the current app or the exposed passage to dismiss. The light controls update the simulated settings. The Mac display keeps its own brightness. The A4 input driver recognizes the pull gesture. Use the tab on the Plus, whose touch driver delivers taps.
 
 ![Switching apps over Edition in the two A4 themes](../docs/switcher.png)
+
+Try **Settings → Themes**. Tap, drag vertically or use Up and Down to compare both versions of Home. A theme changes only when you select its name at the bottom. In **Evener Hubs**, pull the cable toward **Add** to preview a second socket. Live windows cannot pair, switch or forget Hubs.
+
+**Settings → Wi-Fi** in a live window is a read-only rehearsal. It uses sample signals unless you set `DISTRACTION_SIM_WIFI` to space-separated levels before launch. A negative number means secured, a positive number means open at the corresponding negative dBm, and zero means unknown strength. For example, `DISTRACTION_SIM_WIFI="-48 62 0 -80"` produces four anonymous stations. A hollow mark means there was no signal reading. The simulator never joins a network.
 
 Try these with a book open in either simulator.
 

@@ -8,7 +8,7 @@ Use shared controllers for navigation and tap targets as well as for the common 
 
 ## Themes
 
-Snow Crash and Diamond Age share destinations and page gestures. Each layout registers its own active areas while drawing. Keep a shortcut separate from the title or preview that resumes an app. Snow Crash separates the preview from its shortcut with a bright key. Diamond Age follows a dotted leader to the shortcut. The canvas carries the theme so each picker card can render the actual controls with its own style in a single frame. Shared widgets draw the outlines, depth, dividers and selection marks. Home uses one-bit illustrations packed from the original artwork in `art/`. No screen needs a second framebuffer for theme selection.
+Snow Crash and Diamond Age share destinations and page gestures. Each layout registers its own active areas while drawing. Keep a shortcut separate from the title or preview that resumes an app. Snow Crash separates the preview from its shortcut with a bright key. Diamond Age follows a dotted leader to the shortcut. The comparison clips two passes over the same Home snapshot at a movable horizontal split. The grip and the page keys adjust the split. Preview touches have no app destinations. Only the named controls at the foot of the screen can save a theme. Shared widgets draw the outlines, depth, dividers and selection marks. Home uses one-bit illustrations packed from the original artwork in `art/`. No screen needs a second framebuffer for theme selection.
 
 The quick drawer displays the actual built-in type strikes in increasing size order. Every theme separates size from leading so readers can compare the same passage at different line spacings. Snow Crash uses three diagrams in the quick drawer and the Type pane. The immersive margin editor treats the actual passage as the control. The initial contact chooses a side, top, bottom or the text. On release, apply a single change to both horizontal margins, both vertical margins or leading. The nine miniature pages and three leading samples provide the same choices to tap-only drivers.
 
@@ -54,6 +54,12 @@ The shared controls in `main/widgets.h` draw into the existing one-bit surface. 
 `main/reading_drawer.h` resolves a pull once on release so a moving finger causes no intermediate reflows or refreshes. Reserve the edges for light gestures and the lower center for quick adjustments. Keep Aa and the handle as direct tap paths on both readers. Tapping the preview returns to the passage. In Books, `main/books/navigator.h` maps the ruler to known chapter pages and uses the same return history as links. A drag on a ruler or light slider commits once on release. Each control also accepts a direct tap.
 
 The renderer owns page boundaries because they depend on type and screen dimensions. It sends the first visible index row when opening Index. For reverse turns between stories the Edition controller requests the end of the previous story, leaving each renderer to resolve the last page after layout. In both live simulators, a forward and reverse turn restored identical page pixels with the controls both visible and hidden.
+
+## Inspect before committing
+
+The shared Wi-Fi tuner maps horizontal position to an entry in the complete scan. Keep the cursor, list page and selected name together. A radio measurement determines height. Missing values get a hollow outline. Inspecting a signal cannot start association. Network selection opens password entry or an explicit open-network confirmation.
+
+The Hub panel distinguishes the saved route from a proposed one with a solid cable and a dashed cable. Save the specific authority displayed below the selected socket. Reuse the Hub set’s single-record commit on the A4 and Plus. An unsuccessful write leaves the active Hub unchanged. The live simulators have no targets for pairing or writes. They can inspect the active Hub and a vacant socket without copying credentials to the simulated card.
 
 ## Verification and boundaries
 
