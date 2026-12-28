@@ -12,6 +12,7 @@ static std::function<void(const std::atomic<bool>*)> interrupt;
 static bool toolOnly=false;
 static bool unavailable=false;
 static bool loseReply=false;
+static bool refused=false;
 static bool staleRow=false;
 
 static Json missingSession(Json* error) {
@@ -59,6 +60,10 @@ Json Wire::call(const Hub&, const std::string& method, const std::string& params
                     {"key":"local","value":{"ref":"desk","host_id":"local",
                     "running_job_count":2,"tasks":{"done":2,"total":5,"current":"Set sails"},
                     "subagents":{"running":3,"done":2,"failed":1},"armed_watch_count":1}}]}})");
+    if (refused && method=="thread/turns/list") {
+        if (error) *error = parse(R"({"code":-32600})");
+        return {nullptr,cJSON_Delete};
+    }
     if (loseReply || (unavailable && method != "thread/read")) return missingSession(error);
     if (method == "thread/read") {
         assert(!readOnly());
@@ -213,6 +218,21 @@ int main() {
     assert(reader.cancelRead());
     reader.work(true,4);
     assert(*reader.view()==*list);
+    reader.submit({Operation::Open,"test"});
+    reader.work(false,5);
+    assert(!reader.view()->busy && !reader.view()->problem.empty() && !reader.view()->conversation);
+    reader.submit({Operation::Open,"test"});
+    assert(reader.view()->conversation==latest);
+    refused=true;
+    reader.work(true,6);
+    assert(!reader.view()->conversation && !reader.view()->problem.empty());
+    refused=false;
+    reader.submit({Operation::Open,"test"});
+    assert(!reader.view()->conversation);
+    reader.work(true,7);
+    latest=reader.view()->conversation;
+    reader.submit({Operation::Back});
+    reader.work(true,8);
     toolOnly=true;
     reader.submit({Operation::Open,"test"});
     assert(reader.view()->conversation==latest);
@@ -293,7 +313,7 @@ int main() {
             resume.get_future().wait();
         };
         assert(focus.prefetch(900));
-        fetching.get_future().wait();
+        assert(fetching.get_future().wait_for(std::chrono::seconds(2))==std::future_status::ready);
         assert(!focus.prefetch(950) && !focus.view()->conversation);
         focus.submit({Operation::Open,"test"});
         resume.set_value();

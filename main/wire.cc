@@ -549,6 +549,7 @@ Json Wire::call(const Hub& hub, const std::string& method, const std::string& pa
     // read-only requests, without printing identifiers, parameters or replies.
     Json diagnostic(nullptr, cJSON_Delete);
     if (readOnly() && !error) error = &diagnostic;
+    auto sent = Clock::now();
 #endif
     // Authentication is local to the Hub. A transcript can then cross a
     // second connection. Give that response its own bounded, cancellable
@@ -563,7 +564,11 @@ Json Wire::call(const Hub& hub, const std::string& method, const std::string& pa
     if (readOnly() && !result && !socket.cancelled()) {
         auto code = get(error->get(), "code");
         if (cJSON_IsNumber(code)) std::fprintf(stderr, "%s: Hub error %d\n", method.c_str(), code->valueint);
-        else std::fprintf(stderr, "%s: no complete response\n", method.c_str());
+        else {
+            auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now()-sent);
+            std::fprintf(stderr,"%s: no complete response after %lld ms (%s connection)\n",method.c_str(),
+                         static_cast<long long>(elapsed.count()),id==2 ? "new" : "reused");
+        }
     }
 #endif
     if (result && watch) *watch = std::move(connection);

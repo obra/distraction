@@ -396,8 +396,9 @@ void Reader::submit(Request command) {
                 recent->collect(stopPrefetch);
                 if (!row || *row!=recent->focus) stopPrefetch = true;
             }
-            auto chat = row && recent ? recent->find(*row) :
-                op==Operation::Older || op==Operation::Newer || op==Operation::Refresh ? current->conversation : nullptr;
+            std::shared_ptr<const Conversation> chat;
+            if (row && recent) chat = recent->find(*row);
+            else if (op==Operation::Older || op==Operation::Newer || op==Operation::Refresh) chat = current->conversation;
             if (chat) {
                 auto reading = std::make_shared<Reading>(*current);
                 reading->busy = true;
@@ -959,7 +960,9 @@ void Reader::work(bool online, int64_t now) {
     const bool restore = command.op == Operation::None && !pairing && reconnect && hub.valid() && !current->conversation;
     if (restore) command.op = Operation::Refresh;
     if (command.op == Operation::None && (!pairing || (now < expires && (!online || now < nextPoll)))) return;
-    Reading next = *current;
+    // A cached first paint is provisional. Build every outcome, including
+    // loss of connectivity before dispatch, from the last completed view.
+    Reading next = current->busy && beforeRead ? *beforeRead : *current;
     next.problem.clear();
     if (command.op == Operation::Cancel || (pairing && now >= expires)) {
         if (command.op != Operation::Cancel) next.problem = "Invitation expired.";
@@ -1006,6 +1009,7 @@ void Reader::work(bool online, int64_t now) {
         next.listAnchor = std::move(command.ref);
     } else if (!online && command.op != Operation::Back && command.op != Operation::Started) {
         next.problem = "Connect Tailscale to refresh.";
+        if (wire.readOnly() && follow==Follow::Manual) finishRead(next);
     } else if (command.op == Operation::Pair) {
         auto attempt = std::make_unique<Pairing>();
         Pairing::Secret key;
@@ -1040,11 +1044,7 @@ void Reader::work(bool online, int64_t now) {
             next.restoringList = restore && (!next.sessions.empty() || !next.projects.empty());
             next.loadingModels = command.op == Operation::Models;
             next.busy = true;
-            publish(next);
-#if defined(A4_SIMULATOR) || defined(PLUS_SIMULATOR)
-            // An invalid response must not promote a cached preview to fresh.
-            if (recent && command.op==Operation::Open) next.conversation.reset();
-#endif
+            if (!current->busy) publish(next);
         }
         load(next, command);
         next.busy = next.loadingModels = next.restoringList = false;

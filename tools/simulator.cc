@@ -255,8 +255,7 @@ int browse(SDL_Window* window, SDL_Renderer* renderer, SDL_Texture* texture, boo
                     holding=waiting=true;
                     paint();
                 }
-            }
-            else if (!state.reading->conversation && state.reading->section==Operation::Live &&
+            } else if (!state.reading->conversation && state.reading->section==Operation::Live &&
                      state.reading->sessions.empty()) reader.submit({Operation::Refresh});
             pending = std::async(std::launch::async,[&]{ reader.work(true,SDL_GetTicks64()); });
         } else if (action == Action::Edition || action == Action::News) {
