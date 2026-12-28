@@ -314,7 +314,13 @@ make a4-simulator-live EDITION_NODE=my-edition
 make plus-simulator-live EDITION_NODE=my-edition
 ```
 
-To try the Apple library with your own book, set `DISTRACTION_SIM_EPUB` to a DRM-free EPUB path before launching either window. Open **Books → Icons → Shelf**. Each window uses its own temporary copy. The same option adds a walk through the icon grid and opens the book during the read-only checks.
+In either simulator, drag down from the top center of Home or a reading page to switch apps, open Settings, or adjust the lamp without leaving the page. Click **Close**, the current app or the exposed passage to dismiss. The light controls update the simulated settings. The Mac display keeps its own brightness. The A4 input driver recognizes the pull gesture. The physical Plus currently delivers taps.
+
+![Switching apps over Edition in the two A4 themes](../docs/switcher.png)
+
+[Compare the Plus switcher](../docs/switcher-plus.png) and [A4 Settings](../docs/themes-settings.png).
+
+To try the library with your own book, set `DISTRACTION_SIM_EPUB` to a DRM-free EPUB path before launching either window. Open **Books → Covers → Shelf**. Each window uses its own temporary copy. The same option adds a walk through the cover grid and opens the book during the read-only checks.
 
 On first use, approve **Distraction Mac Simulator** in your browser. The launcher remembers this separate Edition login in Mac Keychain under the server’s Tailscale DNS name. It uses the existing Mac login for the local Hub. The Hub connection stays on loopback and Edition goes directly to the chosen peer on port 8080. Neither service needs a login from a physical reader.
 

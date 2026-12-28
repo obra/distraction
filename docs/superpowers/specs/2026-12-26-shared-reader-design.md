@@ -8,11 +8,17 @@ Use shared controllers for navigation and tap targets as well as for the common 
 
 ## Themes
 
-Apple, Snow Crash and Diamond Age share destinations and page gestures. Each layout registers its own active areas while drawing. Keep a shortcut separate from the title or preview that resumes an app. Apple places shortcuts in the window, Snow Crash gives each station a jump pad, and Diamond Age follows a dotted leader to the shortcut. The canvas carries the theme so each picker card can render the actual controls with its own style in a single frame. Shared widgets draw the outlines, depth, dividers and selection marks. Home uses one-bit illustrations packed from the original artwork in `art/`. No screen needs a second framebuffer for theme selection.
+Snow Crash and Diamond Age share destinations and page gestures. Each layout registers its own active areas while drawing. Keep a shortcut separate from the title or preview that resumes an app. Snow Crash separates the preview from its shortcut with a bright key. Diamond Age follows a dotted leader to the shortcut. The canvas carries the theme so each picker card can render the actual controls with its own style in a single frame. Shared widgets draw the outlines, depth, dividers and selection marks. Home uses one-bit illustrations packed from the original artwork in `art/`. No screen needs a second framebuffer for theme selection.
 
 The quick drawer displays the actual built-in type strikes in increasing size order. Every theme separates size from leading so readers can compare the same passage at different line spacings. Snow Crash uses three diagrams in the quick drawer and the Type pane. The immersive margin picker still sets both insets from a single miniature page.
 
-The Apple library uses the same six entry indices for List and Icons. A view switch never rescans the card. The Snow Crash console counts the loaded Hub batch and reuses the existing filter operations. A filtered response only establishes its own count. Diamond Age reserves the masthead in the lead’s first-page inset alongside any cached photograph. The section shortcuts below a short lead consume unused space only. Immersive mode leaves out the masthead and shortcuts, so the printed area follows the reader’s margins.
+The library uses the same six entry indices for List and Covers. Visible books share their one-bit jacket between views. A large baseline JPEG streams from the ZIP member into thumbnail-sized bins, with a bounded decoder for other supported formats. Changing views never rescans the card.
+
+Live presents work by status. A pending decision leads with the Hub’s question. Grouping by project moves named sessions on the same host together and preserves the reference used to open each transcript. The Hub reports roots and agent counts. A shared project does not imply that one session launched another. Counts cover the loaded batch. A filtered response only establishes its own count.
+
+Home, app lists and passages share a pull-down switcher. It temporarily owns touches and paging. Dismissal leaves the visible passage in place. The A4 clips both image planes to keep gray text out of the controls. The two lighting scales also appear in Settings and use the same positions, step buttons and values.
+
+Diamond Age reserves the masthead in the lead’s first-page inset alongside any cached photograph. The section shortcuts below a short lead consume unused space only. Immersive mode leaves out the masthead and shortcuts, so the printed area follows the reader’s margins.
 
 Each reader stores one theme independently of night mode and the two apps’ reading preferences. Evener measures list headings with the same face it draws. In Books and Edition, themed controls stay outside the visible passage. The simulator tests check the first rows below the book header and compare the same Edition passage across themes.
 

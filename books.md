@@ -4,7 +4,7 @@
 
 Open **Home → Books**. Read the included *The Tidal Railway* or browse a microSD card. Put DRM-free, reflowable EPUBs in the card root or folders. Insert the card before boot. **Rescan** rereads the current folder on a mounted card. A card is optional. Books works without Wi-Fi, Tailscale, Edition or a Hub.
 
-With the **Apple** theme, tap **List** for authors and reading status or **Icons** for a grid of folders and books. Switching keeps your place in the folder. The little bookplates come from the titles, so opening a shelf does not have to extract cover art from every book.
+In either theme, tap **List** for authors and reading status or **Covers** for a grid. Both views show jacket art from the EPUB. They keep the same six entries and folder position. If a book has no supported cover, its title selects a bookplate.
 
 [Send books and fonts by Taildrop](transfers.md) while the Plus is awake. **Home → Receive files** shows the name to pick on your Mac or phone. It can receive while you read. Return to the Library or tap **Rescan** to see new books on the root shelf. Up to three recent arrivals can appear ahead of your reading history until opened or restarted.
 
@@ -30,9 +30,9 @@ To see the drawing at the start of the included story, select **Contents → The
 
 Tap **Aa** for the full reading drawer. Tap the handle across its top to leave just size and line spacing under your passage. Try a setting, then tap the passage or **Done** to keep reading. Tap **All type** or **Page layout** to expand the drawer.
 
-The quick controls follow **Settings → Themes**. On **Apple**, tap a type key, then a spacing sample. On **Snow Crash**, tap a letter for size and one of the three line samples for spacing. Each control leaves the other setting alone. On **Diamond Age**, tap a book spine for the size and a sample of three lines for the spacing.
+The quick controls follow **Settings → Themes**. On **Snow Crash**, tap a letter for size and one of the three line samples for spacing. Each control leaves the other setting alone. On **Diamond Age**, tap a book spine for the size and a sample of three lines for the spacing.
 
-![Apple keys, Snow Crash spacing samples and Diamond Age spines on the A4](docs/themes-books.png)
+![Snow Crash spacing samples and Diamond Age spines on the A4](docs/themes-books.png)
 
 On the A4 and in both simulators, pull up from the lower third of a page, away from the side edges, for the small drawer. Pull up again for **Type**. Swipe left for **Page**, right for **Type** or down to close. Lift your finger to apply each gesture. On the physical Plus use the tap controls.
 
