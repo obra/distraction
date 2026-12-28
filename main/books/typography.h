@@ -58,7 +58,10 @@ struct Typography {
             }
         };
         auto spacing=[&](int y) {
-            row(Op::Leading,"Line space",y,f.leading,{"Tight","Normal","Open"});
+            if (panel.theme==evener::Theme::SnowCrash) {
+                label({left,y,valuesLeft-left,height},"Spacing");
+                specimen::spacingKeys(panel,{valuesLeft,y,available,height},f.leading,choice);
+            } else row(Op::Leading,"Line space",y,f.leading,{"Tight","Normal","Open"});
         };
         auto sizesRow=[&] {
             constexpr int sizeY = compact ? 530 : 827;

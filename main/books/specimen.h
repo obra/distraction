@@ -18,26 +18,34 @@ inline void lines(auto& panel,int x,int mid,int width,int gap,bool ink) {
         panel.fill(x,mid+i*gap-1,i==1 ? width*2/3 : width,3,ink);
 }
 
-// A column chooses a type size and a row chooses the line spacing.
-// Apply the pair together so there is only one reflow and panel update.
-inline void console(auto& panel,const Format& f,Bounds b,auto choice) {
-    int axis=ui::em*4+16, cell=(b.w-axis)/5;
-    int start=b.y+ui::em+10, step=(b.y+b.h-start)/3;
-    panel.fill(0,b.y-4,Sheet::width,b.h+4);
-    for (int i=0;i<5;++i) {
-        int x=b.x+axis+i*cell, size=order[i];
-        panel.text(Sans(ui::em,true),x,b.y+ui::em,std::to_string(sizes[size]),cell,true,true);
-        for (int j=0;j<3;++j) {
-            int y=start+j*step, mid=y+step/2;
-            bool on=f.size==size && f.leading==j;
-            if (i==0) panel.text(Sans(ui::em,true),b.x,mid+ui::em/3,spacing[j],axis,false,true);
-            ui::plate(panel,x+2,y+2,cell-4,step-4,9,false);
-            if (!on) ui::plate(panel,x+4,y+4,cell-8,step-8,8);
-            auto& face=evener::bodyFace(f.font,sizes[size],f.heavier);
-            panel.text(face,x,mid+sizes[size]/3,"A",cell,true,!on);
-            choice(Op::SizeAndLeading,5*j+size,{x,y,cell,step},"",on);
-        }
+// Keep the active size fixed while trying different line spacing, and vice versa.
+inline void spacingKeys(auto& panel,Bounds b,int current,auto choice) {
+    for (int i=0;i<3;++i) {
+        int left=b.x+b.w*i/3, w=b.x+b.w*(i+1)/3-left;
+        bool on=current==i;
+        ui::plate(panel,left+3,b.y+3,w-6,b.h-6,10);
+        if (!on) ui::plate(panel,left+5,b.y+5,w-10,b.h-10,9,false);
+        lines(panel,left+w/5,b.y+b.h/2,w*3/5,7+i*5,!on);
+        choice(Op::Leading,i,{left,b.y,w,b.h},"",on);
     }
+}
+
+inline void console(auto& panel,const Format& f,Bounds b,auto choice) {
+    int axis=ui::em*4+16, start=b.x+axis, available=b.w-axis, h=b.h*3/5;
+    auto& face=Sans(ui::em,true);
+    panel.text(face,b.x,b.y+h/2+ui::em/3,"Size",axis);
+    for (int i=0;i<5;++i) {
+        int x=start+available*i/5, cell=start+available*(i+1)/5-x, size=order[i];
+        bool on=f.size==size;
+        ui::plate(panel,x+3,b.y+4,cell-6,h-10,10);
+        if (!on) ui::plate(panel,x+5,b.y+6,cell-10,h-14,9,false);
+        auto& sample=evener::bodyFace(f.font,sizes[size],f.heavier);
+        panel.text(sample,x,b.y+h/2+sizes[size]/3-ui::em/2,"A",cell,true,on);
+        panel.text(face,x,b.y+h-20,std::to_string(sizes[size]),cell,true,on);
+        choice(Op::Size,size,{x,b.y,cell,h},"",on);
+    }
+    panel.text(face,b.x,b.y+(b.h+h)/2+ui::em/3,"Spacing",axis);
+    spacingKeys(panel,{start,b.y+h,available,b.h-h},f.leading,choice);
 }
 
 inline void palette(auto& panel,const Format& f,Bounds b,auto choice) {

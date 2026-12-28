@@ -1732,11 +1732,9 @@ int main(int argc,char** argv) {
             assert(themed.reading());
             pick({Key::SwipeUp});
             snapshot("552palette-"+std::to_string(id));
-            if (id==int(evener::Theme::SnowCrash)) pick({Key::Tap,489,659});
-            else {
-                pick({Key::Tap,489,545});
-                pick({Key::Tap,449,651});
-            }
+            pick({Key::Tap,489,545});
+            assert(savedStyle("bookType").size==4 && savedStyle("bookType").leading==1);
+            pick({Key::Tap,449,651});
             assert(savedStyle("bookType").size==4 && savedStyle("bookType").leading==2);
             pick({Key::SwipeDown});
             assert(themed.reading());

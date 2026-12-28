@@ -6,7 +6,7 @@
 namespace books {
 enum class Op { None, Sample, Shelf, Select, Previous, Next, Read, Menu, Contents, Marks, ToggleMark,
                 Follow, Return, Size, Leading, Margin, VerticalMargin, Justify, Type, Parent, Refresh, Illustration, Fonts, Receive,
-                Preset, Weight, Paragraph, Indent, Hyphens, Page, Face, Smooth, Seek, SizeAndLeading, Margins };
+                Preset, Weight, Paragraph, Indent, Hyphens, Page, Face, Smooth, Seek, Margins };
 struct Request {
     Op op = Op::None;
     size_t index = 0;
@@ -34,10 +34,6 @@ inline Format adjusted(Format f, Request request, bool edition) {
     if (op == Op::Face && n < readingFaces.size()) f.font = readingFaces[n];
     if (op == Op::Size && n < 5) f.size = n;
     if (op == Op::Leading && n < 3) f.leading = n;
-    if (op == Op::SizeAndLeading && n < 15) {
-        f.size = n%5;
-        f.leading = n/5;
-    }
     if (op == Op::Margins && n < 9) {
         f.margin = n%3;
         f.verticalMargin = n/3;

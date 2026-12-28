@@ -318,15 +318,12 @@ int main(int argc, char** argv) {
         screen.appearance.id=id;
         draw();
         preview("palette-"+std::to_string(id));
-        if (id==int(Theme::SnowCrash)) {
-            style(books::Op::SizeAndLeading,14);
-            assert(screen.editionStyle.size==4 && screen.editionStyle.leading==2);
-            style(books::Op::SizeAndLeading,5*leadStyle.leading+leadStyle.size);
-        } else {
-            style(books::Op::Leading,2);
-            assert(screen.editionStyle.leading==2);
-            style(books::Op::Leading,leadStyle.leading);
-        }
+        style(books::Op::Leading,2);
+        assert(screen.editionStyle.leading==2 && screen.editionStyle.size==leadStyle.size);
+        style(books::Op::Size,4);
+        assert(screen.editionStyle.leading==2 && screen.editionStyle.size==4);
+        style(books::Op::Size,leadStyle.size);
+        style(books::Op::Leading,leadStyle.leading);
         assert(screen.editionStyle==leadStyle);
     }
     style(books::Op::Size,4);
