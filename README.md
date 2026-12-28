@@ -2,11 +2,11 @@
 
 Distraction is experimental firmware for the **Metalio E-Ink 4 Plus** (ESP32-S31). Pick a book, catch up on the news, or check in on a coding session. The side keys turn pages in all three apps. In Books and Edition, tap **Aa** to preview a new reading style on the current passage. Each app remembers its own reading style. [Immersive reading](books.md#tune-the-page) hides the toolbars and lets you choose the side and vertical margins independently. [Night mode and full refresh frequency](firmware.md#device-settings) apply across the Plus.
 
-Open **Settings → Themes** on the EEGO A4 or Metalio Plus. Choose **Apple** for a desktop of striped windows, **Snow Crash** for a console with side-by-side launch pads, or **Diamond Age** for an illustrated table of contents. The theme also changes [how you try type sizes and spacing](books.md#tune-the-page).
+Open **Settings → Themes** on the EEGO A4 or Metalio Plus. Try **Apple** to browse Books as a list or a grid of folders and bookplates. **Snow Crash** puts the current Evener session counts on the filter buttons. **Diamond Age** gives the paper an engraved masthead with a shortcut to Sections. The theme also changes [how you try type sizes and spacing](books.md#tune-the-page).
 
-![Home on the EEGO A4 in Apple, Snow Crash and Diamond Age](docs/themes.png)
+![Apple Books, Snow Crash Live and the Diamond Age front page on the EEGO A4](docs/themes-apps.png)
 
-*Rendered with sample data. Compare [Home on the Plus](docs/themes-plus.png), [Books on the A4](docs/themes-books.png) and [Edition on the Plus](docs/themes-controls.png).*
+*Rendered with sample data. Compare [these apps on the Plus](docs/themes-apps-plus.png), [Home on the A4](docs/themes.png), [Home on the Plus](docs/themes-plus.png), [Books on the A4](docs/themes-books.png) and [Edition on the Plus](docs/themes-controls.png).*
 
 Tap an app name or its preview to return to it. When a shortcut appears, tap its button to go straight to the Library, Sections or the other Evener list.
 
