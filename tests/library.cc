@@ -224,10 +224,29 @@ static void chapterPreview() {
     request(10,1148,Op::Minis);
     assert(screen.switcherVisible() && state.books->sample->minis.size()==std::min<size_t>(6,large.pages));
     snapshot("chapter-grid",pixels);
+    request(85,265,Op::Inspect);
+    snapshot("chapter-enlarged",pixels);
+    request(63,ThumbIndex::bottom-29,Op::Minis);
     request(80,584,Op::Inspect);
     assert(state.books->sample->page==3 && library.progress()==saved);
     request(130,320,Op::Seek);
     assert(state.books->page==3 && state.books->canReturn);
+}
+
+static void finalGroup() {
+    evener::ThumbIndex stack;
+    stack.previewPage(4,13);
+    stack.count=13;
+    assert(stack.turn(1) && stack.at==6);
+    assert(stack.turn(1) && stack.at==12 && !stack.turn(1));
+    assert(stack.turn(-1) && stack.at==6);
+    assert(stack.turn(1));
+    // The last group is a single centered leaf. Empty space must not jump.
+    stack.touch(225,stack.gridTop+5);
+    assert(stack.minis && stack.at==12);
+    stack.touch(225,stack.gridTop+stack.gridStep);
+    assert(!stack.minis && stack.at==12);
+    assert(stack.turn(-1) && stack.at==11);
 }
 
 static void savedMargins() {
@@ -257,6 +276,7 @@ static void savedMargins() {
 
 int main() {
     chapterPreview();
+    finalGroup();
     savedMargins();
     const auto root = fs::path("build-host/card");
     fs::create_directories(root/"Fiction");

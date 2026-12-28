@@ -1295,6 +1295,14 @@ static void checkSessionLists() {
                     assert(more.sample->minis.size()==std::min<size_t>(6,large.pages-6));
                     assert(thumb.turn(-1) && thumb.at==0);
                 }
+                thumb.touch(84,220);
+                auto enlarged=railway.act(thumb.inspect());
+                assert(!thumb.minis && enlarged.sample->page==0 && !enlarged.sample->ink.empty());
+                home.volume=&enlarged;
+                switches.clear();
+                links.clear();
+                unfold();
+                snapshot("552enlarged-"+std::to_string(id));
                 home.volume=nullptr;
             }
             assert(std::any_of(paper.links.begin(),paper.links.end(),[](auto& link) {
