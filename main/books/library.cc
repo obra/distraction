@@ -361,6 +361,36 @@ void Collection::filter() {
     applied=f;
 }
 
+void Library::jacket(Row& row,const std::string& path,uint32_t edition,bool solo,Publication* opened) {
+    auto& jackets=collection.jackets;
+    if (edition && !solo) {
+        auto cached=std::find_if(jackets.begin(),jackets.end(),[&](const auto& j){return j.first==edition;});
+        if (cached!=jackets.end()) {
+            row.cover=cached->second;
+            return;
+        }
+    }
+    if (!Miniatures::jacket(root,edition,solo,row.cover,false)) {
+        Publication preview;
+        if (!opened) {
+            if (!preview.open(filename(path))) {
+                row.unavailable=true;
+                return;
+            }
+            opened=&preview;
+        }
+        row.cover=Cover::read(*opened,solo);
+        // A failed decode must stay retryable. Only a genuine absence of
+        // artwork is a bookplate that can be saved and reused.
+        if (!row.cover && (!opened->cover.empty() || opened->spine.front().raster)) return;
+        Miniatures::jacket(root,edition,solo,row.cover,true);
+    }
+    if (edition && !solo) {
+        jackets.emplace_back(edition,row.cover);
+        if (jackets.size()>12) jackets.pop_front();
+    }
+}
+
 void Library::results(size_t offset) {
     auto& c=collection;
     auto& f=c.filters;
@@ -410,26 +440,7 @@ void Library::results(size_t offset) {
             });
             row.recent=r!=recent.end();
             if (row.recent && !r->marks.empty()) row.detail=std::to_string(r->marks.size())+" marked  ·  "+row.detail;
-            if (b.available && !f.typing) {
-                auto cached=std::find_if(c.jackets.begin(),c.jackets.end(),[&](const auto& j){return j.first==hit.book;});
-                bool solo=view.total==1;
-                if (!solo && cached!=c.jackets.end()) row.cover=cached->second;
-                else {
-                    if (!Miniatures::jacket(root,b.edition,solo,row.cover,false)) {
-                        Publication preview;
-                        if (preview.open(filename(volume.path))) {
-                            row.cover=Cover::read(preview,solo);
-                            bool noArt=preview.cover.empty() && !preview.spine.front().raster;
-                            if (row.cover || noArt)
-                                Miniatures::jacket(root,b.edition,solo,row.cover,true);
-                        } else row.unavailable=true;
-                    }
-                    if (!solo && !row.unavailable) {
-                        c.jackets.emplace_back(hit.book,row.cover);
-                        if (c.jackets.size()>12) c.jackets.pop_front();
-                    }
-                }
-            }
+            if (b.available && !f.typing) jacket(row,volume.path,b.edition,view.total==1);
         }
         row.lettering=shelfTitle(row.title,faces);
     }
@@ -986,7 +997,7 @@ void Library::list(Mode mode, size_t offset) {
                 Publication preview;
                 if (preview.open(filename(entry.path))) {
                     row.title = preview.title;
-                    row.cover = Cover::read(preview);
+                    jacket(row,entry.path,entry.path==sample ? 0 : preview.edition(),false,&preview);
                     row.detail = preview.author.empty() ? "EPUB" : preview.author;
                     if (row.recent && record!=recent.end()) {
                         auto index=record->at.section;

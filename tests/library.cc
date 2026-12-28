@@ -717,6 +717,32 @@ static void jacketCache() {
     fs::remove_all(root);
 }
 
+static void shelfJackets() {
+    auto root=fs::path("build-host")/("covers-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    auto folder=root/"Art";
+    fs::create_directories(folder);
+    fs::copy("build-host/jackets",folder,fs::copy_options::recursive);
+    Library reader;
+    reader.catalog(root.string(),{});
+    auto v=reader.act({Op::Collection});
+    while (v.index.scanning) v=reader.act({Op::ScanMore});
+    assert(v.total==13 && v.rows.front().cover);
+    reader.act({Op::Parent});
+    v=reader.act({Op::Select,0});
+    assert(v.folder=="Art/" && v.total==13);
+    v=reader.act({Op::Next});
+    assert(v.offset==6 && v.rows.front().cover);
+    reader.release();
+    // Folders and All books must share the actual decoded artwork.
+    fs::rename(folder,root/"away");
+    reader.catalog(root.string(),{});
+    reader.act({Op::Collection});
+    v=reader.act({Op::Next});
+    for (const auto& row:v.rows)
+        assert(row.cover && row.cover->ink[0]==255 && row.cover->ink[1]==0);
+    fs::remove_all(root);
+}
+
 static void largeCollection() {
     auto root=fs::path("build-host")/("shelves-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     fs::create_directories(root);
@@ -778,6 +804,7 @@ int main() {
     collection();
     largeCollection();
     jacketCache();
+    shelfJackets();
     overlappingBookmarks();
     chapterPreview();
     finalGroup();

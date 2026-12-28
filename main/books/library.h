@@ -232,6 +232,7 @@ private:
     Collection collection;
     void collect(Request request);
     void results(size_t offset);
+    void jacket(Row& row,const std::string& path,uint32_t edition,bool solo,Publication* opened=nullptr);
     void scan();
     void scanFonts();
     void reflow(Format format);

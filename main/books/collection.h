@@ -39,7 +39,7 @@ struct Collection {
     std::string parent;
     Catalog books;
     std::vector<Hit> matches;
-    std::deque<std::pair<size_t,std::shared_ptr<const struct Cover>>> jackets;
+    std::deque<std::pair<uint32_t,std::shared_ptr<const struct Cover>>> jackets;
     size_t offset=0, authorOffset=0, scanned=0;
     int authorInitial=-1;
     bool ready=false, covers=true, folderIcons=false;

@@ -34,6 +34,18 @@ split = b64decode(
     "AAAAAAAAAAAACv/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AP+f4/9k=")
 large = split[:2] + (b"\xff\xee\x80\x02" + bytes(32768))*64 + split[2:]
 
+# Distinct publications with a known black-and-white jacket across three shelves.
+jackets = root / "jackets"
+jackets.mkdir(exist_ok=True)
+for i in range(13):
+    title = f"Jacket {i:02d}"
+    with ZipFile(jackets / (title + ".epub"), "w", ZIP_DEFLATED) as z:
+        z.writestr("META-INF/container.xml", '<container><rootfile full-path="cover.opf"/></container>')
+        z.writestr("cover.opf", f"""<package><metadata><title>{title}</title></metadata>
+            <manifest><item id="art" href="art.jpg" media-type="image/jpeg" properties="cover-image"/></manifest>
+            <spine><itemref idref="art"/></spine></package>""")
+        z.writestr("art.jpg", split)
+
 # Several chapters in one XHTML file, with a non-navigable title page.
 chapters = root / "chapters"
 chapters.mkdir(exist_ok=True)
