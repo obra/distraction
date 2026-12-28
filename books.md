@@ -19,12 +19,12 @@ In either theme, tap **List** for authors and reading status or **Covers** for t
 | Tap the bookmark row in **•••** | Change the bookmark and see its new state without leaving the menu |
 | Tap underlined text | Follow an internal link. Use **‹ Return** at the top left to get back to your passage. |
 | Use **••• → Jump in chapter** | Tap the ruler to preview that part of the chapter. Tap a miniature to enlarge it, then tap the large page to jump. **‹ Return** takes you back. |
-| **Contents** | Browse opening pages from across the book, or choose **List** for longer titles |
+| **Contents** | Browse chapters, pages and pictures, or choose **List** for longer titles |
 | **Reading settings** | Tap **Aa** or open **••• → Reading settings**. Preview the passage you’re reading, then tap **Done** to resume. |
 | **Library** | Return to your shelf |
 | **Home** | Switch apps. Return to Books to resume. |
 
-To see the drawing at the start of the included story, select **Contents → The last train**. Use a side key to turn a page covered by a picture.
+To see the drawing at the start of the included story, tap the title **The last train** in **Contents**. Use a side key to turn a page covered by a picture.
 
 ### Find a chapter by sight
 
@@ -32,11 +32,21 @@ Open **••• → Contents**. The grid shows up to nine chapter openings, sta
 
 ![Opening pages from The Tidal Railway on the Plus](docs/book-contents.png)
 
-- Tap a miniature or its title to open that passage. Use **Return** to go back.
+- Tap the **title** below a chapter to start reading there immediately. Use **Return** to go back.
+- Tap the **miniature** to explore that chapter in groups of nine pages. The first words under each miniature help you recognize a passage. Tap a page to enlarge it. The side keys now move one page at a time. Tap the enlarged page or **Read here** to move your reading position.
+- Use the top left control to go back one level. **Pages** restores the same page group and **Chapters** restores the chapter group.
 - The side keys and **Previous** and **Next** move nine entries at a time. Tap **List** for more room to read long titles. Tap **Minis** to see the same group as pages.
 - Tap **Book** to dismiss Contents without moving.
 
 The reader uses the book’s own navigation links. A chapter can start partway through a page, and two links can point to the same page. Books without a contents list use the publication’s reading order. If an opening image cannot be rendered, the title remains available.
+
+### Keep two places open
+
+In **Contents**, tap **Pictures** to see illustrations in reading order. A repeated image appears once, at its first use. In a gallery of up to three pictures, tap anywhere on the row, including the caption. Tap a picture to enlarge it, then use **Read here** to open its source page in context. The reader scans the book the first time you open Pictures. Large books can take longer.
+
+To keep a map nearby while you read, enlarge it and tap **Keep open**. The book returns to your passage. Tap **Swap** in the header to see the map, then **Swap** again to come back. Each place follows your page turns independently. You can also hold an ordinary page from the chapter explorer. In immersive mode, tap the middle of the page to reveal the header first.
+
+Tap **×** beside **Swap** to release the other place. **Replace held** trades it for a new one. The second place is temporary and belongs to the open book. Use a bookmark for a passage you want to keep after closing the book.
 
 ### Look ahead in a chapter
 
@@ -91,6 +101,12 @@ Books keeps text locations, bookmarks and reading settings in internal NVS. Each
 
 The shelf promotes up to three recent books. The history budget is 2,000 bytes for up to 16 recent books and 32 marks per book. Long paths or many marks reduce the number of older records that fit. The device coalesces rapid page turns for two seconds before requesting a save. Abrupt power loss can lose recent turns. No history is written to the card or sent to a server. Internal storage is shared with the recovery firmware.
 
+### Preview storage
+
+Books stores one-bit miniatures of chapter openings, pages and artwork in `.distraction/minis` on the mounted card. These pictures can reveal book content to anyone with the card. Removing this directory with the reader off discards the generated previews without changing bookmarks or book files. The cache has 4,096 slots in 256 files, at most about 8.5 MiB of file data on the A4 or 16.3 MiB on the Plus. The filesystem may allocate extra space.
+
+A change to the EPUB directory, panel geometry or reading style selects a different set of page previews. Pictures are independent of type settings. Replaceable fonts from the card skip persistent text previews. With no card, an unreadable record or insufficient space, Books can still draw previews from the EPUB. The reader prepares chapter openings one at a time when idle. It prepares other pages and images as you browse.
+
 ## Use the Mac simulator
 
 With the [simulator dependencies](firmware.md#run-the-desktop-simulator) and submodules installed, run one of the following commands in this repository.
@@ -108,7 +124,7 @@ The archive reader uses miniz and pugixml for the container, package, spine, EPU
 
 The reader keeps the current page and its two neighbors within a chapter. Each 684 × 1216 sheet takes 104,576 bytes before metadata. After publishing a page, the Books worker prepares the middle of each sheet in the panel’s scan order. These three extra buffers use up to 274,968 bytes. The reader still draws the bookmark, progress, controls and footer on every turn. It checks the actual page pixels before reusing a buffer. A changed passage, an overlay or a picture in Night mode uses ordinary rotation. Crossing a chapter boundary requires opening and laying out another section. Use **Settings → Reading controls → Clear screen** to clear ghosting. The book view ignores unrelated radio updates.
 
-PNG scanlines and baseline JPEG blocks are reduced into a page-sized buffer, composited on paper and dithered with serpentine error diffusion. An image may occupy an entire spine entry. The reader accepts up to 2 MiB per image and up to 4,096 pixels in either dimension. Progressive JPEG and first-frame GIF decoding use a full raster and are limited to 800,000 source pixels. Unsupported pictures use alternate text when present. The folder limit is 4,096 entries, the archive limit is 10,000 members and the maximum expanded chapter markup is 1.5 MiB.
+PNG scanlines and baseline JPEG blocks are reduced into a page-sized buffer, composited on paper and dithered with serpentine error diffusion. An image may occupy an entire spine entry. The streaming decoder accepts baseline JPEGs up to 8 MiB. Other images have a 2 MiB limit. The maximum dimension is 4,096 pixels. Progressive JPEG and first-frame GIF decoding use a full raster and are limited to 800,000 source pixels. Unsupported pictures use alternate text when present. The folder limit is 4,096 entries, the archive limit is 10,000 members and the maximum expanded chapter markup is 1.5 MiB.
 
 This is a reflowable reader. It has no DRM support, embedded font deobfuscation, complete CSS cascade, general SVG renderer, complex-script shaping, vertical writing, fixed-layout fidelity, search or annotations beyond bookmarks. Scripts and videos do not run.
 
