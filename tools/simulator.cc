@@ -309,7 +309,12 @@ int browse(SDL_Window* window, SDL_Renderer* renderer, SDL_Texture* texture, boo
                 SDL_Delay(10);
             }
             if (reader.view()->sessions.empty()) return failed("background activity");
-            std::cout<<"Plus: Hub activity arrived over the open book.\n";
+            if (screen.touch(52,296,unused)!=Action::Reveal) return failed("inspect agent");
+            paint();
+            if (!screen.switcherVisible() || state.books->sheet!=sheet ||
+                screen.drag(600,108,0,490,unused)!=Action::Reveal) return failed("scan live sessions");
+            paint();
+            std::cout<<"Plus: Hub activity arrived and scrubbed over the open book.\n";
             if (!back(Action::Reveal) || screen.switcherVisible() || state.books->sheet!=sheet)
                 return failed("return to the page");
             updatePanel();
@@ -381,6 +386,15 @@ int browse(SDL_Window* window, SDL_Renderer* renderer, SDL_Texture* texture, boo
         paint();
         if (!screen.switcherVisible() || !choose(Action::Edition) || screen.switcherVisible() ||
             !state.issue->paper) return failed("Diamond Age lead");
+        auto savedLead=state.issue;
+        if (screen.drag(342,22,0,570,unused)!=Action::Reveal) return failed("deep pull");
+        paint();
+        if (screen.touch(600,101,unused)!=Action::Reveal) return failed("first exposed tab");
+        paint();
+        if (std::none_of(screen.controls().begin(),screen.controls().end(),[](auto& b){
+                return b.news.action==News::Topic && b.news.row>0;
+            }) || !back(Action::Reveal) || state.issue!=savedLead) return failed("return from section preview");
+        std::cout<<"Plus: leafed through section briefs in place.\n";
         if (screen.touch(342,16,unused)!=Action::Reveal) return failed("open illustrated index");
         paint();
         if (!screen.switcherVisible() || !choose(Action::News,Operation::None,News::Topics) ||

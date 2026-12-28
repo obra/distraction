@@ -332,7 +332,16 @@ static void setupOnThePanel() {
             auto page=pixels;
             assert(screen.drag(341,45,4,215,request)==Action::Reveal);
             preview("paper-switch-"+std::to_string(id));
+            assert(screen.touch(55,id==1 ? 294 : 310,request)==Action::Reveal);
+            if (id==1) state.reading=std::make_shared<Reading>(sampleWork());
+            draw();
+            assert(screen.drag(600,174,0,id==1 ? 40 : 596,request)==Action::Reveal);
+            preview("peek-"+std::to_string(id));
+            assert(screen.switcherVisible());
+            assert(screen.scroll(1)==Action::Reveal);
+            draw();
             assert(screen.touch(340,1040,request)==Action::Reveal);
+            state.reading=std::make_shared<Reading>(desk.hub);
             draw();
             assert(screen.touch(342,19,request)==Action::Reveal);
             draw();

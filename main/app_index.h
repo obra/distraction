@@ -1,14 +1,7 @@
 #pragma once
-#include "home.h"
-#include "session_activity.h"
+#include "thumb_index.h"
 
 namespace evener {
-struct Shortcut {
-    Destination to;
-    Operation op=Operation::None;
-    std::string ref{};
-};
-
 struct AppIndex {
     static constexpr int width=nav::width, top=nav::bar, height=nav::compact ? 294 : 468;
     static constexpr int small=ui::em, text=books::sizes[0];
@@ -39,7 +32,12 @@ struct AppIndex {
                 base+=small+8;
                 panel.text(Serif(small,false,true),column,base,line,end-column-10);
             }
-            target(item,0,y,tab ? edge : width,row);
+            int start=0;
+            if (item==Item::Edition && tab && ThumbIndex::paperReady(*page.issue)) {
+                start=column;
+                target(Item::Peek,0,y,start,row);
+            }
+            target(item,start,y,(tab ? edge : width)-start,row);
         };
         ui::rule(panel,nav::inset,top,width-2*nav::inset);
         auto& issue=*page.issue;
@@ -94,9 +92,7 @@ struct AppIndex {
             int x=nav::inset+16*unit, w=width-x-nav::inset;
             activity::mask(panel,*lead,nav::inset+unit,(rail+status-11*unit)/2,unit);
             auto& a=lead->activity;
-            auto caption=lead->group==Operation::Attention ? "NEEDS YOU" :
-                         lead->group==Operation::Working ? "WORKING" :
-                         lead->group==Operation::Waiting ? "WAITING" : "IDLE";
+            auto caption=ThumbIndex::status(*lead);
             int tag=nav::measure(Sans(small,true),caption)+22;
             int y=status+small+13;
             ui::plate(panel,x,y-small-4,tag,small+10,7);
@@ -115,7 +111,8 @@ struct AppIndex {
             if (main!=lead->title && y+small+12<end)
                 panel.text(Sans(small),x,y+small+6,lead->title,w);
             if (progress && y+small+12<rail) activity::progress(panel,a,x,rail-small,w);
-            jump(Shortcut{Destination::Evener,Operation::Open,lead->ref},0,status,width,rail-status);
+            target(Item::Peek,0,status,x,rail-status);
+            jump(Shortcut{Destination::Evener,Operation::Open,lead->ref},x,status,width-x,rail-status);
         } else {
             bool filtered=ready && hub.section!=Operation::Live;
             auto label=hub.conversation ? hub.conversation->session.title :

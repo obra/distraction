@@ -40,7 +40,11 @@ struct ReadingDesk {
             part.kind="topic";
             part.title=names[i];
             part.topicID=i;
-            part.count=7*i;
+            part.count=part.unread=7*i;
+            if (i==3) part.text="The ticket hall has become a gallery. Above the old brass grille, "
+                "the harbor in winter stretches across twelve sheets of handmade paper.\n\n"
+                "Each sheet records a day when the ferry did not sail. The white shapes at the center "
+                "of the bay are the crossings that never happened.";
         }
         issue.paper=paper;
         hub.paired=true;

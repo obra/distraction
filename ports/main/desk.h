@@ -147,7 +147,8 @@ private:
 #ifdef EEGO_A4_TURN_SETTINGS
     a4::Turns turnSettings;
 #endif
-    enum class Setting { Jump, Home, Settings, Reveal, Books, Edition, Evener, Themes, ChooseTheme, Brightness, Warmth, ReadingControls, Network, MacConnection, CrossPoint, Standby,
+    evener::ThumbIndex thumb;
+    enum class Setting { Peek, Jump, Home, Settings, Reveal, Books, Edition, Evener, Themes, ChooseTheme, Brightness, Warmth, ReadingControls, Network, MacConnection, CrossPoint, Standby,
                          Immersive, LeftEdge, RightEdge, RefreshEvery, CleanScreen, PageTurns, Waveform, ManualClear };
     struct SettingTarget { Setting item; int x,y,w,h,value; evener::Shortcut link{}; };
     std::vector<SettingTarget> settingTargets;

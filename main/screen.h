@@ -5,6 +5,7 @@
 #include "reading_drawer.h"
 #include "network.h"
 #include "transcript.h"
+#include "thumb_index.h"
 #include "edition_reader.h"
 #include "books/library.h"
 #include "plus_font.h"
@@ -13,7 +14,7 @@
 #include <map>
 
 namespace evener {
-enum class Action { None, Home, Evener, SessionMenu, Edition, EditionMenu, News, Books, Book, Typography, Settings, Themes, ChooseTheme, ReadingControls, MacConnection, Brightness, Warmth, NightMode, Immersive, Reveal, RefreshEvery, Timeout, Feedback, Taildrop, Standby, CleanScreen, Hubs, RemoveHub,
+enum class Action { None, Home, Evener, SessionMenu, Edition, EditionMenu, News, Books, Book, Typography, Settings, Themes, ChooseTheme, ReadingControls, MacConnection, Brightness, Warmth, NightMode, Immersive, Reveal, Peek, RefreshEvery, Timeout, Feedback, Taildrop, Standby, CleanScreen, Hubs, RemoveHub,
                     Scan, Select, Back, Next, Previous, Key, Shift, Symbols, Erase, Join, Retry, Reader, Network, Sessions, PageBack, PageNext,
                     Approve, Chirp, Listen, Play, Compose, CloseDraft, Talk, Send, CancelAudio, UndoWord, DraftEarlier, DraftLater,
                     SelectWord, KeepDraft, ResumeDraft, RetryAudio, DropAudio, SwitchHub, ForgetHub, CrossPoint, RestartCrossPoint };
@@ -181,6 +182,7 @@ public:
 
 private:
     void compose(const plus_font::Font& font, uint8_t* pixels, const Snapshot& state);
+    ThumbIndex thumb;
     bool switcher = false, canSwitch = false, switcherTab = false;
     bool sessionMenu = false;
     books::Drawer drawer = books::Drawer::Type;

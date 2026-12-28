@@ -1041,7 +1041,7 @@ static void checkSessionLists() {
             paper.draw(panel,desk.issue,books::editionDefaults(),false);
             settings_ui::switcherTab(panel);
             snapshot("press-a4");
-            enum class Control { Brightness,Warmth,Reveal,Home,Settings,Books,Edition,Evener };
+            enum class Control { Brightness,Warmth,Reveal,Home,Settings,Books,Edition,Evener,Peek };
             auto page=pixels;
             for (int id:{1,2}) {
                 panel.theme=Theme(id);
@@ -1053,14 +1053,48 @@ static void checkSessionLists() {
                     switches.push_back({x,y,w,h,{}});
                 };
                 std::vector<Shortcut> links;
-                settings_ui::switcher<Control>(panel,region,65,35,Control::Edition,home,
+                ThumbIndex thumb;
+                auto unfold=[&]{ settings_ui::switcher<Control>(panel,region,65,35,Control::Edition,home,
                     [&](Shortcut link,int x,int y,int w,int h) {
                         links.push_back(link);
                         region(link,x,y,w,h);
-                    });
+                    },thumb); };
+                unfold();
                 if (id==1) assert(links.size()==4 && links.front().ref=="charts");
                 else assert(links.size()==3 && links[1].to==Destination::Sections);
                 snapshot("552paper-switch-"+std::to_string(id));
+                links.clear();
+                switches.clear();
+                auto work=sampleWork();
+                auto saved=home.reading;
+                if (id==1) home.reading=&work;
+                if (id==1) thumb.touch(52,208);
+                else thumb.pull(490);
+                unfold();
+                if (id==1) {
+                    thumb.touch(490,125);
+                    switches.clear();
+                    links.clear();
+                    unfold();
+                }
+                assert(thumb.open && !links.empty());
+                if (id==1) assert(links.front().ref==work.sessions[1].ref);
+                else assert(links.front().news.action==News::Topic && links.front().news.row==3);
+                snapshot("552peek-"+std::to_string(id));
+                if (id==1) {
+                    auto ref=links.front().ref;
+                    std::swap(work.sessions[1],work.sessions[3]);
+                    switches.clear();
+                    links.clear();
+                    unfold();
+                    assert(links.front().ref==ref && thumb.at==3);
+                    work.sessions[3].offline=true;
+                    switches.clear();
+                    links.clear();
+                    unfold();
+                    assert(!thumb.open && links.front().ref!=ref);
+                }
+                home.reading=saved;
             }
             assert(std::any_of(paper.links.begin(),paper.links.end(),[](auto& link) {
                 return link.second.action==News::Topics && link.first.contains({Key::Tap,449,202});

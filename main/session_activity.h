@@ -22,11 +22,11 @@ inline std::string signals(const Activity& a,int width) {
 
 // Each session keeps its face as it moves through the list.
 // The eye slit opens for attention and shuts while the session waits.
-inline void mask(auto& panel,const Session& s,int left,int y,int unit) {
+inline void mask(auto& panel,const Session& s,int left,int y,int unit,bool dark=true) {
     uint32_t bits=17;
     for (unsigned char ch:s.ref) bits=bits*31+ch;
     auto tile=[&](int x,int row,int w,int h,bool ink=true) {
-        panel.fill(left+(x+6)*unit,y+row*unit,w*unit,h*unit,ink);
+        panel.fill(left+(x+6)*unit,y+row*unit,w*unit,h*unit,ink==dark);
     };
     // Mix adjacent identifiers before choosing the outline and antennae.
     bits^=bits>>12;

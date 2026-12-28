@@ -116,7 +116,7 @@ void Desk::drawSettings(bool reading) {
             target(item==current ? Setting::Reveal : item,x,y,w,h);
         },brightness,warmth,current,page,[&](Shortcut link,int x,int y,int w,int h) {
             settingTargets.push_back({Setting::Jump,x,y,w,h,0,std::move(link)});
-        });
+        },thumb);
     } else if (view==View::Themes) {
         settings_ui::themes<Setting>(screen,target);
     } else if (reading) {
@@ -154,10 +154,12 @@ bool Desk::settingInput(Input tap) {
             tap.x=scale.clamp(tap.releaseX);
         }
         switch (t.item) {
+        case Setting::Peek: thumb.touch(tap.x,tap.y); break;
         case Setting::Jump: {
             auto link=t.link;
             if (view!=View::Home) show(View::Home);
             launch(link.to);
+            if (link.news.action!=News::None) news(link.news.action,link.news.row);
             if (link.op!=Operation::None) session(link.op,std::move(link.ref));
             break;
         }

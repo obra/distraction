@@ -1146,6 +1146,12 @@ bool Desk::input(Input input) {
 #endif
 #if FREEINK_DEVICE_EEGO_A4
     if (screen.covered) {
+        if (thumb.open && (input.key==Key::Up || input.key==Key::Down))
+            return thumb.turn(input.key==Key::Up ? -1 : 1);
+        if (thumb.open && input.x>=ThumbIndex::edge && input.y>=nav::bar && input.releaseY>=0) {
+            thumb.touch(input.x,std::max(nav::bar,input.releaseY));
+            return true;
+        }
         if (input.key==Key::Back || input.key==Key::SwipeUp) {
             screen.covered=0;
             return true;
@@ -1156,6 +1162,7 @@ bool Desk::input(Input input) {
     }
     if ((input.key==Key::SwipeDown && input.y<nav::bar && canSwitch()) ||
         (input.key==Key::Tap && settings_ui::tabAt(input.x,input.y) && switcherTab())) {
+        thumb.pull(input.releaseY);
         screen.covered=settings_ui::switcherHeight;
         return true;
     }

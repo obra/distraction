@@ -95,7 +95,11 @@ bool Desk::checkLive() {
         if (!screen.covered || paging()) return false;
         press({Key::Tap,272,473});
         if (brightness!=49 || !screen.covered || !wait([&]{return !reader.view()->sessions.empty();})) return false;
-        std::cout<<"A4: Hub activity arrived over the open book.\n";
+        press({Key::Tap,50,227});
+        if (!thumb.open || thumb.session.empty()) return false;
+        press({Key::Tap,490,501});
+        if (!thumb.open || thumb.session.empty() || bookView.sheet!=sheet) return false;
+        std::cout<<"A4: Hub activity arrived and scrubbed over the open book.\n";
         press({Key::Back});
         tick(SDL_GetTicks64());
         if (screen.covered || bookView.sheet!=sheet || !reading()) return false;
@@ -226,6 +230,17 @@ bool Desk::checkLive() {
         std::cerr<<"Could not open the live paper.\n";
         return false;
     }
+    auto savedLead=edition->view();
+    Contact pull;
+    pull.update(1,{Key::Tap,276,22});
+    pull.update(1,{Key::Tap,276,436});
+    press(pull.update(0,{}));
+    if (!thumb.open || !thumb.topic) return false;
+    press({Key::Tap,490,95});
+    if (!thumb.open || !thumb.topic) return false;
+    press({Key::Back});
+    if (edition->view()!=savedLead || screen.covered) return false;
+    std::cout<<"A4: leafed through section briefs in place.\n";
     press({Key::Tap,276,14});
     if (!screen.covered) return false;
     press({Key::Tap,470,213});
