@@ -222,40 +222,61 @@ void root(auto& panel,auto target,const Settings& state,const std::string& from)
         target(Item::NightMode,0,378,width,100);
     }
     int y=compact ? 367 : 478;
-    constexpr int height=compact ? 99 : 114;
-    auto row=[&](Item item,const art::Print& symbol,const char* name,const std::string& detail) {
-        int center=y+height/2, end=width-left-36;
-        int span=std::min<int>(end-width/2,plus_font::MeasureText(Sans(small),detail.data(),detail.size()).width);
-        ui::separator(panel,inset,y,column);
-        ui::symbol(panel,symbol,left,center,text+8);
-        panel.text(ui::title(panel.theme,text),left+2*text,center+text/3,name,end-span-left-2*text-12);
-        if (span) panel.text(Sans(small),end-span,center+small/3,detail,span);
-        nav::chevron(panel,width-left-15,center,true);
+    // A plate and its callout share one hit area. Omit hardware that is
+    // absent from this build rather than leaving inactive parts in the stack.
+    const int height=state.readOnly ? (compact ? 126 : 192) : (compact ? 99 : 114);
+    const int span=std::min((height-4)*192/100,width*2/5);
+    const int x=inset+width*2/5;
+    const bool snow=panel.theme==Theme::SnowCrash;
+    int layer=0;
+    auto row=[&](Item item,const art::Print& plate,const char* name,const std::string& detail) {
+        int center=y+height/2, label=x+text, end=width-left;
+        int at=inset+(x-inset-span)/2;
+        int top=center-span*plate.height/plate.width/2;
+        if (layer++) {
+            for (int hole:{16,108}) {
+                int px=at+hole*span/plate.width;
+                for (int i=top-height+(hole==16 ? 75 : 97)*span/plate.width;
+                     i<top+(hole==16 ? 58 : 80)*span/plate.width;i+=7)
+                    panel.fill(px,i,1,3);
+            }
+            ui::separator(panel,label,y,end-label);
+        }
+        art::draw(panel,plate,at,top,span);
+        int pin=at+span*168/192;
+        panel.fill(pin,center,label-pin-8,2);
+        ui::lozenge(panel,pin,center,4);
+        if (snow) panel.fill(label-10,center-6,4,14);
+        else ui::lozenge(panel,label-10,center,4);
+        int base=center+text/3-(detail.empty() ? 0 : small*2/3);
+        bool toggle=false;
+        if constexpr (!compact) toggle=item==Item::Taildrop;
+        if (toggle) nav::toggle(panel,label,center,end-label,name,state.taildrop);
+        else {
+            panel.text(ui::title(panel.theme,text),label,base,name,end-label-24);
+            if (!detail.empty()) panel.text(Sans(small),label,base+small+8,detail,end-label-24);
+            nav::chevron(panel,end-12,center,true);
+        }
         target(item,0,y,width,height);
         y+=height;
     };
-    row(Item::ReadingControls,art::book,"Reading controls",state.immersive ? "Immersive" : "Standard");
-    if (state.readOnly) row(Item::MacConnection,art::monitor,"Mac connection","Read-only");
+    ui::rule(panel,inset,y-5,column);
+    row(Item::ReadingControls,art::displayPlate,"Reading controls",state.immersive ? "Immersive" : "Standard");
+    if (state.readOnly) row(Item::MacConnection,art::radioPlate,"Mac connection","Read-only");
     else {
-        row(Item::Network,art::network,"Network",state.network);
+        row(Item::Network,art::radioPlate,"Network",state.network);
         if constexpr (!compact) {
-            row(Item::Hubs,art::hubs,"Evener Hubs",state.hub);
-            ui::separator(panel,inset,y,column);
-            nav::toggle(panel,left,y+height/2,column,"Taildrop",state.taildrop);
-            target(Item::Taildrop,0,y,width,height);
-            y+=height;
+            row(Item::Hubs,art::hubPlate,"Evener Hubs",state.hub);
+            row(Item::Taildrop,art::storagePlate,"Taildrop","");
         }
-        if (state.crosspoint) row(Item::CrossPoint,art::launch,"Open CrossPoint","");
+        if (state.crosspoint) row(Item::CrossPoint,art::bootPlate,"Open CrossPoint","Restart");
     }
     if (state.readOnly) {
-        int top=compact ? 664 : 1136;
-        int mid=(y+top)/2;
         if (!compact) {
-            auto& scene=panel.theme==Theme::SnowCrash ? art::city : art::valley;
-            art::draw(panel,scene,inset,y+18,column);
-            mid=top-74;
+            auto& scene=snow ? art::city : art::valley;
+            art::draw(panel,scene,inset,y+12,column);
         }
-        panel.text(Sans(small),inset,mid+small/3,"Tap the top tab for apps and light.",column,true);
+        panel.text(Sans(small),inset,compact ? 648 : 1105,"Tap the top tab for apps and light.",column,true);
     }
     auto note=state.readOnly && state.note.empty() ? "Changes last until you close this window." : state.note;
     footer(panel,target,compact ? 664 : 1136,note,state.readOnly,Item::Standby,"Sleep");

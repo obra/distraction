@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="192" height="500">
+  <!-- The five plates use the same screw locations and projection. -->
+  <defs>
+    <path id="edge" d="M10 63 74 6Q79 2 86 4L178 25Q186 27 180 34L116 91Q111 95 104 93L12 72Q4 70 10 63Z"/>
+    <g id="plate">
+      <use xlink:href="#edge" y="5"/>
+      <use xlink:href="#edge" fill="white" stroke="black" stroke-width="2.5"/>
+      <path d="M26 74l12 3m4 1 6 1.5m31 7 14 3m28-3 20-18" fill="none" stroke="white" stroke-width="1.4"/>
+      <circle cx="16" cy="66" r="2.3"/><circle cx="80" cy="9" r="2.3"/>
+      <circle cx="108" cy="88" r="2.3"/><circle cx="175" cy="31" r="2.3"/>
+    </g>
+    <path id="pins" d="M0 0v7m7-7v7m7-7v7m7-7v7m7-7v7m7-7v7m7-7v7" stroke-width="3" stroke="black"/>
+    <g id="chip">
+      <use xlink:href="#pins"/><use xlink:href="#pins" y="41"/>
+      <rect x="-6" y="6" width="54" height="36" rx="2"/>
+      <path d="M-1 11h44v26H-1Z" stroke="white" fill="none" stroke-width="2"/>
+      <circle cx="5" cy="17" r="2" fill="white"/>
+    </g>
+  </defs>
+  <use xlink:href="#plate"/>
+  <g transform="matrix(.91 .21 -.72 .64 79 11)">
+    <path d="M0 0H98V87H0Z"/>
+    <path d="M4 4H94V75H4Z" fill="white"/>
+    <path d="M10 11h31v24H10Z M46 11h42v5H46Z M46 20h42v3H46Z M46 26h42v3H46Z M46 32h21v3H46Z M10 41h78v3H10Z M10 47h78v3H10Z M10 53h66v3H10Z M10 61h78v3H10Z M10 67h45v3H10Z"/>
+    <path fill="white" d="m12 32 13-16 7 9 3-3 5 10Z M37 80h24v3H37Z"/>
+  </g>
+  <g transform="translate(0 100)">
+    <use xlink:href="#plate"/>
+    <g transform="matrix(.91 .21 -.72 .64 79 11)">
+      <path d="M1 2H97V86H1Z"/>
+      <g stroke="white" fill="none">
+        <path stroke-width="3" d="M5 12h11V5h9v12h9V5h9v12h9V5h9v12h9V5h9v12h12v14H74l-7 7v39"/>
+        <path stroke-width="2" d="M7 25h16l8 8v43H5 M5 32h9l9 9v29H6m0-6h10V45l-9-9 M84 77V48h9m-17 31V42l5-5h11"/>
+        <path stroke-width="5" d="M22 42q27-28 54 0M30 51q19-21 38 0M38 60q11-13 22 0"/>
+        <circle cx="49" cy="69" r="4" fill="white"/>
+      </g>
+    </g>
+  </g>
+  <g transform="translate(0 200)">
+    <use xlink:href="#plate"/>
+    <g transform="matrix(.91 .21 -.72 .64 79 11)">
+      <path d="M0 12h15l18 17h39l15-17h9 M0 19h10l18 17h49l15-17h4 M2 72h10l18-20h39l15 20h11 M2 79h16l18-20h28l15 20h17 M4 43h91" stroke="black" stroke-width="2.4" fill="none"/>
+      <use xlink:href="#chip" x="28" y="20"/>
+      <path d="M43 42l7-5 8 5v6l-8 5-7-5Z" fill="white"/>
+    </g>
+  </g>
+  <g transform="translate(0 300)">
+    <use xlink:href="#plate"/>
+    <g transform="matrix(.91 .21 -.72 .64 79 11)">
+      <path d="M12 7h74v70H12Z"/>
+      <path fill="white" d="M17 12h64v54H17Z"/>
+      <path d="M20 15h42l14 14v34H20Z"/>
+      <path fill="white" d="M44 20h9v19h12L49 54 32 39h12Z"/>
+      <use xlink:href="#pins" x="28" y="77"/>
+    </g>
+  </g>
+  <g transform="translate(0 400)">
+    <use xlink:href="#plate"/>
+    <g transform="matrix(.91 .21 -.72 .64 79 11)">
+      <path d="M5 7h38v70H5Z M54 7h38v70H54Z"/>
+      <path stroke="white" stroke-width="3" fill="none" d="M11 14h26m-26 6h26m-26 45h26m-26 6h26 M60 14h26m-26 6h26m-26 45h26m-26 6h26 M15 41h18m-9-9 9 9-9 9 M81 41H63m9-9-9 9 9 9"/>
+    </g>
+  </g>
+</svg>
