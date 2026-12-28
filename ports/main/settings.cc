@@ -275,7 +275,7 @@ void Desk::networks() {
 }
 
 bool Desk::networkInput(Input tap) {
-    if (!screen.covered && tap.y<nav::bar && tap.x<nav::parentWidth) { back(); return true; }
+    if (tap.y<nav::bar && tap.x<nav::parentWidth) { back(); return true; }
     if (wire.readOnly()) return false;
     auto wifi=pocket::WifiConnectionSnapshot();
     if (wifi.revision!=scanVersion) return true;

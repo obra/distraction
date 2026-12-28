@@ -6,6 +6,7 @@
 #include "../../tests/evener_lists.h"
 #include "../../tests/reading_desk.h"
 #include "books/finder.h"
+#include "settings_ui.h"
 #include "sessions.h"
 #endif
 #include <cassert>
@@ -1036,6 +1037,20 @@ static void checkSessionLists() {
             Newspaper paper;
             paper.draw(panel,desk.issue,books::editionDefaults(),false);
             snapshot("press-a4");
+            enum class Control { Brightness,Warmth,Reveal,Home,Settings,Books,Edition,Evener };
+            auto page=pixels;
+            for (int id:{1,2}) {
+                panel.theme=Theme(id);
+                pixels=page;
+                std::vector<Hit> switches;
+                settings_ui::switcher<Control>(panel,[&](Control,int x,int y,int w,int h) {
+                    for (const auto& b:switches)
+                        assert(x+w<=b.x || y+h<=b.y || b.x+b.w<=x || b.y+b.h<=y);
+                    switches.push_back({x,y,w,h,{}});
+                },65,35,Control::Edition);
+                assert(switches.size()==9);
+                snapshot("552paper-switch-"+std::to_string(id));
+            }
             assert(std::any_of(paper.links.begin(),paper.links.end(),[](auto& link) {
                 return link.second.action==News::Topics && link.first.contains({Key::Tap,449,202});
             }));

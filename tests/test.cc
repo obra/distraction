@@ -320,6 +320,16 @@ static void setupOnThePanel() {
         draw();
         assert(tap(Action::Edition)==Action::Edition);
         preview("press-plus");
+        for (uint8_t id:{1,2}) {
+            screen.appearance.id=id;
+            draw();
+            auto page=pixels;
+            assert(screen.drag(341,45,4,215,request)==Action::Reveal);
+            preview("paper-switch-"+std::to_string(id));
+            assert(screen.touch(340,830,request)==Action::Reveal);
+            draw();
+            assert(pixels==page);
+        }
         assert(screen.touch(575,257,request)==Action::News && screen.news().action==News::Topics);
         size_t section=0;
         for (const auto& b:screen.controls()) {

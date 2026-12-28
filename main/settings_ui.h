@@ -86,7 +86,7 @@ inline void dial(auto& panel,int center,int level,bool warmth) {
             int h=warmth ? 7+(x-start)*26/(end-start) : 10+(n*13+n*n*3)%24;
             if (warmth) {
                 for (int y=0;y<h;++y)
-                    if (x<=at || y==0 || y==h-1) panel.fill(x+y/5,center+14-y,6,1);
+                    panel.fill(x+y/5,center+14-y,x<=at ? 6 : 1,1);
             } else {
                 panel.fill(x,center+15-h,8,h);
                 if (x>at) panel.fill(x+2,center+17-h,4,h-3,false);
@@ -221,6 +221,16 @@ void root(auto& panel,auto target,const Settings& state,const std::string& from)
         }
         if (state.crosspoint) row(Item::CrossPoint,art::launch,"Open CrossPoint","");
     }
+    if (state.readOnly) {
+        int top=compact ? 664 : 1136;
+        int mid=(y+top)/2;
+        if (!compact) {
+            auto& scene=panel.theme==Theme::SnowCrash ? art::city : art::valley;
+            art::draw(panel,scene,inset,y+18,column);
+            mid=top-74;
+        }
+        panel.text(Sans(small),inset,mid+small/3,"Pull down from the top for apps and light.",column,true);
+    }
     auto note=state.readOnly && state.note.empty() ? "Changes last until you close this window." : state.note;
     footer(panel,target,compact ? 664 : 1136,note,state.readOnly,Item::Standby,"Sleep");
 }
@@ -233,14 +243,35 @@ struct Reading {
     bool feedback=false;
 };
 
+// The miniature shares the toggle’s tap area and shows which page
+// furniture will disappear. Keep the three touch zones at equal widths.
+inline void pageSample(auto& panel,int right,int center,bool immersive) {
+    constexpr int h=compact ? 114 : 164, w=h*width/books::Sheet::height;
+    int x=right-w, y=center-h/2, bar=immersive ? 0 : h/8;
+    panel.fill(x,y,w,h);
+    panel.fill(x+2,y+2+bar,w-4,h-4-2*bar,false);
+    if (bar) {
+        panel.fill(x+6,y+bar/2,w/2,3,false);
+        panel.fill(x+6,y+h-bar/2-2,w-12,2,false);
+    }
+    for (int i=0;i<h-2*bar-14;i+=7)
+        panel.fill(x+7,y+bar+7+i,(w-14)*(i%35==28 ? 2 : 3)/3,3);
+    int mid=x+w/2;
+    ui::plate(panel,x+2,center-16,w-4,32,7,false);
+    nav::chevron(panel,x+7,center,false);
+    nav::chevron(panel,right-19,center,true);
+    for (int i=-1;i<=1;++i) panel.fill(mid+i*7-2,center-2,4,4);
+}
+
 template<class Item>
 void reading(auto& panel,auto target,const Reading& state) {
     nav::heading(panel,"Settings","Reading controls");
-    nav::toggle(panel,left,compact ? 128 : 160,width-2*left,"Immersive reading",state.immersive);
+    pageSample(panel,width-left,compact ? 140 : 178,state.immersive);
+    nav::toggle(panel,left,compact ? 128 : 160,width-2*left-100,"Immersive reading",state.immersive);
     panel.text(Sans(small),left,compact ? 184 : 226,"Tap the center to show controls.",width-2*left);
     constexpr int divider=compact ? 218 : 282;
     target(Item::Immersive,0,nav::bar,width,divider-nav::bar);
-    panel.fill(inset,divider,column,1);
+    ui::rule(panel,inset,divider,column);
     auto choice=[&](Item item,int x,int y,int w,int h,const std::string& label,int value,int current) {
         nav::choice(panel,x,y,w,h,label,value==current);
         target(item,x,y,w,h,value);
@@ -250,7 +281,10 @@ void reading(auto& panel,auto target,const Reading& state) {
         constexpr const char* names[]={"Off","Brightness","Warmth"};
         for (int i=0;i<2;++i) {
             int y=226+131*i;
-            panel.text(Serif(text),left,y+40,i ? "Swipe on the right" : "Swipe on the left",width-2*left);
+            auto& face=ui::title(panel.theme,text);
+            panel.text(face,left,y+40,i ? "Right edge" : "Left edge",column/2);
+            panel.text(Sans(small),width/2,y+40,"Swipe up or down",width/2-left,true);
+            ui::rail(panel,inset,y+54,column,65,1);
             for (int j=0;j<3;++j)
                 choice(i ? Item::RightEdge : Item::LeftEdge,edges[j],y+54,edges[j+1]-edges[j],65,
                        names[j],j,i ? state.rightEdge : state.leftEdge);
@@ -260,7 +294,7 @@ void reading(auto& panel,auto target,const Reading& state) {
     int y=compact ? 558 : 366;
     auto cadence=!state.interval ? (compact ? "Never" : "Automatic") : state.interval==1 ? "Every change" :
                  "Every "+std::to_string(state.interval)+" changes";
-    panel.text(Serif(text),left,y,"Full refresh",width/2-left);
+    panel.text(ui::title(panel.theme,text),left,y,"Full refresh",width/2-left);
     panel.text(Sans(small),width/2,y,cadence,width/2-inset,true);
     // Zero is Never at the end on A4 and Auto at the start on Plus.
     constexpr int count=std::size(refreshOptions);
@@ -272,7 +306,8 @@ void reading(auto& panel,auto target,const Reading& state) {
     }
     if constexpr (!compact) {
         panel.fill(inset,532,column,1);
-        panel.text(Serif(text),left,618,"Sleep after",column);
+        panel.text(ui::title(panel.theme,text),left,618,"Sleep after",column);
+        art::draw(panel,art::moon,width-left-44,579,40);
         constexpr int options=std::size(sleepOptions);
         ui::rail(panel,inset,636,column,96,options);
         for (int i=0;i<options;++i) {
