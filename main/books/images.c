@@ -76,6 +76,7 @@ static size_t jpeg_read(JDEC* jpeg, uint8_t* buffer, size_t count) {
     Picture* p = jpeg->device;
     if (p->stream) {
         if (buffer) return mz_zip_reader_extract_iter_read(p->stream,buffer,count);
+        if (p->stop && p->stop()) return 0;
         // TJpgDec skips application metadata with a null destination.
         uint8_t skip[512];
         size_t n = 0;
@@ -204,9 +205,9 @@ uint8_t* book_image(const uint8_t* bytes, size_t length, int* width, int* height
     return reduce_image(&p,NULL,width,height);
 }
 
-uint8_t* book_jpeg(mz_zip_reader_extract_iter_state* stream, int* width, int* height) {
+uint8_t* book_jpeg(mz_zip_reader_extract_iter_state* stream, int* width, int* height, bool (*stop)(void)) {
     JDEC jpeg = {0};
-    Picture p = {.stream=stream};
+    Picture p = {.stream=stream,.stop=stop};
     void* pool = jpeg_prepare(&jpeg,&p);
     if (!pool) return NULL;
     p.w = jpeg.width;

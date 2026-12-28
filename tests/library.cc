@@ -740,6 +740,15 @@ static void shelfJackets() {
     v=reader.act({Op::Next});
     for (const auto& row:v.rows)
         assert(row.cover && row.cover->ink[0]==255 && row.cover->ink[1]==0);
+    fs::rename(root/"away",folder);
+    auto progress=reader.progress();
+    assert(!reader.warmCover([] { return true; }));
+    assert(!reader.warmCover());
+    assert(reader.progress()==progress);
+    fs::rename(folder,root/"away");
+    v=reader.act({Op::Next});
+    assert(v.offset==12 && v.rows.size()==1 && v.rows[0].cover);
+    assert(!reader.warmCover());
     fs::remove_all(root);
 }
 

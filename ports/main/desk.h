@@ -60,8 +60,12 @@ public:
     bool paging();
     void prepareTurn(bool textOnly=false);
     bool prepareAhead(size_t distance,bool (*stop)()=nullptr);
+    bool warmCover(bool (*stop)()) {
+        return view==View::Library && !screen.covered && book.warmCover(stop);
+    }
     bool flushPicture() {
-        return book.flushPicture() || (view==View::Books && !screen.covered && book.warmOpening(pocketboard::interruptLookahead));
+        return book.flushPicture() || warmCover(pocketboard::interruptLookahead) ||
+               (view==View::Books && !screen.covered && book.warmOpening(pocketboard::interruptLookahead));
     }
     bool drawPrediction();
     void refresh(bool full);

@@ -149,6 +149,7 @@ public:
     View act(Request request, std::span<const bool> turns = {});
     void prepare(bool textOnly = false);
     bool warmOpening(bool (*stop)() = nullptr);
+    bool warmCover(bool (*stop)() = nullptr);
 #if FREEINK_DEVICE_EEGO_A4
     View prediction() const;
     bool prepareAhead(size_t distance,bool (*stop)() = nullptr);
@@ -230,9 +231,11 @@ private:
     bool onPage(Location at) const;
     bool restore(const std::string& saved);
     Collection collection;
+    size_t nextJacket=0;
     void collect(Request request);
     void results(size_t offset);
-    void jacket(Row& row,const std::string& path,uint32_t edition,bool solo,Publication* opened=nullptr);
+    void jacket(Row& row,const std::string& path,uint32_t edition,bool solo,Publication* opened=nullptr,
+                bool (*stop)()=nullptr);
     void scan();
     void scanFonts();
     void reflow(Format format);

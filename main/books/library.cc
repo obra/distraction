@@ -361,7 +361,41 @@ void Collection::filter() {
     applied=f;
 }
 
-void Library::jacket(Row& row,const std::string& path,uint32_t edition,bool solo,Publication* opened) {
+// Prepare at most one jacket per idle pass. Never advance the reader, draw
+// the shelf or keep decoding past the next six entries.
+bool Library::warmCover(bool (*stop)()) {
+    const auto& f=view.index;
+    if (view.mode!=Mode::Shelf || !view.next || f.scanning || f.typing || f.alphabet ||
+        f.writers() || root.empty() || (stop && stop())) return false;
+    size_t start=view.offset+view.rows.size();
+    size_t end=std::min(view.total,start+view.perPage());
+    if (start+nextJacket>=end) return false;
+#if FREEINK_DEVICE_EEGO_A4 && defined(ESP_PLATFORM)
+    if (heap_caps_get_free_size(MALLOC_CAP_SPIRAM)<2*1024*1024) return false;
+#endif
+    try {
+        size_t i=start+nextJacket++;
+        Row row;
+        if (f.active) {
+            auto id=collection.matches[i].book;
+            auto label=collection.books[id];
+            Catalog::Record volume;
+            if (label.available && collection.books.read(id,volume) && safe(volume.path) && epub(volume.path))
+                jacket(row,volume.path,label.edition,false,nullptr,stop);
+        } else {
+            const auto& entry=entries[i];
+            Publication preview;
+            if (!entry.folder && entry.path!=sample && preview.open(filename(entry.path)))
+                jacket(row,entry.path,preview.edition(),false,&preview,stop);
+        }
+        return start+nextJacket<end;
+    } catch (const std::bad_alloc&) {
+        return false;
+    }
+}
+
+void Library::jacket(Row& row,const std::string& path,uint32_t edition,bool solo,Publication* opened,
+                     bool (*stop)()) {
     auto& jackets=collection.jackets;
     if (edition && !solo) {
         auto cached=std::find_if(jackets.begin(),jackets.end(),[&](const auto& j){return j.first==edition;});
@@ -379,7 +413,8 @@ void Library::jacket(Row& row,const std::string& path,uint32_t edition,bool solo
             }
             opened=&preview;
         }
-        row.cover=Cover::read(*opened,solo);
+        if (stop && stop()) return;
+        row.cover=Cover::read(*opened,solo,stop);
         // A failed decode must stay retryable. Only a genuine absence of
         // artwork is a bookplate that can be saved and reused.
         if (!row.cover && (!opened->cover.empty() || opened->spine.front().raster)) return;
@@ -392,6 +427,7 @@ void Library::jacket(Row& row,const std::string& path,uint32_t edition,bool solo
 }
 
 void Library::results(size_t offset) {
+    nextJacket=0;
     auto& c=collection;
     auto& f=c.filters;
     auto& hits=c.matches;
@@ -961,6 +997,7 @@ void Library::list(Mode mode, size_t offset) {
     view.sample.reset();
     explorer={};
     view.mode = mode;
+    nextJacket=0;
     auto perPage=view.perPage();
     size_t current=mode==Mode::Contents ? contentsIndex(chapter,recent.front().at) : 0;
     if (offset==std::string::npos)

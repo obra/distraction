@@ -67,7 +67,7 @@ void present(SDL_Renderer* renderer, SDL_Texture* texture, const std::vector<uin
     SDL_RenderPresent(renderer);
 }
 
-// The card folder stays read-only. Reading positions live in this process.
+// Books writes only the card caches. Reading positions live in this process.
 // Resolve each contact once. A drag that reverses or falls short of the
 // threshold must never click through to the link or setting under it.
 struct Pointer {
@@ -140,7 +140,9 @@ int simulateBooks(SDL_Renderer* renderer, SDL_Texture* texture, const std::strin
     auto start = SDL_GetTicks64();
     while (!test || SDL_GetTicks64()-start < 5000) {
         SDL_Event event;
-        if (!SDL_WaitEventTimeout(&event,state.books->index.scanning ? 1 : 100)) {
+        if (!SDL_WaitEventTimeout(&event,state.books->index.scanning ? 1 : 40)) {
+            if (!pointer.pressed && screen.booksVisible() && !state.books->index.scanning)
+                library.warmCover(readerInputPending);
             if (state.books->index.scanning && scanBooks(library,state)) {
                 screen.draw(font,pixels.data(),state);
                 present(renderer,texture,pixels,surface);
@@ -768,6 +770,8 @@ int browse(SDL_Window* window, SDL_Renderer* renderer, SDL_Texture* texture, boo
             } else if (event.type==SDL_WINDOWEVENT) present(renderer,texture,pixels,surface);
             continue;
         }
+        if (!event.type && screen.booksVisible() && !pointer.pressed && !indexing)
+            library.warmCover(readerInputPending);
         if (indexing && !pointer.pressed && !tapped && scanBooks(library,state)) paint();
         if (!pointer.pressed && !tapped && updatePanel()) paint();
         if (!pointer.pressed && !tapped) reader.prefetch(SDL_GetTicks64(),screen.sessionListVisible());

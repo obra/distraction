@@ -663,7 +663,8 @@ void libraryWorker([[maybe_unused]] void* input) {
                 std::lock_guard lock(guard);
                 return loadingBook || sleepRequested || plus_hal::IsStandby() || (dropState && dropState->active);
             };
-            if (!library.warmOpening(stop)) wait=portMAX_DELAY;
+            if (library.warmCover(stop)) wait=1;
+            else if (!library.warmOpening(stop)) wait=portMAX_DELAY;
             continue;
         }
         wait=portMAX_DELAY;
@@ -725,7 +726,7 @@ void libraryWorker([[maybe_unused]] void* input) {
             vTaskDelay(1);
         }
         library.prepare();
-        wait=pdMS_TO_TICKS(750);
+        wait=pdMS_TO_TICKS(result->mode==books::Mode::Shelf ? 160 : 750);
     }
 }
 

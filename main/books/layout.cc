@@ -222,23 +222,23 @@ std::shared_ptr<const Lettering> shelfTitle(const std::string& title, std::share
 
 // Reduce straight from the publication into a tightly packed thumbnail.
 // A single match is dithered at display size to preserve fine cover detail.
-std::shared_ptr<const Cover> Cover::read(Publication& book,bool solo) {
+std::shared_ptr<const Cover> Cover::read(Publication& book,bool solo,bool (*stop)()) {
     auto path=book.cover;
     if (path.empty() && !book.spine.empty() && book.spine.front().raster) path=book.spine.front().path;
     if (path.empty()) return {};
     try {
         int w=solo ? soloHeight*4/5 : maxWidth,h=solo ? soloHeight : height;
         std::unique_ptr<uint8_t,decltype(&free)> image(
-            book.thumbnail(path,w,h),free);
+            book.thumbnail(path,w,h,stop),free);
         if (!image) return {};
         auto cover=std::make_shared<Cover>();
         cover->width=w;
         cover->rows=h;
         int stride=(w+7)/8;
         cover->ink.assign(h*stride,0);
-        halftone(image.get(),w,h,w,h,nullptr,[&](int x,int y) {
+        if (!halftone(image.get(),w,h,w,h,stop,[&](int x,int y) {
             cover->ink[y*stride+x/8]|=128>>(x%8);
-        });
+        })) return {};
         return cover;
     } catch (const std::bad_alloc&) {
         return {};

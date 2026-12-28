@@ -141,7 +141,7 @@ uint32_t Publication::edition() {
 Publication::Publication() = default;
 Publication::~Publication() = default;
 
-uint8_t* Publication::thumbnail(const std::string& path, int& width, int& height) {
+uint8_t* Publication::thumbnail(const std::string& path, int& width, int& height, bool (*stop)()) {
     if (!archive || path.empty()) return nullptr;
     auto& zip=archive->zip;
     int id=mz_zip_reader_locate_file(&zip,path.c_str(),nullptr,MZ_ZIP_FLAG_CASE_SENSITIVE);
@@ -156,16 +156,19 @@ uint8_t* Publication::thumbnail(const std::string& path, int& width, int& height
     if (ext=="jpg" || ext=="jpeg") {
         auto* stream=mz_zip_reader_extract_iter_new(&zip,id,0);
         if (!stream) return nullptr;
-        auto* image=book_jpeg(stream,&width,&height);
+        auto* image=book_jpeg(stream,&width,&height,stop);
         uint8_t tail[512];
         if (image) while (mz_zip_reader_extract_iter_read(stream,tail,sizeof tail)) {}
         bool valid=mz_zip_reader_extract_iter_free(stream);
         if (image && valid) return image;
         free(image);
+        // Leave the full-raster fallback to a foreground request. An interrupted
+        // speculative JPEG must never restart itself through the other decoder.
+        if (stop) return nullptr;
     }
     // Progressive JPEGs and the other formats use the bounded page decoder.
     auto data=member(path);
-    return book_image(reinterpret_cast<const uint8_t*>(data.data()),data.size(),&width,&height,nullptr);
+    return book_image(reinterpret_cast<const uint8_t*>(data.data()),data.size(),&width,&height,stop);
 }
 
 std::string Publication::member(const std::string& path, size_t limit) {

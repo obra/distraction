@@ -726,6 +726,7 @@ int run(Desk& app,bool check,const std::vector<uint8_t>& ink,const std::vector<u
         if (e.type==SDL_WINDOWEVENT && e.window.event==SDL_WINDOWEVENT_EXPOSED)
             SDL_UpdateWindowSurface(window);
         step(e);
+        if (!e.type && !contact.touching()) app.warmCover(readerInputPending);
     }
     SDL_DestroyWindow(window);
     SDL_Quit();
