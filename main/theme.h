@@ -51,16 +51,14 @@ inline int masthead(auto& panel,const std::string& status) {
         art::draw(panel,art::city,0,height-6,w);
         return height-6+w*art::city.height/art::city.width;
     }
-    {
-        auto& heading=title(panel.theme,books::sizes[4]);
-        int span=nav::measure(heading,"Distraction");
-        int crest=(w-span)/2;
-        art::draw(panel,art::flourish,12,g,crest-24);
-        panel.text(heading,0,2*g+3,"Distraction",w,true);
-        panel.text(Serif(em,false,true),w-crest,2*g,status,crest-6,true);
-        art::draw(panel,art::valley,0,3*g,w);
-        return 3*g+w*art::valley.height/art::valley.width;
-    }
+    auto& heading=title(panel.theme,books::sizes[4]);
+    int span=nav::measure(heading,"Distraction");
+    int crest=(w-span)/2;
+    art::draw(panel,art::flourish,12,g,crest-24);
+    panel.text(heading,0,2*g+3,"Distraction",w,true);
+    panel.text(Serif(em,false,true),w-crest,2*g,status,crest-6,true);
+    art::draw(panel,art::valley,0,3*g,w);
+    return 3*g+w*art::valley.height/art::valley.width;
 
 }
 }

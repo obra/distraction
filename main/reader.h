@@ -1,5 +1,6 @@
 #pragma once
 #include "hub.h"
+#include <algorithm>
 #include <atomic>
 #include <memory>
 #include <map>
@@ -8,7 +9,7 @@
 namespace evener {
 enum class Operation { None, Pair, Cancel, Live, Attention, Working, Waiting, Idle, Projects, Project,
                        Current, Recent, Archived, NewSession, Started, Previous, Next, Refresh, Open, Older, Newer,
-                       Back, SwitchHub, ForgetHub, Locations, LaunchProjects, Folders, UseFolder, Models, Providers, CancelModels, Choose, Inspect, Roster };
+                       Back, SwitchHub, ForgetHub, Locations, LaunchProjects, Folders, UseFolder, Models, Providers, CancelModels, Choose, ByProject, ByStatus };
 
 struct LaunchChoice {
     ProjectTarget target;
@@ -37,8 +38,8 @@ struct Project {
 struct Activity {
     std::string branch, task, intent;
     int done=0, total=0, cancelled=0, jobs=0, watches=0;
-    int agents=0, failed=0, finished=0;
-    bool unseen=false, manager=false;
+    int agents=0, failed=0;
+    bool unseen=false, manager=false, question=false;
     bool operator==(const Activity&) const = default;
 };
 
@@ -49,6 +50,9 @@ struct Session {
     std::string host{};
     bool offline = false;
     Activity activity{};
+    bool sameProject(const Session& other) const {
+        return !project.empty() && !host.empty() && project==other.project && host==other.host;
+    }
     bool operator==(const Session&) const = default;
 };
 
@@ -85,7 +89,7 @@ struct Reading {
     // Hub offsets count source records. A screen can start anywhere in the
     // filtered, sorted batch, and a refresh can move the selected record.
     std::string listAnchor;
-    bool mapping=false;
+    bool byProject=false;
     int offset = 0;
     std::vector<Session> sessions;
     std::shared_ptr<const Conversation> conversation;
@@ -93,6 +97,18 @@ struct Reading {
     std::shared_ptr<const LaunchMenu> picker;
     bool restoringList = false;
     bool canTranscribe = false;
+    // The Hub reports Live roots. Group only named peers on the same host.
+    // Keep the most urgent project first and retain status order within it.
+    std::vector<size_t> projectOrder() const {
+        std::vector<size_t> order;
+        for (size_t i=0;i<sessions.size();++i) {
+            if (std::find(order.begin(),order.end(),i)!=order.end()) continue;
+            order.push_back(i);
+            for (size_t j=i+1;j<sessions.size();++j)
+                if (sessions[i].sameProject(sessions[j])) order.push_back(j);
+        }
+        return order;
+    }
     const Session* session(const std::string& ref) const {
         for (const auto& row : sessions) if (row.ref == ref) return &row;
         return nullptr;

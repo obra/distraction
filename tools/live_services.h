@@ -68,18 +68,32 @@ inline bool checkEvenerList(evener::Reader& reader,auto visible,auto drive) {
     if (reader.view()->section==Operation::Live) {
         if (!drive(Operation::Working) || reader.view()->section!=Operation::Working ||
             !drive(Operation::Live) || reader.view()->section!=Operation::Live) return false;
-        auto sessions=reader.view()->sessions;
-        if (sessions.empty() || !drive(Operation::Inspect,sessions.front().ref) || !reader.view()->mapping)
-            return false;
-        auto pins=visible(Operation::Inspect);
-        if (pins.size()<sessions.size()) return false;
-        auto ref=pins[sessions.size()-1].first;
-        if (!drive(Operation::Inspect,ref) || reader.view()->listAnchor!=ref) return false;
-        auto open=visible(Operation::Open);
-        if (open.size()!=1 || open.front().first!=ref) return false;
-        if (!drive(Operation::Inspect,sessions.front().ref) || !drive(Operation::Roster) || reader.view()->mapping)
-            return false;
-        std::cout<<"Snow Crash: Working, "<<sessions.size()<<" stations, focus and list return passed.\n";
+        auto batch=reader.view();
+        const auto& sessions=batch->sessions;
+        if (sessions.empty() || !drive(Operation::ByProject) || !reader.view()->byProject) return false;
+        auto order=batch->projectOrder();
+        if (order.size()!=sessions.size()) return false;
+        size_t i=0, groups=0, screens=0;
+        while (i<order.size()) {
+            if (screens++ && !drive(Operation::Next)) return false;
+            auto rows=visible(Operation::Open);
+            if (rows.empty()) return false;
+            for (const auto& row:rows) {
+                if (i>=order.size() || row.first!=sessions[order[i]].ref) return false;
+                if (!i || !sessions[order[i]].sameProject(sessions[order[i-1]])) ++groups;
+                ++i;
+            }
+        }
+        while (--screens)
+            if (!drive(Operation::Previous)) return false;
+        auto first=visible(Operation::Open);
+        if (first.empty() || first.front().first!=sessions.front().ref) return false;
+        if (!drive(Operation::Open,sessions.front().ref) || !reader.view()->conversation ||
+            reader.view()->conversation->session.ref!=sessions.front().ref ||
+            !drive(Operation::Back) || !reader.view()->byProject || visible(Operation::Open)!=first ||
+            !drive(Operation::ByStatus) || reader.view()->byProject) return false;
+        std::cout<<"Snow Crash: "<<sessions.size()<<" sessions in "<<groups
+                 <<" groups. Paging, direct open and return to status order passed.\n";
     }
     auto batch=reader.view();
     bool projects=batch->section==Operation::Projects;

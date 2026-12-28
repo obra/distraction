@@ -1037,19 +1037,18 @@ static void setupOnThePanel() {
     screen.appearance.id=1;
     preview("console");
     auto roster=*reading;
-    *reading=sampleMap();
-    reading->mapping=true;
-    preview("routes-plus");
-    size_t stations=0;
+    *reading=sampleWork();
+    preview("work-plus");
+    reading->byProject=true;
+    preview("grouped-plus");
+    auto order=reading->projectOrder();
+    size_t rows=0;
     for (auto& b:screen.controls()) {
-        if (b.op!=Operation::Inspect) continue;
-        if (b.width<Screen::width) ++stations;
+        if (b.op!=Operation::Open) continue;
         assert(screen.touch(b.x+b.width/2,b.y+b.height/2,request)==Action::Reader);
-        assert(screen.command().op==Operation::Inspect && screen.command().ref==b.value);
+        assert(screen.command().op==Operation::Open && screen.command().ref==reading->sessions[order[rows++]].ref);
     }
-    assert(stations==12);
-    reading->listAnchor="1";
-    preview("attention-plus");
+    assert(rows>=3);
     *reading=roster;
     draw();
     for (const auto& button : screen.controls()) assert(button.op != Operation::NewSession);

@@ -105,6 +105,7 @@ bool navigationRows(const cJSON* result, Operation section, size_t pageSize, int
         } else if (cJSON_IsTrue(get(value, "ask_pending")) || cJSON_IsTrue(get(value, "awaiting_answer"))) {
             row.reason = "Question";
             row.preview = field(get(value, "question"), "text");
+            row.activity.question = !row.preview.empty();
         } else if (cJSON_IsObject(get(value, "failure"))) {
             row.reason = "Failed";
             row.preview = field(get(value, "failure"), "title");
@@ -123,7 +124,6 @@ bool navigationRows(const cJSON* result, Operation section, size_t pageSize, int
             a.jobs=count(value,"running_job_count");
             a.watches=count(value,"armed_watch_count");
             a.agents=count(agents,"running");
-            a.finished=count(agents,"done");
             a.failed=count(agents,"failed");
             a.unseen=cJSON_IsTrue(get(value,"unseen"));
             a.manager=cJSON_IsTrue(get(value,"manager"));
@@ -751,9 +751,11 @@ bool Reader::browse(Reading& next, const Request& command) {
     nextOffset = offset;
     next.offset = start;
     next.more = more;
-    if (section!=next.section || !project.key.empty() || rows.empty()) next.mapping=false;
+    if (section!=next.section || !project.key.empty() || rows.empty()) next.byProject=false;
     next.section = section;
     next.sessions = std::move(rows);
+    if (next.byProject && op==Operation::Previous)
+        next.listAnchor=next.sessions[next.projectOrder().back()].ref;
     next.projects = std::move(projects);
     next.project = std::move(project);
     return true;
@@ -867,11 +869,10 @@ void Reader::work(bool online, int64_t now) {
             next.address = hub.authority();
             next.paired = true;
         }
-    } else if (command.op==Operation::Inspect || command.op==Operation::Roster) {
-        // A station is a view of the loaded batch. No Hub request or
-        // intermediate loading frame is needed to inspect another session.
+    } else if (command.op==Operation::ByProject || command.op==Operation::ByStatus) {
+        // Changing the order is local, including while offline.
         if (!next.conversation && !next.picker && next.session(command.ref)) {
-            next.mapping=command.op==Operation::Inspect;
+            next.byProject=command.op==Operation::ByProject;
             next.listAnchor=command.ref;
             next.problem=current->problem;
         }

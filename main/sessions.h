@@ -1,7 +1,7 @@
 #pragma once
 #include "books/layout.h"
 #include "reader.h"
-#include "session_map.h"
+#include "session_activity.h"
 #include "typefaces.h"
 #include "navigation.h"
 #include <algorithm>
@@ -65,10 +65,12 @@ struct SessionList {
         std::string detail, status, preview;
         std::vector<std::string> name;
         bool highlight;
+        std::vector<std::string> context{};
+        bool progress=false;
 
         int height() const {
             return 2*padding + (detail.empty() && status.empty() ? 0 : line) +
-                   int(name.size())*titleLine + (preview.empty() ? 0 : line);
+                   int(name.size())*titleLine + (int(context.size())+progress+!preview.empty())*line;
         }
     };
 
@@ -117,7 +119,7 @@ struct SessionList {
     void instruments(auto& panel, int y, int h, auto& target) const {
         using Op = Operation;
         constexpr Op groups[]={Op::Live,Op::Attention,Op::Working,Op::Waiting,Op::Idle};
-        constexpr const char* names[]={"Loaded","Needs you","Working","Waiting","Idle"};
+        constexpr const char* names[]={"All","Needs you","Working","Waiting","Idle"};
         constexpr int stops[]={0,18,43,65,86,100};
         constexpr int width=books::Sheet::width;
         bool all=state.section==Op::Live;
@@ -127,7 +129,7 @@ struct SessionList {
             panel.fill(x,y,w,h);
             if (!selected) panel.fill(x+2,y+3,w-4,h-6,false);
             auto& face=Sans(label,true);
-            panel.text(face,x,y+h-label/2,i==0 && !all ? "All" : names[i],w,true,selected);
+            panel.text(face,x,y+h-label/2,names[i],w,true,selected);
             if (all || selected) {
                 size_t n=state.sessions.size();
                 if (i && all) n=std::count_if(state.sessions.begin(),state.sessions.end(),
@@ -211,45 +213,40 @@ struct SessionList {
 
         if (!console) ui::rule(surface,margin,first,span);
         const size_t count = catalog ? state.projects.size() : state.sessions.size();
+        auto order=console && state.byProject ? state.projectOrder() : std::vector<size_t>{};
+        auto indexOf=[&](size_t i){return order.empty() ? i : order[i];};
         auto ref = [&](size_t i) -> const std::string& {
-            return catalog ? state.projects[i].key : state.sessions[i].ref;
+            return catalog ? state.projects[i].key : state.sessions[indexOf(i)].ref;
         };
         size_t anchor = 0;
         for (size_t i=0; i<count; ++i) if (ref(i)==state.listAnchor) anchor=i;
         int space = footer-first-(notice.empty() ? 0 : label*3/2);
-        int gutter = console ? 2*label : 0;
+        constexpr int unit=nav::compact ? 4 : 5;
+        int gutter = console ? unit*17 : 0;
         if (console && count) {
-            constexpr int slot=width/4;
-            if (state.mapping) {
-                SessionMap map(state);
-                map.draw(surface,anchor,first,first+space,target);
-                if (!notice.empty()) text(Sans(label), margin, footer-9, notice, span);
-                surface.fill(margin,footer,span,3);
-                control(0,footer,slot,"List",Op::Roster,0,true,ref(anchor));
-                auto at=std::find(map.order.begin(),map.order.end(),anchor);
-                if (at!=map.order.begin() || state.offset)
-                    control(slot,footer,slot,"Previous",Op::Previous,0,false,
-                            at==map.order.begin() ? "" : ref(*(at-1)));
-                control(2*slot,footer,slot,"Refresh",Op::Refresh);
-                if (at+1!=map.order.end() || state.more)
-                    control(3*slot,footer,slot,"Next",Op::Next,0,false,
-                            at+1==map.order.end() ? "" : ref(*(at+1)));
-                return;
-            }
-            control(0,footer,slot,"Map",Op::Inspect,0,true,ref(anchor));
+            control(0,footer,width/4,state.byProject ? "By status" : "By project",
+                    state.byProject ? Op::ByStatus : Op::ByProject,0,true,ref(anchor));
         }
         int column = span-gutter-(catalog ? 30 : 0);
         auto& headline=ui::title(surface.theme,title);
         nav::ListPage<Row> page(count,anchor,space,[&](size_t i){
-            auto result=row(i,column,headline);
+            auto result=row(indexOf(i),column,headline);
             if (console) {
-                const auto& s=state.sessions[i];
+                const auto& s=state.sessions[indexOf(i)];
                 auto& a=s.activity;
-                if (s.reason.empty() && !s.offline) {
-                    if (a.unseen && s.group==Op::Idle) result.status="Finished";
-                    if (!a.task.empty()) result.preview=a.task;
-                    else if (!a.intent.empty()) result.preview=a.intent;
-                    if (a.total>0) result.status+="  "+std::to_string(a.done)+"/"+std::to_string(a.total);
+                if (a.question) {
+                    result.name=nav::wrap(s.preview,headline,column,nav::compact ? 4 : 5);
+                    result.preview=s.title;
+                } else if (s.group==Op::Attention && !result.preview.empty()) {
+                    result.context=nav::wrap(result.preview,Sans(label),column,nav::compact ? 3 : 4);
+                    result.preview.clear();
+                } else if (s.reason.empty() && !s.offline) {
+                    if (a.unseen && result.status=="Idle") result.status="Idle  /  New";
+                    if (s.group!=Op::Idle) {
+                        if (!a.task.empty()) result.preview=a.task;
+                        else if (!a.intent.empty()) result.preview=a.intent;
+                        result.progress=a.total>0 || !activity::signals(a,column).empty();
+                    }
                 }
             }
             return result;
@@ -259,36 +256,58 @@ struct SessionList {
         size_t index = page.start;
         for (const auto& item : page.rows) {
             int h = item.height()+2*extra;
-            if (y>first) ui::separator(surface,margin,y,span);
+            bool joined=false;
             if (console) {
-                int x=margin+label*3/4, cy=y+extra+padding+line/2;
-                surface.fill(x-1,y,3,h);
-                surface.fill(margin,cy-label*3/4,3*label/2,3*label/2);
-                auto slot=std::to_string(index+1);
-                surface.text(Sans(label,true),margin,cy+label/3,slot,3*label/2,true,true);
-                if (cy+2*line<=y+h) {
-                    surface.fill(x-12,cy+line-12,24,26,false);
-                    SessionMap::signal(surface,state.sessions[index],x,cy+line,true);
+                const auto& s=state.sessions[indexOf(index)];
+                joined=state.byProject && index>page.start && s.sameProject(state.sessions[indexOf(index-1)]);
+                if (joined) surface.fill(margin-13,y-2,4,4);
+                if (state.byProject) {
+                    if (!joined) surface.fill(margin-13,y+2,14,4);
+                    surface.fill(margin-13,y+2,4,h-4);
                 }
+                activity::mask(surface,s,margin+unit,y+extra+padding+6,unit);
+            }
+            if (y>first) {
+                if (console && state.byProject && !joined) surface.fill(margin,y,span,3);
+                else ui::separator(surface,margin+(joined ? gutter : 0),y,span-(joined ? gutter : 0));
             }
             int baseline = y+extra+padding+label/3;
             if (!item.detail.empty() || !item.status.empty()) {
                 const auto& face = Sans(label, item.highlight);
                 int w = std::min(span/2, measure(face, item.status));
                 int badge = w && item.highlight ? w+label : w;
-                text(Sans(label), margin+gutter, baseline+line/2, item.detail, column-badge-(w ? 16 : 0));
-                if (badge>w) {
+                const auto& detail=joined ? state.sessions[indexOf(index)].activity.branch : item.detail;
+                bool alert=console && state.sessions[indexOf(index)].group==Op::Attention;
+                if (alert) {
+                    int mid=baseline+line/2-label/3;
+                    ui::plate(surface,margin+gutter,mid-line/2,column,line,line/3);
+                    surface.text(Sans(label),margin+gutter+10,baseline+line/2,detail,column-badge-22,false,true);
+                    surface.text(face,right-badge,baseline+line/2,item.status,badge,true,true);
+                } else {
+                    text(Sans(label,console && state.byProject && !joined), margin+gutter, baseline+line/2,
+                         detail, column-badge-(w ? 16 : 0));
+                }
+                if (!alert && badge>w) {
                     int center=baseline+line/2-label/3-1;
                     ui::keyFace(surface,right-badge,center-line/2,badge,line);
                     surface.text(face,right-badge,baseline+line/2,item.status,badge,true,true);
-                } else if (w) text(face, right-w, baseline+line/2, item.status, w);
+                } else if (!alert && w) text(face, right-w, baseline+line/2, item.status, w);
                 baseline += line;
             }
             for (const auto& name : item.name) {
                 text(headline, margin+gutter, baseline+titleLine/2, name, column);
                 baseline += titleLine;
             }
-            if (!item.preview.empty()) text(Sans(label,catalog && item.highlight), margin+gutter, baseline+line/2, item.preview, column);
+            for (const auto& part:item.context) {
+                text(Sans(label),margin+gutter,baseline+line/2,part,column);
+                baseline+=line;
+            }
+            if (!item.preview.empty()) {
+                text(Sans(label,catalog && item.highlight), margin+gutter, baseline+line/2, item.preview, column);
+                baseline+=line;
+            }
+            if (item.progress) activity::progress(surface,state.sessions[indexOf(index)].activity,
+                                                  margin+gutter,baseline+line/2-label/3,column);
             if (catalog) nav::chevron(surface,right-16,y+h/2,true);
             if (state.busy && !catalog && ref(index)==opening) surface.fill(8, y+12, 6, h-24);
             target(0, y, width, h, Request{catalog ? Op::Project : Op::Open, ref(index)});

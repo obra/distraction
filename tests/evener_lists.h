@@ -1,5 +1,6 @@
 #pragma once
 #include "reader.h"
+#include <algorithm>
 
 namespace evener {
 inline Reading sampleList(Operation section) {
@@ -26,7 +27,7 @@ inline Reading sampleList(Operation section) {
     return list;
 }
 
-inline Reading sampleMap() {
+inline Reading sampleWork() {
     auto batch=sampleList(Operation::Live);
     auto& sessions=batch.sessions;
     for (size_t i=0;i<sessions.size();++i)
@@ -36,9 +37,24 @@ inline Reading sampleMap() {
     sessions[0].activity={"night-ferry","Compare ferry and rail arrivals","",5,9,0,1,2,3};
     sessions[1].title="Choose a departure pier";
     sessions[1].preview="Use the east pier until repairs finish?";
+    sessions[1].activity.question=true;
     sessions[3].title="Survey the crossing at high tide";
     sessions[5].title="Recover the missing charts";
     sessions[5].activity.unseen=true;
+    sessions[2].title="Check the berth dimensions";
+    sessions[2].preview="Both ships fit at the east pier.";
+    sessions[3].activity.branch="survey";
+    sessions[3].preview="Calculating the minimum depth.";
+    sessions[4].title="Publish the corrected tide tables";
+    sessions[4].preview="Waiting for the printer.";
+    sessions[5].preview="Found three charts in the archive.";
+    sessions[6].title="Index the captain’s logs";
+    sessions[6].preview="Transcribing the June crossings.";
+    sessions[9].title="Restore the lighthouse records";
+    sessions[9].preview="Comparing the winter volumes.";
+    std::stable_sort(sessions.begin(),sessions.end(),[](const Session& a,const Session& b){
+        return a.group<b.group;
+    });
     return batch;
 }
 }

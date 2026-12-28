@@ -31,12 +31,10 @@ inline const plus_font::Font& title(Theme theme,int size) {
 // The flat sides leave the same label width on a round or cut-corner key.
 inline void plate(auto& panel,int x,int y,int w,int h,int r,bool ink=true) {
     r=std::min({r,w/2,h/2});
-    {
-        for (int i=0;i<r;++i) {
-            int a=panel.theme==Theme::SnowCrash ? 0 : r-i;
-            panel.fill(x+a,y+i,w-a-r+i,1,ink);
-            panel.fill(x+r-i,y+h-1-i,w-a-r+i,1,ink);
-        }
+    for (int i=0;i<r;++i) {
+        int a=panel.theme==Theme::SnowCrash ? 0 : r-i;
+        panel.fill(x+a,y+i,w-a-r+i,1,ink);
+        panel.fill(x+r-i,y+h-1-i,w-a-r+i,1,ink);
     }
     if (h>2*r) panel.fill(x,y+r,w,h-2*r,ink);
 }
@@ -73,11 +71,11 @@ inline void rule(auto& panel,int x,int y,int w) {
 inline void separator(auto& panel,int x,int y,int w) {
     if (panel.theme==Theme::SnowCrash) {
         for (int i=0;i<w;i+=12) panel.fill(x+i,y,std::min(8,w-i),1);
-    } else if (panel.theme==Theme::DiamondAge) {
+    } else {
         panel.fill(x+6,y,w-12,1);
         lozenge(panel,x+3,y,3);
         lozenge(panel,x+w-4,y,3);
-    } else panel.fill(x,y,w,1);
+    }
 }
 
 inline void symbol(auto& panel,const art::Print& image,int x,int center,int size) {

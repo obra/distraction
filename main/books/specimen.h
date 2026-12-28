@@ -58,12 +58,10 @@ inline void palette(auto& panel,const Format& f,Bounds b,auto choice) {
         bool on=f.size==id;
         int y=b.y+(4-i)*5;
         int h=split-y-5;
-        {
-            // The five spines grow with the actual size of the selected face.
-            ui::plate(panel,x+5,y,w-10,h,7);
-            if (!on) ui::plate(panel,x+7,y+2,w-14,h-4,6,false);
-            for (int offset:{7,12,h-9}) panel.fill(x+12,y+offset,w-24,2,!on);
-        }
+        // The five spines grow with the actual size of the selected face.
+        ui::plate(panel,x+5,y,w-10,h,7);
+        if (!on) ui::plate(panel,x+7,y+2,w-14,h-4,6,false);
+        for (int offset:{7,12,h-9}) panel.fill(x+12,y+offset,w-24,2,!on);
         auto& face=evener::bodyFace(f.font,px,f.heavier);
         panel.text(face,x,y+h/2+px/3-ui::em/2,"Aa",w,true,on);
         panel.text(Sans(ui::em,true),x,split-24,std::to_string(px),w,true,on);
@@ -73,11 +71,9 @@ inline void palette(auto& panel,const Format& f,Bounds b,auto choice) {
         int w=b.w/3, x=b.x+i*w, h=b.y+b.h-split;
         bool on=f.leading==i;
         int gap=7+i*3;
-        {
-            if (on) ui::lozenge(panel,x+w/2,split+3,8);
-            lines(panel,x+w/4,split+h/3+5,w/2,gap,true);
-            panel.text(Serif(ui::em,on,!on),x,split+h-9,spacing[i],w,true);
-        }
+        if (on) ui::lozenge(panel,x+w/2,split+3,8);
+        lines(panel,x+w/4,split+h/3+5,w/2,gap,true);
+        panel.text(Serif(ui::em,on,!on),x,split+h-9,spacing[i],w,true);
         choice(Op::Leading,i,{x,split,w,h},"",on);
     }
 }

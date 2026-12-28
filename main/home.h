@@ -141,32 +141,28 @@ struct Home {
             left+=size+g/2;
             int right=edge-(key ? actionWidth : g/2);
             int split=nav::compact ? y+80 : middle-3*g/2;
-            {
-                auto& heading=Serif(books::sizes[2],true);
-                int base=middle-(nav::compact ? g : 2*g);
-                if (row>1) ui::separator(panel,g,y,w-2*g);
-                if (!nav::compact) text(Serif(small,false,true),left,base-3*g/2,kicker,edge-left);
-                text(heading,left,base,name,right-left);
-                int lead=left+nav::measure(heading,name)+14;
-                if (key) {
-                    for (int x=lead;x<right-4;x+=10) panel.fill(x,base-6,3,3);
-                    ui::key(panel,right,base-2*g,actionWidth,3*g,key);
-                }
-                int line=split+g;
-                for (auto& part:nav::wrap(title,Serif(g),edge-left,nav::compact ? 2 : 3)) {
-                    text(Serif(g),left,line,part,edge-left);
-                    line+=g+5;
-                }
-                if (line+8<bottom-g/2 && (!extra.empty() || nav::compact))
-                    text(Serif(small,false,true),left,line+6,extra.empty() ? kicker : extra,edge-left);
+            auto& heading=Serif(books::sizes[2],true);
+            int base=middle-(nav::compact ? g : 2*g);
+            if (row>1) ui::separator(panel,g,y,w-2*g);
+            if (!nav::compact) text(Serif(small,false,true),left,base-3*g/2,kicker,edge-left);
+            text(heading,left,base,name,right-left);
+            int lead=left+nav::measure(heading,name)+14;
+            if (key) {
+                for (int x=lead;x<right-4;x+=10) panel.fill(x,base-6,3,3);
+                ui::key(panel,right,base-2*g,actionWidth,3*g,key);
             }
+            int line=split+g;
+            for (auto& part:nav::wrap(title,Serif(g),edge-left,nav::compact ? 2 : 3)) {
+                text(Serif(g),left,line,part,edge-left);
+                line+=g+5;
+            }
+            if (line+8<bottom-g/2 && (!extra.empty() || nav::compact))
+                text(Serif(small,false,true),left,line+6,extra.empty() ? kicker : extra,edge-left);
             if (!key) target(to,0,y,w,bottom-y);
             else {
                 target(to,0,y,right,bottom-y);
-                {
-                    target(to,right,split,w-right,bottom-split);
-                    target(shortcut,right,y,w-right,split-y);
-                }
+                target(to,right,split,w-right,bottom-split);
+                target(shortcut,right,y,w-right,split-y);
             }
         };
         if (book) app(Destination::Books,art::books,resumeBook ? "CONTINUE" : book->title.empty() ? "LIBRARY" : "RECENT","Books",

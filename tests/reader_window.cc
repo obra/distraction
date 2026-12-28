@@ -101,12 +101,12 @@ int main() {
     auto activity=reader.view()->session("desk")->activity;
     assert(activity.task=="Set sails" && activity.done==2 && activity.total==5);
     assert(activity.jobs==2 && activity.watches==1 && activity.agents==3 && activity.failed==1);
-    reader.submit({Operation::Inspect,"desk"});
+    reader.submit({Operation::ByProject,"desk"});
     reader.work(false,2);
-    assert(reader.view()->mapping && reader.view()->listAnchor=="desk" && reader.view()->problem.empty());
-    reader.submit({Operation::Roster,"test"});
+    assert(reader.view()->byProject && reader.view()->listAnchor=="desk" && reader.view()->problem.empty());
+    reader.submit({Operation::ByStatus,"test"});
     reader.work(false,2);
-    assert(!reader.view()->mapping && reader.view()->listAnchor=="test");
+    assert(!reader.view()->byProject && reader.view()->listAnchor=="test");
     reader.submit({Operation::Next,"desk"});
     reader.work(false,3);
     assert(reader.view()->problem.empty() && reader.view()->listAnchor=="desk");

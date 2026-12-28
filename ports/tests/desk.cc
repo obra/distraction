@@ -1064,22 +1064,27 @@ static void checkSessionLists() {
             snapshot("console-a4");
             assert(controls.at(Operation::Working).contains({Key::Tap,287,140}));
             assert(controls.at(Operation::Open).y>=controls.at(Operation::Working).y+controls.at(Operation::Working).h);
-            auto route=sampleMap();
-            route.mapping=true;
-            SessionMap map(route);
-            assert(map.order[1]==3 && map.order[3]==1);
-            for (int i:{0,1}) {
+            auto work=sampleWork();
+            auto order=work.projectOrder();
+            assert(order[0]==0 && order[2]==1);
+            assert(work.sessions[0].sameProject(work.sessions[order[1]]));
+            for (bool grouped:{false,true}) {
                 pixels.assign(width*768/8,0);
-                route.listAnchor=std::to_string(i);
+                work.byProject=grouped;
                 std::vector<Hit> cells;
-                SessionList view{route,true,true,0,{}};
+                SessionList view{work,true,true,0,{}};
+                size_t row=0;
                 view.draw(panel,[&](auto& face,int x,int y,const auto& s,int w){panel.text(face,x,y,s,w);},
                     [&](int x,int y,int w,int h,evener::Request req){
                         for (const auto& b:cells) assert(x+w<=b.x || y+h<=b.y || b.x+b.w<=x || b.y+b.h<=y);
                         cells.push_back({x,y,w,h,{}});
-                        if (req.op==Operation::Open) assert(req.ref==route.listAnchor);
+                        if (req.op==Operation::Open) {
+                            assert(req.ref==work.sessions[grouped ? order[row] : row].ref);
+                            ++row;
+                        }
                     });
-                snapshot(i ? "attention-a4" : "routes-a4");
+                assert(row>=3);
+                snapshot(grouped ? "grouped-a4" : "work-a4");
             }
             panel.theme=Theme::DiamondAge;
         }
