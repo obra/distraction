@@ -26,15 +26,10 @@ struct ThumbIndex {
 
     void pull(int y) {
         *this={};
-        if (y<books::Sheet::height/3) return;
+        constexpr int start=books::Sheet::height/3;
+        if (y<start) return;
         open=true;
-        landing=y;
-    }
-
-    void select(int y) {
-        at=std::clamp((y-top)*count/(bottom-top),0,count-1);
-        session.clear();
-        topic=0;
+        landing=top+(y-start)*(bottom-top)/(books::Sheet::height-start);
     }
 
     bool turn(int step) {
@@ -90,7 +85,7 @@ struct ThumbIndex {
             return false;
         }
         if (landing>=0) {
-            select(landing);
+            at=std::clamp((landing-top)*count/(bottom-top),0,count-1);
             landing=-1;
         }
         at=std::min(at,count-1);

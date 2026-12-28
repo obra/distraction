@@ -330,6 +330,10 @@ int browse(SDL_Window* window, SDL_Renderer* renderer, SDL_Texture* texture, boo
                 !choose(Action::ChooseTheme,Operation::None,News::None,std::to_string(id)) ||
                 screen.appearance.id!=id) return failed("Theme selection");
         }
+        if (screen.drag(98,295,400,-103,unused)!=Action::Sky ||
+            screen.settings.brightness<70 || screen.settings.warmth<70 ||
+            !choose(Action::Scales) || !choose(Action::Scales)) return failed("place the sun");
+        std::cout<<"Plus: set brightness and warmth together and exposed the fine controls.\n";
         if (!choose(Action::ReadingControls) ||
             !choose(Action::Immersive) || !state.immersive || !choose(Action::Immersive) || state.immersive ||
             !back(Action::Settings) || !choose(Action::MacConnection) || !back(Action::Settings) ||
@@ -394,7 +398,14 @@ int browse(SDL_Window* window, SDL_Renderer* renderer, SDL_Texture* texture, boo
         if (std::none_of(screen.controls().begin(),screen.controls().end(),[](auto& b){
                 return b.news.action==News::Topic && b.news.row>0;
             }) || !back(Action::Reveal) || state.issue!=savedLead) return failed("return from section preview");
-        std::cout<<"Plus: leafed through section briefs in place.\n";
+        if (screen.touch(342,16,unused)!=Action::Reveal) return failed("paper over lead");
+        paint();
+        if (screen.touch(61,296,unused)!=Action::Reveal) return failed("inspect paper");
+        paint();
+        if (!choose(Action::News,Operation::None,News::Topic) || !state.issue->topic ||
+            !back(Action::News) || state.issue->contents!=News::Topics ||
+            !back(Action::News) || state.issue->contents!=News::None) return failed("open inspected section");
+        std::cout<<"Plus: leafed through briefs in place and entered the inspected section.\n";
         if (screen.touch(342,16,unused)!=Action::Reveal) return failed("open illustrated index");
         paint();
         if (!screen.switcherVisible() || !choose(Action::News,Operation::None,News::Topics) ||

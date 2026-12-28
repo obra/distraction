@@ -333,8 +333,15 @@ static void setupOnThePanel() {
             assert(screen.drag(341,45,4,215,request)==Action::Reveal);
             preview("paper-switch-"+std::to_string(id));
             assert(screen.touch(55,id==1 ? 294 : 310,request)==Action::Reveal);
-            if (id==1) state.reading=std::make_shared<Reading>(sampleWork());
             draw();
+            assert(screen.switcherVisible());
+            if (id==1) {
+                assert(screen.touch(320,1030,request)==Action::Reveal);
+                state.reading=std::make_shared<Reading>(sampleWork());
+                draw();
+                assert(screen.drag(342,15,0,488,request)==Action::Reveal);
+                draw();
+            }
             assert(screen.drag(600,174,0,id==1 ? 40 : 596,request)==Action::Reveal);
             preview("peek-"+std::to_string(id));
             assert(screen.switcherVisible());

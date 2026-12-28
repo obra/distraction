@@ -6,6 +6,7 @@ struct AppIndex {
     static constexpr int width=nav::width, top=nav::bar, height=nav::compact ? 294 : 468;
     static constexpr int small=ui::em, text=books::sizes[0];
     const Home& page;
+    ThumbIndex& thumb;
 
     // The ribbon marks the open volume. Each fore-edge tab skips straight
     // to its index, independently of the place saved by the main title.
@@ -35,6 +36,8 @@ struct AppIndex {
             int start=0;
             if (item==Item::Edition && tab && ThumbIndex::paperReady(*page.issue)) {
                 start=column;
+                ui::plate(panel,left+size/3,y+row-small-9,size*2/3+8,small+6,5);
+                panel.text(Sans(small,true),left+size/3,y+row-8,"Peek",size*2/3+8,true,true);
                 target(Item::Peek,0,y,start,row);
             }
             target(item,start,y,(tab ? edge : width)-start,row);
@@ -90,7 +93,10 @@ struct AppIndex {
         if (lead) {
             int unit=nav::compact ? 5 : 8;
             int x=nav::inset+16*unit, w=width-x-nav::inset;
-            activity::mask(panel,*lead,nav::inset+unit,(rail+status-11*unit)/2,unit);
+            thumb.session=lead->ref;
+            int center=(rail+status-11*unit-small)/2;
+            activity::mask(panel,*lead,nav::inset+unit,center,unit);
+            panel.text(Sans(small,true),nav::inset,center+11*unit+small+4,"Peek",14*unit,true);
             auto& a=lead->activity;
             auto caption=ThumbIndex::status(*lead);
             int tag=nav::measure(Sans(small,true),caption)+22;

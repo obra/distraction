@@ -118,7 +118,17 @@ bool Desk::checkLive() {
         press({Key::Tap,260,210+(id-1)*345});
         if (view!=View::Settings || int(screen.theme)!=id) return false;
     }
-    press({Key::Tap,120,410}); // Reading controls
+    Contact sun;
+    sun.update(1,{Key::Tap,305,287});
+    sun.update(1,{Key::Tap,425,182});
+    press(sun.update(0,{}));
+    if (brightness<70 || warmth<70) return false;
+    press({Key::Tap,92,410});
+    if (!preciseLight) return false;
+    press({Key::Tap,92,410});
+    if (preciseLight) return false;
+    std::cout<<"A4: set brightness and warmth together and exposed the fine controls.\n";
+    press({Key::Tap,376,410}); // Reading controls
     if (view!=View::Reading) return false;
     bool saved=immersive;
     press({Key::Tap,120,133});
@@ -240,7 +250,16 @@ bool Desk::checkLive() {
     if (!thumb.open || !thumb.topic) return false;
     press({Key::Back});
     if (edition->view()!=savedLead || screen.covered) return false;
-    std::cout<<"A4: leafed through section briefs in place.\n";
+    press({Key::Tap,276,14});
+    press({Key::Tap,56,218});
+    if (!thumb.open) return false;
+    press({Key::Tap,216,312});
+    if (!wait([&]{return !edition->navigating();}) || !edition->view()->topic) return false;
+    press({Key::Back});
+    if (edition->view()->contents!=evener::News::Topics) return false;
+    press({Key::Back});
+    if (edition->view()->contents!=evener::News::None) return false;
+    std::cout<<"A4: leafed through briefs in place and entered the inspected section.\n";
     press({Key::Tap,276,14});
     if (!screen.covered) return false;
     press({Key::Tap,470,213});
