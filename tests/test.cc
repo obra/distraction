@@ -303,14 +303,19 @@ static void setupOnThePanel() {
         for (uint8_t id:{1,2,0}) {
             screen.appearance.id=id;
             preview("theme-home-"+std::to_string(id));
-            assert(atHome(560,255)==Action::Books);
-            assert(atHome(560,558)==Action::Edition);
-            assert(atHome(560,870)==Action::Evener);
+            assert(atHome(110,369)==Action::Books);
+            if (id==int(Theme::SnowCrash)) {
+                assert(atHome(126,810)==Action::Edition && atHome(555,810)==Action::Evener);
+                assert(atHome(126,1032)==Action::News && atHome(555,1032)==Action::Reader);
+            } else {
+                assert(atHome(126,660)==Action::Edition && atHome(126,910)==Action::Evener);
+                assert(atHome(560,id ? 566 : 695)==Action::News);
+            }
         }
         preview("home-active");
-        assert(atHome(560,255)==Action::Books);
-        assert(atHome(560,558)==Action::Edition);
-        assert(atHome(560,870)==Action::Evener);
+        assert(atHome(560,147)==Action::Books);
+        assert(atHome(560,484)==Action::Edition);
+        assert(atHome(560,801)==Action::Evener);
         assert(screen.touch(560,384,request)==Action::Book && screen.book().op==books::Op::Shelf);
         assert(screen.booksVisible());
         screen.openHome();

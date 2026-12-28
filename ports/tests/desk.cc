@@ -987,15 +987,25 @@ static void checkSessionLists() {
         Home home{&recent,&desk.issue,&desk.hub,"Online",{},false,true};
         pixels.assign(width*768/8,0);
         std::vector<Hit> hits;
+        std::map<Destination,Hit> areas;
         home.render([&](auto& face,int x,int y,const auto& label,int w){panel.text(face,x,y,label,w);},
                     panel,[&](Destination to,int x,int y,int w,int h) {
             for (const auto& prior:hits)
                 assert(x>=prior.x+prior.w || y>=prior.y+prior.h || x+w<=prior.x || y+h<=prior.y);
             if (to==Destination::Library || to==Destination::Sections || to==Destination::Projects)
-                assert(x>width/2 && w>=100 && h>=80);
+                assert(w>=100 && h>=80);
             hits.push_back({x,y,w,h,{}});
+            areas.insert({to,hits.back()});
         });
-        assert(hits.size()==11);
+        assert(areas.size()==8);
+        auto lands=[&](Destination to,int x,int y){return areas.at(to).contains({Key::Tap,x,y});};
+        if (theme==Theme::SnowCrash) {
+            assert(lands(Destination::Edition,126,501) && lands(Destination::Evener,400,501));
+            assert(lands(Destination::Sections,126,635) && lands(Destination::Projects,400,635));
+        } else {
+            assert(lands(Destination::Books,90,281) && lands(Destination::Edition,130,400));
+            assert(lands(Destination::Projects,440,theme==Theme::Apple ? 605 : 553));
+        }
         snapshot("552theme-home-"+std::to_string(int(theme)));
         if (theme==Theme::Apple) snapshot("552home-active");
     }

@@ -68,58 +68,141 @@ struct Home {
     void render(auto text, auto& panel, auto target) const {
         constexpr int w = books::Sheet::width, h = books::Sheet::height;
         constexpr int g = books::sizes[0], small = books::sizes[3];
-        constexpr int first = 4*g, last = h-4*g;
-        constexpr int artWidth = nav::compact ? 176 : 242;
-        constexpr int artLeft = w-g-artWidth;
-        constexpr int left=g+12, column=artLeft-left-g/2;
-        const auto& heading = ui::title(panel.theme,books::sizes[4]);
+        constexpr int last=h-4*g;
         const auto& label = Sans(small);
         const auto& strong = Sans(small,true);
-        ui::masthead(panel,status);
+        bool desktop=panel.theme==Theme::Apple, console=panel.theme==Theme::SnowCrash;
+        int first=ui::masthead(panel,status);
         int count = 1 + int(book!=nullptr) + int(issue!=nullptr);
         int row = 0;
+        if (desktop) {
+            // Use a two-pixel stipple so the desktop stays visible at panel density.
+            for (int y=first;y<last;y+=3)
+                for (int x=y%2*3;x<w;x+=6) panel.fill(x,y,2,2);
+            panel.fill(0,last,w,3);
+        } else if (console) {
+            panel.fill(0,first,w,last-first);
+        }
         auto app = [&](Destination to, const art::Print& print, const std::string& kicker, const char* name,
                        const std::string& title, const std::string& extra, Destination shortcut, const char* key) {
             int y = first + row*(last-first)/count;
             int bottom = first + (++row)*(last-first)/count;
-            int center = (y+bottom)/2;
-            ui::frame(panel,y,bottom);
-            int size=key && nav::compact ? 136 : artWidth;
-            int height=size*print.height/print.width;
-            int keyHeight=key ? g*5/2 : 0;
-            art::draw(panel,ui::icon(panel.theme,print),artLeft+(artWidth-size)/2,center-(height+keyHeight)/2,size);
-            bool more = bottom-y >= 9*g && !extra.empty();
-            auto lines = nav::wrap(title,label,column,nav::compact ? 2 : 3);
-            int base = center - (int(lines.size())-1)*g/2 - (more ? 3*g/4 : 0);
-            if (panel.theme==Theme::SnowCrash) {
-                panel.fill(10,base-2*g,2*g, g);
-                panel.text(strong,10,base-5*g/4,"0"+std::to_string(row),2*g,true,true);
-                text(strong,left+g+10,base-5*g/4,kicker,column-g-10);
-            } else text(strong,left,base-5*g/4,kicker,column);
-            if (panel.theme==Theme::SnowCrash) {
-                auto& titleArt=to==Destination::Books ? art::booksTitle :
-                               to==Destination::Edition ? art::editionTitle : art::evenerTitle;
-                art::draw(panel,titleArt,left,base-2*g/3,8*g);
+            auto& symbol=ui::icon(panel.theme,print);
+            if (console) {
+                // The primary station spans the deck. The other two are
+                // independent keys, each with a separate jump pad below it.
+                bool pad=count==3 && row>1;
+                int x=pad && row==3 ? w/2 : 0, span=pad ? w/2 : w;
+                if (count==3) {
+                    int middle=first+(last-first)*2/5;
+                    if (pad) y=middle;
+                    bottom=pad ? last : middle;
+                }
+                int split=bottom-(key ? 4*small : 0);
+                int left=x+g, width=span-2*g;
+                auto& letters=to==Destination::Books ? art::booksTitle :
+                              to==Destination::Edition ? art::editionTitle : art::evenerTitle;
+                int size=pad ? 0 : std::min(bottom-y-24,6*g);
+                int column=pad ? width : width-6*g;
+                int center=pad ? (y+split)/2 : (y+bottom)/2;
+                int top=std::max(y+18,center-(pad ? 4*g : 5*g/2));
+                panel.fill(x+5,y+3,span-10,3,false);
+                if (pad && row==3) panel.fill(x-1,y,2,bottom-y-10,false);
+                ui::slashes(panel,x+span-53,y+3,12,4,false);
+                panel.fill(left,top,2*g,g+2,false);
+                panel.text(strong,left,top+g*4/5,"0"+std::to_string(row),2*g,true);
+                panel.text(strong,left+2*g+9,top+g*4/5,kicker,column-2*g-9,false,true);
+                art::draw(panel,letters,left,top+3*g/2,std::min(8*g,column),false);
+                int line=top+4*g;
+                int limit=std::max(1,((pad ? split : bottom)-line+g-6)/(g+2));
+                for (auto& part:nav::wrap(title,label,column,std::min(5,limit))) {
+                    panel.text(label,left,line,part,column,false,true);
+                    line+=g+2;
+                }
+                if (!extra.empty() && line+4<center+(pad ? (split-y)/2 : (bottom-y)/2))
+                    panel.text(strong,left,line+4,extra,column,false,true);
+                if (!pad) {
+                    int side=7*g;
+                    int artSize=std::min(size,split-y-28);
+                    art::draw(panel,symbol,x+span-(side+artSize)/2,y+(split-y-artSize)/2,artSize,false);
+                    target(to,x,y,span-side,bottom-y);
+                    target(to,x+span-side,y,side,split-y);
+                    left=x+span-side;
+                    width=side;
+                } else target(to,x,y,span,split-y);
+                if (key) {
+                    ui::plate(panel,left+8,split+10,width-16,4*small-22,12,false);
+                    panel.text(strong,left,split+2*small+small/3,key,width,true);
+                    target(shortcut,left,split,width,bottom-split);
+                }
+                return;
+            }
+
+            int middle=(y+bottom)/2;
+            int offset=desktop ? ((row-1)%3+1)*g/2 : 0;
+            int edge=desktop ? w-2*g+offset : w-g;
+            int left=offset+g;
+            int actionWidth=nav::compact ? 150 : 180;
+            if (desktop) {
+                int top=y+g/3, height=bottom-y-2*g/3;
+                panel.fill(offset+5,top+5,edge-offset,height);
+                panel.fill(offset,top,edge-offset,height);
+                panel.fill(offset+3,top+3,edge-offset-6,height-6,false);
+                ui::stripes(panel,left-8,edge-g+8,top+g,name);
+                panel.fill(offset,top+2*g,edge-offset,2);
+                middle+=g;
+            }
+            int size=std::min(bottom-y-(desktop ? 4*g : g),nav::compact ? 112 : (desktop ? 128 : 172));
+            art::draw(panel,symbol,left,middle-size/2,size);
+            left+=size+g/2;
+            int right=edge-(key ? actionWidth : g/2);
+            if (desktop) {
+                auto& headline=Sans(nav::compact ? small : g,true);
+                int span=nav::compact ? right-left : edge-left-g/2;
+                auto lines=nav::wrap(title,headline,span,2);
+                int base=middle-(int(lines.size())-1)*(g+4)/2;
+                bool more=!extra.empty() && bottom-y>=10*g;
+                if (!nav::compact) base-=g;
+                text(label,left,base-g/4,kicker,right-left);
+                int line=base+g;
+                for (const auto& part:lines) {
+                    text(headline,left,line,part,span);
+                    line+=g+4;
+                }
+                if (more) text(label,left,bottom-2*g,extra,right-left);
+                if (key) ui::key(panel,right,nav::compact ? middle-2*g : bottom-4*g,actionWidth,
+                                 nav::compact ? 4*g : 3*g,key);
             } else {
-                text(heading,left,base+3*g/4,name,column);
-                nav::chevron(panel,left+nav::measure(heading,name)+g/2,base+g/4,true);
+                auto& heading=Serif(books::sizes[2],true);
+                int base=middle-(nav::compact ? g : 2*g);
+                if (row>1) ui::separator(panel,g,y,w-2*g);
+                if (!nav::compact) text(Serif(small,false,true),left,base-3*g/2,kicker,edge-left);
+                text(heading,left,base,name,right-left);
+                int lead=left+nav::measure(heading,name)+14;
+                if (key) {
+                    for (int x=lead;x<right-4;x+=10) panel.fill(x,base-6,3,3);
+                    ui::key(panel,right,base-2*g,actionWidth,3*g,key);
+                }
+                int line=base+g+8;
+                for (auto& part:nav::wrap(title,Serif(g),edge-left,nav::compact ? 2 : 3)) {
+                    text(Serif(g),left,line,part,edge-left);
+                    line+=g+5;
+                }
+                if (line+8<bottom-g/2 && (!extra.empty() || nav::compact))
+                    text(Serif(small,false,true),left,line+6,extra.empty() ? kicker : extra,edge-left);
             }
-            int line = base+2*g;
-            for (const auto& part : lines) {
-                text(label,left,line,part,column);
-                line+=g+2;
-            }
-            if (more) text(panel.theme==Theme::DiamondAge ? Serif(small,false,true) : label,
-                           left,line+g/3,extra,column);
-            // The illustration always opens the app. Reserve the lower
-            // right corner for a shortcut only when its key is visible.
-            target(to,0,y,key ? artLeft : w,bottom-y);
-            if (key) {
-                int top=center+(height-keyHeight)/2;
-                int split=std::min(top,bottom-4*small);
-                ui::key(panel,artLeft,top,artWidth,keyHeight,key);
-                target(to,artLeft,y,w-artLeft,split-y);
-                target(shortcut,artLeft,split,w-artLeft,bottom-split);
+            if (!key) target(to,0,y,w,bottom-y);
+            else {
+                target(to,0,y,right,bottom-y);
+                if (desktop) {
+                    int split=nav::compact ? middle-2*g : bottom-4*g;
+                    target(to,right,y,w-right,split-y);
+                    target(shortcut,right,split,w-right,bottom-split);
+                } else {
+                    int split=std::max(y+80,middle);
+                    target(to,right,split,w-right,bottom-split);
+                    target(shortcut,right,y,w-right,split-y);
+                }
             }
         };
         if (book) app(Destination::Books,art::books,resumeBook ? "CONTINUE" : book->title.empty() ? "LIBRARY" : "RECENT","Books",
