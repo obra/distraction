@@ -1,5 +1,8 @@
 #include "reader.h"
 #include "wire.h"
+#if defined(A4_SIMULATOR) || defined(PLUS_SIMULATOR)
+#include "recent_windows.h"
+#endif
 #include <algorithm>
 #include <chrono>
 #include <sodium.h>
@@ -325,7 +328,14 @@ std::shared_ptr<Conversation> latestPage(const Wire& wire, const Hub& hub, const
 Reader::Reader(const Wire& w, std::string (*i)(), bool (*s)(const Hub&), Follow live, HubSelection selection)
     : wire(w), invite(i), save(s), follow(live), select(selection) {}
 
+#if defined(A4_SIMULATOR) || defined(PLUS_SIMULATOR)
+Reader::~Reader() = default;
+#endif
+
 void Reader::start(Hub saved) {
+#if defined(A4_SIMULATOR) || defined(PLUS_SIMULATOR)
+    if (wire.readOnly() && follow==Follow::Manual) recent = std::make_unique<RecentWindows>();
+#endif
     Reading next;
     if (saved.valid()) {
         hub = std::move(saved);
@@ -346,6 +356,21 @@ void Reader::submit(Request command) {
         if (wire.readOnly() && follow == Follow::Manual) {
             beforeRead = current;
             stopRead = false;
+#if defined(A4_SIMULATOR) || defined(PLUS_SIMULATOR)
+            // Publish the resident page before dispatching network work. Keep
+            // the exact prior state separately for cancellation and failures.
+            auto op = command.op;
+            auto row = op==Operation::Open ? current->session(command.ref) : nullptr;
+            auto chat = row && recent ? recent->find(*row) :
+                op==Operation::Older || op==Operation::Newer || op==Operation::Refresh ? current->conversation : nullptr;
+            if (chat) {
+                auto reading = std::make_shared<Reading>(*current);
+                reading->busy = true;
+                reading->problem.clear();
+                reading->conversation = chat;
+                current = std::move(reading);
+            }
+#endif
         }
         request = std::move(command);
     }
@@ -425,6 +450,9 @@ void Reader::poll(Reading& next, int64_t now) {
             }
             watch.reset();
             hub = std::move(candidate);
+#if defined(A4_SIMULATOR) || defined(PLUS_SIMULATOR)
+            recent.reset();
+#endif
             next = {};
             next.paired = true;
             boundaries.clear();
@@ -507,6 +535,12 @@ void Reader::load(Reading& next, const Request& command, std::string before) {
             if (chat) chat->instance = next.conversation->instance;
         }
         if (cancel && !finishRead(next)) return;
+#if defined(A4_SIMULATOR) || defined(PLUS_SIMULATOR)
+        if (recent && before.empty()) {
+            if (chat) recent->save(chat);
+            else recent->forget(selected.ref);
+        }
+#endif
         if (!chat || (!before.empty() && chat->older == before)) {
             if (op == Operation::Open && !next.problem.empty()) {
                 // Keep the tapped row and its excerpt available. Latest can
@@ -890,6 +924,9 @@ void Reader::work(bool online, int64_t now) {
             historyPositions.clear();
             connected = false;
             hub = std::move(chosen);
+#if defined(A4_SIMULATOR) || defined(PLUS_SIMULATOR)
+            recent.reset();
+#endif
             next = {};
             next.address = hub.authority();
             next.paired = true;
@@ -951,6 +988,10 @@ void Reader::work(bool online, int64_t now) {
             next.loadingModels = command.op == Operation::Models;
             next.busy = true;
             publish(next);
+#if defined(A4_SIMULATOR) || defined(PLUS_SIMULATOR)
+            // An invalid response must not promote a cached preview to fresh.
+            if (recent && command.op==Operation::Open) next.conversation.reset();
+#endif
         }
         load(next, command);
         next.busy = next.loadingModels = next.restoringList = false;

@@ -145,6 +145,7 @@ public:
     void submit(Request command);
     bool cancelRead();
 #if defined(A4_SIMULATOR) || defined(PLUS_SIMULATOR)
+    ~Reader();
     bool updateLive(const Reading& batch);
 #endif
     std::shared_ptr<const Reading> view();
@@ -153,6 +154,9 @@ public:
     const Hub& pairedHub() const { return hub; }
     const std::string& peerHost() const { return pairing ? pairing->destination().host : hub.host; }
 private:
+#if defined(A4_SIMULATOR) || defined(PLUS_SIMULATOR)
+    std::unique_ptr<class RecentWindows> recent;
+#endif
     const Wire& wire;
     std::string (*invite)();
     bool (*save)(const Hub&);

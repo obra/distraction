@@ -1,4 +1,5 @@
 #include "reader.h"
+#include "recent_windows.h"
 #include "wire.h"
 #include <cassert>
 #include <cstdlib>
@@ -86,6 +87,33 @@ Json Wire::call(const Hub&, const std::string& method, const std::string& params
 
 int main() {
     using namespace evener;
+    RecentWindows windows;
+    auto when=std::chrono::steady_clock::now();
+    Session row{"one","One","Project","idle"};
+    auto save=[&](Session session,size_t size=100) {
+        auto chat=std::make_shared<Conversation>();
+        chat->session=session;
+        chat->messages.push_back({false,std::string(size,'x')});
+        windows.save(chat,when);
+    };
+    save(row);
+    auto other=row;
+    other.host="different";
+    assert(!windows.find(other,when));
+    assert(windows.find(row,when) && !windows.find(row,when+RecentWindows::lifetime));
+    save(row);
+    for (int i=0;i<7;++i) {
+        other.ref=std::to_string(i);
+        save(other);
+    }
+    assert(windows.find(row,when));
+    other.ref="overflow";
+    save(other);
+    other.ref="0";
+    assert(!windows.find(other,when) && windows.find(row,when));
+    save(row,RecentWindows::budget*2/3);
+    save(other,RecentWindows::budget*2/3);
+    assert(!windows.find(row,when) && windows.find(other,when));
     Wire wire;
     wire.liveHub = {"100.64.0.8",9180,"fixture"};
     Reader reader(wire,nullptr,nullptr);
@@ -140,6 +168,9 @@ int main() {
     auto cancelled = [&](Operation op) {
         auto original = reader.view();
         reader.submit({op,"test"});
+        if (original->conversation) {
+            assert(reader.view()->busy && reader.view()->conversation==original->conversation);
+        }
         interrupt = [&](const std::atomic<bool>* stop) {
             assert(reader.cancelRead());
             assert(stop && stop->load());
@@ -157,6 +188,26 @@ int main() {
     cancelled(Operation::Refresh);
     cancelled(Operation::Open);
     turn(Operation::Open,"third","C");
+    auto latest=reader.view()->conversation;
+    reader.submit({Operation::Back});
+    reader.work(true,2);
+    auto list=reader.view();
+    reader.submit({Operation::Open,"desk"});
+    assert(!reader.view()->conversation);
+    assert(reader.cancelRead());
+    reader.work(true,3);
+    reader.submit({Operation::Open,"test"});
+    assert(reader.view()->busy && reader.view()->conversation==latest);
+    assert(reader.cancelRead());
+    reader.work(true,4);
+    assert(*reader.view()==*list);
+    toolOnly=true;
+    reader.submit({Operation::Open,"test"});
+    assert(reader.view()->conversation==latest);
+    reader.work(true,5);
+    assert(!reader.view()->busy && reader.view()->conversation->messages.front().text=="second");
+    toolOnly=false;
+    turn(Operation::Refresh,"third","C");
     cancelled(Operation::Older);
     turn(Operation::Older,"second","B");
     turn(Operation::Older,"first","");
