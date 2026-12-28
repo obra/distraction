@@ -1317,7 +1317,8 @@ void Screen::draw(const plus_font::Font& font, uint8_t* pixels, const Snapshot& 
               (booksVisible() && state.books->mode==books::Mode::Shelf) ||
               (editionVisible() && state.issue->paired && !editionMenu && !state.issue->storage) ||
               (page==Page::Status && state.reading->paired && (browsing || paging) && !sessionMenu));
-    if (!canSwitch) switcher=false;
+    // The book ruler also opens the page stack in Books-only builds.
+    if (!canSwitch && !(booksVisible() && readingPage && thumb.pages() && state.books->sample)) switcher=false;
     switcherTab=canSwitch && !switcher && (homeVisible() || booksVisible() || readingPage) &&
                 (!fullPage || revealed.header);
     if (switcherTab) {
@@ -2151,7 +2152,7 @@ Action Screen::touch(int x, int y, Profile& request) {
                 if (b.book.op == books::Op::Type) drawer = books::Drawer::Type;
                 bookRequest = b.book;
                 if (b.book.op==books::Op::Inspect) {
-                    thumb.previewPage(books::PageDial::destination(x,b.book.index));
+                    thumb.previewPage(books::PageDial::destination(x,b.book.index),b.book.index);
                     switcher=true;
                     return previewItem();
                 }

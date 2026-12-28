@@ -28,17 +28,20 @@ struct ThumbIndex {
         return source==Source::Live || (source==Source::Default && theme==Theme::SnowCrash);
     }
     bool pages() const { return open && source==Source::Pages; }
-    books::Request inspect() const { return {books::Op::Inspect,size_t(at)}; }
+    bool minis=false;
+    static constexpr int gridTop=top+2*em+12, gridStep=(foot-gridTop)/2, toggle=edge/3;
+    books::Request inspect() const { return {minis ? books::Op::Minis : books::Op::Inspect,size_t(at)}; }
     int peers[2]{}, related=0;
     int at=0, count=0, landing=-1;
     std::string session;
     uint64_t topic=0;
 
-    void previewPage(size_t index) {
+    void previewPage(size_t index,size_t pages) {
         *this={};
         source=Source::Pages;
         open=true;
         at=int(index);
+        minis=pages>3;
     }
 
     void pull(int y) {
@@ -51,12 +54,58 @@ struct ThumbIndex {
 
     bool turn(int step) {
         if (!count) return false;
-        int next=std::clamp(at+step,0,count-1);
+        int next=at+step;
+        if (pages() && minis) {
+            int first=books::PageSample::first(at);
+            next=first+step*books::PageSample::group;
+            if (next<0 || next>=count) return false;
+        }
+        next=std::clamp(next,0,count-1);
         if (at==next) return false;
         at=next;
         session.clear();
         topic=0;
         return true;
+    }
+
+    static void printPage(auto& panel,const auto& image,int left,int first) {
+        int w=image.width,h=image.height;
+        panel.fill(left+4,first+4,w+2,h+2);
+        panel.fill(left-2,first-2,w+4,h+4);
+        panel.fill(left,first,w,h,false);
+        if (image.ink.empty()) return;
+        for (int j=0;j<h;++j) {
+            auto row=image.ink.data()+j*image.stride;
+            int run=0;
+            for (int i=0;i<=w;++i) {
+                if (i<w && (row[i/8] & (128>>(i%8)))) continue;
+                if (i>run) panel.fill(left+run,first+j,i-run,1);
+                run=i+1;
+            }
+        }
+    }
+
+    int gridCount() const {
+        return std::min(books::PageSample::group,count-int(books::PageSample::first(at)));
+    }
+
+    int gridOrigin() const { return gridTop+(gridCount()<=3 ? gridStep/2 : 0); }
+
+    void gallery(auto& panel,const books::PageSample& sample) {
+        int first=books::PageSample::first(at);
+        for (int i=0;i<int(sample.minis.size());++i) {
+            const auto& image=sample.minis[i];
+            int columns=std::min(3,gridCount());
+            int center=(2*(i%3)+1)*edge/(2*columns);
+            int base=gridOrigin()+(1+i/3)*gridStep;
+            int left=center-image.width/2, y=base-(gridStep+image.height+em)/2-5;
+            if (first+i==at) panel.fill(left-6,y-6,image.width+12,image.height+12);
+            printPage(panel,image,left,y);
+            int w=em*3;
+            if (first+i==page) ui::lozenge(panel,center-w/2-8,base-em,7);
+            if (first+i==at) ui::plate(panel,center-w/2,base-2*em+4,w,em+16,6);
+            panel.text(Sans(em,true),center-w/2,base-em/2,std::to_string(first+i+1),w,true,first+i==at);
+        }
     }
 
     static bool paperReady(const Issue& issue) {
@@ -77,10 +126,10 @@ struct ThumbIndex {
         bool book=home.volume && home.volume->mode==books::Mode::Reading && home.volume->pages;
         page=book ? int(home.volume->page) : 0;
         pageCount=book ? int(home.volume->pages) : 0;
-        hasPaper=paperReady(*home.issue) &&
+        hasPaper=home.issue && paperReady(*home.issue) &&
             std::any_of(home.issue->paper->sections.begin(),home.issue->paper->sections.end(),
                         [](auto& s){ return s.kind=="topic" && s.topicID; });
-        hasLive=liveReady(*home.reading);
+        hasLive=home.reading && liveReady(*home.reading);
         auto tab=[&](Source kind,int i,const char* title,bool available) {
             constexpr int w=width/3,h=end-tabs;
             int x=w*i;
@@ -114,8 +163,6 @@ struct ThumbIndex {
     bool draw(auto& panel,const Home& home,auto target,auto jump) {
         if (!open) return false;
         related=0;
-        const auto& hub=*home.reading;
-        const auto& issue=*home.issue;
         if (source==Source::Default)
             source=panel.theme==Theme::SnowCrash ? Source::Live : Source::Paper;
         bool snow=source==Source::Live;
@@ -127,14 +174,16 @@ struct ThumbIndex {
                 return false;
             }
             at=int(home.volume->sample->page);
-        } else if (snow && liveReady(hub)) {
+        } else if (snow && home.reading && liveReady(*home.reading)) {
+            const auto& hub=*home.reading;
             for (size_t i=0;i<hub.sessions.size();++i) {
                 auto& s=hub.sessions[i];
                 if (s.offline || s.ref.empty()) continue;
                 if (s.ref==session) { at=rows.size(); found=true; }
                 rows.push_back(i);
             }
-        } else if (!snow && paperReady(issue)) {
+        } else if (!snow && home.issue && paperReady(*home.issue)) {
+            const auto& issue=*home.issue;
             for (size_t i=1;i<issue.paper->sections.size();++i) {
                 auto& s=issue.paper->sections[i];
                 if (s.kind!="topic" || !s.topicID) continue;
@@ -156,9 +205,11 @@ struct ThumbIndex {
         auto tally=std::to_string(at+1)+" / "+std::to_string(count);
         panel.text(face,0,top/2+em/3,"Close",width/3,true);
         panel.text(face,width/3,top/2+em/3,tally,width/3,true);
-        panel.text(face,2*width/3,top/2+em/3,"Apps",width/3,true);
+        if (home.issue && home.reading) {
+            panel.text(face,2*width/3,top/2+em/3,"Apps",width/3,true);
+            target(Item::Peek,2*width/3,0,width/3,top);
+        }
         target(Item::Reveal,0,0,width/3,top);
-        target(Item::Peek,2*width/3,0,width/3,top);
         target(Item::Peek,edge,top,width-edge,bottom-top);
 
         constexpr int span=edge-2*inset;
@@ -190,28 +241,21 @@ struct ThumbIndex {
             lines(face,book.chapter.empty() ? book.title : book.chapter,em+12,1);
             y+=em;
             ui::rule(panel,inset,y,span);
-            if (!sample.ink.empty()) {
-                constexpr int w=books::PageSample::width,h=books::PageSample::height;
-                int left=(edge-w)/2,first=y+(foot-y-h)/2;
-                panel.fill(left+4,first+4,w+2,h+2);
-                panel.fill(left-2,first-2,w+4,h+4);
-                panel.fill(left,first,w,h,false);
-                for (int j=0;j<h;++j) {
-                    auto row=sample.ink.data()+j*books::PageSample::stride;
-                    int run=0;
-                    for (int i=0;i<=w;++i) {
-                        if (i<w && (row[i/8] & (128>>(i%8)))) continue;
-                        if (i>run) panel.fill(left+run,first+j,i-run,1);
-                        run=i+1;
-                    }
-                }
+            minis=!sample.minis.empty();
+            if (minis) gallery(panel,sample);
+            else if (!sample.ink.empty()) {
+                printPage(panel,sample,(edge-sample.width)/2,y+(foot-y-sample.height)/2);
             } else {
                 if (sample.illustrated) lines(Serif(em,false,true),"Illustration",em+9,1);
                 lines(Serif(em),sample.text,em+8,(foot-y-12)/(em+8));
             }
             ui::rule(panel,inset,foot,span);
-            panel.text(face,inset,foot+2*em,at==page ? "Keep reading" :
-                       "Go to page "+std::to_string(at+1),span);
+            int offset=count>1 ? toggle : 0;
+            if (offset) {
+                ui::key(panel,inset,foot+6,toggle-inset,3*em-12,minis ? "Page" : "Minis");
+            }
+            panel.text(face,offset+inset,foot+2*em,minis ? "Tap to enlarge" : at==page ? "Keep reading" :
+                       "Go to page "+std::to_string(at+1),span-offset-22);
             // Each leaf occupies its true fraction of the chapter. Sample
             // long chapters at regular intervals and mark both positions.
             panel.fill(edge,top,width-edge,bottom-top);
@@ -227,12 +271,13 @@ struct ThumbIndex {
             int mid=std::clamp(here,top+em,bottom-em);
             ui::plate(panel,edge+6,mid-em,width-edge-12,2*em,9,false);
             panel.text(face,edge,mid+em/3,std::to_string(at+1),width-edge,true);
-            nav::chevron(panel,edge-inset-14,foot+3*em/2,true);
+            if (!minis) nav::chevron(panel,edge-inset-14,foot+3*em/2,true);
             target(Item::Peek,0,top,edge,h);
             return true;
         }
         size_t row=rows[at];
         if (snow) {
+            const auto& hub=*home.reading;
             auto& s=hub.sessions[row];
             session=s.ref;
             auto& a=s.activity;
@@ -286,6 +331,7 @@ struct ThumbIndex {
             jump(link,0,top,edge,stop-top);
             jump(link,0,foot,edge,bottom-foot);
         } else {
+            const auto& issue=*home.issue;
             auto& s=issue.paper->sections[row];
             topic=s.topicID;
             ui::rule(panel,inset,top,span);
@@ -332,12 +378,22 @@ struct ThumbIndex {
         return true;
     }
 
-    bool commitPage(int x,int y) const { return pages() && x<edge && y>=top && y<bottom; }
+    int miniAt(int x,int y) const {
+        int row=y-gridOrigin(),columns=std::min(3,gridCount());
+        if (row<0 || x<0 || x>=edge) return -1;
+        int slot=row/gridStep*3+x*columns/edge;
+        return slot<gridCount() ? slot : -1;
+    }
+
+    bool commitPage(int x,int y) const {
+        return pages() && !minis && x<edge && y>=top && y<bottom && !(count>1 && x<toggle && y>=foot);
+    }
 
     void touch(int x,int y) {
         if (y>=tabs) {
             auto kind=x<width/3 ? Source::Pages : x<2*width/3 ? Source::Paper : Source::Live;
             source=kind;
+            minis=false;
             open=true;
             at=pages() ? page : 0;
             topic=0;
@@ -346,7 +402,14 @@ struct ThumbIndex {
             landing=-1;
         } else if (!open) open=true;
         else if (y<top) *this={};
-        else {
+        else if (pages() && x<edge && y>=foot && x<toggle && count>1) minis=!minis;
+        else if (pages() && minis && x<edge) {
+            int slot=miniAt(x,y);
+            if (slot<0) return;
+            int next=int(books::PageSample::first(at))+slot;
+            at=next;
+            minis=false;
+        } else {
             if (pages() && count) at=std::clamp((y-top)*count/(bottom-top),0,count-1);
             else if (x>=edge && shown) at=start+std::clamp(((y-top+1)*shown-1)/(bottom-top),0,shown-1);
             else if (y>=foot-related*rowHeight && y<foot) at=peers[related-1-(foot-1-y)/rowHeight];

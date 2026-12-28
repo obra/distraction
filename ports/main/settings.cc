@@ -109,7 +109,7 @@ void Desk::drawSettings(bool reading) {
                      view==View::Edition ? Setting::Edition : Setting::Books;
         auto recent=recentBook;
         recent.remember(bookView);
-        auto issue=edition->view();
+        auto issue=edition ? edition->view() : nullptr;
         auto reading=reader.view();
         Home page{&recent,issue.get(),reading.get(),{}, {},wire.readOnly(),resumeBook || view==View::Books};
         if (view==View::Books) page.volume=&bookView;

@@ -1,5 +1,6 @@
 #include "library.h"
 #include <algorithm>
+#include <bit>
 #include <dirent.h>
 #include <new>
 #include <sys/stat.h>
@@ -614,6 +615,27 @@ void Library::reflow(Format format) {
     if (picker) typesetting();
 }
 
+// The same small stroke may fall anywhere in a five-dot cell. Integrate
+// the whole cell, then dither the ink density to preserve visible lines.
+void MiniPage::reduce(const Sheet& sheet) {
+    static constexpr int threshold[2][2]={{3,10},{14,6}};
+    ink.assign(height*stride,0);
+    for (int y=0;y<height;++y) {
+        for (int x=0;x<width;++x) {
+            int coverage=0;
+            auto p=sheet.ink.data()+5*y*Sheet::stride+5*x/8;
+            int shift=5*x%8;
+            for (int row=0;row<5;++row) {
+                auto line=p+row*Sheet::stride;
+                unsigned bits=line[0]<<8;
+                if (shift>3) bits|=line[1];
+                coverage+=std::popcount((bits>>(11-shift))&31u);
+            }
+            if (coverage>=threshold[y%2][x%2]) ink[y*stride+x/8]|=128>>(x%8);
+        }
+    }
+}
+
 // Preserve the page's aspect ratio and actual line breaks. Count all four
 // source dots so a one-pixel shift cannot make a thin stroke disappear.
 // Pictures are already halftoned, so distribute their coverage over a cell.
@@ -646,7 +668,8 @@ View Library::act(Request request, std::span<const bool> turns) {
     size_t arg = request.index;
     // Inspecting a distant page must not move the bookmark or displace
     // the prepared turns on either side of the reader's actual position.
-    if (op==Op::Inspect && (view.mode==Mode::Reading || view.mode==Mode::Menu) && arg<layout.pages.size()) {
+    if ((op==Op::Inspect || op==Op::Minis) && (view.mode==Mode::Reading || view.mode==Mode::Menu) &&
+        arg<layout.pages.size()) {
         if (view.mode==Mode::Menu) display(view.page);
         auto sample=std::make_shared<PageSample>();
         sample->page=arg;
@@ -660,11 +683,21 @@ View Library::act(Request request, std::span<const bool> turns) {
             excerpt.append(b.text,line.first,line.end-line.first);
         }
         try {
-            auto found=cache.find(arg);
-            auto sheet=found==cache.end() ? layout.render(*book,chapter,arg) : found->second.sheet;
-            if (sheet) sample->reduce(*sheet);
+            auto render=[&](size_t index,auto& image) {
+                auto found=cache.find(index);
+                auto sheet=found==cache.end() ? layout.render(*book,chapter,index) : found->second.sheet;
+                if (sheet) image.reduce(*sheet);
+            };
+            if (op==Op::Minis) {
+                auto first=PageSample::first(arg);
+                auto end=std::min(first+PageSample::group,layout.pages.size());
+                sample->minis.resize(end-first);
+                // Only one uncached full page is needed at a time.
+                for (size_t i=first;i<end;++i) render(i,sample->minis[i-first]);
+            } else render(arg,*sample);
         } catch (const std::bad_alloc&) {
             // The composed text still makes a usable preview under memory pressure.
+            sample->minis.clear();
         }
         auto result=view;
         result.sample=std::move(sample);

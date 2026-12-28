@@ -6,7 +6,7 @@
 namespace books {
 enum class Op { None, Sample, Shelf, Select, Previous, Next, Read, Menu, Contents, Marks, ToggleMark,
                 Follow, Return, Size, Leading, Margin, VerticalMargin, Justify, Type, Parent, Refresh, Illustration, Fonts, Receive,
-                Preset, Weight, Paragraph, Indent, Hyphens, Page, Face, Smooth, Seek, Margins, ShelfView, Inspect };
+                Preset, Weight, Paragraph, Indent, Hyphens, Page, Face, Smooth, Seek, Margins, ShelfView, Inspect, Minis };
 struct Request {
     Op op = Op::None;
     size_t index = 0;
@@ -79,7 +79,15 @@ struct Row {
 struct PanelPage;
 std::shared_ptr<const PanelPage> preparePanel(const std::shared_ptr<const Sheet>& sheet);
 
+struct MiniPage {
+    static constexpr int width=Sheet::width/5, height=Sheet::height/5, stride=(width+7)/8;
+    std::vector<uint8_t> ink;
+    void reduce(const Sheet& sheet);
+};
 struct PageSample {
+    static constexpr int group=6;
+    static size_t first(size_t page) { return page/group*group; }
+    std::vector<MiniPage> minis;
     static constexpr int width=Sheet::width/2, height=Sheet::height/2, stride=(width+7)/8;
     std::vector<uint8_t> ink;
     void reduce(const Sheet& sheet);

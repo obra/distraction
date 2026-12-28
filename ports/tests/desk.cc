@@ -1248,18 +1248,25 @@ static void checkSessionLists() {
                     auto sample=railway.act(thumb.inspect());
                     assert(sample.sample && sample.sheet==start.sheet && sample.page==start.page);
                     assert(sample.sample->illustrated || !sample.sample->text.empty());
-                    assert(!sample.sample->ink.empty());
+                    if (thumb.minis) assert(sample.sample->minis.size()==start.pages);
+                    else assert(!sample.sample->ink.empty());
                     assert(savedPlace==railway.progress());
                     home.volume=&sample;
                     switches.clear();
                     links.clear();
                     unfold();
-                    snapshot("552chapter-"+std::to_string(id)+"-"+std::to_string(sample.sample->page));
+                    if (!thumb.minis) snapshot("552chapter-"+std::to_string(id)+"-"+std::to_string(sample.sample->page));
                     home.volume=&start;
                     return sample.sample->page;
                 };
                 thumb.touch(80,ThumbIndex::tabs+24);
                 assert(preview()==start.page);
+                thumb.touch(75,ThumbIndex::bottom-28);
+                assert(thumb.inspect().op==books::Op::Minis && preview()==start.page);
+                snapshot("552minis-"+std::to_string(id));
+                assert(!thumb.commitPage(370,320));
+                thumb.touch(370,320);
+                assert(thumb.inspect().op==books::Op::Inspect && preview()==2);
                 assert(thumb.lift(80,ThumbIndex::tabs+29,ThumbIndex::bottom-1));
                 assert(preview()==start.pages-1 && thumb.at==int(start.pages-1));
                 assert(thumb.commitPage(50,300) && !thumb.commitPage(510,300));
@@ -1270,6 +1277,24 @@ static void checkSessionLists() {
                 assert(sought.page==start.pages-1 && savedPlace!=railway.progress());
                 auto back=railway.act({books::Op::Return});
                 assert(back.page==start.page && savedPlace==railway.progress());
+                railway.release();
+                railway.catalog("",{},books::Format{4,2,2});
+                auto large=railway.act({books::Op::Sample});
+                assert(large.pages>3);
+                thumb.previewPage(0,large.pages);
+                auto group=railway.act(thumb.inspect());
+                assert(group.sample->minis.size()==std::min<size_t>(6,large.pages));
+                home.volume=&group;
+                switches.clear();
+                links.clear();
+                unfold();
+                snapshot("552grid-"+std::to_string(id));
+                if (large.pages>6) {
+                    assert(thumb.turn(1) && thumb.at==6);
+                    auto more=railway.act(thumb.inspect());
+                    assert(more.sample->minis.size()==std::min<size_t>(6,large.pages-6));
+                    assert(thumb.turn(-1) && thumb.at==0);
+                }
                 home.volume=nullptr;
             }
             assert(std::any_of(paper.links.begin(),paper.links.end(),[](auto& link) {

@@ -18,7 +18,7 @@ In either theme, tap **List** for authors and reading status or **Covers** for t
 | Tap the bookmark beside **Aa** | Add or remove a bookmark. A filled bookmark marks a saved page. |
 | Tap the bookmark row in **•••** | Change the bookmark and see its new state without leaving the menu |
 | Tap underlined text | Follow an internal link. Use **‹ Return** at the top left to get back to your passage. |
-| Use **••• → Jump in chapter** | Tap a point on the ruler. On A4 and in both simulators you can also drag and lift to choose a page. Tap **‹ Return** to undo the jump. |
+| Use **••• → Jump in chapter** | Tap the ruler to preview that part of the chapter. Tap a miniature to enlarge it, then tap the large page to jump. **‹ Return** takes you back. |
 | **Contents** | Jump to a chapter or a linked passage |
 | **Reading settings** | Tap **Aa** or open **••• → Reading settings**. Preview the passage you’re reading, then tap **Done** to resume. |
 | **Library** | Return to your shelf |
@@ -28,11 +28,15 @@ To see the drawing at the start of the included story, select **Contents → The
 
 ### Look ahead in a chapter
 
-Tap the tab at the top of a reading page, then **Book pages**. In immersive mode, tap the center first to show the header. The edge of the stack spans the open chapter. Touch it to see an excerpt, or step a page at a time with the keys. The number moves while the diamond stays at your original page. Illustrations are labeled in the preview.
+Open **••• → Jump in chapter** and tap the ruler. On the A4 and in both simulators you can also drag along the ruler and lift. Chapters of four pages or more open on a grid of up to six pages. Shorter chapters show a single large preview. To start on your current page, tap the tab at the top of the page and choose **Book pages**. In immersive mode, tap the center first to show the header.
 
-![Chapter preview and the original page marker on the A4](docs/chapter-preview.png)
+![A4 chapter grid and enlarged page](docs/chapter-preview.png)
 
-Tap the excerpt to jump. **Return to passage** in the book menu takes you back. To keep your position, use **Close** or touch the exposed page. You can switch to the loaded **Paper** or **Live** list without leaving the book.
+- **Minis** shows nearby pages. Use the side keys to move a group at a time. Tap a miniature to enlarge it. **Page** enlarges the outlined page.
+- In the large preview, the keys move one page at a time. The right edge spans the whole chapter in both views. The diamond marks your reading position.
+- Tap the enlarged page to move there. **Close** or a tap on the exposed book dismisses the panel without moving. After jumping, use **Return to passage** in the book menu to go back.
+
+The images use your book’s current type, margins, line breaks and illustrations. If memory is tight the reader can show a text excerpt instead.
 
 ### Tune the page
 

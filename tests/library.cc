@@ -172,6 +172,13 @@ static void chapterPreview() {
     assert(state.books->sample && !state.books->sample->ink.empty());
     auto first=state.books->sample;
     snapshot("chapter-page",pixels);
+    request(63,ThumbIndex::bottom-29,Op::Minis);
+    auto grid=state.books->sample;
+    assert(grid->minis.size()==start.pages && !grid->minis[0].ink.empty());
+    assert(grid->minis[0].ink!=grid->minis[1].ink && position==library.progress());
+    snapshot("chapter-minis",pixels);
+    request(384,462,Op::Inspect);
+    assert(state.books->sample->page==1 && screen.switcherVisible() && state.books->sheet==start.sheet);
     request(610,ThumbIndex::bottom-1,Op::Inspect);
     assert(state.books->sample && state.books->sample->page+1==start.pages);
     assert(start.sheet==state.books->sheet && library.progress()==position);
@@ -198,6 +205,29 @@ static void chapterPreview() {
     assert(state.books->sheet==start.sheet && position==library.progress());
     request(130,320,Op::Seek);
     assert(state.books->page+1==start.pages && state.books->canReturn);
+    state.issue.reset();
+    state.reading.reset();
+    request(642,36,Op::Menu);
+    request(7,1148,Op::Inspect);
+    assert(screen.switcherVisible() && state.books->sample->page==0);
+    request(130,320,Op::Seek);
+    assert(state.books->page==0);
+
+    // A long chapter opens directly on the sheet of miniatures.
+    library.release();
+    library.catalog("",{},Format{4,2,2});
+    auto large=library.act({Op::Sample});
+    assert(large.pages>3);
+    draw(large);
+    auto saved=library.progress();
+    request(642,36,Op::Menu);
+    request(10,1148,Op::Minis);
+    assert(screen.switcherVisible() && state.books->sample->minis.size()==std::min<size_t>(6,large.pages));
+    snapshot("chapter-grid",pixels);
+    request(80,584,Op::Inspect);
+    assert(state.books->sample->page==3 && library.progress()==saved);
+    request(130,320,Op::Seek);
+    assert(state.books->page==3 && state.books->canReturn);
 }
 
 static void savedMargins() {
