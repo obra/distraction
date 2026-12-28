@@ -4,6 +4,7 @@
 #include "books/navigator.h"
 #include "books/finder.h"
 #include "settings_ui.h"
+#include "session_deck.h"
 #endif
 #include "markdown.h"
 #include "transcript.h"
@@ -1228,6 +1229,19 @@ bool Desk::input(Input input) {
             return hubPanel.step(input.key==Key::Down ? 1 : -1);
         if (input.releaseY>=0 && hubPanel.pull(input.y,input.releaseY)) return true;
         if (input.releaseX>=0) return hubPanel.patch(input.y,input.releaseX);
+    }
+    if (view==View::Evener && !sessionHits.empty() && screen.theme==Theme::SnowCrash &&
+        input.releaseY>=0) {
+        auto move=deck::drag(input.x,input.y,input.releaseX<0 ? 0 : input.releaseX-input.x,
+                             input.releaseY-input.y,[&](int x,int y) {
+            for (const auto& [cell,request]:sessionHits)
+                if (cell.contains({Key::Tap,x,y})) return request;
+            return evener::Request{};
+        });
+        if (move.op!=Operation::None) {
+            session(move.op,move.ref);
+            return true;
+        }
     }
     if (view==View::Themes) {
         if (input.key==Key::Up || input.key==Key::Down) {

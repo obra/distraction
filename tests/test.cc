@@ -1150,6 +1150,18 @@ static void setupOnThePanel() {
     auto roster=*reading;
     *reading=sampleWork();
     preview("work-plus");
+    // Pull a queue cable across the sockets without opening the row below.
+    assert(screen.drag(58,133,303,0,request)==Action::Reader);
+    assert(screen.command().op==Operation::Working);
+    // The end of the roller addresses the last loaded session in one stroke.
+    assert(screen.drag(652,310,0,742,request)==Action::Reader);
+    assert(screen.command().op==Operation::Locate && screen.command().ref==reading->sessions.back().ref);
+    reading->listAnchor=screen.command().ref;
+    preview("deck-end-plus");
+    assert(std::any_of(screen.controls().begin(),screen.controls().end(),[&](const auto& button) {
+        return button.op==Operation::Open && button.value==reading->listAnchor;
+    }));
+    reading->listAnchor.clear();
     reading->byProject=true;
     preview("grouped-plus");
     auto order=reading->projectOrder();

@@ -67,27 +67,27 @@ inline void mask(auto& panel,const Session& s,int left,int y,int unit,bool dark=
     tile(-1,8,3,1,false);
 }
 
-inline void progress(auto& panel,const Activity& a,int x,int mid,int width) {
+inline void progress(auto& panel,const Activity& a,int x,int mid,int width,bool inverse=false) {
     constexpr int em=ui::em;
     auto summary=signals(a,a.total>0 ? width/2 : width);
     if (!summary.empty()) {
         auto& face=Sans(em);
         int span=nav::measure(face,summary);
-        panel.text(face,a.total ? x+width-span : x,mid+em/3,summary,span);
+        panel.text(face,a.total ? x+width-span : x,mid+em/3,summary,span,false,inverse);
         width-=span+16;
     }
     if (a.total<=0) return;
     auto tasks=std::to_string(a.done)+" / "+std::to_string(a.total)+" tasks";
     int w=std::min(width,nav::measure(Sans(em),tasks)+12);
-    panel.text(Sans(em),x,mid+em/3,tasks,w-6);
+    panel.text(Sans(em),x,mid+em/3,tasks,w-6,false,inverse);
     x+=w;
     width-=w;
     if (width<2*em) return;
     int h=em/2, y=mid-h/2;
-    panel.fill(x,y,width,h);
-    panel.fill(x+2,y+2,width-4,h-4,false);
-    panel.fill(x,y,int(int64_t(width)*std::clamp(a.done,0,a.total)/a.total),h);
+    panel.fill(x,y,width,h,!inverse);
+    panel.fill(x+2,y+2,width-4,h-4,inverse);
+    panel.fill(x,y,int(int64_t(width)*std::clamp(a.done,0,a.total)/a.total),h,!inverse);
     if (a.total<=width/7) for (int i=1;i<a.total;++i)
-        panel.fill(x+i*width/a.total,y,2,h,false);
+        panel.fill(x+i*width/a.total,y,2,h,inverse);
 }
 }

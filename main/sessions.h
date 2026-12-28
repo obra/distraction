@@ -2,6 +2,7 @@
 #include "books/layout.h"
 #include "reader.h"
 #include "session_activity.h"
+#include "session_deck.h"
 #include "typefaces.h"
 #include "navigation.h"
 #include <algorithm>
@@ -58,7 +59,7 @@ struct SessionList {
     const std::map<std::string, std::string>* drafts = nullptr;
 
     static constexpr int label = books::sizes[3], title = books::sizes[0];
-    static constexpr int line = label+6, titleLine = title+(nav::compact ? 3 : 4);
+    static constexpr int line = label+(nav::compact ? 6 : 4), titleLine = title+3;
     static constexpr int padding = label*2/5;
 
     struct Row {
@@ -114,34 +115,6 @@ struct SessionList {
         return {std::move(detail), std::move(status), item.preview, nav::headline(item.title,face,span), draft || attention};
     }
 
-    // The Hub can page the roster and can answer a single filter separately.
-    // Count the loaded batch only. A missing group in a filtered reply is unknown.
-    void instruments(auto& panel, int y, int h, auto& target) const {
-        using Op = Operation;
-        constexpr Op groups[]={Op::Live,Op::Attention,Op::Working,Op::Waiting,Op::Idle};
-        constexpr const char* names[]={"All","Needs you","Working","Waiting","Idle"};
-        constexpr int stops[]={0,18,43,65,86,100};
-        constexpr int width=books::Sheet::width;
-        bool all=state.section==Op::Live;
-        for (int i=0;i<5;++i) {
-            int x=width*stops[i]/100, w=width*stops[i+1]/100-x;
-            bool selected=groups[i]==state.section;
-            panel.fill(x,y,w,h);
-            if (!selected) panel.fill(x+2,y+3,w-4,h-6,false);
-            auto& face=Sans(label,true);
-            panel.text(face,x,y+h-label/2,names[i],w,true,selected);
-            if (all || selected) {
-                size_t n=state.sessions.size();
-                if (i && all) n=std::count_if(state.sessions.begin(),state.sessions.end(),
-                    [&](const Session& s){return s.group==groups[i];});
-                auto value=std::to_string(n);
-                panel.text(Sans(books::sizes[4],true),x,y+h/2,value,w,true,selected);
-                if (i && n && all) panel.fill(x+2,y+3,(w-4)*n/state.sessions.size(),5);
-            } else ui::slashes(panel,x+w/2-16,y+label/2,label,3);
-            target(x,y,w,h,Request{groups[i]});
-        }
-    }
-
     void draw(auto& surface, auto text, auto target) const {
         using Op = Operation;
         constexpr int width = books::Sheet::width, height = books::Sheet::height;
@@ -151,14 +124,16 @@ struct SessionList {
         const bool project = !state.project.key.empty();
         auto location=projectLocation(state.project);
         const int tabs = top+bar+(project && !location.empty() ? line : 0);
-        bool console = !project && !catalog && surface.theme==Theme::SnowCrash;
-        const int first = catalog ? tabs : tabs+bar+(console ? label : 0);
+        bool mounted=surface.theme==Theme::SnowCrash;
+        bool console=mounted && !project && !catalog;
+        const int first=catalog ? tabs : tabs+bar+(mounted ? 2*label : 0);
         using nav::measure;
         auto control = [&](int x, int y, int w, const std::string& name, Op op, int align = 0, bool selected = false, std::string ref = {}) {
             const auto& face = Sans(label,true);
             int size = std::min(measure(face, name), w-8);
             int left = align < 0 ? margin : align > 0 ? right-size : x+(w-size)/2;
-            if (selected) ui::key(surface,x,y,w,bar,name,true);
+            if (mounted && y==footer) ui::key(surface,x,y,w,bar,name,selected);
+            else if (selected) ui::key(surface,x,y,w,bar,name,true);
             else if (op==Op::NewSession) ui::key(surface,x,y,w,bar,name);
             else text(face, left, y+bar/2+label/3, name, size);
             target(x, y, w, bar, Request{op,std::move(ref)});
@@ -188,7 +163,7 @@ struct SessionList {
             int size = home && !project ? width/4 : third;
             control(width-size, top, size, "+ New", Op::NewSession, 1);
         }
-        if (console) instruments(surface,tabs,first-tabs,target);
+        if (mounted && !catalog) deck::sockets(surface,state,tabs,first-tabs,target);
         else if (!catalog) {
             surface.fill(margin, tabs, span, 1);
             auto filter = [&](int i, const char* name, Op op) {
@@ -211,7 +186,7 @@ struct SessionList {
             }
         }
 
-        if (!console) ui::rule(surface,margin,first,span);
+        if (!mounted) ui::rule(surface,margin,first,span);
         const size_t count = catalog ? state.projects.size() : state.sessions.size();
         auto order=console && state.byProject ? state.projectOrder() : std::vector<size_t>{};
         auto indexOf=[&](size_t i){return order.empty() ? i : order[i];};
@@ -221,13 +196,18 @@ struct SessionList {
         size_t anchor = 0;
         for (size_t i=0; i<count; ++i) if (ref(i)==state.listAnchor) anchor=i;
         int space = footer-first-(notice.empty() ? 0 : label*3/2);
-        constexpr int unit=nav::compact ? 4 : 5;
-        int gutter = console ? unit*17 : 0;
+        constexpr int unit=deck::unit;
+        int gutter=mounted ? unit*17 : 0;
+        int edge=mounted ? deck::rail-16 : right;
+        if (mounted && count) {
+            ui::plate(surface,3,first,width-6,space,13);
+            deck::roller(surface,first,first+space,count,anchor,ref,target);
+        }
         if (console && count) {
             control(0,footer,width/4,state.byProject ? "By status" : "By project",
                     state.byProject ? Op::ByStatus : Op::ByProject,0,true,ref(anchor));
         }
-        int column = span-gutter-(catalog ? 30 : 0);
+        int column=edge-margin-gutter-(catalog && !mounted ? 30 : 0);
         auto& headline=ui::title(surface.theme,title);
         nav::ListPage<Row> page(count,anchor,space,[&](size_t i){
             auto result=row(indexOf(i),column,headline);
@@ -256,61 +236,58 @@ struct SessionList {
         size_t index = page.start;
         for (const auto& item : page.rows) {
             int h = item.height()+2*extra;
-            bool joined=false;
-            if (console) {
-                const auto& s=state.sessions[indexOf(index)];
-                joined=state.byProject && index>page.start && s.sameProject(state.sessions[indexOf(index-1)]);
-                if (joined) surface.fill(margin-13,y-2,4,4);
-                if (state.byProject) {
-                    if (!joined) surface.fill(margin-13,y+2,14,4);
-                    surface.fill(margin-13,y+2,4,h-4);
-                }
-                activity::mask(surface,s,margin+unit,y+extra+padding+6,unit);
-            }
-            if (y>first) {
-                if (console && state.byProject && !joined) surface.fill(margin,y,span,3);
-                else ui::separator(surface,margin+(joined ? gutter : 0),y,span-(joined ? gutter : 0));
-            }
+            bool inverse=mounted && index==anchor;
+            bool joined=console && state.byProject && index>page.start &&
+                        state.sessions[indexOf(index)].sameProject(state.sessions[indexOf(index-1)]);
+            if (mounted) {
+                deck::strip(surface,y,h,inverse,joined);
+                int iconTop=y+extra+padding+7;
+                if (catalog) deck::folder(surface,margin+unit,iconTop,!inverse);
+                else activity::mask(surface,state.sessions[indexOf(index)],margin+unit,iconTop,unit,!inverse);
+            } else if (y>first) ui::separator(surface,margin,y,span);
+            auto print=[&](const auto& face,int x,int base,const auto& value,int w) {
+                surface.text(face,x,base,value,w,false,inverse);
+            };
             int baseline = y+extra+padding+label/3;
             if (!item.detail.empty() || !item.status.empty()) {
                 const auto& face = Sans(label, item.highlight);
-                int w = std::min(span/2, measure(face, item.status));
+                int w = std::min(column/2, measure(face, item.status));
                 int badge = w && item.highlight ? w+label : w;
                 const auto& detail=joined ? state.sessions[indexOf(index)].activity.branch : item.detail;
                 bool alert=console && state.sessions[indexOf(index)].group==Op::Attention;
                 if (alert) {
                     int mid=baseline+line/2-label/3;
-                    ui::plate(surface,margin+gutter,mid-line/2,column,line,line/3);
-                    surface.text(Sans(label),margin+gutter+10,baseline+line/2,detail,column-badge-22,false,true);
-                    surface.text(face,right-badge,baseline+line/2,item.status,badge,true,true);
+                    ui::plate(surface,margin+gutter,mid-line/2,column,line,line/3,!inverse);
+                    surface.text(Sans(label),margin+gutter+10,baseline+line/2,detail,column-badge-22,false,!inverse);
+                    surface.text(face,edge-badge,baseline+line/2,item.status,badge,true,!inverse);
                 } else {
-                    text(Sans(label,console && state.byProject && !joined), margin+gutter, baseline+line/2,
+                    print(Sans(label,console && state.byProject && !joined), margin+gutter, baseline+line/2,
                          detail, column-badge-(w ? 16 : 0));
                 }
                 if (!alert && badge>w) {
                     int center=baseline+line/2-label/3-1;
-                    ui::keyFace(surface,right-badge,center-line/2,badge,line);
-                    surface.text(face,right-badge,baseline+line/2,item.status,badge,true,true);
-                } else if (!alert && w) text(face, right-w, baseline+line/2, item.status, w);
+                    ui::keyFace(surface,edge-badge,center-line/2,badge,line,!inverse);
+                    surface.text(face,edge-badge,baseline+line/2,item.status,badge,true,!inverse);
+                } else if (!alert && w) print(face, edge-w, baseline+line/2, item.status, w);
                 baseline += line;
             }
             for (const auto& name : item.name) {
-                text(headline, margin+gutter, baseline+titleLine/2, name, column);
+                print(headline, margin+gutter, baseline+titleLine/2, name, column);
                 baseline += titleLine;
             }
             for (const auto& part:item.context) {
-                text(Sans(label),margin+gutter,baseline+line/2,part,column);
+                print(Sans(label),margin+gutter,baseline+line/2,part,column);
                 baseline+=line;
             }
             if (!item.preview.empty()) {
-                text(Sans(label,catalog && item.highlight), margin+gutter, baseline+line/2, item.preview, column);
+                print(Sans(label,catalog && item.highlight), margin+gutter, baseline+line/2, item.preview, column);
                 baseline+=line;
             }
             if (item.progress) activity::progress(surface,state.sessions[indexOf(index)].activity,
-                                                  margin+gutter,baseline+line/2-label/3,column);
-            if (catalog) nav::chevron(surface,right-16,y+h/2,true);
+                                                  margin+gutter,baseline+line/2-label/3,column,inverse);
+            if (catalog && !mounted) nav::chevron(surface,right-16,y+h/2,true);
             if (state.busy && !catalog && ref(index)==opening) surface.fill(8, y+12, 6, h-24);
-            target(0, y, width, h, Request{catalog ? Op::Project : Op::Open, ref(index)});
+            target(0, y, mounted ? deck::rail : width, h, Request{catalog ? Op::Project : Op::Open, ref(index)});
             y += h;
             ++index;
         }

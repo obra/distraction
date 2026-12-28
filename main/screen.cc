@@ -1944,6 +1944,18 @@ Action Screen::drag(int x,int y,int dx,int dy,Profile& request) {
                 return typewriter.drag(password,64,b.action,b.word,dx,dy) ? Action::Reveal : Action::None;
         return Action::None;
     }
+    if (browsing && !switcher && appearance.theme()==Theme::SnowCrash) {
+        auto hit=deck::drag(x,y,dx,dy,[&](int px,int py) {
+            for (const auto& b:buttons)
+                if (b.action==Action::Reader && px>=b.x && py>=b.y && px<b.x+b.width && py<b.y+b.height)
+                    return Request{b.op,b.value};
+            return Request{};
+        });
+        if (hit.op!=Operation::None) {
+            selected=std::move(hit);
+            return Action::Reader;
+        }
+    }
     if (page==Page::Hubs && std::abs(dy)>std::abs(dx) && hubPanel.pull(y,y+dy)) return Action::Reveal;
     if (page==Page::Hubs && std::abs(dx)>=24 && hubPanel.patch(y,x+dx)) return Action::Reveal;
     if (page==Page::Networks && y>=Stations::top && y<Stations::base && dial.count) {

@@ -1307,18 +1307,33 @@ static void checkSessionLists() {
                 std::vector<Hit> cells;
                 SessionList view{work,true,true,0,{}};
                 size_t row=0;
+                std::vector<std::string> stops;
                 view.draw(panel,[&](auto& face,int x,int y,const auto& s,int w){panel.text(face,x,y,s,w);},
                     [&](int x,int y,int w,int h,evener::Request req){
                         for (const auto& b:cells) assert(x+w<=b.x || y+h<=b.y || b.x+b.w<=x || b.y+b.h<=y);
                         cells.push_back({x,y,w,h,{}});
+                        if (x>=width-90 && !req.ref.empty()) stops.push_back(req.ref);
                         if (req.op==Operation::Open) {
                             assert(req.ref==work.sessions[grouped ? order[row] : row].ref);
                             ++row;
                         }
                     });
                 assert(row>=3);
+                assert(stops.size()==work.sessions.size());
+                for (size_t i=0;i<stops.size();++i)
+                    assert(stops[i]==work.sessions[grouped ? order[i] : i].ref);
                 snapshot(grouped ? "grouped-a4" : "work-a4");
             }
+            auto projects=sampleList(Operation::Projects);
+            pixels.assign(width*768/8,0);
+            SessionList rack{projects,true,true,0,{}};
+            std::vector<std::string> positions;
+            rack.draw(panel,[&](auto& face,int x,int y,const auto& s,int w){panel.text(face,x,y,s,w);},
+                [&](int,int,int,int,evener::Request req) {
+                    if (req.op==Operation::Locate) positions.push_back(req.ref);
+                });
+            assert(positions.size()==projects.projects.size() && positions.back()==projects.projects.back().key);
+            snapshot("deck-projects-a4");
             panel.theme=Theme::DiamondAge;
         }
         auto op=section==Operation::Live ? Operation::Open : Operation::Project;

@@ -39,6 +39,18 @@ inline void plate(auto& panel,int x,int y,int w,int h,int r,bool ink=true) {
     if (h>2*r) panel.fill(x,y+r,w,h-2*r,ink);
 }
 
+inline void lead(auto& panel,int source,int dest,int start,int length,bool active,bool dark) {
+    for (int i=0;i<=length;++i) {
+        int x=source+(dest-source)*int64_t(i)*i*(3*length-2*i)/(int64_t(length)*length*length);
+        if (active || i%18<11) {
+            int half=(active ? 9 : 6)+std::abs(dest-source)/length;
+            panel.fill(x-half-2,start+i,2*half+5,1,dark);
+            panel.fill(x-half,start+i,2*half+1,1,!dark);
+            if (active) panel.fill(x-half/2,start+i,3,1,dark);
+        }
+    }
+}
+
 inline void lozenge(auto& panel,int x,int center,int r,bool ink=true) {
     for (int y=-r;y<=r;++y) {
         int d=r-std::abs(y);

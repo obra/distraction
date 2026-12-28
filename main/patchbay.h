@@ -170,15 +170,7 @@ struct Patchbay {
     void cable(auto& panel,int index,bool active,bool dark) const {
         int dest=(index*2+1)*w/8;
         constexpr int start=small ? 155 : 211, length=jack-start-21;
-        for (int i=0;i<=length;++i) {
-            int x=w/2+(dest-w/2)*int64_t(i)*i*(3*length-2*i)/(int64_t(length)*length*length);
-            if (active || i%18<11) {
-                int half=(active ? 9 : 6)+std::abs(dest-w/2)/length;
-                panel.fill(x-half-2,start+i,2*half+5,1,dark);
-                panel.fill(x-half,start+i,2*half+1,1,!dark);
-                if (active) panel.fill(x-half/2,start+i,3,1,dark);
-            }
-        }
+        ui::lead(panel,w/2,dest,start,length,active,dark);
     }
 
     template<class Item>
