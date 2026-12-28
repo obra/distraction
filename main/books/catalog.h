@@ -27,7 +27,7 @@ public:
     size_t size() const { return entries.size(); }
     Labels operator[](size_t n) const;
     bool read(size_t n,Record& record) const;
-    bool samePath(size_t n,const std::string& path) const;
+    uint32_t find(const std::string& path) const;
     std::vector<uint32_t> titles,authors;
 private:
     struct Entry {

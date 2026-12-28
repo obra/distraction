@@ -45,9 +45,13 @@ bool Catalog::read(size_t n,Record& record) const {
         hash(record.path)==e.pathHash && crc(record.title.data(),e.title,e.pathHash)==e.checksum;
 }
 
-bool Catalog::samePath(size_t n,const std::string& path) const {
-    Record record;
-    return entries[n].pathHash==hash(path) && read(n,record) && record.path==path;
+uint32_t Catalog::find(const std::string& path) const {
+    auto id=hash(path);
+    for (uint32_t n=0;n<entries.size();++n) {
+        Record record;
+        if (entries[n].pathHash==id && read(n,record) && record.path==path) return n;
+    }
+    return size();
 }
 
 void Catalog::begin(const std::string& root) {
@@ -85,6 +89,7 @@ bool Catalog::finish(bool publish) {
     Trailer footer{magic,end,uint32_t(size()),uint32_t(keys.size()),0};
     auto put=[&](const auto& data) {
         size_t bytes=data.size()*sizeof(data[0]);
+        if (!bytes) return true;
         footer.checksum=crc(data.data(),bytes,footer.checksum);
         return fwrite(data.data(),1,bytes,file.get())==bytes;
     };
@@ -121,6 +126,7 @@ bool Catalog::load(const std::string& root) {
     auto get=[&](auto& data,size_t count) {
         data.resize(count);
         size_t bytes=count*sizeof(data[0]);
+        if (!bytes) return true;
         if (fread(data.data(),1,bytes,file.get())!=bytes) return false;
         sum=crc(data.data(),bytes,sum);
         return true;

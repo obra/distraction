@@ -704,6 +704,16 @@ static void jacketCache() {
     v=reader.act({Op::Refresh});
     while (v.index.scanning) v=reader.act({Op::ScanMore});
     assert(v.total==1 && v.rows[0].title=="The Tidal Railway" && !v.rows[0].cover);
+    reader.act({Op::Parent});
+    fs::copy_file(root/"aside",root/"arrival.epub");
+    reader.received("arrival.epub");
+    v=reader.act({Op::Collection});
+    while (v.index.scanning) v=reader.act({Op::ScanMore});
+    assert(v.total==2);
+    reader.release();
+    reader.catalog(root.string(),{});
+    v=reader.act({Op::Collection});
+    assert(!v.index.scanning && v.total==2);
     fs::remove_all(root);
 }
 

@@ -2,6 +2,7 @@
 #include "miniatures.h"
 #include <algorithm>
 #include <bit>
+#include <chrono>
 #include <dirent.h>
 #include <new>
 #include <set>
@@ -158,6 +159,7 @@ View Library::catalog(std::string directory, const std::string& saved, Format fo
 // reading history only when the reader actually opens them.
 bool Arrivals::add(const std::string& file) {
     if (!epub(file)) return false;
+    changed=true;
     std::erase(files,file);
     files.insert(files.begin(),file);
     if (files.size()>3) files.pop_back();
@@ -354,19 +356,16 @@ void Library::results(size_t offset) {
     auto& c=collection;
     auto& f=c.filters;
     auto& hits=c.matches;
-    auto record=[&](size_t i) {
-        return std::find_if(recent.begin(),recent.end(),[&](const auto& r){return c.books.samePath(i,r.path);});
-    };
-    if (offset==0 || f.group==Group::Recent || f.group==Group::Marked) {
-        c.filter();
-        if (f.group==Group::Recent || f.group==Group::Marked) {
-            std::erase_if(hits,[&](auto hit) {
-                auto r=record(hit.book);
-                return r==recent.end() || (f.group==Group::Marked && r->marks.empty());
-            });
-            std::sort(hits.begin(),hits.end(),[&](auto a,auto b){return record(a.book)<record(b.book);});
+    if (f.group==Group::Recent || f.group==Group::Marked) {
+        // History has at most sixteen paths. Preserve its order without
+        // sorting or comparing every title against every saved position.
+        hits.clear();
+        for (const auto& saved:recent) {
+            if (f.group==Group::Marked && saved.marks.empty()) continue;
+            auto id=c.books.find(saved.path);
+            if (id<c.books.size() && c.books[id].matches(f.query)) hits.push_back({id});
         }
-    }
+    } else if (!offset) c.filter();
     size_t count=f.typing ? 3 : 6;
     view.index=f;
     view.icons=c.covers;
@@ -396,7 +395,9 @@ void Library::results(size_t offset) {
             row.title=volume.title;
             row.detail=b.author;
             row.unavailable=!b.available;
-            auto r=record(hit.book);
+            auto r=std::find_if(recent.begin(),recent.end(),[&](const Record& saved) {
+                return saved.path==volume.path;
+            });
             row.recent=r!=recent.end();
             if (row.recent && !r->marks.empty()) row.detail=std::to_string(r->marks.size())+" marked  ·  "+row.detail;
             if (b.available && !f.typing) {
@@ -437,12 +438,13 @@ void Library::collect(Request request) {
         f.query=f.cardQuery=query;
         if (op==Op::Refresh) scan();
     }
+    if (op==Op::Collection && c.ready && arrivals.changed) c={};
     if (op==Op::Collection || op==Op::Refresh || op==Op::FindCard) {
         c.folderIcons=view.icons;
         c.folderOffset=view.offset;
         f.active=true;
         if (c.ready) return results(c.offset);
-        if (op==Op::Collection && arrivals.files.empty() && c.books.load(root)) {
+        if (op==Op::Collection && !arrivals.changed && c.books.load(root)) {
             c.ready=true;
             return results(0);
         }
@@ -483,9 +485,12 @@ void Library::collect(Request request) {
     }
     if (f.scanning) {
         if (op!=Op::ScanMore) return;
-        // Keep a single open directory between slices. Yield after each
-        // package so cancelling never has to wait for an entire card.
-        for (int step=0;step<32 && (c.dir || !c.folders.empty());++step) {
+        // Amortize the UI loop's sleep across cheap files. Poll for input
+        // between slices, with at most one slow package past the deadline.
+        using Clock=std::chrono::steady_clock;
+        auto deadline=Clock::now()+std::chrono::milliseconds(4);
+        for (int step=0;step<128 && (c.dir || !c.folders.empty());++step) {
+            if (step && Clock::now()>=deadline) break;
             if (!c.dir) {
                 c.parent=std::move(c.folders.back());
                 c.folders.pop_back();
@@ -518,7 +523,6 @@ void Library::collect(Request request) {
                     c.dir.reset();
                     c.folders.clear();
                 }
-                break;
             }
         }
         view.total=c.scanned;
@@ -533,6 +537,7 @@ void Library::collect(Request request) {
             view.error="Could not save library";
             return list(Mode::Shelf);
         }
+        if (!f.partial && f.cardQuery.empty()) arrivals.changed=false;
         c.ready=true;
         return results(0);
     }

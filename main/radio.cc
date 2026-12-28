@@ -1152,6 +1152,7 @@ void bookAction(Action action, books::Request request) {
     if (!libraryTask || loadingBook || sleepRequested) return;
     if (action == Action::Books) {
         if (bookView->sheet && bookView->mode != books::Mode::Shelf) request = {books::Op::Read};
+        else if (bookView->index.active && delivered.empty()) request = {books::Op::None};
         else request = {books::Op::Refresh};
     }
     bookRequest = request;

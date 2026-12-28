@@ -139,6 +139,7 @@ struct View {
 };
 struct Arrivals {
     std::vector<std::string> files;
+    bool changed=false;
     bool add(const std::string& file);
     bool receive(const Transfer& state);
 };
