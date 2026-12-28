@@ -122,7 +122,7 @@ inline bool liveServices(evener::Wire& wire) {
 // Inspect actual tap targets in order. Report counts without exposing any
 // titles, identifiers or account data from the read-only services.
 using EvenerTargets = std::vector<std::pair<std::string,int>>;
-inline bool checkEvenerList(evener::Reader& reader,auto visible,auto drive,auto drag) {
+inline bool checkEvenerList(evener::Reader& reader,auto visible,auto drive,auto drag,auto scan) {
     using evener::Operation;
     constexpr bool small=evener::nav::compact;
     if (reader.view()->section==Operation::Live) {
@@ -205,6 +205,7 @@ inline bool checkEvenerList(evener::Reader& reader,auto visible,auto drive,auto 
                 !state->conversation || state->conversation->previewOnly || state->conversation->session.ref!=row.first)
                 return failed("opened identity");
             if (all) std::cout<<"Conversation opened in "<<SDL_GetTicks64()-started<<" ms"<<std::endl;
+            if (!projects && !scan()) return failed("scan transcript");
             if (!drive(Operation::Back) || visible(op)!=rows) return failed("return to list");
             if (!all) break;
         }
