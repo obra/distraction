@@ -144,6 +144,8 @@ View Library::catalog(std::string directory, const std::string& saved, Format fo
     illustrated = {};
 #endif
     layout.fullPage = fullPage;
+    collection={};
+    view.index={};
     root = std::move(directory);
     view.format = std::move(format);
     view.card = !root.empty();
@@ -235,6 +237,286 @@ void Library::scan() {
         }
     }
     list(Mode::Shelf);
+}
+
+namespace {
+// Keep the displayed spelling intact. Fold common Latin accents and ignore
+// punctuation for the small on-screen keyboard and the alphabetical index.
+std::string searchKey(const std::string& text) {
+    std::string key;
+    for (size_t i=0;i<text.size();++i) {
+        unsigned char c=text[i];
+        if (c==0xc3 && i+1<text.size() && (text[i+1]&0xc0)==0x80) {
+            constexpr char latin[]="AAAAAAACEEEEIIIIDNOOOOO OUUUUYPS";
+            c=latin[uint8_t(text[++i])%32];
+        }
+        if (c>='a' && c<='z') c-='a'-'A';
+        if ((c>='A' && c<='Z') || (c>='0' && c<='9') || c>=128) key+=c;
+    }
+    return key;
+}
+
+int initialOf(const std::string& key) {
+    return !key.empty() && key[0]>='A' && key[0]<='Z' ? key[0]-'A' : 26;
+}
+
+std::string parentOf(const std::string& path) {
+    auto slash=path.rfind('/');
+    return slash==path.npos ? "" : path.substr(0,slash);
+}
+}
+
+void Collection::add(const std::string& path,const std::string& file) {
+    Publication metadata;
+    bool available=metadata.open(file,true);
+    auto title=metadata.title, author=metadata.author;
+    auto parent=parentOf(path);
+    if (!available || title=="Untitled") {
+        title=name(path);
+        title.resize(title.size()-5);
+        // A Calibre export can truncate the filename. The enclosing folder
+        // carries the full title followed by the numeric catalogue number.
+        auto label=name(parent);
+        auto id=label.rfind(" (");
+        if (id!=label.npos && id+3<label.size() && label.back()==')' &&
+            label.find_first_not_of("0123456789",id+2)==label.size()-1) {
+            title=label.substr(0,id);
+            author=name(parentOf(parent));
+        } else if (!available) author=name(parent);
+    }
+    if (author.empty()) author="Unknown author";
+    auto& item=books.emplace_back(Volume{path,title,author,searchKey(title),searchKey(author),available});
+    bytes+=sizeof(Volume)+sizeof(Hit)*2+96+item.path.capacity()+item.title.capacity()+
+           item.author.capacity()+item.titleKey.capacity()+item.authorKey.capacity();
+}
+
+void Collection::filter() {
+    auto& f=filters;
+    bool writers=f.writers();
+    f.counts={};
+    matches.clear();
+    std::vector<std::string_view> terms;
+    std::string_view query=f.query;
+    while (!query.empty()) {
+        auto space=query.find(' ');
+        if (space) terms.push_back(query.substr(0,space));
+        if (space==query.npos) break;
+        query.remove_prefix(space+1);
+    }
+    for (size_t i=0;i<books.size();++i) {
+        const auto& b=books[i];
+        if (!f.author.empty() && f.author!=b.author) continue;
+        if (!std::all_of(terms.begin(),terms.end(),[&](auto word) {
+            return b.titleKey.find(word)!=b.titleKey.npos || b.authorKey.find(word)!=b.authorKey.npos;
+        })) continue;
+        matches.push_back({i});
+    }
+    std::sort(matches.begin(),matches.end(),[&](Hit left,Hit right) {
+        const auto& a=books[left.book];
+        const auto& b=books[right.book];
+        if (writers) {
+            if (a.authorKey!=b.authorKey) return a.authorKey<b.authorKey;
+            if (a.author!=b.author) return a.author<b.author;
+        }
+        if (a.titleKey!=b.titleKey) return a.titleKey<b.titleKey;
+        return a.path<b.path;
+    });
+    size_t n=0;
+    for (auto hit:matches) {
+        const auto& b=books[hit.book];
+        if (writers && n && books[matches[n-1].book].author==b.author) {
+            ++matches[n-1].count;
+            continue;
+        }
+        matches[n++]=hit;
+    }
+    matches.resize(n);
+    std::erase_if(matches,[&](Hit hit) {
+        auto& b=books[hit.book];
+        int letter=initialOf(writers ? b.authorKey : b.titleKey);
+        ++f.counts[letter];
+        return f.initial>=0 && f.initial!=letter;
+    });
+}
+
+void Library::results(size_t offset) {
+    auto& c=collection;
+    auto& f=c.filters;
+    auto& hits=c.matches;
+    auto record=[&](size_t i) {
+        return std::find_if(recent.begin(),recent.end(),[&](const auto& r){return r.path==c.books[i].path;});
+    };
+    if (offset==0) {
+        c.filter();
+        if (f.group==Group::Recent || f.group==Group::Marked) {
+            std::erase_if(hits,[&](auto hit) {
+                auto r=record(hit.book);
+                return r==recent.end() || (f.group==Group::Marked && r->marks.empty());
+            });
+            std::sort(hits.begin(),hits.end(),[&](auto a,auto b){return record(a.book)<record(b.book);});
+        }
+    }
+    size_t count=f.typing ? 3 : 6;
+    view.index=f;
+    view.mode=Mode::Shelf;
+    view.rows.clear();
+    view.total=hits.size();
+    c.offset=view.offset=offset<view.total ? offset : 0;
+    view.previous=view.offset>0;
+    view.next=view.offset+count<view.total;
+    if (f.alphabet) return;
+    std::shared_ptr<Fonts> faces;
+    for (size_t i=view.offset;i<std::min(view.total,view.offset+count);++i) {
+        auto hit=hits[i];
+        auto& b=c.books[hit.book];
+        auto& row=view.rows.emplace_back();
+        if (f.writers()) {
+            row.title=b.author;
+            row.detail=std::to_string(hit.count)+(hit.count==1 ? " book" : " books");
+        } else {
+            row.title=b.title;
+            row.detail=b.author;
+            row.unavailable=!b.available;
+            auto r=record(hit.book);
+            row.recent=r!=recent.end();
+            if (row.recent && !r->marks.empty()) row.detail=std::to_string(r->marks.size())+" marked  ·  "+row.detail;
+            if (b.available && !f.typing) {
+                Publication preview;
+                if (preview.open(filename(b.path))) row.cover=Cover::read(preview);
+                else row.unavailable=true;
+            }
+        }
+        row.lettering=shelfTitle(row.title,faces);
+    }
+}
+
+void Library::collect(Request request) {
+    auto [op,arg]=request;
+    auto& c=collection;
+    auto& f=c.filters;
+    if (op==Op::Refresh) c={};
+    if (op==Op::Collection || op==Op::Refresh) {
+        f.active=true;
+        if (c.ready) return results(c.offset);
+        c.folders.push_back("");
+        f.scanning=true;
+        view.rows.clear();
+        view.offset=view.total=0;
+        view.previous=view.next=false;
+        view.index=f;
+        return;
+    }
+    if (op==Op::Parent) {
+        if (f.alphabet) f.alphabet=false;
+        else if (f.typing) f.typing=false;
+        else if (!f.author.empty()) {
+            f.author.clear();
+            f.initial=c.authorInitial;
+            c.filter();
+            return results(c.authorOffset);
+        } else if (f.initial>=0) f.initial=-1;
+        else if (!f.query.empty()) f.query.clear();
+        else {
+            if (f.scanning) c={};
+            f.active=false;
+            view.index={};
+            return list(Mode::Shelf);
+        }
+        return results(0);
+    }
+    if (f.scanning) {
+        if (op!=Op::ScanMore) return;
+        // Keep a single open directory between slices. Yield after each
+        // package so cancelling never has to wait for an entire card.
+        for (int step=0;step<32 && !c.folders.empty();++step) {
+            if (c.bytes>=1536*1024) {
+                f.partial=true;
+                c.dir.reset();
+                c.folders.clear();
+                break;
+            }
+            auto& parent=c.folders.front();
+            if (!c.dir) {
+                c.dir.reset(opendir(filename(parent).c_str()));
+                if (!c.dir) f.partial=true;
+            }
+            auto* item=c.dir ? readdir(c.dir.get()) : nullptr;
+            if (!item) {
+                c.dir.reset();
+                c.bytes-=parent.size();
+                c.folders.pop_front();
+                continue;
+            }
+            if (item->d_name[0]=='.') continue;
+            auto path=parent+item->d_name;
+            if (!strcasecmp(path.c_str(),"Fonts") || path.find_first_of("\\:")!=path.npos) continue;
+            if (path.size()>maxPath) { f.partial=true; continue; }
+            bool directory=item->d_type==DT_DIR, regular=item->d_type==DT_REG;
+            if (item->d_type==DT_UNKNOWN) {
+                struct stat st{};
+                if (stat(filename(path).c_str(),&st)) continue;
+                directory=S_ISDIR(st.st_mode);
+                regular=S_ISREG(st.st_mode);
+            }
+            if (directory) {
+                c.folders.push_back(path+"/");
+                c.bytes+=path.size()+1;
+            } else if (regular && safe(path)) {
+                c.add(path,filename(path));
+                break;
+            }
+        }
+        view.total=c.books.size();
+        if (!c.folders.empty()) return;
+        f.scanning=false;
+        c.ready=true;
+        return results(0);
+    }
+    size_t count=f.typing ? 3 : 6;
+    if (op==Op::Next && view.next) return results(view.offset+count);
+    if (op==Op::Previous && view.previous) return results(view.offset-count);
+    if (op==Op::ShelfView) {
+        view.icons=arg==1;
+        return;
+    }
+    if (op==Op::Select && arg<view.rows.size()) {
+        auto& b=c.books[c.matches[view.offset+arg].book];
+        if (f.writers()) {
+            c.authorOffset=c.offset;
+            c.authorInitial=f.initial;
+            f.author=b.author;
+            f.initial=-1;
+            f.typing=false;
+        } else if (view.rows[arg].unavailable) view.error="EPUB unavailable · Check the card";
+        else {
+            open(b.path);
+            if (view.mode==Mode::Reading) {
+                f.typing=false;
+                c.offset=c.offset/6*6;
+            }
+            return;
+        }
+        if (!view.error.empty()) return;
+    } else if (op==Op::Group && arg<=size_t(Group::Marked)) {
+        f.group=Group(arg);
+        f.query.clear();
+        f.initial=-1;
+        f.author.clear();
+        f.alphabet=f.typing=false;
+    } else if (op==Op::Alphabet) f.alphabet=!f.alphabet;
+    else if (op==Op::Initial && arg<=27) {
+        f.initial=arg==27 ? -1 : int(arg);
+        f.alphabet=false;
+    } else if (op==Op::Find) {
+        f.typing=!f.typing;
+        f.alphabet=false;
+    } else if (op==Op::Letter && f.typing) {
+        if (!arg) f.query.clear();
+        else if (arg==8 && !f.query.empty()) f.query.pop_back();
+        else if (f.query.size()<32 && ((arg>='A' && arg<='Z') || (arg>='0' && arg<='9') ||
+                 (arg==' ' && !f.query.empty() && f.query.back()!=' '))) f.query+=char(arg);
+    } else return;
+    results(0);
 }
 
 void Library::scanFonts() {
@@ -1086,6 +1368,11 @@ View Library::act(Request request, std::span<const bool> turns) {
     hit = false;
     const auto op = request.op;
     if (op!=Op::ShelfView) view.error.clear();
+    if (view.mode==Mode::Shelf && ((op==Op::Collection && view.card) ||
+        (view.index.active && op!=Op::Read && op!=Op::Shelf))) {
+        collect(request);
+        return view;
+    }
     if (view.mode==Mode::Illustration && (op==Op::Next || op==Op::Previous)) resume();
     size_t arg = request.index;
     // Inspecting a distant page must not move the bookmark or displace
@@ -1149,11 +1436,15 @@ View Library::act(Request request, std::span<const bool> turns) {
         open(sample);
     } else if (op == Op::Shelf || op == Op::Parent || op == Op::Refresh) {
         if (op == Op::Shelf) {
-            folder.clear();
             if (!focus.image.empty()) {
                 recent.front().at=other.at;
                 focus={};
             }
+            if (collection.filters.active) {
+                results(collection.offset);
+                return view;
+            }
+            folder.clear();
         }
         if (op == Op::Parent && !folder.empty()) {
             folder.pop_back();

@@ -56,7 +56,7 @@ public:
 #endif
     Publication();
     ~Publication();
-    bool open(const std::string& file);
+    bool open(const std::string& file, bool metadataOnly=false);
     void measureSpine();
     uint32_t edition();
     std::string member(const std::string& path, size_t limit = 2*1024*1024);
@@ -67,7 +67,7 @@ private:
     struct Archive;
     std::unique_ptr<Archive> archive;
     std::map<std::string, size_t> positions;
-    bool package(const std::string& path);
+    bool package(const std::string& path, bool metadataOnly);
     void navigation(const std::string& path, bool ncx);
 };
 }

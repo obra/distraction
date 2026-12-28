@@ -200,7 +200,7 @@ Picture::Key Publication::pictureKey(const std::string& path,int width,int heigh
 }
 #endif
 
-bool Publication::open(const std::string& file) {
+bool Publication::open(const std::string& file, bool metadataOnly) {
     archive = std::make_unique<Archive>();
 #if FREEINK_DEVICE_EEGO_A4
     archive->source=file;
@@ -228,7 +228,7 @@ bool Publication::open(const std::string& file) {
     pugi::xml_document root;
     if (!parse(root, container)) return false;
     auto packagePath = resolve("", attr(find(root, "rootfile"), "full-path"));
-    if (packagePath.empty() || !package(packagePath)) return false;
+    if (packagePath.empty() || !package(packagePath,metadataOnly)) return false;
     error.clear();
     return true;
 }
@@ -238,7 +238,7 @@ size_t Publication::index(const std::string& reference) const {
     return found == positions.end() ? std::string::npos : found->second;
 }
 
-bool Publication::package(const std::string& path) {
+bool Publication::package(const std::string& path, bool metadataOnly) {
     auto xml = member(path);
     pugi::xml_document doc;
     if (!parse(doc, xml)) return false;
@@ -246,6 +246,7 @@ bool Publication::package(const std::string& path) {
     title = words(find(metadata, "title"));
     author = words(find(metadata, "creator"));
     if (title.empty()) title = "Untitled";
+    if (metadataOnly) return true;
     std::map<std::string, std::string> manifest;
     std::set<std::string> images;
     std::string nav, ncx, coverId;

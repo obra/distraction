@@ -1,5 +1,6 @@
 #pragma once
 #include "layout.h"
+#include "collection.h"
 #include "../transfer.h"
 #include <span>
 
@@ -7,7 +8,8 @@ namespace books {
 enum class Op { None, Sample, Shelf, Select, Previous, Next, Read, Menu, Contents, Marks, ToggleMark,
                 Follow, Return, Size, Leading, Margin, VerticalMargin, Justify, Type, Parent, Refresh, Illustration, Fonts, Receive,
                 Preset, Weight, Paragraph, Indent, Hyphens, Page, Face, Smooth, Seek, Margins, ShelfView, Inspect, Minis, ContentsView,
-                Pictures, Explore, Up, ReadHere, Keep, Swap, Release };
+                Pictures, Explore, Up, ReadHere, Keep, Swap, Release,
+                Collection, ScanMore, Group, Alphabet, Initial, Find, Letter };
 struct Request {
     Op op = Op::None;
     size_t index = 0;
@@ -79,7 +81,7 @@ struct Row {
     std::shared_ptr<const Cover> cover{};
     std::shared_ptr<const Lettering> lettering{};
     std::shared_ptr<const struct MiniPage> opening{};
-    bool bundled=false;
+    bool bundled=false, unavailable=false;
 };
 struct PanelPage;
 std::shared_ptr<const PanelPage> preparePanel(const std::shared_ptr<const Sheet>& sheet);
@@ -104,6 +106,7 @@ enum class Spread { Chapters, Pictures, Pages, Page, Picture };
 
 struct View {
     static constexpr size_t contentsPerPage = 9;
+    CollectionView index;
     Spread spread=Spread::Chapters;
     std::shared_ptr<const Sheet> proof;
     std::string subject, held;
@@ -225,6 +228,9 @@ private:
     size_t firstMark=0;
     bool onPage(Location at) const;
     bool restore(const std::string& saved);
+    Collection collection;
+    void collect(Request request);
+    void results(size_t offset);
     void scan();
     void scanFonts();
     void reflow(Format format);

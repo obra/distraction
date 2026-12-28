@@ -539,7 +539,70 @@ static void savedMargins() {
     assert(!resumed.catalog("",reader.progress()).error.empty());
 }
 
+static void collection() {
+    auto root=fs::path("build-host/collection");
+    fs::create_directories(root/"Books");
+    for (int n=0;n<400;++n) {
+        auto folder=root/"Books"/("Writer "+std::to_string(n/10));
+        fs::create_directories(folder);
+        std::ofstream(folder/("Volume "+std::to_string(1000+n)+".epub"));
+    }
+    auto dir=root/"Books"/"María Ortiz"/"Ámbar (433)";
+    fs::create_directories(dir);
+    std::ofstream(dir/"stub.epub");
+    fs::copy_file("main/generated/railway.epub",root/"Books"/"untitled.epub",fs::copy_options::overwrite_existing);
+    fs::create_directories(root/"Fonts");
+    std::ofstream(root/"Fonts"/"ignored.epub");
+    std::ofstream(root/"Books"/".hidden.epub");
+    Library reader;
+    reader.catalog(root.string(),{});
+    assert(reader.act({Op::Collection}).index.scanning);
+    auto cancelled=reader.act({Op::Parent});
+    assert(!cancelled.index.active && cancelled.rows.front().folder);
+    auto v=reader.act({Op::Collection});
+    for (int step=0;v.index.scanning && step<1000;++step) v=reader.act({Op::ScanMore});
+    assert(!v.index.scanning && v.total==402 && v.rows.size()==6 && v.next);
+    assert(v.index.counts[0]==1 && v.index.counts['V'-'A']==400);
+    v=reader.act({Op::Initial,'V'-'A'});
+    assert(v.total==400 && v.rows.front().title=="Volume 1000");
+    v=reader.act({Op::Next});
+    assert(v.offset==6 && v.rows.front().title=="Volume 1006");
+    v=reader.act({Op::Group,size_t(Group::Authors)});
+    assert(v.total==42);
+    v=reader.act({Op::Next});
+    auto author=v.rows[1].title;
+    v=reader.act({Op::Select,1});
+    assert(v.total==10 && v.index.author==author);
+    v=reader.act({Op::Parent});
+    assert(v.offset==6 && v.rows[1].title==author);
+    reader.act({Op::Group,size_t(Group::Titles)});
+    reader.act({Op::Find});
+    auto type=[&](std::string keys) {
+        for (unsigned char c:keys) v=reader.act({Op::Letter,c});
+    };
+    type("ORTIZ AMBAR");
+    assert(v.total==1 && v.rows.front().title=="Ámbar" && v.rows.front().unavailable);
+    auto saved=reader.progress();
+    v=reader.act({Op::Select,0});
+    assert(v.mode==Mode::Shelf && !v.error.empty() && reader.progress()==saved);
+    reader.act({Op::Letter,0});
+    type("RAILX");
+    assert(v.total==0);
+    v=reader.act({Op::Letter,8});
+    assert(v.total==1 && v.rows.front().title=="The Tidal Railway");
+    v=reader.act({Op::Select,0});
+    assert(v.mode==Mode::Reading && v.sheet);
+    reader.act({Op::ToggleMark});
+    v=reader.act({Op::Shelf});
+    assert(v.index.query=="RAIL" && !v.index.typing && v.total==1 && v.rows.front().recent);
+    assert(reader.act({Op::Group,size_t(Group::Marked)}).total==1);
+    assert(reader.act({Op::Group,size_t(Group::Recent)}).total==1);
+    assert(!reader.act({Op::Parent}).index.active);
+    assert(!reader.act({Op::Collection}).index.scanning);
+}
+
 int main() {
+    collection();
     overlappingBookmarks();
     chapterPreview();
     finalGroup();
