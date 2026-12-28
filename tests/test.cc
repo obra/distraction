@@ -264,11 +264,7 @@ static void setupOnThePanel() {
     auto paper = std::make_shared<Issue>();
     state.issue = paper;
     state.battery = 84;
-    auto shelf = std::make_shared<books::View>();
-    shelf->card = true;
-    shelf->rows = {{"The Tidal Railway","Continue   /   Metalio Library",false,true},
-                   {"Fiction","Folder",true}, {"Moby-Dick","Herman Melville"}, {"The Waste Land","T. S. Eliot"}};
-    shelf->total = shelf->rows.size();
+    auto shelf = std::make_shared<books::View>(sampleShelf());
     state.books = shelf;
     preview("home");
     // Both readers present the same three apps above a persistent utility row.

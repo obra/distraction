@@ -5,6 +5,7 @@
 #if FREEINK_DEVICE_EEGO_A4
 #include "../../tests/evener_lists.h"
 #include "../../tests/reading_desk.h"
+#include "books/finder.h"
 #include "sessions.h"
 #endif
 #include <cassert>
@@ -1007,7 +1008,21 @@ static void checkSessionLists() {
             assert(lands(Destination::Projects,440,theme==Theme::Apple ? 605 : 553));
         }
         snapshot("552theme-home-"+std::to_string(int(theme)));
-        if (theme==Theme::Apple) snapshot("552home-active");
+        if (theme==Theme::Apple) {
+            snapshot("552home-active");
+            auto shelf=sampleShelf();
+            shelf.icons=true;
+            pixels.assign(width*768/8,0);
+            nav::heading(panel,"Home","Books");
+            std::vector<Hit> grid;
+            books::Finder::draw(panel,shelf,[&](books::Op op,int x,int y,int w,int h,size_t i) {
+                if (op!=books::Op::Select) return;
+                assert(i==grid.size() && y+h<=686);
+                grid.push_back({x,y,w,h,{}});
+            });
+            assert(grid.size()==6 && grid[5].contains({Key::Tap,433,577}));
+            snapshot("finder-grid-a4");
+        }
         if (theme==Theme::DiamondAge) {
             pixels.assign(width*768/8,0);
             Newspaper paper;

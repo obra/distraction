@@ -971,7 +971,7 @@ void Desk::draw() {
         auto from = view==View::Library ? (bookView.folder.empty() ? "Home" : "Up") :
                     view==View::Books ? "Book" : view==View::Type ? "Type" :
                     view==View::Network ? "Settings" : view==View::Evener && reader.view()->picker ? "Back" : "Home";
-        nav::heading(screen,from,title);
+        nav::heading(screen,from,view==View::Library && screen.theme==Theme::Apple ? "Books" : title);
     }
 #else
     screen.heading(title);

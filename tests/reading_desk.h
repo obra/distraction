@@ -2,6 +2,16 @@
 #include "home.h"
 
 namespace evener {
+inline books::View sampleShelf() {
+    books::View shelf;
+    shelf.card=true;
+    shelf.rows={{"The Tidal Railway","Continue   /   Metalio Library",false,true},
+                {"Fiction","Folder",true}, {"Moby-Dick","Herman Melville"}, {"The Waste Land","T. S. Eliot"},
+                {"The Time Machine","H. G. Wells"}, {"Essays","Folder",true}};
+    shelf.total=shelf.rows.size();
+    return shelf;
+}
+
 struct ReadingDesk {
     books::View book;
     Reading hub;
