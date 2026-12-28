@@ -183,7 +183,7 @@ $(HOST)/phrase.pcm:
 .PHONY: speech-check reader-voice-check
 reader-voice-check: $(HOST)/voice/.ready $(HUBLIB) $(HOST)/codec.o
 	$(CC) -std=c99 $(SANITIZE) -c $(JSON)/cJSON.c -o $(HOST)/voice-json.o
-	$(CXX) $(CXXFLAGS) $(HUBFLAGS) $(SANITIZE) tests/reader_voice.cc tools/draft.cc main/wire.cc main/reader.cc $(HUB) $(HOST)/voice-json.o $(HOST)/codec.o $(HUBLIB) -o $(HOST)/reader-voice
+	$(CXX) $(CXXFLAGS) $(HUBFLAGS) $(SANITIZE) -DPLUS_SIMULATOR tests/reader_voice.cc tools/draft.cc main/wire.cc main/reader.cc $(HUB) $(HOST)/voice-json.o $(HOST)/codec.o $(HUBLIB) -o $(HOST)/reader-voice
 	$(VOICE) -B tests/reader_voice.py $(HOST)/reader-voice
 
 speech-check: reader-voice-check $(HOST)/phrase.pcm

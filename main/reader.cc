@@ -288,14 +288,16 @@ std::shared_ptr<Conversation> latestPage(const Wire& wire, const Hub& hub, const
 #if defined(A4_SIMULATOR) || defined(PLUS_SIMULATOR)
     // A read-only preview needs no subscription or writable instance identity.
     // Fetching the thread header would add a second trip to the remote host.
-    if (wire.readOnly() && !watch) {
+    if (wire.readOnly() && cancel) {
         auto start = std::chrono::steady_clock::now();
-        auto turns = wire.call(hub, "thread/turns/list", request, nullptr, &error, nullptr, cancel);
+        auto previous = watch ? *watch : nullptr;
+        auto turns = wire.call(hub, "thread/turns/list", request, watch, &error, nullptr, cancel);
         if (!turns) readFailure(next, error);
         next.active = session.state == "active";
         auto page = transcript(turns.get(), session);
         if (page) {
             auto elapsed = std::chrono::steady_clock::now() - start;
+            page->reusedConnection = previous && watch && previous==*watch;
             page->latestReadMs = std::chrono::duration_cast<std::chrono::milliseconds>(elapsed).count();
         }
         return page;
@@ -521,15 +523,19 @@ void Reader::load(Reading& next, const Request& command, std::string before) {
         int limit = remote(selected) ? 2 : transcriptRows + 1;
         auto cancel = wire.readOnly() && !subscribe ? &stopRead : nullptr;
         std::shared_ptr<Conversation> chat;
+        auto channel = subscribe ? &watch : nullptr;
+#if defined(A4_SIMULATOR) || defined(PLUS_SIMULATOR)
+        if (recent) channel = &recent->channel;
+#endif
         if (before.empty()) {
-            chat = latestPage(wire, hub, selected, next, subscribe ? &watch : nullptr, limit, cancel);
+            chat = latestPage(wire, hub, selected, next, channel, limit, cancel);
             if (chat) next.updates = false;
         } else {
             auto window = R"({"before":{"turnId":)" + quote(before) + R"(,"limit":)" +
                 std::to_string(limit) + "}}";
             Json error(nullptr, cJSON_Delete);
             auto result = wire.call(hub, "thread/turns/list", turnPage(selected.ref, window),
-                                    nullptr, &error, &next.canTranscribe, cancel);
+                                    subscribe ? nullptr : channel, &error, &next.canTranscribe, cancel);
             if (!result) readFailure(next, error);
             chat = transcript(result.get(), selected);
             if (chat) chat->instance = next.conversation->instance;

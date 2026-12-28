@@ -140,6 +140,25 @@ static void navigation(uint16_t port) {
 int main(int argc, char** argv) {
     using namespace evener;
     assert(sodium_init() >= 0);
+    if (argc == 3 && std::string(argv[1])=="windows") {
+        Wire wire{uint16_t(std::stoi(argv[2]))};
+        wire.liveHub={"100.64.1.2",9180,"fixture"};
+        std::shared_ptr<Subscription> channel;
+        auto read=[&](const Hub& hub,const std::atomic<bool>* stop=nullptr) {
+            return wire.call(hub,"thread/turns/list","{}",&channel,nullptr,nullptr,stop);
+        };
+        assert(read(wire.liveHub));
+        auto first=channel;
+        assert(!read(Hub{"100.64.1.2",9180,"other"}));
+        assert(read(wire.liveHub) && channel==first);
+        std::atomic<bool> cancel{true};
+        assert(!read(wire.liveHub,&cancel));
+        assert(!wire.call(wire.liveHub,"thread/start","{}",&channel));
+        assert(!read(wire.liveHub));  // server error
+        assert(!channel);
+        assert(read(wire.liveHub) && channel!=first);
+        return 0;
+    }
     if (argc == 2) {
         navigation(std::stoi(argv[1]));
         return 0;

@@ -24,6 +24,7 @@ class RecentWindows {
         return bytes;
     }
 public:
+    std::shared_ptr<Subscription> channel;
     static constexpr size_t budget = 512 * 1024;
     static constexpr auto lifetime = std::chrono::minutes(2);
 

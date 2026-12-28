@@ -189,6 +189,37 @@ def navigation(socket):
     socket.send(json.dumps({"id": request["id"], "result": {"data": data}}))
 
 
+windows = []
+
+
+def window_server(socket):
+    init = json.loads(socket.recv())
+    socket.send(json.dumps({"id": init["id"], "result": {"protocolVersion": "evener-appwire-v7"}}))
+    assert json.loads(socket.recv())["method"] == "initialized"
+    ids = []
+    windows.append(ids)
+    from websockets.exceptions import ConnectionClosed
+    try:
+        while True:
+            frame = socket.recv()
+            request = json.loads(frame)
+            assert request["method"] == "thread/turns/list"
+            assert request["id"] not in ids
+            ids.append(request["id"])
+            error = sum(map(len, windows)) == 3
+            payload = {"error": {"code": -32014}} if error else {"result": {"data": []}}
+            socket.send(json.dumps({"id": request["id"], **payload}))
+    except ConnectionClosed:
+        return
+
+
+with serve(window_server, "127.0.0.1", 0) as windows_hub:
+    threading.Thread(target=windows_hub.serve_forever, daemon=True).start()
+    subprocess.run([sys.argv[1], "windows", str(windows_hub.socket.getsockname()[1])],
+                   check=True, timeout=12)
+    assert sum(map(len, windows)) == 4
+
+
 with serve(navigation, "127.0.0.1", 0) as nav:
     threading.Thread(target=nav.serve_forever, daemon=True).start()
     with TemporaryDirectory() as drafts:

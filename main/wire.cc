@@ -118,6 +118,9 @@ public:
     bool cancelled() const { return cancel && cancel->load(); }
     void timeout(int seconds) { deadline = Clock::now() + std::chrono::seconds(seconds); }
 
+#if defined(A4_SIMULATOR) || defined(PLUS_SIMULATOR)
+    void stopOn(const std::atomic<bool>* stop) { cancel = stop; }
+#endif
     bool available() {
         timeout(3);
         pollfd state{fd, POLLIN, 0};
@@ -458,7 +461,14 @@ Json Wire::dictate(const Hub& hub, const std::string& pcm, bool final) const {
 }
 #endif
 
-struct Subscription { Socket socket; };
+struct Subscription {
+    Socket socket;
+#if defined(A4_SIMULATOR) || defined(PLUS_SIMULATOR)
+    Hub owner;
+    uint16_t port = 0;
+    int sequence = 1;
+#endif
+};
 
 Change receive(Subscription& subscription, const std::string& ref) {
     auto& socket = subscription.socket;
@@ -509,12 +519,30 @@ Json Wire::call(const Hub& hub, const std::string& method, const std::string& pa
                 std::shared_ptr<Subscription>* watch, Json* error, bool* canTranscribe,
                 const std::atomic<bool>* cancel) const {
 #if defined(A4_SIMULATOR) || defined(PLUS_SIMULATOR)
-    if (readOnly() && !browse(method)) return {nullptr, cJSON_Delete};
-#endif
+    if (readOnly() && (!browse(method) || !accepts(hub) || (cancel && *cancel))) return {nullptr, cJSON_Delete};
+    // Only the read-only window caller lends its previous socket back.
+    // Discard an idle connection with pending bytes (including FIN/close)
+    // before writing. An interrupted request is never replayed.
+    bool reuse = readOnly() && watch && method=="thread/turns/list";
+    auto connection = reuse ? std::move(*watch) : nullptr;
+    if (connection && (connection->owner.authority()!=hub.authority() || connection->owner.token!=hub.token ||
+                       connection->port!=loopbackPort || connection->socket.available())) connection.reset();
+    if (!connection) connection = initialize(hub, canTranscribe, cancel);
+    if (!connection) return {nullptr, cJSON_Delete};
+    if (reuse) {
+        connection->owner = hub;
+        connection->port = loopbackPort;
+        connection->socket.stopOn(cancel);
+        connection->socket.timeout(12);
+    }
+    int id = ++connection->sequence;
+#else
     auto connection = initialize(hub, canTranscribe, cancel);
     if (!connection) return {nullptr, cJSON_Delete};
+    constexpr int id = 2;
+#endif
     auto& socket = connection->socket;
-    if (!socket.frame(R"({"id":2,"method":)" + quote(method) + R"(,"params":)" + params + "}"))
+    if (!socket.frame(R"({"id":)" + std::to_string(id) + R"(,"method":)" + quote(method) + R"(,"params":)" + params + "}"))
         return {nullptr, cJSON_Delete};
 #if defined(A4_SIMULATOR) || defined(PLUS_SIMULATOR)
     // Service error messages can include private text. Only classify failed
@@ -526,8 +554,12 @@ Json Wire::call(const Hub& hub, const std::string& method, const std::string& pa
     // second connection. Give that response its own bounded, cancellable
     // lifetime without resending the request or extending it on notifications.
     if (cancel && method == "thread/turns/list") socket.timeout(conversationSeconds);
-    auto result = socket.response(2, error);
+    auto result = socket.response(id, error);
 #if defined(A4_SIMULATOR) || defined(PLUS_SIMULATOR)
+    if (reuse) {
+        if (socket.cancelled()) return {nullptr, cJSON_Delete};
+        socket.stopOn(nullptr);
+    }
     if (readOnly() && !result && !socket.cancelled()) {
         auto code = get(error->get(), "code");
         if (cJSON_IsNumber(code)) std::fprintf(stderr, "%s: Hub error %d\n", method.c_str(), code->valueint);

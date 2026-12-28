@@ -69,6 +69,7 @@ struct Conversation {
     bool previewOnly = false;
 #if defined(A4_SIMULATOR) || defined(PLUS_SIMULATOR)
     int64_t latestReadMs = -1;
+    bool reusedConnection = false;
 #endif
     ProjectTarget target{};
     bool starting() const { return !target.source.empty(); }
