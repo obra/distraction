@@ -97,6 +97,9 @@ struct PageSample {
     bool illustrated=false, marked=false;
 };
 struct View {
+    static constexpr size_t contentsPerPage = 9;
+    size_t perPage() const { return mode==Mode::Contents ? contentsPerPage : 6; }
+
     std::shared_ptr<const PageSample> sample;
     Mode mode = Mode::Shelf;
     std::shared_ptr<const Sheet> sheet;
@@ -172,10 +175,9 @@ private:
     Layout layout;
     Chapter chapter;
     bool hit = false;
-    static constexpr size_t perPage = 6;
     struct {
         size_t offset=std::string::npos;
-        std::array<std::shared_ptr<const MiniPage>,perPage> images;
+        std::array<std::shared_ptr<const MiniPage>,View::contentsPerPage> images;
     } openings;
     bool restore(const std::string& saved);
     void scan();

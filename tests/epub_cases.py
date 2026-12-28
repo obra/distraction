@@ -46,7 +46,7 @@ with ZipFile(chapters / "harbor.epub", "w", ZIP_DEFLATED) as z:
         <spine><itemref idref="title"/><itemref idref="body"/></spine></package>""")
     z.writestr("title.xhtml", "<html><body><h1>Harbor signals</h1></body></html>")
     headings = ["Dawn", "Fog", "The turning tide", "Open water", "Over the bar", "The blue hour",
-                "Last light", "Home"]
+                "Last light", "Home", "Dock lights", "Crossing", "Landfall"]
     links = "".join(f'<a href="text.xhtml#part{i}">{name}</a>' for i, name in enumerate(headings))
     z.writestr("nav.xhtml", f'<html><body><nav role="doc-toc">{links}</nav></body></html>')
     sections = "".join(f'<h1 style="break-before: page" id="part{i}">{name}</h1>' +

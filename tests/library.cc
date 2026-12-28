@@ -260,9 +260,9 @@ static void visualContents() {
     tap(92,568,Op::Contents);
     assert(state.books->rows.size()==3 && state.books->sheet==start.sheet && library.progress()==saved);
     snapshot("contents-plus",pixels);
-    // The second chapter is beside the first. The fourth space is empty.
+    // The first row is full. The second row is empty.
     assert(screen.touch(520,550,profile)==Action::None);
-    tap(513,238,Op::Select);
+    tap(342,238,Op::Select);
     assert(state.books->section==1 && state.books->page==0 && state.books->canReturn);
     tap(42,32,Op::Return);
     assert(state.books->section==0 && library.progress()==saved);
@@ -275,21 +275,21 @@ static void chapterLinks() {
     auto title=book.act({Op::Select,0});
     auto saved=book.progress();
     auto group=book.act({Op::Contents});
-    assert(group.total==8 && group.rows.size()==6 && group.next && !group.previous);
+    assert(group.total==11 && group.rows.size()==9 && group.next && !group.previous);
     assert(group.rows[0].opening && group.rows[1].opening && group.rows[0].opening->ink!=group.rows[1].opening->ink);
     auto last=book.act({Op::Next});
-    assert(last.offset==6 && last.rows.size()==2 && !last.next && last.previous && saved==book.progress());
+    assert(last.offset==9 && last.rows.size()==2 && !last.next && last.previous && saved==book.progress());
     auto opened=book.act({Op::Select,1});
-    assert(opened.section==1 && opened.page>=7 && opened.canReturn);
+    assert(opened.section==1 && opened.page>=10 && opened.canReturn);
     MiniPage image;
     image.reduce(*opened.sheet);
     assert(last.rows[1].opening && last.rows[1].opening->ink==image.ink);
     auto here=book.act({Op::Contents});
-    assert(here.offset==6 && !here.rows[0].recent && here.rows[1].recent);
+    assert(here.offset==9 && !here.rows[0].recent && here.rows[1].recent);
     assert(here.rows[1].opening==last.rows[1].opening);
     assert(!book.act({Op::ContentsView}).chapterGrid);
     auto earlier=book.act({Op::Previous});
-    assert(!earlier.rows[0].opening && earlier.offset==0);
+    assert(earlier.rows.size()==9 && !earlier.rows[0].opening && earlier.offset==0);
     assert(book.act({Op::ContentsView}).rows[0].opening);
     book.act({Op::Read});
     auto returned=book.act({Op::Return});

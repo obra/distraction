@@ -274,7 +274,7 @@ size_t Library::contentsIndex() const {
 
 void Library::chapterOpenings() {
     // Revisiting Contents after a jump usually returns to the same group.
-    // Share those six small images with the view until paging or reflow.
+    // Share the visible images with the view until paging or reflow.
     if (openings.offset==view.offset) {
         for (size_t i=0;i<view.rows.size();++i) view.rows[i].opening=openings.images[i];
         return;
@@ -329,10 +329,11 @@ void Library::chapterOpenings() {
 }
 
 void Library::list(Mode mode, size_t offset) {
+    view.mode = mode;
+    auto perPage=view.perPage();
     size_t current=mode==Mode::Contents ? contentsIndex() : 0;
     if (offset==std::string::npos)
         offset=current==std::string::npos ? 0 : current/perPage*perPage;
-    view.mode = mode;
     view.rows.clear();
     view.folder = folder;
     view.offset = offset;
@@ -833,7 +834,7 @@ View Library::act(Request request, std::span<const bool> turns) {
         }
         if (section != view.section || page != view.page || !view.sheet) display(page);
     } else if ((op == Op::Next && view.next) || (op == Op::Previous && view.previous)) {
-        list(view.mode,op == Op::Next ? view.offset+perPage : view.offset-perPage);
+        list(view.mode,op == Op::Next ? view.offset+view.perPage() : view.offset-view.perPage());
     } else if (book) {
         if (op == Op::Type) typesetting();
         if (op == Op::Fonts) {

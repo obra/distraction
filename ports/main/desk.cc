@@ -1091,7 +1091,7 @@ void Desk::drawPage() {
         readingTargets.clear();
         books::PageImages::contents(screen,bookView,bookTarget);
     }
-    if (view==View::Library || (contents && bookView.chapterGrid)) {
+    if (view==View::Library || contents) {
         if (view==View::Library) {
             readingTargets.clear();
             books::Finder::draw(screen,bookView,bookTarget);
@@ -1163,7 +1163,9 @@ void Desk::drawPage() {
         if (previous || more) {
             auto current=bookList() ? bookView.offset : focus;
             auto count=bookList() ? bookView.total : items.size();
-            screen.text(Sans(labelSize),w,y+47,std::to_string(current/6+1)+" / "+std::to_string((count+5)/6),w,true);
+            auto capacity=bookList() ? bookView.perPage() : 6;
+            screen.text(Sans(labelSize),w,y+47,std::to_string(current/capacity+1)+" / "+
+                        std::to_string((count+capacity-1)/capacity),w,true);
         }
     } else if (menu && (view==View::Books || view==View::Evener)) {
         screen.text(Sans(labelSize),24,y+47,title,screen.width-48,true);
@@ -1611,7 +1613,7 @@ bool Desk::dispatch(Input input) {
             bookAction(request.op,request.index);
             return true;
         }
-        if (bookView.chapterGrid && input.y>=nav::bar && input.y<screen.height-76) return false;
+        if (input.y>=nav::bar && input.y<screen.height-76) return false;
     }
     if (k==Key::Tap && input.y<nav::bar) {
         if (parent.contains(input)) {

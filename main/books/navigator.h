@@ -97,39 +97,62 @@ struct PageImages {
         }
     }
 
-    // The two aspect ratios use the same six entries and paging boundaries.
-    static constexpr int columns=ReadingPage::compact ? 3 : 2;
+    static constexpr int columns=3;
     static constexpr int width=Sheet::width/columns;
     static constexpr int top=evener::nav::bar;
     static constexpr int bottom=ReadingPage::compact ? Sheet::height-76 : 1087;
-    static constexpr int height=(bottom-top)/(6/columns);
+    static constexpr int height=(bottom-top)/(View::contentsPerPage/columns);
 
     static void contents(auto& panel,const View& view,auto target) {
         namespace nav=evener::nav;
         ui::key(panel,nav::cancelLeft,0,nav::parentWidth,top,view.chapterGrid ? "List" : "Minis");
         target(Op::ContentsView,nav::cancelLeft,0,nav::parentWidth,top,0);
-        if (!view.chapterGrid) return;
-        constexpr int em=sizes[3], pitch=em+3;
+        constexpr int em=sizes[3];
         const auto& caption=ui::title(panel.theme,em);
+        const auto& digits=evener::Sans(em,true);
         for (int i=0;i<int(view.rows.size());++i) {
             const auto& row=view.rows[i];
-            int x=i%columns*width,y=top+(i/columns)*height;
             auto number=std::to_string(view.offset+i+1);
-            int span=std::clamp(nav::measure(evener::Sans(em,true),number)+10,em+10,width-MiniPage::width-12);
-            int left=x+std::max((width-MiniPage::width)/2,span+5);
-            int first=y+(ReadingPage::compact ? 37 : 13);
-            if (i>=columns) ui::separator(panel,x+12,y,width-24);
-            if (row.recent) panel.fill(left-6,first-6,MiniPage::width+12,MiniPage::height+12);
+            if (!view.chapterGrid) {
+                constexpr int full=Sheet::width, inset=nav::inset, indent=inset+3*em;
+                constexpr int span=full-indent-inset-2*em;
+                int y=top+i*(bottom-top)/View::contentsPerPage;
+                int end=top+(i+1)*(bottom-top)/View::contentsPerPage;
+                int center=(y+end)/2;
+                if (i) ui::separator(panel,inset,y,full-2*inset);
+                if (row.recent) ui::lozenge(panel,inset,center,8);
+                panel.text(digits,inset,center+em/3,number,3*em,true);
+                auto lines=nav::wrap(row.title,caption,span,2);
+                int baseline=center+em/3-(lines.size()==2 ? (em+4)/2 : 0);
+                for (const auto& line:lines) {
+                    panel.text(caption,indent,baseline,line,span);
+                    baseline+=em+4;
+                }
+                nav::chevron(panel,full-inset-em,center,true);
+                target(Op::Select,0,y,full,end-y,size_t(i));
+                continue;
+            }
+            int x=i%columns*width,y=top+(i/columns)*height;
+            int left=x+(width-MiniPage::width)/2;
+            int first=y+(ReadingPage::compact ? 9 : 13);
+            if (i>=columns && !ReadingPage::compact) ui::separator(panel,x+12,y,width-24);
+            if (row.recent) {
+                panel.fill(left-6,first-6,MiniPage::width+12,MiniPage::height+12);
+                ui::lozenge(panel,left-19,first+12,8);
+            }
             if (row.opening) printPage(panel,*row.opening,left,first);
             else ui::symbol(panel,art::contents,x+width/2-22,first+MiniPage::height/2,44);
-            int tab=left-span;
-            ui::plate(panel,tab,first+9,span,em+14,5);
-            panel.text(evener::Sans(em,true),tab,first+16+em*5/6,number,span,true,true);
-            if (row.recent) ui::lozenge(panel,tab+span/2,first+em+40,8);
-            int baseline=first+MiniPage::height+em+(ReadingPage::compact ? 20 : 9);
-            for (const auto& line:nav::wrap(row.title,caption,width-18,ReadingPage::compact ? 3 : 2)) {
-                panel.text(caption,x+9,baseline,line,width-18,true);
-                baseline+=pitch;
+            // Keep the chapter heading visible and isolate the number from dark artwork.
+            constexpr int badge=em+8;
+            int span=std::max(badge,nav::measure(digits,number)+10);
+            int tab=left-2, base=first+MiniPage::height+2;
+            panel.fill(tab,base-badge-3,span+3,badge+3,false);
+            ui::plate(panel,tab,base-badge,span,badge,4);
+            panel.text(digits,tab,base-badge/2+em/3,number,span,true,true);
+            int baseline=base+em+(ReadingPage::compact ? 4 : 8);
+            for (const auto& line:nav::wrap(row.title,caption,width-12,ReadingPage::compact ? 1 : 2)) {
+                panel.text(caption,x+6,baseline,line,width-12,true);
+                baseline+=em+3;
             }
             target(Op::Select,x,y,width,height,size_t(i));
         }

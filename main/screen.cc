@@ -633,7 +633,7 @@ void bookPage(Panel& p, const books::View& view, const Snapshot& state, books::D
         nav::parent(p,shelf ? "Up" : view.mode==Mode::Fonts ? "Type" : "Book");
         area(shelf ? Op::Parent : view.mode==Mode::Fonts ? Op::Type : Op::Read,0,0,nav::parentWidth,nav::bar);
     }
-    p.type(ui::title(p.theme,35),nav::parentWidth,52,view.mode==Mode::Contents && view.chapterGrid ?
+    p.type(ui::title(p.theme,35),nav::parentWidth,52,view.mode==Mode::Contents ?
            "Contents" : "Books",nav::width-2*nav::parentWidth,true);
     if (shelf && (!state.readOnly || view.card)) link(Op::Refresh,"Rescan",512,0,155);
     else if (view.mode==Mode::Menu) {
@@ -664,12 +664,10 @@ void bookPage(Panel& p, const books::View& view, const Snapshot& state, books::D
             area(Op::Inspect,0,books::PageDial::top,Screen::width,Screen::height-books::PageDial::top,view.pages);
         return;
     }
-    auto title = shelf ? (view.folder.empty() ? "Library" : view.folder.substr(0,view.folder.size()-1)) :
-                 view.mode == Mode::Fonts ? "Typeface" :
-                 view.mode == Mode::Contents ? "Contents" : "Bookmarks";
     if (view.mode==Mode::Contents) books::PageImages::contents(p,view,area);
-    if (shelf) books::Finder::draw(p,view,area);
-    else if (view.mode!=Mode::Contents || !view.chapterGrid) {
+    else if (shelf) books::Finder::draw(p,view,area);
+    else {
+        auto title = view.mode == Mode::Fonts ? "Typeface" : "Bookmarks";
         p.type(Title(), 34, 191, title, 462);
         p.type(Label(), 496, 182, std::to_string(view.total) + (view.total == 1 ? " item" : " items"), 152, true);
         int y = 237;
@@ -704,7 +702,7 @@ void bookPage(Panel& p, const books::View& view, const Snapshot& state, books::D
     p.fill(36,1087,612,2);
     if (view.previous) link(Op::Previous,"Previous",36,1101,186);
     if (view.next) link(Op::Next,"Next",462,1101,186);
-    if (view.previous || view.next) p.type(Label(),225,1150,number(view.offset/6,(view.total+5)/6),234,true);
+    if (view.previous || view.next) p.type(Label(),225,1150,number(view.offset/view.perPage(),(view.total+view.perPage()-1)/view.perPage()),234,true);
 }
 
 struct EditionPanel {
