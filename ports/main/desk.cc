@@ -286,7 +286,7 @@ void Desk::type() {
     auto choice=[&](Op op,size_t i,books::Bounds b,const std::string& name,bool selected) {
         Hit hit{b.x,b.y,b.w,b.h,name};
         if (!name.empty()) {
-            if (op==Op::Read || (op==Op::Page && drawer==books::Drawer::Quick))
+            if (op==Op::Read || (op==Op::Page && (drawer==books::Drawer::Quick || b.y<nav::bar)))
                 ui::key(screen,b.x,b.y,b.w,b.h,name);
             else if (op==Op::Weight || op==Op::Smooth)
                 nav::toggle(screen,b.x+9,b.y+b.h/2,b.w-18,name,selected);

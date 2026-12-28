@@ -314,6 +314,21 @@ int main(int argc, char** argv) {
     preview("edition-quick");
     auto quick=pixels;
     auto leadStyle=screen.editionStyle;
+    for (uint8_t id:{1,2,0}) {
+        screen.appearance.id=id;
+        draw();
+        preview("palette-"+std::to_string(id));
+        if (id==int(Theme::SnowCrash)) {
+            style(books::Op::SizeAndLeading,14);
+            assert(screen.editionStyle.size==4 && screen.editionStyle.leading==2);
+            style(books::Op::SizeAndLeading,5*leadStyle.leading+leadStyle.size);
+        } else {
+            style(books::Op::Leading,2);
+            assert(screen.editionStyle.leading==2);
+            style(books::Op::Leading,leadStyle.leading);
+        }
+        assert(screen.editionStyle==leadStyle);
+    }
     style(books::Op::Size,4);
     draw();
     assert(screen.editionStyle.size==4 && pixels!=quick);
@@ -388,6 +403,17 @@ int main(int argc, char** argv) {
     state.immersive = true;
     sameControls();
     style(books::Op::VerticalMargin,1);
+    style(books::Op::Page,size_t(books::Drawer::Margins));
+    for (uint8_t id:{1,2,0}) {
+        screen.appearance.id=id;
+        style(books::Op::Margins,6);
+        assert(screen.editionStyle.margin==0 && screen.editionStyle.verticalMargin==2);
+        style(books::Op::Margins,5);
+        draw();
+        preview("margins-"+std::to_string(id));
+    }
+    style(books::Op::Page,size_t(books::Drawer::Page));
+    draw();
     preview("immersive-page");
     auto savedStyle = books::ReadingSettings(screen.editionStyle);
     books::Format restored;

@@ -521,7 +521,7 @@ void typography(Panel& p, const books::Format& f, bool edition, books::Drawer dr
     };
     auto choice = [&](Op op, size_t index, Bounds b, const std::string& title, bool selected) {
         if (!title.empty()) {
-            if (op == Op::Read || (op==Op::Page && drawer==books::Drawer::Quick)) ui::key(p,b.x,b.y,b.w,b.h,title);
+            if (op == Op::Read || (op==Op::Page && (drawer==books::Drawer::Quick || b.y<nav::bar))) ui::key(p,b.x,b.y,b.w,b.h,title);
             else nav::choice(p,b.x,b.y,b.w-(op==Op::Fonts ? 32 : 0),b.h,title,selected);
         }
         bool local = edition || op == Op::Page;

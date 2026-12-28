@@ -6,7 +6,7 @@ namespace books {
 // The gesture resolves on lift. No intermediate panel updates or speculative
 // reflows while the reader is still moving a finger across the screen.
 enum class Pull { None, Up, Down, Left, Right };
-enum class Drawer { Type, Page, Quick };
+enum class Drawer { Type, Page, Quick, Margins };
 
 inline Pull pull(int width,int height,int x,int y,int dx,int dy) {
     if (x<width/12 || x>=width-width/12) return Pull::None;

@@ -1685,6 +1685,12 @@ int main(int argc,char** argv) {
         read({Key::Tap,220,424}); // Slim sides
         read({Key::Tap,466,486}); // Wide top and bottom
         render("immersive-page");
+        read({Key::Tap,314,30}); // Pick a complete page by its printed area.
+        read({Key::Tap,450,388});
+        assert(savedStyle("bookType").margin==2 && savedStyle("bookType").verticalMargin==0);
+        read({Key::Tap,104,674});
+        render("margin-picker");
+        read({Key::Tap,314,30});
         auto style=savedStyle("bookType");
         assert(style.margin==0 && style.verticalMargin==2 && !records.contains("paperType"));
         books::Library resumed;
@@ -1714,6 +1720,29 @@ int main(int argc,char** argv) {
         assert(first==pixels);
         tap({Key::Down});
         tap({Key::Back});
+#if FREEINK_DEVICE_EEGO_A4
+        auto saved=records;
+        for (int id:{0,1,2}) {
+            records["theme"]=std::to_string(id);
+            Desk themed({w,height},root);
+            themed.draw();
+            auto pick=[&](Input key){assert(themed.input(key));themed.draw();};
+            pick({Key::Tap,96,261});
+            pick({Key::Tap,40,125});
+            assert(themed.reading());
+            pick({Key::SwipeUp});
+            snapshot("552palette-"+std::to_string(id));
+            if (id==int(evener::Theme::SnowCrash)) pick({Key::Tap,489,659});
+            else {
+                pick({Key::Tap,489,545});
+                pick({Key::Tap,449,651});
+            }
+            assert(savedStyle("bookType").size==4 && savedStyle("bookType").leading==2);
+            pick({Key::SwipeDown});
+            assert(themed.reading());
+            records=saved;
+        }
+#endif
         Desk next({w,height},root);
         next.draw();
         assert(next.input({Key::Tap,40,125}));

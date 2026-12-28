@@ -144,6 +144,13 @@ static void savedMargins() {
         auto f = adjusted({},{Op::Margin,side},false);
         f = adjusted(f,{Op::VerticalMargin,vertical},false);
         assert(f.margin==int(side) && f.verticalMargin==int(vertical));
+        assert(adjusted({},{Op::Margins,3*vertical+side},false)==f);
+        assert(adjusted(f,{Op::Margins,9},false)==f);
+        for (size_t size=0;size<5;++size) {
+            auto fit=adjusted(f,{Op::SizeAndLeading,5*vertical+size},false);
+            auto expected=adjusted(f,{Op::Size,size},false);
+            assert(fit==adjusted(expected,{Op::Leading,vertical},false));
+        }
         assert(adjusted(f,{Op::VerticalMargin,3},false)==f);
         Format restored;
         assert(ReadingSettings(f).restore(restored) && restored==f);
