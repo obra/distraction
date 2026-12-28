@@ -280,6 +280,9 @@ size_t Library::contentsIndex(const Chapter& source,Location place) const {
 
 const std::string& Library::heading(const Chapter& source,Location place) const {
     const auto& file=book->spine[place.section];
+    // Unlisted front matter has no chapter number in the book.
+    if (!file.headings && !book->contents.empty() && place.section<book->index(book->contents.front().path))
+        return book->title;
     // A normal page turn within a single-heading file needs no index scan.
     if (file.headings>1) {
         auto i=contentsIndex(source,place);
@@ -617,7 +620,6 @@ void Library::list(Mode mode, size_t offset) {
                         auto index=record->at.section;
                         if (index<preview.spine.size() && preview.spine[index].headings==1)
                             row.detail=preview.spine[index].label;
-                        row.detail="Continue · "+row.detail;
                     } else if (std::find(arrivals.files.begin(),arrivals.files.end(),entry.path) != arrivals.files.end())
                         row.detail = "Taildrop   /   "+row.detail;
                 } else row.detail = "Unable to open";
@@ -994,7 +996,12 @@ void Library::typesetting() {
     auto at=recent.front().at;
     view.previewTop=Layout::contentTop(layout.fullPage,view.format.verticalMargin);
     const auto& lines=layout.pages[view.page].lines;
-    for (auto it=lines.begin();it!=lines.end();++it) {
+    auto prose=std::find_if(lines.begin(),lines.end(),[&](const auto& line) {
+        const auto& block=chapter.blocks[line.block];
+        return block.style==Style::Body && block.media.empty() &&
+               (block.align==Align::Default || block.align==Align::Left);
+    });
+    for (auto it=prose==lines.end() ? lines.begin() : prose;it!=lines.end();++it) {
         const auto& block=chapter.blocks[it->block];
         if (it->block<at.block || (it->block==at.block && it->end<=at.byte) ||
             !block.media.empty() || block.style==Style::Heading || block.style==Style::Subheading) continue;

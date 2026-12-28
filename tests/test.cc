@@ -433,6 +433,15 @@ static void setupOnThePanel() {
         assert(screen.book().op==books::Op::Select && screen.book().index==i);
     }
     assert(screen.touch(460,165,request)==Action::Book && screen.book().op==books::Op::ShelfView && screen.book().index==0);
+    shelf->rows.resize(2);
+    shelf->total=2;
+    auto& recent=shelf->rows[0];
+    recent.folder=false;
+    recent.recent=true;
+    recent.detail="The long passage across the water";
+    draw();
+    // A wrapped chapter and the Continue key belong to the same jacket.
+    assert(screen.touch(113,717,request)==Action::Book && screen.book().op==books::Op::Select && !screen.book().index);
     shelf->rows.resize(1);
     shelf->total=1;
     shelf->rows[0].folder=false;

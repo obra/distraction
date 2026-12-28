@@ -275,6 +275,14 @@ void switcher(auto& panel,auto target,int brightness,int warmth,Item current,con
     target(Item::Reveal,0,switcherHeight,width,books::Sheet::height-switcherHeight);
     if (thumb.draw<Item>(panel,home,target,jump)) {
         thumb.rail<Item>(panel,home,target);
+        if (thumb.pages()) {
+            // The exposed page dismisses the preview. Its original Previous
+            // and Next buttons would promise turns that cannot happen here.
+            constexpr int y=std::max(switcherHeight,books::ReadingPage::footer);
+            constexpr int h=books::Sheet::height-y;
+            panel.fill(0,y,width,h,false);
+            ui::key(panel,0,y,width,h,"Back to page "+std::to_string(thumb.page+1));
+        }
         ui::rule(panel,inset,end-11,column);
         panel.fill(0,end-4,width,4);
         return;

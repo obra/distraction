@@ -213,6 +213,12 @@ static void chapterPreview() {
     auto firstDraw=pixels;
     draw(*state.books);
     assert(pixels==firstDraw);
+    auto beforeCancel=library.progress();
+    assert(screen.touch(344,1184,profile)==Action::Reveal && !screen.switcherVisible());
+    draw(*state.books);
+    assert(state.books->page+1==start.pages && beforeCancel==library.progress());
+    request(642,36,Op::Menu);
+    request(7,1148,Op::Inspect);
     request(130,320,Op::Seek);
     assert(state.books->page==0);
 
@@ -361,6 +367,7 @@ static void chapterLinks() {
     book.catalog("build-host/chapters",{});
     auto title=book.act({Op::Select,0});
     auto saved=book.progress();
+    assert(title.chapter==title.title);
     auto specimen=book.act({Op::Type});
     assert(specimen.sheet && specimen.sheet->ink!=title.sheet->ink && specimen.sheet->pictures.empty());
     assert(book.act({Op::Read}).sheet==title.sheet && saved==book.progress());

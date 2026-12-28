@@ -145,24 +145,38 @@ struct Finder {
         for (int i=0;i<int(shelf.rows.size());++i) {
             auto& row=shelf.rows[i];
             int y=first+i/cols*h, x=i%cols*w;
+            int hitHeight=h;
+            auto detail=[&] { return row.recent ? "Continue · "+row.detail : row.detail; };
             if (solo) {
                 int size=h-6*ui::em-28;
                 icon(panel,row,width/2,y+20,size,width-4*inset);
                 caption(panel,row,inset,y+size+2*ui::em+20,width-2*inset,true);
-                panel.text(label,inset,end-ui::em,row.detail,width-2*inset,true);
+                panel.text(label,inset,end-ui::em,detail(),width-2*inset,true);
             } else if (shelf.icons) {
                 int size=Cover::height;
                 icon(panel,row,x+w/2,y+10,size);
                 caption(panel,row,x+12,y+size+ui::em+19,w-24,true);
+                if (shelf.total<=3 && !row.folder) {
+                    constexpr int pitch=ui::em+4;
+                    for (const auto& line:nav::wrap(row.detail,label,w-16,3)) {
+                        hitHeight+=pitch;
+                        panel.text(label,x+8,y+hitHeight,line,w-16,true);
+                    }
+                    hitHeight+=pitch/2;
+                    if (row.recent) {
+                        ui::key(panel,x,y+hitHeight,w,3*ui::em,"Continue");
+                        hitHeight+=3*ui::em;
+                    }
+                }
             } else {
                 if (i) ui::separator(panel,inset,y,width-2*inset);
                 int size=compact ? 70 : 104, tx=inset+size+24;
                 icon(panel,row,inset+size/2,y+(h-size)/2,size);
                 caption(panel,row,tx,y+h/2-3,width-tx-2*inset,false);
-                panel.text(label,tx,y+h/2+ui::em+6,row.detail,width-tx-2*inset);
+                panel.text(label,tx,y+h/2+ui::em+6,detail(),width-tx-2*inset);
                 if (row.folder) nav::chevron(panel,width-inset-12,y+h/2,true);
             }
-            area(row.bundled && shelf.card ? Op::Sample : Op::Select,x,y,w,h,i);
+            area(row.bundled && shelf.card ? Op::Sample : Op::Select,x,y,w,hitHeight,i);
         }
     }
 };
