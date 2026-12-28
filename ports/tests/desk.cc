@@ -1356,6 +1356,9 @@ static void exerciseBooks() {
     enter({Key::Back});
     selectRow(enter,1);
     assert(!reopened.reading());
+    snapshot("finder-list-a4");
+    enter({Key::Tap,481,91});
+    snapshot("finder-icons-a4");
     auto shelfPage=pixels;
     enter({Key::Down});
     auto more=pixels;

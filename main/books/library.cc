@@ -166,7 +166,9 @@ bool Arrivals::receive(const Transfer& state) {
 void Library::release() {
     // Unopened deliveries outlive the open publication and its fonts.
     auto pending=std::move(arrivals);
+    bool icons=view.icons;
     *this=Library{};
+    view.icons=icons;
     arrivals=std::move(pending);
 }
 
@@ -611,10 +613,12 @@ void Library::reflow(Format format) {
 
 View Library::act(Request request, std::span<const bool> turns) {
     hit = false;
-    view.error.clear();
     const auto op = request.op;
+    if (op!=Op::ShelfView) view.error.clear();
     size_t arg = request.index;
-    if (op == Op::Sample) {
+    if (op==Op::ShelfView && view.mode==Mode::Shelf) {
+        view.icons=arg==1;
+    } else if (op == Op::Sample) {
         open(sample);
     } else if (op == Op::Shelf || op == Op::Parent || op == Op::Refresh) {
         if (op == Op::Shelf) folder.clear();

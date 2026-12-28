@@ -6,7 +6,7 @@
 namespace books {
 enum class Op { None, Sample, Shelf, Select, Previous, Next, Read, Menu, Contents, Marks, ToggleMark,
                 Follow, Return, Size, Leading, Margin, VerticalMargin, Justify, Type, Parent, Refresh, Illustration, Fonts, Receive,
-                Preset, Weight, Paragraph, Indent, Hyphens, Page, Face, Smooth, Seek, Margins };
+                Preset, Weight, Paragraph, Indent, Hyphens, Page, Face, Smooth, Seek, Margins, ShelfView };
 struct Request {
     Op op = Op::None;
     size_t index = 0;
@@ -85,7 +85,7 @@ struct View {
     std::vector<Row> rows;
     Format format;
     size_t section = 0, sections = 0, page = 0, pages = 0, offset = 0, total = 0;
-    bool canReceive = false;
+    bool canReceive = false, icons = false;
     bool fontReady = true;
     bool opening = false;
     bool previous = false, next = false, marked = false, canReturn = false, card = false;

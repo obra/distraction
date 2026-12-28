@@ -177,7 +177,11 @@ int main() {
     auto shelf = reader.catalog(root.string(), "");
     assert(shelf.rows.size() == 3 && shelf.rows[0].folder);
     receiveControls(shelf);
+    auto icons=reader.act({Op::ShelfView,1});
+    assert(icons.icons && icons.rows[0].folder && icons.total==shelf.total);
     auto folder = reader.act({Op::Select,0});
+    assert(folder.icons && !folder.folder.empty());
+    assert(!reader.act({Op::ShelfView,0}).icons);
     assert(folder.rows.size() == 1 && folder.rows[0].title == "The Tidal Railway");
     auto start = reader.act({Op::Select,0});
     assert(start.sheet && start.sheet->pictures.size() && !start.previous && start.next);

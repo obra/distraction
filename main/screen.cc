@@ -6,6 +6,7 @@
 #include "sessions.h"
 #include "edition_reader.h"
 #include "books/navigator.h"
+#include "books/finder.h"
 #include "books/typography.h"
 #include "typefaces.h"
 #include "qrcodegen.h"
@@ -650,20 +651,27 @@ void bookPage(Panel& p, const books::View& view, const Snapshot& state, books::D
     auto title = shelf ? (view.folder.empty() ? "Library" : view.folder.substr(0,view.folder.size()-1)) :
                  view.mode == Mode::Fonts ? "Typeface" :
                  view.mode == Mode::Contents ? "Contents" : "Bookmarks";
-    p.type(Title(),34,191,title,462);
-    p.type(Label(),496,182,std::to_string(view.total)+(view.total == 1 ? " item" : " items"),152,true);
-    int y = 237;
-    for (size_t i=0; i<view.rows.size(); ++i) {
-        auto& row = view.rows[i];
-        ui::separator(p,36,y,612);
-        if (shelf) books::spine(p,42,y+66,row);
-        else p.type(Label(),36,y+77,std::to_string(view.offset+i+1),66,true);
-        if (row.recent) p.fill(36,y,612,4);
-        p.type(ui::title(p.theme,30),132,y+60,row.title,464);
-        p.type(Label(),132,y+102,row.detail,464);
-        nav::chevron(p,617,y+66,true);
-        area(Op::Select,24,y,636,132,i);
-        y += 132;
+    bool finder=shelf && p.theme==Theme::Apple;
+    if (finder) books::Finder::draw(p,view,area);
+    else {
+        p.type(Title(), 34, 191, title, 462);
+        p.type(Label(), 496, 182, std::to_string(view.total) + (view.total == 1 ? " item" : " items"), 152, true);
+        int y = 237;
+        for (size_t i = 0; i < view.rows.size(); ++i) {
+            auto &row = view.rows[i];
+            ui::separator(p, 36, y, 612);
+            if (shelf)
+                books::spine(p, 42, y + 66, row);
+            else
+                p.type(Label(), 36, y + 77, std::to_string(view.offset + i + 1), 66, true);
+            if (row.recent)
+                p.fill(36, y, 612, 4);
+            p.type(ui::title(p.theme, 30), 132, y + 60, row.title, 464);
+            p.type(Label(), 132, y + 102, row.detail, 464);
+            nav::chevron(p, 617, y + 66, true);
+            area(Op::Select, 24, y, 636, 132, i);
+            y += 132;
+        }
     }
     if (!view.total && !shelf) {
         p.type(Bold(),36,476,"No bookmarks yet",612,true);
@@ -671,6 +679,7 @@ void bookPage(Panel& p, const books::View& view, const Snapshot& state, books::D
         p.type(Book(),36,611,"to save your place.",612,true);
     }
     if (!view.error.empty()) p.type(Label(),36,1068,view.error,612,true);
+    else if (finder && !view.total) p.type(Label(),36,536,"This folder is empty",612,true);
     else if (view.mode == Mode::Fonts) p.type(Label(),36,1068,"Add TTF or OTF files in /Fonts on your card.",612,true);
     else if (shelf && !view.card) p.type(Label(),36,1068,"Add EPUBs on a microSD card.",612,true);
     else if (shelf && view.canReceive) {

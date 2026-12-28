@@ -1,0 +1,97 @@
+#pragma once
+#include "navigator.h"
+#include "../theme.h"
+
+namespace books {
+// List and icon views use the same six entries. Switching never scans the
+// card or reorders the metadata that a Select request addresses.
+struct Finder {
+    static constexpr bool compact=ReadingPage::compact;
+    static constexpr int width=Sheet::width, inset=evener::nav::inset;
+    static constexpr int first=compact ? 118 : 221, end=compact ? 658 : 1013;
+
+    static void icon(auto& panel,const Row& row,int center,int y,int h) {
+        if (row.folder) {
+            int w=h*5/4, x=center-w/2;
+            ui::plate(panel,x,y,w/2,h/3,6);
+            ui::plate(panel,x,y+h/8,w,7*h/8,6);
+            panel.fill(x+3,y+h/8+3,w-6,7*h/8-7,false);
+            for (int j=4;j<h/4;j+=5) panel.fill(x+9,y+h/8+j,w-18,2);
+            ui::plate(panel,x-4,y+h/3,w+8,h*2/3,6);
+            ui::plate(panel,x-1,y+h/3+3,w+2,h*2/3-8,4,false);
+            return;
+        }
+        int w=h*3/4, x=center-w/2;
+        panel.fill(x+4,y+4,w,h);
+        panel.fill(x,y,w,h);
+        panel.fill(x+3,y+3,w-6,h-6,false);
+        panel.fill(x+9,y+3,3,h-6);
+        panel.fill(x+4,y+h-8,w-5,2);
+        // A stable bookplate keeps the icon grid independent of EPUB decoding.
+        if (h>72) {
+            constexpr const art::Print* marks[]={&art::moon,&art::rosette,&art::sun,&art::warmth};
+            unsigned stamp=0;
+            for (auto c:row.title) stamp=stamp*31+uint8_t(c);
+            int size=w-30;
+            art::draw(panel,*marks[stamp%4],x+20,y+(h-size)/2-4,size);
+            for (int edge : {y+h/6,y+h-h/6-6}) {
+                panel.fill(x+18,edge,w-26,2);
+                panel.fill(x+24,edge+4,w-38,1);
+            }
+        } else art::draw(panel,art::rosette,x+15,y+h/2-(w-22)/2,w-22);
+        if (row.recent) {
+            panel.fill(x+w-9,y-4,15,h/3);
+            for (int j=0;j<7;++j) panel.fill(x+w-9+j,y+h/3-4-j,15-2*j,1,false);
+        }
+    }
+
+    static void draw(auto& panel,const View& shelf,auto area) {
+        using namespace evener;
+        constexpr int toggle=compact ? 166 : 204, left=width-inset-toggle;
+        constexpr int top=compact ? nav::bar : 132, mid=(top+first)/2;
+        const auto& label=Sans(ui::em);
+        if (!compact) ui::stripes(panel,inset,width-inset,106,"Library");
+        auto folder=shelf.folder;
+        if (folder.ends_with('/')) folder.pop_back();
+        auto name=folder.empty() ? "Library" : folder.substr(folder.rfind('/')+1);
+        auto count=std::to_string(shelf.total)+(shelf.total==1 ? " item" : " items");
+        int room=left-inset-8;
+        int span=nav::measure(label,count);
+        if (compact || !folder.empty()) {
+            art::draw(panel,art::folder,inset,mid-ui::em*2/3,ui::em*4/3);
+            if (room>span+6*ui::em) panel.text(label,left-span-10,mid+ui::em/3,count,span);
+            else span=0;
+            panel.text(Sans(ui::em,true),inset+2*ui::em,mid+ui::em/3,name,room-2*ui::em-span-8);
+        } else panel.text(label,inset,mid+ui::em/3,count,room);
+        for (int i=0;i<2;++i) {
+            int x=left+i*toggle/2, w=toggle/2;
+            bool on=shelf.icons==bool(i);
+            panel.fill(x,mid-ui::em,w,2*ui::em);
+            if (!on) panel.fill(x+2,mid-ui::em+2,w-4,2*ui::em-4,false);
+            panel.text(Sans(ui::em,true),x,mid+ui::em/3,i ? "Icons" : "List",w,true,on);
+            area(Op::ShelfView,x,top,w,first-top,i);
+        }
+        panel.fill(inset,first,width-2*inset,2);
+        int cols=shelf.icons ? 2 : 1, w=width/cols, h=(end-first)/(6/cols);
+        for (int i=0;i<int(shelf.rows.size());++i) {
+            auto& row=shelf.rows[i];
+            int y=first+i/cols*h, x=i%cols*w;
+            if (shelf.icons) {
+                int size=compact ? 96 : 146;
+                icon(panel,row,x+w/2,y+10,size);
+                auto lines=nav::wrap(row.title,Sans(ui::em,true),w-24,2);
+                for (size_t j=0;j<lines.size();++j)
+                    panel.text(Sans(ui::em,true),x+8,y+size+ui::em+19+j*(ui::em+3),lines[j],w-16,true);
+            } else {
+                if (i) ui::separator(panel,inset,y,width-2*inset);
+                int size=compact ? 54 : 72, tx=inset+size+24;
+                icon(panel,row,inset+size/2,y+(h-size)/2,size);
+                panel.text(Sans(sizes[0],true),tx,y+h/2-3,row.title,width-tx-2*inset);
+                panel.text(label,tx,y+h/2+ui::em+6,row.detail,width-tx-2*inset);
+                if (row.folder) nav::chevron(panel,width-inset-12,y+h/2,true);
+            }
+            area(Op::Select,x,y,w,h,i);
+        }
+    }
+};
+}

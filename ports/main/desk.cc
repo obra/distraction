@@ -2,6 +2,7 @@
 #include "books/typography.h"
 #if FREEINK_DEVICE_EEGO_A4
 #include "books/navigator.h"
+#include "books/finder.h"
 #endif
 #include "markdown.h"
 #include "transcript.h"
@@ -975,6 +976,15 @@ void Desk::draw() {
 #else
     screen.heading(title);
 #endif
+#if FREEINK_DEVICE_EEGO_A4
+    if (view==View::Library && screen.theme==Theme::Apple) {
+        readingTargets.clear();
+        books::Finder::draw(screen,bookView,[&](books::Op op,int x,int y,int w,int h,size_t i) {
+            readingTargets.push_back({Hit{x,y,w,h,{}},{op,i}});
+        });
+        if (!note.empty()) screen.text(Sans(labelSize),16,685,note,screen.width-32,true);
+    } else
+#endif
     if (!url.empty()) {
         screen.qr(url);
         screen.text(Sans(textSize,true),14,screen.height-122,code,screen.width-28,true);
@@ -1347,6 +1357,13 @@ bool Desk::dispatch(Input input) {
         } else if (input.x<184) k=Key::Left;
         else if (input.x>=368) k=Key::Right;
         else return false;
+    }
+    if (view==View::Library && screen.theme==Theme::Apple && k==Key::Tap) {
+        for (const auto& [hit,request]:readingTargets) if (hit.contains(input)) {
+            bookAction(request.op,request.index);
+            return true;
+        }
+        return false;
     }
     if (bookList()) {
         // The A4 selects rows by touch. Its two side keys page the list.

@@ -347,6 +347,13 @@ static void setupOnThePanel() {
     shelf->mode=books::Mode::Shelf;
     assert(tap(Action::Books) == Action::Books);
     preview("shelf");
+    assert(screen.touch(600,165,request)==Action::Book && screen.book().op==books::Op::ShelfView && screen.book().index==1);
+    shelf->icons=true;
+    preview("finder-icons");
+    assert(screen.touch(490,358,request)==Action::Book && screen.book().op==books::Op::Select && screen.book().index==1);
+    assert(screen.touch(460,165,request)==Action::Book && screen.book().op==books::Op::ShelfView && screen.book().index==0);
+    shelf->icons=false;
+    draw();
     assert(screen.touch(111,300,request) == Action::Book && screen.book().op == books::Op::Select);
     shelf->title = "The Tidal Railway";
     shelf->chapter = "The last train";
