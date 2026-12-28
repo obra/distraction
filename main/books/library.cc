@@ -275,6 +275,8 @@ size_t Library::contentsIndex() const {
 }
 
 void Library::chapterOpenings() {
+    remaining=view.total-view.rows.size();
+    warming=view.next ? view.offset+view.rows.size() : 0;
     // Revisiting Contents after a jump usually returns to the same group.
     // Share the visible images with the view until paging or reflow.
     if (openings.offset==view.offset) {
@@ -282,25 +284,52 @@ void Library::chapterOpenings() {
         return;
     }
     openings={};
+    loadOpenings(view.offset,view.rows,nullptr);
+    openings.offset=view.offset;
+    for (size_t i=0;i<view.rows.size();++i) openings.images[i]=view.rows[i].opening;
+}
+
+// One opening per idle pass. A foreground request always gets the next
+// turn, and a partial render is never published as a finished miniature.
+bool Library::warmOpening(bool (*stop)()) {
+    if (!book || root.empty() || !remaining || (stop && stop()) ||
+        (view.mode!=Mode::Reading && !(view.mode==Mode::Contents && view.spread==Spread::Chapters)) ||
+        (!view.format.font.empty() && !faceIndex(view.format.font) && view.format.font!="Publisher")) return false;
+#if FREEINK_DEVICE_EEGO_A4 && defined(ESP_PLATFORM)
+    if (heap_caps_get_free_size(MALLOC_CAP_SPIRAM)<2*1024*1024) return false;
+#endif
+    try {
+        Row row;
+        loadOpenings(warming,std::span(&row,1),stop);
+        warming=(warming+1)%book->contents.size();
+        --remaining;
+    } catch (const std::bad_alloc&) {
+        return false;
+    }
+    return remaining!=0;
+}
+
+void Library::loadOpenings(size_t offset,std::span<Row> rows,bool (*stop)()) {
     // Never load a preview into the active chapter or its turn cache. Group
     // consecutive anchors so a shared XHTML file is parsed and laid out once.
     auto preview=layout.nextSection();
     Miniatures store(root,*book,view.format,layout.fullPage,hits);
-    for (size_t i=0;i<view.rows.size();) {
-        auto path=[&](size_t n)->const std::string& { return book->contents[view.offset+n].path; };
+    for (size_t i=0;i<rows.size();) {
+        auto path=[&](size_t n)->const std::string& { return book->contents[offset+n].path; };
         size_t section=book->index(path(i));
         size_t end=i+1;
-        while (end<view.rows.size() && book->index(path(end))==section) ++end;
+        while (end<rows.size() && book->index(path(end))==section) ++end;
         try {
             bool missing=false;
             for (size_t n=i;n<end;++n) {
                 auto mini=std::make_shared<MiniPage>();
-                if (store.find(Miniatures::Opening,view.offset+n,*mini)) view.rows[n].opening=mini;
+                if (store.find(Miniatures::Opening,offset+n,*mini)) rows[n].opening=mini;
                 else missing=true;
             }
             if (!missing) { i=end; continue; }
             Chapter temporary;
             if (section!=view.section) temporary=book->chapter(section);
+            if (stop && stop()) return;
             const auto& source=section==view.section ? chapter : temporary;
             if (source.blocks.empty() || !source.error.empty()) { i=end; continue; }
             if (section!=view.section) {
@@ -311,24 +340,25 @@ void Library::chapterOpenings() {
             const auto& pages=section==view.section ? layout : preview;
             size_t prior=pages.pages.size();
             for (size_t n=i;n<end && !pages.pages.empty();++n) {
-                if (view.rows[n].opening) { prior=pages.pages.size(); continue; }
+                if (rows[n].opening) { prior=pages.pages.size(); continue; }
                 auto page=pages.pageAt(destination(source,section,path(n)));
                 if (page==prior) {
-                    view.rows[n].opening=view.rows[n-1].opening;
-                    if (pages.fontReady()) store.save(Miniatures::Opening,view.offset+n,*view.rows[n].opening);
+                    rows[n].opening=rows[n-1].opening;
+                    if (pages.fontReady()) store.save(Miniatures::Opening,offset+n,*rows[n].opening);
                     continue;
                 }
                 auto found=cache.find(page);
+                if (stop && stop()) return;
                 auto sheet=section==view.section && found!=cache.end() ?
-                    found->second.sheet : pages.render(*book,source,page);
+                    found->second.sheet : pages.render(*book,source,page,stop);
                 if (!sheet) {
                     prior=pages.pages.size();
                     continue;
                 }
                 auto mini=std::make_shared<MiniPage>();
                 mini->reduce(*sheet);
-                if (pages.fontReady()) store.save(Miniatures::Opening,view.offset+n,*mini);
-                view.rows[n].opening=std::move(mini);
+                if (pages.fontReady()) store.save(Miniatures::Opening,offset+n,*mini);
+                rows[n].opening=std::move(mini);
                 prior=page;
             }
         } catch (const std::bad_alloc&) {
@@ -337,8 +367,6 @@ void Library::chapterOpenings() {
         }
         i=end;
     }
-    openings.offset=view.offset;
-    for (size_t i=0;i<view.rows.size();++i) openings.images[i]=view.rows[i].opening;
 }
 
 // Keep the reading chapter and its prepared turns intact while browsing.
@@ -382,6 +410,7 @@ void Library::explore(size_t entry) {
 void Library::spread(Spread kind,size_t offset) {
     bool art=kind==Spread::Pictures || kind==Spread::Picture;
     view.spread=kind;
+    view.fullBleed=layout.fullPage;
     view.rows.clear();
     view.proof.reset();
     view.total=art ? pictures.size() : explorer.leaves.size();
@@ -578,6 +607,9 @@ void Library::open(const std::string& path) {
     if (at.section >= view.sections) at = {};
     view.section = view.sections;
     move(at);
+    auto entry=contentsIndex();
+    warming=entry==std::string::npos ? 0 : entry/View::contentsPerPage*View::contentsPerPage;
+    remaining=book->contents.size();
 }
 
 size_t Library::adjacent(size_t idx,bool forward) const {
@@ -795,6 +827,10 @@ Library::CachedPage& Library::pageImage(size_t page) {
 }
 
 void Library::prepare(bool textOnly) {
+    if (!textOnly && view.mode==Mode::Contents) {
+        warmOpening();
+        return;
+    }
     if (view.mode != Mode::Reading || !view.sheet) return;
 #if FREEINK_DEVICE_EEGO_A4
     if (!textOnly) {
@@ -859,6 +895,7 @@ void Library::immersive(bool enabled) {
 
 void Library::reflow(Format format) {
     openings={};
+    remaining=book->contents.size();
     bool picker = view.mode == Mode::Type || view.mode == Mode::Fonts;
     view.format = std::move(format);
 #if FREEINK_DEVICE_EEGO_A4

@@ -298,6 +298,9 @@ static void exploreBook() {
     assert(state.books->mode==Mode::Contents && reader.progress()==original);
     tap(110,210);
     assert(state.books->mode==Mode::Contents && reader.progress()==original);
+    const auto& proof=state.books->proof->ink;
+    assert(std::equal(proof.begin()+80*Sheet::stride,proof.end()-Screen::stride*80,
+                      pixels.begin()+80*Sheet::stride));
     tap(524,1152);
     assert(state.books->mode==Mode::Reading && start.sheet==state.books->sheet && reader.progress()==original);
     tap(255,30);
@@ -380,6 +383,17 @@ static void miniatureCard() {
     assert(!hits && fs::is_directory(store));
     auto warm=open();
     assert(hits==9);
+    {
+        Library idle;
+        idle.catalog(root.string(),{});
+        idle.act({Op::Select,0});
+        auto saved=idle.progress();
+        idle.act({Op::Contents});
+        idle.prepare();
+        auto before=idle.miniatureHits();
+        auto last=idle.act({Op::Next});
+        assert(last.offset==9 && idle.miniatureHits()>before && idle.progress()==saved);
+    }
     assert(cold.rows[0].opening->ink==warm.rows[0].opening->ink);
     Format bigger;
     bigger.size=4;

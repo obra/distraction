@@ -656,8 +656,17 @@ void libraryWorker([[maybe_unused]] void* input) {
 #endif
     books::Library library;
     bool initialized = false;
+    TickType_t wait=portMAX_DELAY;
     for (;;) {
-        ulTaskNotifyTake(pdTRUE,portMAX_DELAY);
+        if (!ulTaskNotifyTake(pdTRUE,wait)) {
+            auto stop=[] {
+                std::lock_guard lock(guard);
+                return loadingBook || sleepRequested || plus_hal::IsStandby() || (dropState && dropState->active);
+            };
+            if (!library.warmOpening(stop)) wait=portMAX_DELAY;
+            continue;
+        }
+        wait=portMAX_DELAY;
         auto start = esp_timer_get_time();
         books::Request request;
         std::string saved;
@@ -702,6 +711,7 @@ void libraryWorker([[maybe_unused]] void* input) {
         (void)start;
 #endif
         library.prepare();
+        wait=pdMS_TO_TICKS(750);
     }
 }
 

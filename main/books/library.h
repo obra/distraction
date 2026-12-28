@@ -103,6 +103,7 @@ struct View {
     static constexpr size_t contentsPerPage = 9;
     Spread spread=Spread::Chapters;
     std::shared_ptr<const Sheet> proof;
+    bool fullBleed=false;
     std::string subject, held;
     bool enlarged() const { return spread==Spread::Page || spread==Spread::Picture; }
     size_t perPage() const { return mode!=Mode::Contents ? 6 : enlarged() ? 1 : contentsPerPage; }
@@ -131,6 +132,7 @@ public:
     View catalog(std::string root, const std::string& saved, Format format = {}, bool fullPage = false);
     View act(Request request, std::span<const bool> turns = {});
     void prepare(bool textOnly = false);
+    bool warmOpening(bool (*stop)() = nullptr);
 #if FREEINK_DEVICE_EEGO_A4
     View prediction() const;
     bool prepareAhead(size_t distance,bool (*stop)() = nullptr);
@@ -214,6 +216,8 @@ private:
     void typesetting();
     void list(Mode mode, size_t offset = 0);
     size_t contentsIndex() const;
+    size_t warming=0,remaining=0;
+    void loadOpenings(size_t offset,std::span<Row> rows,bool (*stop)());
     void chapterOpenings();
     void open(const std::string& path);
     bool loadChapter(size_t section);

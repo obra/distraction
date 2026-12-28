@@ -106,7 +106,11 @@ struct PageImages {
     static void contents(auto& panel,const View& view,auto target) {
         namespace nav=evener::nav;
         constexpr int em=sizes[3],wide=Sheet::width,back=nav::parentWidth;
-        constexpr int foot=Sheet::height-bottom;
+        // A non-immersive sheet already reserves the bars. Preserve every
+        // text pixel when inspecting it, including the real reading size.
+        int top=view.enlarged() ? ReadingPage::header : PageImages::top;
+        int bottom=view.enlarged() ? ReadingPage::footer : PageImages::bottom;
+        int foot=Sheet::height-bottom;
         const auto& caption=ui::title(panel.theme,em);
         const auto& digits=evener::Sans(em,true);
         bool chapters=view.spread==Spread::Chapters, pictures=view.spread==Spread::Pictures;
@@ -134,7 +138,7 @@ struct PageImages {
             }
             button(Op::Read,wide-arrow,0,arrow,top,"Book");
             if (view.proof) {
-                if (view.spread==Spread::Picture) {
+                if (view.spread==Spread::Picture || !view.fullBleed) {
                     panel.sheet(*view.proof,top,top,bottom-top);
                 } else {
                     PageSample larger;
