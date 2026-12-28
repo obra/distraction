@@ -139,6 +139,10 @@ void deviceSettings(const plus_font::Font& font) {
         assert(false && "Missing settings action");
     };
     tap(Action::Settings);
+    for (int i=0;i<=100;++i) {
+        assert(Sky::brightness(Sky::altitude(i))==i);
+        assert(Sky::warmth(Sky::azimuth(i))==i);
+    }
     auto device=screen.settings;
     auto light=screen.display;
     std::vector<std::vector<uint8_t>> appearances;

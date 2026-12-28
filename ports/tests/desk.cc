@@ -1643,6 +1643,10 @@ int main(int argc,char** argv) {
             tap({Key::Tap,260,210+(id-1)*345});
             assert(records.at("theme")==std::to_string(id));
             snapshot("552theme-settings-"+std::to_string(id));
+            for (int i=0;i<=100;++i) {
+                assert(evener::Sky::brightness(evener::Sky::altitude(i))==i);
+                assert(evener::Sky::warmth(evener::Sky::azimuth(i))==i);
+            }
             assert((pixels==settings)==(id==1));
             assert(desk.takeClear());
             auto chosen=pixels;

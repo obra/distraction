@@ -1940,7 +1940,7 @@ Action Screen::drag(int x,int y,int dx,int dy,Profile& request) {
     }
     if (page==Page::Settings && !preciseLight && y>=Sky::top && y<Sky::bottom &&
         x>=Sky::left && x<width-Sky::left && std::max(std::abs(dx),std::abs(dy))>=24)
-        return touch(std::clamp(x+dx,Sky::side,width-Sky::side),
+        return touch(std::clamp(x+dx,Sky::west,Sky::east),
                      std::clamp(y+dy,Sky::top,Sky::bottom-1),request);
     if (std::abs(dx)>=24 && std::abs(dx)>=2*std::abs(dy)) {
         for (const auto& b:buttons) {
