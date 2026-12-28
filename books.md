@@ -26,6 +26,14 @@ In either theme, tap **List** for authors and reading status or **Covers** for t
 
 To see the drawing at the start of the included story, select **Contents → The last train**. Use a side key to turn a page covered by a picture.
 
+### Look ahead in a chapter
+
+Tap the tab at the top of a reading page, then **Book pages**. In immersive mode, tap the center first to show the header. The edge of the stack spans the open chapter. Touch it to see an excerpt, or step a page at a time with the keys. The number moves while the diamond stays at your original page. Illustrations are labeled in the preview.
+
+![Chapter preview and the original page marker on the A4](docs/chapter-preview.png)
+
+Tap the excerpt to jump. **Return to passage** in the book menu takes you back. To keep your position, use **Close** or touch the exposed page. You can switch to the loaded **Paper** or **Live** list without leaving the book.
+
 ### Tune the page
 
 Tap **Aa** for the full reading drawer. Tap the handle across its top to leave just size and line spacing under your passage. Try a setting, then tap the passage or **Done** to keep reading. Tap **All type** or **Page layout** to expand the drawer.
@@ -36,7 +44,7 @@ The quick controls follow **Settings → Themes**. On **Snow Crash**, tap a lett
 
 On the A4 and in both simulators, pull up from the lower third of a page, away from the side edges, for the small drawer. Pull up again for **Type**. Swipe left for **Page**, right for **Type** or down to close. Lift your finger to apply each gesture. On the physical Plus use the tap controls.
 
-For a page with just the book, turn on **Settings → Reading controls → Immersive reading** from Home on either touch reader. The text fills the space used by the toolbars. Tap the left third to go back or the right third to go forward, even at the corners. Tap the middle third to show the controls, then tap the text in the middle to hide them. A link or illustration in an outer third opens directly. In the middle, tap it a second time. The side keys always turn pages.
+For a page with just the book, tap the miniature reader’s center in **Settings → Reading controls** to choose **Immersive** from Home on either touch reader. The text fills the space used by the toolbars. Tap the left third to go back or the right third to go forward, even at the corners. Tap the middle third to show the controls, then tap the text in the middle to hide them. A link or illustration in an outer third opens directly. In the middle, tap it a second time. The side keys always turn pages.
 
 With immersive reading on, open **Aa → Page** and tap **Margins** or the miniature page next to it. On the A4 and in either simulator, drag either side of the passage in or out to shift both side margins. Pull the top or bottom edge to move both vertical margins. Drag the middle of the text down to open up the lines, or up to draw them closer. The text reflows on release. A longer drag can cross two steps.
 
