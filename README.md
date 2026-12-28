@@ -2,7 +2,7 @@
 
 Distraction is experimental firmware for the **Metalio E-Ink 4 Plus** (ESP32-S31). Pick a book, catch up on the news, or check in on a coding session. The side keys turn pages in all three apps. In Books and Edition, tap **Aa** to preview a new reading style on the current passage. Each app remembers its own reading style. [Immersive reading](books.md#tune-the-page) hides the toolbars and lets you choose the side and vertical margins independently. [Night mode and full refresh frequency](firmware.md#device-settings) apply across the Plus.
 
-Open **Settings → Themes** on the EEGO A4 or Metalio Plus. Slide the divider across your own Home screen or tap where you want it. Choose a theme at the bottom to keep it. **Snow Crash** puts pending questions and work in progress on Evener’s Live screen. Tap **By project** to bring related sessions together. **Diamond Age** gives Edition an engraved masthead and a shortcut to Sections. Both have [EPUB covers and reading controls](books.md).
+Open **Settings → Themes** on the EEGO A4 or Metalio Plus. Slide the divider across your own Home screen or tap where you want it. Choose a theme at the bottom to keep it. **Snow Crash** opens Evener as a cyberdeck. On **Live**, tap a socket to switch queues or pull the cable across the bank. The numbered roller selects a session, and tapping the strip opens it. Tap **By project** to bring related work together. **Diamond Age** gives Edition an engraved masthead and a shortcut to Sections. Both have [EPUB covers and reading controls](books.md).
 
 ![Snow Crash Live and the Diamond Age front page on the EEGO A4](docs/themes-apps.png)
 
@@ -22,7 +22,9 @@ In [Settings](docs/themes-settings.png), put the sun where you want it. Higher i
 
 [Tune Wi-Fi, route a Hub and compare themes on the A4](docs/controls-a4.png) or [see the same controls on the Plus](docs/controls-plus.png). Tap a signal peak or a Hub socket to inspect it. The network or Hub changes only when you confirm. The page keys move through signals and sockets or shift the theme divider.
 
-Open **Settings → Evener Hubs** after loading **Live**. The solid cable stays plugged into your current Hub. Below it, the [A4 shows three session strips](docs/patch-panel-a4.png) and the [Plus shows five](docs/patch-panel-plus.png). Each names the project, the work and its status. Tap any strip to open it. Turn the reel with its arrows or the page keys, or swipe vertically on the A4 or in either simulator. The counter follows the center strip.
+Try [the deck on the A4](docs/evener-a4.png) or [the deck on the Plus](docs/evener-plus.png). Drag the ridged grip beside the numbers to scan the loaded batch, or tap a number. The same grip indexes Projects. In a conversation, slide across the bottom keys to scan the loaded pages. The [Evener guide](firmware.md#the-evener-cyberdeck) explains the tap and side-button controls.
+
+Open **Settings → Evener Hubs** to manage connections. The solid cable stays plugged into your current Hub. Below it, the [A4 shows three session strips](docs/patch-panel-a4.png) and the [Plus shows five](docs/patch-panel-plus.png). Each names the project, the work and its status. Tap any strip to open it. Turn the reel with its arrows or the page keys, or swipe vertically on the A4 or in either simulator. The counter follows the center strip.
 
 Try [movable type on the A4](docs/compose-a4.png) or [on the Plus](docs/compose-plus.png). **Words** breaks a draft into individual pieces. **Sentences** gives each sentence a handle. Tap once to pick one up and again where it should land. Tap the printed text below to rewrite it in place. In a read-only simulator, open a conversation and tap **Remix** to experiment on a disposable copy. **Blank** gives you an empty page. Nothing leaves the simulator.
 

@@ -48,7 +48,19 @@ The [Hub pairing contract](https://github.com/prime-radiant-inc/evener/blob/bd14
 
    Tap **By project** to group the current batch by project name and host. Tap a session to open its conversation. Returning keeps your place. **By status** restores the order with decisions first. Neither sort requests another batch. Use **Refresh** for an updated snapshot.
 5. Tap **Projects** to browse the project catalog. Each entry shows the host and folder when available. If two entries share a project name, look for the parent folder in the headline. The location stays visible as you switch tabs. The line below the project name shows how many sessions need you, how many are working and the total. Zero activity counts are omitted. Open a project and choose **Current**, **Recent** or **Archived**. Tap **‹ Projects** to return to that catalog page. Tap **Live** to return to all sessions.
-6. The **upper side key** pages back and the **lower side key** pages forward in lists and transcripts. In Live and Projects, turns within the current batch of up to twelve records work without a Hub request. In a conversation, **Previous** and **Next** turn pages in the loaded exchange. **Earlier** and **Newer** fetch adjacent messages. Page numbers describe the loaded exchange. The progress line appears only when the full conversation is loaded. A new conversation opens on the latest exchange. **Latest** returns there after you page back. **Sessions** restores the list you came from. Tap either edge of the transcript to page through it. Tap the center or **•••** for the conversation menu. Remote hosts load one turn at a time. A turn can span several messages or pages.
+6. The **upper side key** pages back and the **lower side key** pages forward in lists and transcripts. In Live and Projects, turns within the current batch of up to twelve records work without a Hub request. In a conversation, **Previous** and **Next** turn pages in the loaded exchange. **Earlier** and **Newer** fetch adjacent messages. Page numbers describe the loaded exchange. The Diamond Age progress line appears only when the full conversation is loaded. The Snow Crash track always represents just the loaded pages. A new conversation opens on the latest exchange. **Latest** returns there after you page back. **Sessions** restores the list you came from. Tap either edge of the transcript to page through it. Tap the center or **•••** for the conversation menu. Remote hosts load one turn at a time. A turn can span several messages or pages.
+
+### The Evener cyberdeck
+
+With **Snow Crash** selected, open **Evener** from Home. **Live** shows the current queue. If you resume a conversation, tap **Sessions** to return to its queue.
+
+- **Patch a queue.** Tap a labeled socket or slide across the sockets to move the cable. The Hub loads that queue. After filtering, an unnumbered socket means the count is unknown. Inside a project the same sockets select **Current**, **Recent** and **Archived**.
+- **Scan the loaded batch.** Tap a number or slide the ridged grip beside the numbers. The highlighted strip follows the selected session or project. Tap any strip to open that exact item. If there is only one item it gets the full width. On the A4 the outer edge beyond the grip still controls the assigned light setting.
+- **Turn a page.** Swipe up or down on the strips, use the side keys, or tap **Next** or **Previous**. Extra room goes to longer previews without moving any item onto another page.
+- **Read the signals.** The same pixel face follows a session into the conversation. A pending question leads its strip. Task progress, agents and jobs appear when the Hub supplies them.
+- **Scan a conversation.** Slide horizontally across the bottom keys. The marker moves within the pages already loaded. Tap **Previous** or **Next** for one page. Only **Earlier**, **Newer** and **Latest** or **New reply** request another window.
+
+The A4 and both simulators accept drags. On the Plus use the labeled sockets, numbered stops, strips and page keys. **Settings → Evener Hubs** still handles pairing and switching Hubs.
 
 ### Start a session
 
