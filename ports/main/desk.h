@@ -50,6 +50,7 @@ public:
     bool reading();
 #ifdef A4_SIMULATOR
     bool checkLive();
+    const auto& pendingRead() const { return hubRead; }
     bool switcherVisible() const { return screen.covered!=0; }
     bool homeVisible() const { return view==View::Home; }
 #endif

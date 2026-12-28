@@ -1,4 +1,5 @@
 #include "live_services.h"
+#include "live_input.h"
 #include "archive.h"
 #include "board_input.h"
 #include "desk.h"
@@ -19,7 +20,25 @@ bool seed(const std::string& root);
 int run(Desk& app,bool check,const std::vector<uint8_t>& ink,const std::vector<uint8_t>& gray,
         const bool& awake,const int& restarts);
 
+// Deliver Escape at the instant the Hub reply wakes the input loop.
+// The waiting page must receive it before the new conversation is drawn.
+bool cancelOnReply() {
+    struct Reply {
+        bool valid() const { return true; }
+        void wait_for(std::chrono::milliseconds) const {
+            SDL_Event cancel{};
+            cancel.type=SDL_KEYDOWN;
+            cancel.key.keysym.sym=SDLK_ESCAPE;
+            SDL_PushEvent(&cancel);
+        }
+    };
+    SDL_FlushEvents(SDL_FIRSTEVENT,SDL_LASTEVENT);
+    auto event=readerInput(Reply{},16);
+    return event.type==SDL_KEYDOWN && event.key.keysym.sym==SDLK_ESCAPE;
+}
+
 bool checkWindow(Desk& app,auto& step,const std::vector<uint8_t>& ink) {
+    if (!cancelOnReply()) return false;
     auto tap=[&](int x,int y) {
         SDL_Event event{};
         event.button.button=SDL_BUTTON_LEFT;
@@ -77,7 +96,8 @@ bool Desk::checkLive() {
             pollNetwork();
             if (tick(SDL_GetTicks64())) draw();
             if (ready()) return true;
-            SDL_Delay(10);
+            if (hubRead.valid()) hubRead.wait_for(std::chrono::milliseconds(10));
+            else SDL_Delay(10);
         } while (SDL_GetTicks64()<until);
         return false;
     };
@@ -650,8 +670,7 @@ int run(Desk& app,bool check,const std::vector<uint8_t>& ink,const std::vector<u
     bool ok=true;
     if (check) ok=checkWindow(app,step,ink);
     else while (awake && !restarts) {
-        SDL_Event e{};
-        SDL_WaitEventTimeout(&e,16);
+        auto e=readerInput(app.pendingRead(),16);
         if (e.type==SDL_QUIT) break;
         if (e.type==SDL_WINDOWEVENT && e.window.event==SDL_WINDOWEVENT_EXPOSED)
             SDL_UpdateWindowSurface(window);

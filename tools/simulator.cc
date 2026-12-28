@@ -1,6 +1,7 @@
 #include "screen.h"
 #include "input.h"
 #include "live_services.h"
+#include "live_input.h"
 #include "live_panel.h"
 #include "generated/body/font.h"
 #include <SDL.h>
@@ -631,8 +632,7 @@ int browse(SDL_Window* window, SDL_Renderer* renderer, SDL_Texture* texture, boo
 
     Pointer pointer;
     while (true) {
-        SDL_Event event{};
-        SDL_WaitEventTimeout(&event,40);
+        auto event=readerInput(pending,40);
         if (event.type==SDL_QUIT) break;
         bool back = (event.type==SDL_KEYDOWN && event.key.keysym.sym==SDLK_ESCAPE) ||
                     (event.type==SDL_MOUSEBUTTONDOWN && event.button.button==SDL_BUTTON_RIGHT);
