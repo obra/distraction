@@ -10,7 +10,7 @@ struct Manuscript {
     enum Mode { Type, Words, Sentences };
     enum Result { Idle, Changed, Exit, Review };
     enum class Part { Key, Shift, Symbols, Pick, Flip, Insert, End, Erase, Join,
-                      Tab, Piece, Prev, Next, Undo, Rewrite, Cut, Add, Clear, Back };
+                      Tab, Piece, Proof, Prev, Next, Undo, Rewrite, Cut, Add, Clear, Back };
     struct Piece { size_t start,end; };
     struct Hit {
         Part part;
@@ -120,13 +120,16 @@ struct Manuscript {
         if (n+1<int(parts.size()) && text.find('\n',end)>=parts[n+1].start) b=parts[n+1].start;
         else {
             if (n) a=std::min(text.find_first_of(spaces,parts[n-1].end),text.size());
-            b=end;
+            // The full stop belongs to the sentence when its final
+            // word is lifted. Do not leave a second stop on a prior line.
+            if (mode!=Words || !n || a!=parts[n-1].end || b>=text.size() ||
+                std::string_view(".!?").find(text[b])==std::string_view::npos) b=end;
         }
         change(text.substr(0,a)+text.substr(b),n);
     }
     size_t room() const {
         if (!rewriting) return limit;
-        return limit-text.size()+(adding ? 0 : parts[lifted].end-parts[lifted].start);
+        return adding ? limit-text.size()-1 : limit-text.size()+parts[lifted].end-parts[lifted].start;
     }
     void apply() {
         if (fragment.find_first_not_of(spaces)==fragment.npos) return;
@@ -162,7 +165,7 @@ struct Manuscript {
             auto& input=rewriting ? fragment : text;
             if (releaseY>=0) {
                 if (part==Part::Piece) {
-                    for (auto& dest:hits) if (dest.part==part && dest.at(releaseX,releaseY)) {
+                    for (auto& dest:hits) if (dest.part==part && dest.at(releaseX<0 ? x : releaseX,releaseY)) {
                         move(value,dest.value);
                         return Changed;
                     }
@@ -188,6 +191,7 @@ struct Manuscript {
             case Part::Undo: undo(); break;
             case Part::Cut: cut(lifted); break;
             case Part::Clear: fragment.clear(); keys={}; break;
+            case Part::Proof: lifted=value; [[fallthrough]];
             case Part::Add: case Part::Rewrite:
                 adding=part==Part::Add;
                 rewriting=true;
@@ -201,6 +205,48 @@ struct Manuscript {
             return Changed;
         }
         return Idle;
+    }
+
+    static constexpr int proofHeight=small ? 144 : 259;
+
+    // Print the passage as prose on a separate roller. Each printed
+    // word leads back to the corresponding piece, even across a wrap.
+    void proof(auto& panel) {
+        constexpr int y=foot-proofHeight, rim=small ? 38 : 48, start=rim+14;
+        constexpr int advance=books::sizes[1]+8;
+        auto& font=Serif(books::sizes[1]);
+        bool dark=panel.theme==Theme::SnowCrash;
+        ui::plate(panel,8,y,w-16,proofHeight-9,15);
+        if (!dark) ui::plate(panel,10,y+2,w-20,proofHeight-13,13,false);
+        panel.fill(rim-2,y+3,w-2*rim+4,proofHeight-16);
+        panel.fill(rim,y+6,w-2*rim,proofHeight-24,false);
+        for (int side:{(rim+8)/2,w-(rim+8)/2}) {
+            for (int row=y+16;row<foot-20;row+=13) {
+                if (dark) panel.fill(side-7,row,14,4,false);
+                else ui::lozenge(panel,side,row,4);
+            }
+        }
+        int at=lifted>=0 ? lifted : first;
+        if (mode==Words && lifted>=0) at=std::max(0,lifted-(small ? 4 : 9));
+        int x=start,line=y+14;
+        for (auto i=parts[at].start;i<text.size();) {
+            while (at+1<int(parts.size()) && i>=parts[at+1].start) ++at;
+            size_t end=std::min(text.find_first_of(spaces,i),text.size());
+            auto word=text.substr(i,end-i);
+            int width=std::min(w-2*start,nav::measure(font,word));
+            if (x!=start && x+width>w-start) {
+                x=start;
+                line+=advance;
+            }
+            if (line+advance>foot-11) break;
+            if (lifted==at) panel.fill(x-4,line,width+8,advance);
+            panel.text(font,x,line+books::sizes[1],word,width+2,false,lifted==at);
+            hits.push_back({Part::Proof,x-4,line,width+8,advance,at});
+            auto next=text.find_first_not_of(spaces,end);
+            x+=width+10;
+            if (text.find('\n',end)<next) { x=start; line+=advance; }
+            i=next;
+        }
     }
 
     void draw(auto& panel,const std::string& title) {
@@ -245,7 +291,7 @@ struct Manuscript {
                 int punctuation=nav::measure(font,suffix);
                 int width=std::clamp(nav::measure(font,label)+28,pitch,span);
                 if (x>side && x+width+punctuation>w-side) { x=side; y+=pitch; }
-                if (y+pitch>foot) break;
+                if (y+pitch>foot-proofHeight) break;
                 ui::plate(panel,x,y,width-6,pitch-7,9);
                 if (!on) ui::plate(panel,x+2,y+2,width-10,pitch-15,7,false);
                 panel.text(font,x+7,y+pitch/2+em/3-5,label,width-20,true,on);
@@ -256,7 +302,7 @@ struct Manuscript {
             } else {
                 auto rows=nav::wrap(label,font,span-100,3);
                 int high=int(rows.size())*(books::sizes[0]+7)+34;
-                if (y+high>foot) break;
+                if (y+high>foot-proofHeight) break;
                 ui::plate(panel,side,y,span,high-8,10);
                 if (!on) ui::plate(panel,side+2,y+2,span-4,high-16,8,false);
                 ui::capsule(panel,side+8,y+high/2-25,42,42,!on);
@@ -269,25 +315,25 @@ struct Manuscript {
                 y+=high;
             }
         }
+        if (!parts.empty()) proof(panel);
         if (parts.empty()) panel.text(bold,side,(head+foot)/2,"Tap Type to start writing.",span,true);
         int controls=h-(small ? 79 : 104);
-        ui::rule(panel,side,foot,span);
         int rail=controls-foot;
         if (!pages.empty()) key(Part::Prev,0,foot,w/5,rail,"Prev");
         if (after<int(parts.size())) key(Part::Next,4*w/5,foot,w/5,rail,"Next");
         if (lifted>=0) {
-            panel.text(bold,w/5,foot+rail/2+em/3,piece(lifted),3*w/5,true);
+            panel.text(bold,w/5,foot+rail/2+em/3,"Tap a new position",3*w/5,true);
             if (!history.empty()) key(Part::Undo,0,controls,w/4,h-controls,"Undo");
             if (limit>text.size()+1) key(Part::Add,w/4,controls,w/4,h-controls,"Before");
             key(Part::Rewrite,w/2,controls,w/4,h-controls,"Rewrite",true);
             key(Part::Cut,3*w/4,controls,w/4,h-controls,"Cut");
         } else {
             if (!parts.empty()) panel.text(Sans(em),w/5,foot+rail/2+em/3,
-                std::to_string(first+1)+" - "+std::to_string(after)+" of "+std::to_string(parts.size()),
-                3*w/5,true);
+                "Tap the proof to edit",3*w/5,true);
             int start=history.empty() ? 0 : w/4;
             if (start) key(Part::Undo,0,controls,start,h-controls,"Undo");
-            panel.text(Sans(em),start,controls+(h-controls)/2+em/3,"Tap to lift. Tap again to place.",w-start,true);
+            if (!parts.empty()) panel.text(Sans(em),start,controls+(h-controls)/2+em/3,
+                "Lift a "+std::string(mode==Words ? "word" : "sentence")+" to move it",w-start,true);
         }
     }
 };

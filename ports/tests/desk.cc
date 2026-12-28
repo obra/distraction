@@ -1027,6 +1027,13 @@ static void checkSessionLists() {
             render();
             tap(Part::Tab,Manuscript::Words);
             render("words");
+            // Reading the proof is a second way into a word, even when
+            // its loose piece is on the next tray.
+            assert(press.touch(85,Manuscript::foot-95)==Manuscript::Changed);
+            assert(press.rewriting);
+            assert(press.back()==Manuscript::Changed);
+            render();
+            tap(Part::Piece,press.lifted);
             tap(Part::Piece,8);
             render("lift");
             tap(Part::Rewrite);
@@ -1043,6 +1050,12 @@ static void checkSessionLists() {
             tap(Part::Undo);
             tap(Part::Undo);
             assert(press.text=="Meet at the pier by nine. Pack the red sail. Leave before the tide turns.");
+            Contact pull;
+            pull.update(1,{Key::Tap,160,220});
+            pull.update(1,{Key::Tap,160,154});
+            auto drop=pull.update(0,{});
+            assert(press.touch(drop.x,drop.y,drop.releaseX,drop.releaseY)==Manuscript::Changed);
+            assert(press.text.starts_with("Pack the red sail. Meet at the pier by nine."));
         }
         {
             auto calls=sampleWork();

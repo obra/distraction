@@ -3,6 +3,7 @@
 #include "network.h"
 #include <sstream>
 #include "reader.h"
+#include "manuscript.h"
 #include "edition.h"
 #include "books/library.h"
 #include <cstdlib>
@@ -11,6 +12,41 @@
 #include <iostream>
 #include <algorithm>
 #include <SDL.h>
+
+// Drive the actual reader controls over a private, disposable excerpt.
+// Only check identities and outcomes. Never print live message text.
+inline bool checkRemix(const evener::Manuscript& page,auto tap,auto drag) {
+    using Editor=evener::Manuscript;
+    using Part=Editor::Part;
+    if (!page.local || page.mode!=Editor::Words || page.parts.empty()) return false;
+    auto saved=page.text;
+    auto find=[&](Part part,int value=-1) {
+        for (auto hit:page.hits)
+            if (hit.part==part && (value<0 || hit.value==value)) return hit;
+        return Editor::Hit{};
+    };
+    auto press=[&](Part part,int value=-1) {
+        auto hit=find(part,value);
+        return hit.w && tap(hit.x+hit.w/2,hit.y+hit.h/2);
+    };
+    if (page.after>=2) {
+        auto a=find(Part::Piece,0), b=find(Part::Piece,1);
+        auto first=page.piece(0),second=page.piece(1);
+        if (first!=second && (!drag(a.x+a.w/2,a.y+a.h/2,b.x+b.w/2,b.y+b.h/2) ||
+            page.piece(0)!=second || page.piece(1)!=first || !press(Part::Undo) || page.text!=saved)) return false;
+    }
+    if (!press(Part::Proof) || !page.rewriting || !press(Part::Clear) || !press(Part::Key,'x') ||
+        !press(Part::Join) || page.rewriting || page.piece(0)!="x") return false;
+    if (page.text!=saved && (!press(Part::Undo) || page.text!=saved)) return false;
+    if (!press(Part::Tab,Editor::Sentences) || page.mode!=Editor::Sentences) return false;
+    if (page.after>=2 && page.piece(0)!=page.piece(1)) {
+        auto second=page.piece(1);
+        if (!press(Part::Piece,1) || !press(Part::Piece,0) || page.piece(0)!=second ||
+            !press(Part::Undo) || page.text!=saved) return false;
+    }
+    std::cout<<"Remix: "<<page.parts.size()<<" sentence pieces. Local revision and undo passed.\n";
+    return true;
+}
 
 // Replay only signal strength and access type, with anonymous station
 // names. An absent RSSI is different from a weak measured signal.

@@ -305,6 +305,24 @@ bool Desk::checkLive() {
         return false;
     }
     if (transcript.next()) return false;
+    auto original=chat->messages.back().text;
+    press({Key::Tap,420,34});
+    if (entry!=Entry::Remix || !checkRemix(writing,[&](int x,int y) {
+        press({Key::Tap,x,y});
+        return entry==Entry::Remix;
+    },[&](int x,int y,int u,int v) {
+        Contact drag;
+        drag.update(1,{Key::Tap,x,y});
+        drag.update(1,{Key::Tap,u,v});
+        press(drag.update(0,{}));
+        return entry==Entry::Remix;
+    })) {
+        std::cerr<<"A4 Remix failed.\n";
+        return false;
+    }
+    press({Key::Back});
+    if (entry!=Entry::None || !writing.text.empty() || reader.view()->conversation!=chat ||
+        original!=chat->messages.back().text || !draft.text.empty()) return false;
     press({Key::Tap,512,32});
     if (!menu) return false;
     press({Key::Tap,470,32});

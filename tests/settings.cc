@@ -61,6 +61,10 @@ void deviceSettings(const plus_font::Font& font) {
         assert(page.text=="Move red, blue and gold.\nKeep 日本語.");
         page.undo();
         assert(page.text==sentence);
+        page.open("One last word.",1024);
+        page.set(Manuscript::Words);
+        page.cut(2);
+        assert(page.text=="One last.");
         page.open("Dr. Lane said, \"Check it!\" Then run v2.3.4 again.",1024);
         page.set(Manuscript::Sentences);
         assert(page.parts.size()==2);

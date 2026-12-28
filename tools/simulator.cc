@@ -450,7 +450,21 @@ int browse(SDL_Window* window, SDL_Renderer* renderer, SDL_Texture* texture, boo
             if (!back(Action::Reader) || state.reading->conversation) return failed("return from empty conversation");
         }
         if (!state.reading->conversation) return failed("find a conversation with messages");
-        auto messages=state.reading->conversation->messages.size();
+        auto chat=state.reading->conversation;
+        auto messages=chat->messages.size();
+        if (!messages) return failed("Remix source");
+        auto original=chat->messages.back().text;
+        auto tapPaper=[&](int x,int y) {
+            if (screen.touch(x,y,unused)!=Action::Reveal) return false;
+            paint();
+            return screen.writing()!=nullptr;
+        };
+        if (!tapPaper(557,1080) || !checkRemix(*screen.writing(),tapPaper,[&](int x,int y,int u,int v) {
+            if (screen.drag(x,y,u-x,v-y,unused)!=Action::Reveal) return false;
+            paint();
+            return screen.writing()!=nullptr;
+        }) || !back(Action::Reveal) || screen.writing() || state.reading->conversation!=chat ||
+            original!=chat->messages.back().text) return failed("Remix, undo and discard");
         if (screen.laterPage() || !choose(Action::SessionMenu) || !back(Action::SessionMenu) ||
             !screen.conversationVisible()) return failed("conversation menu");
         if (screen.earlierPage() && (!choose(Action::PageBack) || !screen.laterPage() ||
