@@ -1961,15 +1961,17 @@ int main(int argc,char** argv) {
     renderFolder=std::filesystem::absolute(argv[0]).parent_path();
     assert(sodium_init()>=0);
 #ifdef A4_SIMULATOR
-    if (argc==2) {
+    bool booksWindow=argc==3 && std::string_view(argv[1])=="--books";
+    if (argc==2 || booksWindow) {
         std::string_view mode=argv[1];
         connected=mode=="--live" || mode=="--live-check";
-        if (!connected && mode!="--window" && mode!="--check") return 1;
-        extern int simulateA4(bool,bool,const std::vector<uint8_t>&,const std::vector<uint8_t>&,const bool&,const int&);
+        if (!connected && !booksWindow && mode!="--window" && mode!="--check") return 1;
+        extern int simulateA4(bool,bool,const char*,const std::vector<uint8_t>&,const std::vector<uint8_t>&,const bool&,const int&);
         width=552;
         pixels.assign(width*768/8,0);
         expectSleep=true;
-        return simulateA4(connected,mode=="--check" || mode=="--live-check",pixels,overlay,expectSleep,restarts);
+        return simulateA4(connected,mode=="--check" || mode=="--live-check",booksWindow ? argv[2] : nullptr,
+                          pixels,overlay,expectSleep,restarts);
     }
 #endif
     if (argc==3) { exercisePaper(std::stoi(argv[1]),argv[2]); return 0; }

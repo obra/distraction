@@ -291,8 +291,29 @@ void Collection::add(const std::string& path,const std::string& file) {
         if (!strncasecmp(title.c_str(),prefix,len) && item.titleKey.size()>=len)
             item.article=len-1;
     }
-    bytes+=sizeof(Volume)+sizeof(Hit)*2+96+item.path.capacity()+item.title.capacity()+
+    bytes+=sizeof(Volume)+sizeof(Hit)*2+2*sizeof(size_t)+96+item.path.capacity()+item.title.capacity()+
            item.author.capacity()+item.titleKey.capacity()+item.authorKey.capacity();
+}
+
+// Key presses only narrow a stable order. Build each order once, on demand.
+const std::vector<size_t>& Collection::order(bool writers) {
+    auto& indices=writers ? authors : titles;
+    if (indices.empty()) {
+        indices.reserve(books.size());
+        for (size_t i=0;i<books.size();++i) indices.push_back(i);
+        std::sort(indices.begin(),indices.end(),[&](size_t left,size_t right) {
+            const auto& a=books[left];
+            const auto& b=books[right];
+            if (writers) {
+                if (a.authorKey!=b.authorKey) return a.authorKey<b.authorKey;
+                if (a.author!=b.author) return a.author<b.author;
+            }
+            if (a.available!=b.available) return a.available;
+            if (a.filingTitle()!=b.filingTitle()) return a.filingTitle()<b.filingTitle();
+            return a.path<b.path;
+        });
+    }
+    return indices;
 }
 
 void Collection::filter() {
@@ -308,35 +329,15 @@ void Collection::filter() {
         if (space==query.npos) break;
         query.remove_prefix(space+1);
     }
-    for (size_t i=0;i<books.size();++i) {
+    for (auto i:order(writers)) {
         const auto& b=books[i];
         if (!f.author.empty() && f.author!=b.author) continue;
         if (!std::all_of(terms.begin(),terms.end(),[&](auto word) {
             return b.titleKey.find(word)!=b.titleKey.npos || b.authorKey.find(word)!=b.authorKey.npos;
         })) continue;
-        matches.push_back({i});
+        if (writers && !matches.empty() && books[matches.back().book].author==b.author) ++matches.back().count;
+        else matches.push_back({i});
     }
-    std::sort(matches.begin(),matches.end(),[&](Hit left,Hit right) {
-        const auto& a=books[left.book];
-        const auto& b=books[right.book];
-        if (writers) {
-            if (a.authorKey!=b.authorKey) return a.authorKey<b.authorKey;
-            if (a.author!=b.author) return a.author<b.author;
-        }
-        if (a.available!=b.available) return a.available;
-        if (a.filingTitle()!=b.filingTitle()) return a.filingTitle()<b.filingTitle();
-        return a.path<b.path;
-    });
-    size_t n=0;
-    for (auto hit:matches) {
-        const auto& b=books[hit.book];
-        if (writers && n && books[matches[n-1].book].author==b.author) {
-            ++matches[n-1].count;
-            continue;
-        }
-        matches[n++]=hit;
-    }
-    matches.resize(n);
     std::erase_if(matches,[&](Hit hit) {
         auto& b=books[hit.book];
         int letter=initialOf(writers ? std::string_view(b.authorKey) : b.filingTitle());
@@ -1479,6 +1480,7 @@ View Library::act(Request request, std::span<const bool> turns) {
             }
             folder.clear();
         }
+        if (op==Op::Refresh) collection={};
         if (op == Op::Parent && !folder.empty()) {
             folder.pop_back();
             folder.resize(folder.rfind('/')+1);

@@ -93,6 +93,13 @@ struct Pointer {
     }
 };
 
+static bool scanBooks(books::Library& library,Snapshot& state) {
+    auto next=library.act({books::Op::ScanMore});
+    if (!next.index.progress(state.books->total,next.total)) return false;
+    state.books=std::make_shared<books::View>(std::move(next));
+    return true;
+}
+
 int simulateBooks(SDL_Renderer* renderer, SDL_Texture* texture, const std::string& folder, bool test) {
     if (!folder.empty() && !std::filesystem::is_directory(folder)) return 1;
     Screen screen;
@@ -134,13 +141,9 @@ int simulateBooks(SDL_Renderer* renderer, SDL_Texture* texture, const std::strin
     while (!test || SDL_GetTicks64()-start < 5000) {
         SDL_Event event;
         if (!SDL_WaitEventTimeout(&event,state.books->index.scanning ? 1 : 100)) {
-            if (state.books->index.scanning) {
-                auto next=library.act({books::Op::ScanMore});
-                if (!next.index.scanning || next.total/100!=state.books->total/100) {
-                    state.books=std::make_shared<books::View>(std::move(next));
-                    screen.draw(font,pixels.data(),state);
-                    present(renderer,texture,pixels,surface);
-                }
+            if (state.books->index.scanning && scanBooks(library,state)) {
+                screen.draw(font,pixels.data(),state);
+                present(renderer,texture,pixels,surface);
             }
             continue;
         }
@@ -765,13 +768,7 @@ int browse(SDL_Window* window, SDL_Renderer* renderer, SDL_Texture* texture, boo
             } else if (event.type==SDL_WINDOWEVENT) present(renderer,texture,pixels,surface);
             continue;
         }
-        if (indexing && !pointer.pressed && !tapped) {
-            auto next=library.act({books::Op::ScanMore});
-            if (!next.index.scanning || next.total/100!=state.books->total/100) {
-                state.books=std::make_shared<books::View>(std::move(next));
-                paint();
-            }
-        }
+        if (indexing && !pointer.pressed && !tapped && scanBooks(library,state)) paint();
         if (!pointer.pressed && !tapped && updatePanel()) paint();
         if (!pointer.pressed && !tapped) reader.prefetch(SDL_GetTicks64(),screen.sessionListVisible());
         Action action=Action::None;

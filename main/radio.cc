@@ -716,7 +716,7 @@ void libraryWorker([[maybe_unused]] void* input) {
                 if (loadingBook || sleepRequested) break;
             }
             auto next=library.act({books::Op::ScanMore});
-            if (!next.index.scanning || next.total/100!=result->total/100) {
+            if (next.index.progress(result->total,next.total)) {
                 next.canReceive=next.card;
                 result=std::make_shared<const books::View>(std::move(next));
                 std::lock_guard lock(guard);

@@ -598,15 +598,16 @@ bool Desk::checkLive() {
     return true;
 }
 
-int simulateA4(bool live,bool check,const std::vector<uint8_t>& ink,const std::vector<uint8_t>& gray,
+int simulateA4(bool live,bool check,const char* folder,const std::vector<uint8_t>& ink,const std::vector<uint8_t>& gray,
                const bool& awake,const int& restarts) {
     SimulatorCard card;
     bool bookCheck=!live && check && std::getenv("DISTRACTION_SIM_EPUB");
     if (!card.mount(live || bookCheck)) return 1;
-    auto root=card.root;
+    if (folder && !std::filesystem::is_directory(folder)) return 1;
+    auto root=folder ? folder : card.root;
     int result=1;
     evener::Wire wire;
-    if (live ? liveServices(wire) && save("hub",wire.liveHub.stored()) : seed(root)) {
+    if (live ? liveServices(wire) && save("hub",wire.liveHub.stored()) : folder || seed(root)) {
         if (live) loadSurvey(radioSurvey());
         Desk app({w,h},root,std::move(wire));
         if (bookCheck) {
@@ -720,7 +721,7 @@ int run(Desk& app,bool check,const std::vector<uint8_t>& ink,const std::vector<u
     bool ok=true;
     if (check) ok=checkWindow(app,step,ink);
     else while (awake && !restarts) {
-        auto e=readerInput(app.pendingRead(),16);
+        auto e=readerInput(app.pendingRead(),app.volume().index.scanning ? 1 : 16);
         if (e.type==SDL_QUIT) break;
         if (e.type==SDL_WINDOWEVENT && e.window.event==SDL_WINDOWEVENT_EXPOSED)
             SDL_UpdateWindowSurface(window);

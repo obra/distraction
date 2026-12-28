@@ -17,6 +17,7 @@ struct CollectionView {
     int initial=-1;
     std::string query, author;
     std::array<unsigned,27> counts{};
+    bool progress(size_t before,size_t now) const { return !scanning || before/100!=now/100; }
     bool writers() const { return group==Group::Authors && author.empty(); }
 };
 
@@ -33,6 +34,7 @@ struct Collection {
     std::deque<std::string> folders;
     std::deque<Volume> books;
     std::vector<Hit> matches;
+    std::vector<size_t> titles,authors;
     std::deque<std::pair<size_t,std::shared_ptr<const struct Cover>>> jackets;
     size_t bytes=0, offset=0, authorOffset=0;
     int authorInitial=-1;
@@ -40,6 +42,7 @@ struct Collection {
     size_t folderOffset=0;
     CollectionView filters;
     void add(const std::string& path,const std::string& file);
+    const std::vector<size_t>& order(bool writers);
     void filter();
 };
 }

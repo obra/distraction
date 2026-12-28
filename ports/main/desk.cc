@@ -1700,7 +1700,7 @@ bool Desk::tick(int64_t time) {
     if (view==View::Library && bookView.index.scanning) {
         auto count=bookView.total;
         bookAction(books::Op::ScanMore);
-        return !bookView.index.scanning || count/100!=bookView.total/100;
+        return bookView.index.progress(count,bookView.total);
     }
     if (!hubRead.valid())
         reader.prefetch(time,view==View::Evener && pocketlink::online() && !screen.covered && !sessionHits.empty());

@@ -135,7 +135,7 @@ $(HOST)/a4-simulator: tools/contents_check.h tools/live_services.h tools/live_in
 A4_WINDOW = DYLD_FALLBACK_LIBRARY_PATH="$$(sdl2-config --prefix)/lib$${DYLD_FALLBACK_LIBRARY_PATH:+:$$DYLD_FALLBACK_LIBRARY_PATH}" $(HOST)/a4-simulator
 .PHONY: a4-simulator a4-simulator-check
 a4-simulator: $(HOST)/a4-simulator
-	$(A4_WINDOW) --window
+	$(A4_WINDOW) $(if $(CARD),--books "$(CARD)",--window)
 
 a4-simulator-check: $(HOST)/a4-simulator
 	python3 -B tests/a4_launcher.py
