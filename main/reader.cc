@@ -885,6 +885,15 @@ void Reader::work(bool online, int64_t now) {
             next.address = hub.authority();
             next.paired = true;
         }
+    } else if (command.op==Operation::Locate) {
+        // A roller stop belongs to the loaded batch. The roster can
+        // change between painting the stop and receiving its release.
+        bool present=next.section==Operation::Projects ?
+            std::any_of(next.projects.begin(),next.projects.end(),
+                        [&](const Project& p){ return p.key==command.ref; }) :
+            next.session(command.ref)!=nullptr;
+        if (present && !next.conversation && !next.picker) next.listAnchor=std::move(command.ref);
+        next.problem=current->problem;
     } else if (command.op==Operation::ByProject || command.op==Operation::ByStatus) {
         // Changing the order is local, including while offline.
         if (!next.conversation && !next.picker && next.session(command.ref)) {

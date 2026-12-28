@@ -9,7 +9,7 @@
 namespace evener {
 enum class Operation { None, Pair, Cancel, Live, Attention, Working, Waiting, Idle, Projects, Project,
                        Current, Recent, Archived, NewSession, Started, Previous, Next, Refresh, Open, Older, Newer,
-                       Back, SwitchHub, ForgetHub, Locations, LaunchProjects, Folders, UseFolder, Models, Providers, CancelModels, Choose, ByProject, ByStatus };
+                       Back, SwitchHub, ForgetHub, Locations, LaunchProjects, Folders, UseFolder, Models, Providers, CancelModels, Choose, ByProject, ByStatus, Locate };
 
 struct LaunchChoice {
     ProjectTarget target;
