@@ -4,6 +4,7 @@
 #include <deque>
 #include <dirent.h>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -11,12 +12,17 @@
 namespace books {
 enum class Group { Titles, Authors, Recent, Marked };
 
-// Only the current window and these controls cross the display boundary.
-struct CollectionView {
+struct Selection {
     Group group=Group::Titles;
-    bool active=false, scanning=false, alphabet=false, typing=false, partial=false;
     int initial=-1;
-    std::string query, author, cardQuery;
+    std::string query, author;
+    bool operator==(const Selection&) const = default;
+};
+
+// Only the current window and these controls cross the display boundary.
+struct CollectionView : Selection {
+    bool active=false, scanning=false, alphabet=false, typing=false, partial=false;
+    std::string cardQuery;
     std::array<unsigned,27> counts{};
     bool progress(size_t before,size_t now) const {
         // Give early feedback, then avoid hundreds of ink updates on a big card.
@@ -39,6 +45,7 @@ struct Collection {
     bool ready=false, covers=true, folderIcons=false;
     size_t folderOffset=0;
     CollectionView filters;
+    std::optional<Selection> applied;
     bool add(const std::string& path,const std::string& file);
     const std::vector<uint32_t>& order(bool writers);
     void filter();

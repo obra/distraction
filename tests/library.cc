@@ -732,6 +732,16 @@ static void largeCollection() {
         while (v.index.scanning) v=reader.act({Op::ScanMore});
         assert(!v.index.partial && v.total==10000);
         assert(reader.act({Op::ShelfPosition,9999}).rows.back().title=="Volume 19999");
+        reader.act({Op::Find});
+        for (unsigned char c:std::string("19999")) v=reader.act({Op::Letter,c});
+        assert(v.total==1 && v.index.counts['V'-'A']==1);
+        assert(reader.act({Op::Letter,'X'}).total==0);
+        assert(reader.act({Op::Letter,8}).total==1);
+        v=reader.act({Op::Letter,8});
+        assert(v.total==11 && v.index.counts['V'-'A']==11);
+        reader.act({Op::Find});
+        assert(reader.act({Op::Group,size_t(Group::Recent)}).total==0);
+        assert(reader.act({Op::Group,size_t(Group::Titles)}).total==10000);
         assert(reader.act({Op::Group,size_t(Group::Authors)}).total==100);
         reader.act({Op::Find});
         for (unsigned char c:std::string("19999")) v=reader.act({Op::Letter,c});

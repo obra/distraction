@@ -334,22 +334,31 @@ const std::vector<uint32_t>& Collection::order(bool writers) {
 
 void Collection::filter() {
     auto& f=filters;
+    if (applied && *applied==f) return;
     bool writers=f.writers();
-    f.counts={};
-    matches.clear();
-    for (auto i:order(writers)) {
-        const auto& b=books[i];
-        if (!f.author.empty() && f.author!=b.author) continue;
-        if (!b.matches(f.query)) continue;
-        if (writers && !matches.empty() && books[matches.back().book].author==b.author) ++matches.back().count;
-        else matches.push_back({i});
+    // Only a complete set of individual titles can be narrowed in place.
+    // Author groups and A-Z subsets omit books needed for the letter counts.
+    bool narrow=applied && !writers && f.initial<0 && applied->initial<0 &&
+        applied->group==f.group && applied->author==f.author && f.query.starts_with(applied->query);
+    if (!narrow) {
+        matches.clear();
+        for (auto i:order(writers)) {
+            auto b=books[i];
+            if (!f.author.empty() && f.author!=b.author) continue;
+            if (!b.matches(f.query)) continue;
+            if (writers && !matches.empty() && books[matches.back().book].author==b.author) ++matches.back().count;
+            else matches.push_back({i});
+        }
     }
+    f.counts={};
     std::erase_if(matches,[&](Hit hit) {
         auto b=books[hit.book];
+        if (narrow && !b.matches(f.query)) return true;
         int letter=initialOf(writers ? std::string_view(b.authorKey) : b.filingTitle());
         ++f.counts[letter];
         return f.initial>=0 && f.initial!=letter;
     });
+    applied=f;
 }
 
 void Library::results(size_t offset) {
@@ -359,6 +368,7 @@ void Library::results(size_t offset) {
     if (f.group==Group::Recent || f.group==Group::Marked) {
         // History has at most sixteen paths. Preserve its order without
         // sorting or comparing every title against every saved position.
+        c.applied.reset();
         hits.clear();
         for (const auto& saved:recent) {
             if (f.group==Group::Marked && saved.marks.empty()) continue;
