@@ -1083,11 +1083,19 @@ void Desk::drawPage() {
     screen.heading(title);
 #endif
 #if FREEINK_DEVICE_EEGO_A4
-    if (view==View::Library) {
+    auto bookTarget=[&](books::Op op,int x,int y,int w,int h,size_t i) {
+        readingTargets.push_back({Hit{x,y,w,h,{}},{op,i}});
+    };
+    bool contents=view==View::Books && bookView.mode==books::Mode::Contents;
+    if (contents) {
         readingTargets.clear();
-        books::Finder::draw(screen,bookView,[&](books::Op op,int x,int y,int w,int h,size_t i) {
-            readingTargets.push_back({Hit{x,y,w,h,{}},{op,i}});
-        });
+        books::PageImages::contents(screen,bookView,bookTarget);
+    }
+    if (view==View::Library || (contents && bookView.chapterGrid)) {
+        if (view==View::Library) {
+            readingTargets.clear();
+            books::Finder::draw(screen,bookView,bookTarget);
+        }
         if (!note.empty()) screen.text(Sans(labelSize),16,685,note,screen.width-32,true);
     } else
 #endif
@@ -1598,6 +1606,13 @@ bool Desk::dispatch(Input input) {
     }
 #endif
 #if FREEINK_DEVICE_EEGO_A4
+    if (k==Key::Tap && view==View::Books && bookView.mode==books::Mode::Contents) {
+        for (auto [hit,request]:readingTargets) if (hit.contains(input)) {
+            bookAction(request.op,request.index);
+            return true;
+        }
+        if (bookView.chapterGrid && input.y>=nav::bar && input.y<screen.height-76) return false;
+    }
     if (k==Key::Tap && input.y<nav::bar) {
         if (parent.contains(input)) {
             if (menu && view!=View::Review && !bookList()) show(View::Home);

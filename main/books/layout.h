@@ -101,10 +101,9 @@ public:
     }
     std::vector<Page> pages;
     void compose(const Chapter& chapter, Format format, size_t section = 0,
-                 Publication* book = nullptr, const std::string& root = {}, int firstInset = 0);
-#if FREEINK_DEVICE_EEGO_A4
+                 Publication* book = nullptr, const std::string& root = {}, int firstInset = 0,
+                 const Location* through = nullptr);
     Layout nextSection() const;
-#endif
     bool fontReady() const;
     std::shared_ptr<Sheet> specimen(Publication& book) const;
     std::shared_ptr<Sheet> illustration(Publication& book, const std::string& path) const;

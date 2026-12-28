@@ -633,7 +633,8 @@ void bookPage(Panel& p, const books::View& view, const Snapshot& state, books::D
         nav::parent(p,shelf ? "Up" : view.mode==Mode::Fonts ? "Type" : "Book");
         area(shelf ? Op::Parent : view.mode==Mode::Fonts ? Op::Type : Op::Read,0,0,nav::parentWidth,nav::bar);
     }
-    p.type(ui::title(p.theme,35),nav::parentWidth,52,"Books",nav::width-2*nav::parentWidth,true);
+    p.type(ui::title(p.theme,35),nav::parentWidth,52,view.mode==Mode::Contents && view.chapterGrid ?
+           "Contents" : "Books",nav::width-2*nav::parentWidth,true);
     if (shelf && (!state.readOnly || view.card)) link(Op::Refresh,"Rescan",512,0,155);
     else if (view.mode==Mode::Menu) {
         ui::key(p,512,0,155,nav::bar,"Close");
@@ -666,8 +667,9 @@ void bookPage(Panel& p, const books::View& view, const Snapshot& state, books::D
     auto title = shelf ? (view.folder.empty() ? "Library" : view.folder.substr(0,view.folder.size()-1)) :
                  view.mode == Mode::Fonts ? "Typeface" :
                  view.mode == Mode::Contents ? "Contents" : "Bookmarks";
+    if (view.mode==Mode::Contents) books::PageImages::contents(p,view,area);
     if (shelf) books::Finder::draw(p,view,area);
-    else {
+    else if (view.mode!=Mode::Contents || !view.chapterGrid) {
         p.type(Title(), 34, 191, title, 462);
         p.type(Label(), 496, 182, std::to_string(view.total) + (view.total == 1 ? " item" : " items"), 152, true);
         int y = 237;

@@ -233,6 +233,41 @@ static void chapterPreview() {
     assert(state.books->page==3 && state.books->canReturn);
 }
 
+static void visualContents() {
+    using namespace evener;
+    plus_font::Font font;
+    assert(font.Open(plus_font_data,plus_font_data_size));
+    std::vector<uint8_t> pixels(Screen::bytes);
+    Screen screen;
+    Snapshot state;
+    Profile profile;
+    Library library;
+    library.catalog("",{});
+    auto draw=[&](View view) {
+        state.books=std::make_shared<View>(std::move(view));
+        screen.draw(font,pixels.data(),state);
+    };
+    auto tap=[&](int x,int y,Op op) {
+        assert(screen.touch(x,y,profile)==Action::Book && screen.book().op==op);
+        draw(library.act(screen.book()));
+    };
+    auto start=library.act({Op::Sample});
+    draw(start);
+    enterBooks(screen);
+    draw(start);
+    auto saved=library.progress();
+    tap(641,33,Op::Menu);
+    tap(92,568,Op::Contents);
+    assert(state.books->rows.size()==3 && state.books->sheet==start.sheet && library.progress()==saved);
+    snapshot("contents-plus",pixels);
+    // The second chapter is beside the first. The fourth space is empty.
+    assert(screen.touch(520,550,profile)==Action::None);
+    tap(513,238,Op::Select);
+    assert(state.books->section==1 && state.books->page==0 && state.books->canReturn);
+    tap(42,32,Op::Return);
+    assert(state.books->section==0 && library.progress()==saved);
+}
+
 static void finalGroup() {
     evener::ThumbIndex stack;
     stack.previewPage(4,13);
@@ -277,6 +312,7 @@ static void savedMargins() {
 int main() {
     chapterPreview();
     finalGroup();
+    visualContents();
     savedMargins();
     const auto root = fs::path("build-host/card");
     fs::create_directories(root/"Fiction");

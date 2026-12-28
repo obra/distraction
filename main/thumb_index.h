@@ -1,5 +1,6 @@
 #pragma once
 #include "home.h"
+#include "books/navigator.h"
 #include "session_activity.h"
 
 namespace evener {
@@ -68,23 +69,6 @@ struct ThumbIndex {
         return true;
     }
 
-    static void printPage(auto& panel,const auto& image,int left,int first) {
-        int w=image.width,h=image.height;
-        panel.fill(left+4,first+4,w+2,h+2);
-        panel.fill(left-2,first-2,w+4,h+4);
-        panel.fill(left,first,w,h,false);
-        if (image.ink.empty()) return;
-        for (int j=0;j<h;++j) {
-            auto row=image.ink.data()+j*image.stride;
-            int run=0;
-            for (int i=0;i<=w;++i) {
-                if (i<w && (row[i/8] & (128>>(i%8)))) continue;
-                if (i>run) panel.fill(left+run,first+j,i-run,1);
-                run=i+1;
-            }
-        }
-    }
-
     int gridCount() const {
         return std::min(books::PageSample::group,count-int(books::PageSample::first(at)));
     }
@@ -100,7 +84,7 @@ struct ThumbIndex {
             int base=gridOrigin()+(1+i/3)*gridStep;
             int left=center-image.width/2, y=base-(gridStep+image.height+em)/2-5;
             if (first+i==at) panel.fill(left-6,y-6,image.width+12,image.height+12);
-            printPage(panel,image,left,y);
+            books::PageImages::printPage(panel,image,left,y);
             int w=em*3;
             if (first+i==page) ui::lozenge(panel,center-w/2-8,base-em,7);
             if (first+i==at) ui::plate(panel,center-w/2,base-2*em+4,w,em+16,6);
@@ -244,7 +228,7 @@ struct ThumbIndex {
             minis=!sample.minis.empty();
             if (minis) gallery(panel,sample);
             else if (!sample.ink.empty()) {
-                printPage(panel,sample,(edge-sample.width)/2,y+(foot-y-sample.height)/2);
+                books::PageImages::printPage(panel,sample,(edge-sample.width)/2,y+(foot-y-sample.height)/2);
             } else {
                 if (sample.illustrated) lines(Serif(em,false,true),"Illustration",em+9,1);
                 lines(Serif(em),sample.text,em+8,(foot-y-12)/(em+8));

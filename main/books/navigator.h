@@ -79,6 +79,63 @@ inline void spine(auto& panel,int x,int center,const Row& item) {
     panel.fill(x+14,y+h-13,size,2);
 }
 
+struct PageImages {
+    static void printPage(auto& panel,const auto& image,int left,int first) {
+        int w=image.width,h=image.height;
+        panel.fill(left+4,first+4,w+2,h+2);
+        panel.fill(left-2,first-2,w+4,h+4);
+        panel.fill(left,first,w,h,false);
+        if (image.ink.empty()) return;
+        for (int j=0;j<h;++j) {
+            auto row=image.ink.data()+j*image.stride;
+            int run=0;
+            for (int i=0;i<=w;++i) {
+                if (i<w && (row[i/8] & (128>>(i%8)))) continue;
+                if (i>run) panel.fill(left+run,first+j,i-run,1);
+                run=i+1;
+            }
+        }
+    }
+
+    // The two aspect ratios use the same six entries and paging boundaries.
+    static constexpr int columns=ReadingPage::compact ? 3 : 2;
+    static constexpr int width=Sheet::width/columns;
+    static constexpr int top=evener::nav::bar;
+    static constexpr int bottom=ReadingPage::compact ? Sheet::height-76 : 1087;
+    static constexpr int height=(bottom-top)/(6/columns);
+
+    static void contents(auto& panel,const View& view,auto target) {
+        namespace nav=evener::nav;
+        ui::key(panel,nav::cancelLeft,0,nav::parentWidth,top,view.chapterGrid ? "List" : "Minis");
+        target(Op::ContentsView,nav::cancelLeft,0,nav::parentWidth,top,0);
+        if (!view.chapterGrid) return;
+        constexpr int em=sizes[3], pitch=em+3;
+        const auto& caption=ui::title(panel.theme,em);
+        for (int i=0;i<int(view.rows.size());++i) {
+            const auto& row=view.rows[i];
+            int x=i%columns*width,y=top+(i/columns)*height;
+            int left=x+(width-MiniPage::width)/2;
+            int first=y+(ReadingPage::compact ? 26 : 13);
+            if (i>=columns) ui::separator(panel,x+12,y,width-24);
+            if (row.recent) panel.fill(left-6,first-6,MiniPage::width+12,MiniPage::height+12);
+            if (row.opening) printPage(panel,*row.opening,left,first);
+            else ui::symbol(panel,art::contents,x+width/2-22,first+MiniPage::height/2,44);
+            auto number=std::to_string(view.offset+i+1);
+            int span=std::max(2*em,nav::measure(evener::Sans(em,true),number)+16);
+            int tab=std::max(x+4,left-span+9);
+            ui::plate(panel,tab,first+9,span,em+14,5);
+            panel.text(evener::Sans(em,true),tab,first+16+em*5/6,number,span,true,true);
+            if (row.recent) ui::ribbon(panel,left+MiniPage::width-20,first-6);
+            int baseline=first+MiniPage::height+em+(ReadingPage::compact ? 20 : 9);
+            for (const auto& line:nav::wrap(row.title,caption,width-18,ReadingPage::compact ? 3 : 2)) {
+                panel.text(caption,x+9,baseline,line,width-18,true);
+                baseline+=pitch;
+            }
+            target(Op::Select,x,y,width,height,size_t(i));
+        }
+    }
+};
+
 inline void menuIcon(auto& panel,Op op,int x,int center) {
     constexpr int size=ui::em+10;
     if (op==Op::Type) {

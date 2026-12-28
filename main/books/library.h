@@ -6,7 +6,7 @@
 namespace books {
 enum class Op { None, Sample, Shelf, Select, Previous, Next, Read, Menu, Contents, Marks, ToggleMark,
                 Follow, Return, Size, Leading, Margin, VerticalMargin, Justify, Type, Parent, Refresh, Illustration, Fonts, Receive,
-                Preset, Weight, Paragraph, Indent, Hyphens, Page, Face, Smooth, Seek, Margins, ShelfView, Inspect, Minis };
+                Preset, Weight, Paragraph, Indent, Hyphens, Page, Face, Smooth, Seek, Margins, ShelfView, Inspect, Minis, ContentsView };
 struct Request {
     Op op = Op::None;
     size_t index = 0;
@@ -75,6 +75,7 @@ struct Row {
     bool folder = false, recent = false;
     std::shared_ptr<const Cover> cover{};
     std::shared_ptr<const Lettering> lettering{};
+    std::shared_ptr<const struct MiniPage> opening{};
 };
 struct PanelPage;
 std::shared_ptr<const PanelPage> preparePanel(const std::shared_ptr<const Sheet>& sheet);
@@ -107,6 +108,7 @@ struct View {
     bool canReceive = false, icons = false;
     bool fontReady = true;
     bool opening = false;
+    bool chapterGrid = true;
     bool previous = false, next = false, marked = false, canReturn = false, card = false;
 };
 struct Arrivals {
@@ -177,6 +179,8 @@ private:
     void reflow(Format format);
     void typesetting();
     void list(Mode mode, size_t offset = 0);
+    size_t contentsIndex() const;
+    void chapterOpenings();
     void open(const std::string& path);
     bool loadChapter(size_t section);
     void move(Location at);

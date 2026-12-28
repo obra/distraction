@@ -245,6 +245,77 @@ void Library::scanFonts() {
     std::sort(typefaces.begin()+cardStart,typefaces.end());
 }
 
+static Location destination(const Chapter& chapter,size_t section,const std::string& path) {
+    auto hash=path.find('#');
+    if (hash!=path.npos) {
+        auto anchor=chapter.anchors.find(path.substr(hash+1));
+        if (anchor!=chapter.anchors.end()) return anchor->second;
+    }
+    return {section};
+}
+
+// A spine file can contain several linked chapters. Mark only the last
+// destination reached, even when its heading is partway down the page.
+size_t Library::contentsIndex() const {
+    size_t current=0;
+    Location latest{};
+    for (size_t i=0;i<book->contents.size();++i) {
+        const auto& path=book->contents[i].path;
+        size_t section=book->index(path);
+        if (section>view.section) continue;
+        auto at=section==view.section ? destination(chapter,section,path) : Location{section};
+        if (at<=recent.front().at && at>=latest) {
+            latest=at;
+            current=i;
+        }
+    }
+    return current;
+}
+
+void Library::chapterOpenings() {
+    // Never load a preview into the active chapter or its turn cache. Group
+    // consecutive anchors so a shared XHTML file is parsed and laid out once.
+    auto preview=layout.nextSection();
+    for (size_t i=0;i<view.rows.size();) {
+        auto path=[&](size_t n)->const std::string& { return book->contents[view.offset+n].path; };
+        size_t section=book->index(path(i));
+        size_t end=i+1;
+        while (end<view.rows.size() && book->index(path(end))==section) ++end;
+        try {
+            Chapter temporary;
+            if (section!=view.section) temporary=book->chapter(section);
+            const auto& source=section==view.section ? chapter : temporary;
+            if (source.blocks.empty() || !source.error.empty()) { i=end; continue; }
+            if (section!=view.section) {
+                Location last{section};
+                for (size_t n=i;n<end;++n) last=std::max(last,destination(source,section,path(n)));
+                preview.compose(source,view.format,section,book.get(),root,0,&last);
+            }
+            const auto& pages=section==view.section ? layout : preview;
+            size_t prior=pages.pages.size();
+            for (size_t n=i;n<end && !pages.pages.empty();++n) {
+                auto page=pages.pageAt(destination(source,section,path(n)));
+                if (page==prior) {
+                    view.rows[n].opening=view.rows[n-1].opening;
+                    continue;
+                }
+                auto found=cache.find(page);
+                auto sheet=section==view.section && found!=cache.end() ?
+                    found->second.sheet : pages.render(*book,source,page);
+                if (!sheet) continue;
+                auto mini=std::make_shared<MiniPage>();
+                mini->reduce(*sheet);
+                view.rows[n].opening=std::move(mini);
+                prior=page;
+            }
+        } catch (const std::bad_alloc&) {
+            // The titles remain selectable even if no further images fit.
+            return;
+        }
+        i=end;
+    }
+}
+
 void Library::list(Mode mode, size_t offset) {
     view.mode = mode;
     view.rows.clear();
@@ -254,6 +325,7 @@ void Library::list(Mode mode, size_t offset) {
                  mode == Mode::Marks ? recent.front().marks.size() : book->contents.size();
     view.previous = offset>0;
     view.next = offset+perPage<view.total;
+    size_t current=mode==Mode::Contents ? contentsIndex() : 0;
     std::shared_ptr<Fonts> faces;
     for (size_t i=offset; i<std::min(view.total,offset+perPage); ++i) {
         auto& row = view.rows.emplace_back();
@@ -286,7 +358,7 @@ void Library::list(Mode mode, size_t offset) {
         } else if (mode == Mode::Contents) {
             auto& item = book->contents[i];
             row.title = item.label;
-            row.recent = book->index(item.path) == view.section;
+            row.recent = i==current;
             row.detail = row.recent ? "Current section" : "Chapter "+std::to_string(i+1);
         } else {
             auto place = recent.front().marks[i];
@@ -294,6 +366,7 @@ void Library::list(Mode mode, size_t offset) {
             row.detail = "Paragraph "+std::to_string(place.block+1);
         }
     }
+    if (mode==Mode::Contents && view.chapterGrid) chapterOpenings();
 }
 
 void Library::open(const std::string& path) {
@@ -580,11 +653,7 @@ void Library::follow(const std::string& path) {
         return;
     }
     rememberPassage();
-    auto hash = path.find('#');
-    if (hash == path.npos) return move({idx});
-    if (view.section != idx) move({idx});
-    auto anchor = chapter.anchors.find(path.substr(hash+1));
-    move(anchor == chapter.anchors.end() ? Location{idx} : anchor->second);
+    if (loadChapter(idx)) move(destination(chapter,idx,path));
 }
 
 void Library::typesetting() {
@@ -773,7 +842,15 @@ View Library::act(Request request, std::span<const bool> turns) {
             display(arg);
         }
         if (op == Op::Read) move(recent.front().at);
-        if (op == Op::Contents) list(Mode::Contents);
+        if (op == Op::Contents) {
+            view.chapterGrid=true;
+            list(Mode::Contents,contentsIndex()/perPage*perPage);
+        }
+        if (op==Op::ContentsView && view.mode==Mode::Contents) {
+            view.chapterGrid=!view.chapterGrid;
+            if (view.chapterGrid && std::none_of(view.rows.begin(),view.rows.end(),[](const Row& r){ return r.opening; }))
+                chapterOpenings();
+        }
         if (op == Op::Marks) list(Mode::Marks);
         if (op == Op::Follow && view.sheet && arg<view.sheet->links.size()) follow(view.sheet->links[arg].target);
         if (op == Op::Return && !history.empty()) {

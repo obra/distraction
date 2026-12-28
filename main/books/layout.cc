@@ -249,7 +249,6 @@ std::shared_ptr<Sheet> Layout::illustration(Publication& book, const std::string
     return image;
 }
 
-#if FREEINK_DEVICE_EEGO_A4
 Layout Layout::nextSection() const {
     // compose() can reuse the built-in faces, but never chapter geometry.
     Layout next;
@@ -258,12 +257,11 @@ Layout Layout::nextSection() const {
     next.fonts=fonts;
     return next;
 }
-#endif
 
 bool Layout::fontReady() const { return fonts && fonts->ready; }
 
 void Layout::compose(const Chapter& chapter, Format format, size_t section,
-                     Publication* book, const std::string& root, int firstInset) {
+                     Publication* book, const std::string& root, int firstInset, const Location* through) {
     // Built-in faces and their glyphs belong to the chosen type settings.
     // Publisher and card fonts can change between chapters.
     const bool reuse = fonts && fonts->reusable() && style.font==format.font &&
@@ -289,7 +287,11 @@ void Layout::compose(const Chapter& chapter, Format format, size_t section,
             pages.push_back({{section, line.block, line.first}, {}});
         pages.back().lines.push_back(line);
     };
+    // A preview needs the final line breaks through the destination page.
+    // Allow the following line to pull a stranded line across the boundary.
+    auto complete=[&] { return through && pages.size()>1 && pages.back().start>*through; };
     for (size_t i = 0; i < chapter.blocks.size(); ++i) {
+        if (complete()) return;
         auto& b = chapter.blocks[i];
         bool heading = b.style == Style::Heading || b.style == Style::Subheading;
         if (b.newPage) y = top;
@@ -314,6 +316,7 @@ void Layout::compose(const Chapter& chapter, Format format, size_t section,
                 beforeHeading = pages.back().lines.size();
         }
         for (size_t start = 0; start < b.text.size();) {
+            if (complete()) return;
             // A wrapped title needs room for the same two opening lines as
             // the paragraph below it. Restart it at most once on a fresh page.
             if (beforeHeading && y+leading+headingGap+gap+2*bodyLeading > bottom) {
