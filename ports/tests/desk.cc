@@ -1713,8 +1713,13 @@ int main(int argc,char** argv) {
         tap({Key::Tap,101,700});
         render("lights");
         tap({Key::Tap,371,410});
-        tap({Key::Tap,85,306}); // disable left edge
-        tap({Key::Tap,490,440}); // right edge controls warmth
+        auto sample=pixels;
+        tap({Key::Tap,369,268});
+        assert(pixels!=sample && !records.count("immersive"));
+        tap({Key::Up});
+        assert(pixels==sample);
+        tap({Key::Tap,85,209}); // disable left edge
+        tap({Key::Tap,490,377}); // right edge controls warmth
         // Read the same page after toggling the setting from its row label.
         tap({Key::Tap,65,130});
         assert(records.at("immersive")=="1");
@@ -1734,6 +1739,8 @@ int main(int argc,char** argv) {
             assert(resumed.refreshEvery()==0);
             assert(chosenTurns.waveform==a4::Waveform::DirectGray);
         }
+        tap({Key::Tap,267,545});
+        assert(desk.refreshEvery()==10);
         tap({Key::Tap,234,612});
         assert(desk.refreshEvery()==5);
         tap({Key::Tap,415,703});

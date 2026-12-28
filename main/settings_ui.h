@@ -295,84 +295,169 @@ struct Reading {
     std::string note;
     int leftEdge=0, rightEdge=0, sleepMinutes=0;
     bool feedback=false;
+    int sample=0;
 };
 
-// The miniature shares the toggle’s tap area and shows which page
-// furniture will disappear. Keep the three touch zones at equal widths.
-inline void pageSample(auto& panel,int right,int center,bool immersive) {
-    constexpr int h=compact ? 114 : 164, w=h*width/books::Sheet::height;
-    int x=right-w, y=center-h/2, bar=immersive ? 0 : h/8;
-    panel.fill(x,y,w,h);
-    panel.fill(x+2,y+2+bar,w-4,h-4-2*bar,false);
-    if (bar) {
-        panel.fill(x+6,y+bar/2,w/2,3,false);
-        panel.fill(x+6,y+h-bar/2-2,w-12,2,false);
+// This page is a working model. Its paper turns without moving the book
+// underneath, while changes to the bars and edge bindings are real.
+inline constexpr int sampleLeft=compact ? 150 : 192, sampleRight=width-sampleLeft;
+inline constexpr int sampleTop=compact ? 139 : 165, sampleBottom=compact ? 419 : 517;
+inline constexpr int sampleWidth=sampleRight-sampleLeft;
+inline constexpr int refreshTop=compact ? 527 : 650, refreshEnd=compact ? 660 : 795;
+inline constexpr int sleepTop=854, sleepEnd=1010;
+
+inline int turnSample(int page,bool forward) { return (page+(forward ? 1 : 2))%3; }
+
+template<class Item>
+void pageSample(auto& panel,auto target,const Reading& state) {
+    constexpr int h=sampleBottom-sampleTop;
+    constexpr int bar=compact ? 30 : 38, center=sampleTop+h/2;
+    auto& label=ui::title(panel.theme,small);
+    auto& face=ui::title(panel.theme,text);
+    int base=(nav::bar+sampleTop)/2+small/3;
+    panel.text(face,left,base,state.immersive ? "Immersive" : "With controls",width/2);
+    panel.text(Sans(small),width/2-38,base,state.immersive ? "Tap center for bars" : "Tap center to hide bars",
+               width/2+38-left,true);
+    target(Item::Immersive,0,nav::bar,width,sampleTop-nav::bar);
+    ui::plate(panel,sampleLeft,sampleTop,sampleWidth,h,14);
+    int trim=state.immersive ? 6 : bar;
+    panel.fill(sampleLeft+6,sampleTop+trim,sampleWidth-12,h-2*trim,false);
+    if (!state.immersive) {
+        panel.text(label,sampleLeft+14,sampleTop+bar-6,"Aa",54,false,true);
+        for (int k=0;k<3;++k) panel.fill(sampleRight-46+10*k,sampleTop+bar/2,5,5,false);
+        panel.text(label,sampleLeft,sampleBottom-9,std::to_string(state.sample+1)+" / 3",sampleWidth,true,true);
     }
-    for (int i=0;i<h-2*bar-14;i+=7)
-        panel.fill(x+7,y+bar+7+i,(w-14)*(i%35==28 ? 2 : 3)/3,3);
-    int mid=x+w/2;
-    ui::plate(panel,x+2,center-16,w-4,32,7,false);
-    nav::chevron(panel,x+7,center,false);
-    nav::chevron(panel,right-19,center,true);
-    for (int i=-1;i<=1;++i) panel.fill(mid+i*7-2,center-2,4,4);
+    constexpr const char* titles[]={"Departure","Crossing","Landfall"};
+    auto& picture=state.sample==0 ? art::city : state.sample==1 ? art::valley : art::gazette;
+    int y=sampleTop+trim+12, inner=sampleWidth-32, x=sampleLeft+16;
+    art::draw(panel,picture,x,y,inner);
+    y+=inner*picture.height/picture.width+text+7;
+    panel.text(face,x,y,titles[state.sample],inner,true);
+    for (int i=0;y+16<sampleBottom-trim-11;++i) {
+        y+=10;
+        int length=(i+state.sample)%4==3 ? inner*2/3 : inner;
+        panel.fill(x,y,length,4);
+    }
+    constexpr int third=sampleWidth/3;
+    for (bool next:{false,true}) {
+        int pos=next ? sampleRight-24 : sampleLeft+10;
+        panel.fill(pos-4,center-16,22,32,false);
+        nav::chevron(panel,pos,center,next);
+        target(next ? Item::SampleNext : Item::SampleBack,next ? sampleRight-third : sampleLeft,
+               sampleTop,third,h);
+    }
+    target(Item::Immersive,sampleLeft+third,sampleTop,sampleWidth-2*third,h);
+    if constexpr (compact) {
+        // The two handles flank the same edges they configure. Moving one
+        // cannot change the opposite setting, even if the finger drifts.
+        for (bool right:{false,true}) {
+            int x=right ? sampleRight : 0, active=right ? state.rightEdge : state.leftEdge;
+            panel.text(label,x,sampleTop+small+4,right ? "Right edge" : "Left edge",sampleLeft,true);
+            constexpr const char* names[]={"Off","Brightness","Warmth"};
+            for (int j=0;j<3;++j) {
+                int start=sampleTop+36+j*80;
+                int pad=right ? 0 : 8;
+                if (j==active) {
+                    ui::plate(panel,x+pad,start+11,sampleLeft-8,58,11);
+                    panel.fill(right ? x-4 : sampleLeft-15,start+35,19,10);
+                } else if (j) panel.fill(x+20,start,sampleLeft-40,1);
+                panel.text(label,x+pad,start+40+small/3,names[j],sampleLeft-8,true,j==active);
+                target(right ? Item::RightEdge : Item::LeftEdge,x,start,sampleLeft,80,j);
+            }
+        }
+    } else {
+        for (bool next:{false,true}) {
+            int x=next ? sampleRight : 0, cx=x+sampleLeft/2;
+            for (int i=0;i<3;++i)
+                nav::chevron(panel,cx-24+i*17,center-16,next);
+            panel.text(label,x,center+42,next ? "Next" : "Back",sampleLeft,true);
+            target(next ? Item::SampleNext : Item::SampleBack,x,sampleTop,sampleLeft,h);
+        }
+    }
+    panel.text(Sans(small),inset,sampleBottom+small+10,
+               compact ? "Slide an edge setting or turn the sample page" : "Turn the sample page to try the layout",column,true);
+}
+
+template<class Item>
+void cadence(auto& panel,auto target,const Reading& state) {
+    int base=refreshTop-13;
+    auto interval=state.interval;
+    auto label=!interval ? (compact ? "Never" : "Automatic") : interval==1 ? "Every change" :
+               "Every "+std::to_string(interval)+" changes";
+    panel.text(ui::title(panel.theme,text),inset,base,"Full refresh",column/2);
+    panel.text(Sans(small),width/2,base,label,column/2,true);
+    // A run of twenty sheets makes the spacing of scheduled clears visible.
+    // Auto has no fixed cadence. Leave its sheets unmarked.
+    int high=compact ? 43 : 54;
+    for (int i=0;i<20;++i) {
+        int x=inset+i*column/20, w=column/20-3, y=refreshTop+5;
+        bool clear=interval && (i+1)%interval==0;
+        panel.fill(x,y,w,high);
+        if (!clear) panel.fill(x+2,y+2,w-4,high-4,false);
+        for (int j=0;j<4;++j) panel.fill(x+5,y+7+j*6,w-10,2,!clear);
+        if (clear) ui::lozenge(panel,x+w/2,y+high-8,3,false);
+        int closest=1;
+        for (int n:refreshOptions)
+            if (n && std::abs(n-i-1)<std::abs(closest-i-1)) closest=n;
+        target(Item::RefreshEvery,x,refreshTop,inset+(i+1)*column/20-x,high+16,closest);
+    }
+    int y=refreshTop+high+16;
+    constexpr int count=std::size(refreshOptions);
+    for (int i=0;i<count;++i) {
+        int value=refreshOptions[compact ? (i+1)%count : i], x=inset+i*column/count;
+        int w=inset+(i+1)*column/count-x;
+        bool selected=value==interval;
+        if (selected) {
+            ui::plate(panel,x+2,y+4,w-4,refreshEnd-y-8,10);
+            for (int k=0;k<10;++k) panel.fill(x+w/2-k,y-5+k,1+2*k,1);
+        }
+        auto name=value ? std::to_string(value) : compact ? "Never" : "Auto";
+        panel.text(ui::title(panel.theme,small),x,(y+refreshEnd)/2+small/3,name,w,true,selected);
+        target(Item::RefreshEvery,x,y,w,refreshEnd-y,value);
+    }
+}
+
+template<class Item>
+void sleepClock(auto& panel,auto target,int minutes) {
+    panel.text(ui::title(panel.theme,text),inset,sleepTop-14,"Sleep after",column/2);
+    auto value=minutes ? std::to_string(minutes)+(minutes==1 ? " minute" : " minutes") : "Never";
+    panel.text(Sans(small),width/2,sleepTop-14,value,column/2,true);
+    constexpr int count=std::size(sleepOptions), radius=27;
+    ui::plate(panel,inset,sleepTop,column,sleepEnd-sleepTop,16);
+    for (int i=0;i<75;++i)
+        panel.fill(inset+10+i*83%(column-20),sleepTop+10+i*i*29%80,i%5 ? 2 : 4,2,false);
+    for (int i=0;i<count;++i) {
+        int x=inset+i*column/count, w=inset+(i+1)*column/count-x;
+        int cx=x+w/2, cy=sleepTop+39+(i-2)*(i-2)*6;
+        int delay=sleepOptions[i];
+        bool selected=delay==minutes;
+        if (delay) {
+            ui::capsule(panel,cx-radius,cy-radius,2*radius,2*radius,false);
+            if (i) ui::capsule(panel,cx-radius-49+i*12,cy-radius,2*radius,2*radius,true);
+        } else art::draw(panel,art::sun,cx-22,cy-22,44,false);
+        if (selected) {
+            for (int dx:{-1,1})
+                for (int k=0;k<10;++k)
+                    panel.fill(cx+dx*(35+k),cy-k,1,k*2+1,false);
+        }
+        auto name=delay ? std::to_string(delay)+" min" : "Never";
+        if (selected) ui::plate(panel,x+5,sleepEnd-49,w-10,43,10,false);
+        panel.text(Sans(small,selected),x,sleepEnd-19,name,w,true,!selected);
+        target(Item::Timeout,x,sleepTop,w,sleepEnd-sleepTop,delay);
+    }
 }
 
 template<class Item>
 void reading(auto& panel,auto target,const Reading& state) {
     nav::heading(panel,"Settings","Reading controls");
-    pageSample(panel,width-left,compact ? 140 : 178,state.immersive);
-    nav::toggle(panel,left,compact ? 128 : 160,width-2*left-100,"Immersive reading",state.immersive);
-    panel.text(Sans(small),left,compact ? 184 : 226,"Tap the center to show controls.",width-2*left);
-    constexpr int divider=compact ? 218 : 282;
-    target(Item::Immersive,0,nav::bar,width,divider-nav::bar);
-    ui::rule(panel,inset,divider,column);
-    auto choice=[&](Item item,int x,int y,int w,int h,const std::string& label,int value,int current) {
-        nav::choice(panel,x,y,w,h,label,value==current);
-        target(item,x,y,w,h,value);
-    };
-    if constexpr (compact) {
-        constexpr int edges[]={18,142,351,534};
-        constexpr const char* names[]={"Off","Brightness","Warmth"};
-        for (int i=0;i<2;++i) {
-            int y=226+131*i;
-            auto& face=ui::title(panel.theme,text);
-            panel.text(face,left,y+40,i ? "Right edge" : "Left edge",column/2);
-            panel.text(Sans(small),width/2,y+40,"Swipe up or down",width/2-left,true);
-            ui::rail(panel,inset,y+54,column,65,1);
-            for (int j=0;j<3;++j)
-                choice(i ? Item::RightEdge : Item::LeftEdge,edges[j],y+54,edges[j+1]-edges[j],65,
-                       names[j],j,i ? state.rightEdge : state.leftEdge);
-        }
-        panel.fill(inset,508,column,1);
-    }
-    int y=compact ? 558 : 366;
-    auto cadence=!state.interval ? (compact ? "Never" : "Automatic") : state.interval==1 ? "Every change" :
-                 "Every "+std::to_string(state.interval)+" changes";
-    panel.text(ui::title(panel.theme,text),left,y,"Full refresh",width/2-left);
-    panel.text(Sans(small),width/2,y,cadence,width/2-inset,true);
-    // Zero is Never at the end on A4 and Auto at the start on Plus.
-    constexpr int count=std::size(refreshOptions);
-    ui::rail(panel,inset,y+18,column,compact ? 70 : 96,count);
-    for (int i=0;i<count;++i) {
-        int value=refreshOptions[compact ? (i+1)%count : i], x=inset+i*column/count;
-        choice(Item::RefreshEvery,x,y+18,inset+(i+1)*column/count-x,compact ? 70 : 96,
-               value ? std::to_string(value) : (compact ? "Never" : "Auto"),value,state.interval);
-    }
+    pageSample<Item>(panel,target,state);
+    ui::rule(panel,inset,sampleBottom+small+29,column);
+    cadence<Item>(panel,target,state);
     if constexpr (!compact) {
-        panel.fill(inset,532,column,1);
-        panel.text(ui::title(panel.theme,text),left,618,"Sleep after",column);
-        art::draw(panel,art::moon,width-left-44,579,40);
-        constexpr int options=std::size(sleepOptions);
-        ui::rail(panel,inset,636,column,96,options);
-        for (int i=0;i<options;++i) {
-            int value=sleepOptions[i], x=inset+i*column/options;
-            choice(Item::Timeout,x,636,inset+(i+1)*column/options-x,96,
-                   value ? std::to_string(value)+" min" : "Never",value,state.sleepMinutes);
-        }
+        sleepClock<Item>(panel,target,state.sleepMinutes);
         if (!state.readOnly) {
-            panel.fill(inset,786,column,1);
-            nav::toggle(panel,left,872,column,"Vibration",state.feedback);
-            target(Item::Feedback,0,786,width,172);
+            nav::toggle(panel,left,1072,column,"Vibration",state.feedback);
+            target(Item::Feedback,0,sleepEnd,width,1136-sleepEnd);
         }
     }
     footer(panel,target,compact ? 674 : 1136,state.note,state.readOnly,Item::CleanScreen,"Clear screen");

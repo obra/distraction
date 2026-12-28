@@ -120,7 +120,9 @@ void Desk::drawSettings(bool reading) {
     } else if (view==View::Themes) {
         settings_ui::themes<Setting>(screen,target);
     } else if (reading) {
-        settings_ui::reading<Setting>(screen,target,{immersive,wire.readOnly(),interval,note,int(left),int(right)});
+        settings_ui::Reading values{immersive,wire.readOnly(),interval,note,int(left),int(right)};
+        values.sample=samplePage;
+        settings_ui::reading<Setting>(screen,target,values);
 #ifdef EEGO_A4_TURN_SETTINGS
         if (note.empty()) {
             screen.text(Sans(labelSize,true),30,728,"Gray refresh",180);
@@ -240,7 +242,11 @@ bool Desk::settingInput(Input tap) {
             }
             show(View::Settings);
             break;
-        case Setting::ReadingControls: show(View::Reading); break;
+        case Setting::ReadingControls: samplePage=0; show(View::Reading); break;
+        case Setting::SampleBack:
+        case Setting::SampleNext:
+            samplePage=settings_ui::turnSample(samplePage,t.item==Setting::SampleNext);
+            break;
         case Setting::MacConnection:
         case Setting::Network: show(View::Network); break;
         case Setting::CrossPoint: show(View::Restart); break;

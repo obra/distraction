@@ -1477,6 +1477,7 @@ void Screen::compose(const plus_font::Font& font, uint8_t* pixels, const Snapsho
             settings_ui::themes<Action>(panel,target);
         } else if (page==Page::ReadingControls) {
             settings_ui::Reading values{state.immersive,state.readOnly,display.interval,note};
+            values.sample=samplePage;
             values.sleepMinutes=settings.sleepMinutes;
             values.feedback=settings.feedback;
             settings_ui::reading<Action>(panel,target,values);
@@ -1871,6 +1872,10 @@ void Screen::compose(const plus_font::Font& font, uint8_t* pixels, const Snapsho
 }
 
 Action Screen::scroll(int steps) {
+    if (page==Page::ReadingControls && steps) {
+        samplePage=settings_ui::turnSample(samplePage,steps<0);
+        return Action::Reveal;
+    }
     if (switcher) return thumb.open && steps && thumb.turn(steps>0 ? -1 : 1) ? Action::Reveal : Action::None;
     if (steps) revealed={};
     if (booksVisible() && steps) {
@@ -1945,6 +1950,10 @@ Action Screen::drag(int x,int y,int dx,int dy,Profile& request) {
     if (std::abs(dx)>=24 && std::abs(dx)>=2*std::abs(dy)) {
         for (const auto& b:buttons) {
             if (y<b.y || y>=b.y+b.height || x<b.x || x>=b.x+b.width) continue;
+            if (b.action==Action::RefreshEvery || b.action==Action::Timeout)
+                return touch(std::clamp(x+dx,nav::inset,width-nav::inset-1),y,request);
+            if (page==Page::ReadingControls && y>=settings_ui::sampleTop && y<settings_ui::sampleBottom)
+                return scroll(dx<0 ? -1 : 1);
             if (b.book.op==books::Op::Seek) return touch(std::clamp(x+dx,0,width-1),y,request);
             if (b.action==Action::Brightness || b.action==Action::Warmth) {
                 auto scale=settings_ui::lightScale;
@@ -2078,7 +2087,11 @@ Action Screen::touch(int x, int y, Profile& request) {
                 appearance.id=uint8_t(std::atoi(b.value.c_str()));
                 page=Page::Settings;
                 break;
-            case Action::ReadingControls: page=Page::ReadingControls; break;
+            case Action::ReadingControls: samplePage=0; page=Page::ReadingControls; break;
+            case Action::SampleNext:
+            case Action::SampleBack:
+                samplePage=settings_ui::turnSample(samplePage,b.action==Action::SampleNext);
+                return Action::Reveal;
             case Action::MacConnection: page=Page::MacConnection; break;
             case Action::Settings:
                 if (page == Page::Home || page == Page::Status) settingsReturn = page;

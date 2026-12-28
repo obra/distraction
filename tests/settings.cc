@@ -167,6 +167,18 @@ void deviceSettings(const plus_font::Font& font) {
     assert(screen.touch(Screen::width-68,Screen::height-32,profile)==Action::Standby);
     openReading();
     assert(screen.touch(Screen::width-92,Screen::height-32,profile)==Action::CleanScreen);
+    auto specimen=pixels;
+    assert(screen.touch(433,300,profile)==Action::Reveal);
+    draw();
+    assert(pixels!=specimen && !state.immersive);
+    assert(screen.scroll(1)==Action::Reveal);
+    draw();
+    assert(pixels==specimen);
+    assert(screen.drag(62,680,258,0,profile)==Action::RefreshEvery);
+    assert(screen.display.interval==10);
+    assert(screen.drag(90,920,490,0,profile)==Action::Timeout);
+    assert(screen.settings.sleepMinutes==0);
+    tap(Action::RefreshEvery,"0");
     tap(Action::Immersive);
     state.immersive=true;
     auto beforeMode = pixels;

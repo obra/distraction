@@ -149,7 +149,8 @@ private:
 #endif
     evener::ThumbIndex thumb;
     bool preciseLight=false;
-    enum class Setting { Sky, Scales, Peek, Jump, Home, Settings, Reveal, Books, Edition, Evener, Themes, ChooseTheme, Brightness, Warmth, ReadingControls, Network, MacConnection, CrossPoint, Standby,
+    int samplePage=0;
+    enum class Setting { Sky, Scales, SampleBack, SampleNext, Peek, Jump, Home, Settings, Reveal, Books, Edition, Evener, Themes, ChooseTheme, Brightness, Warmth, ReadingControls, Network, MacConnection, CrossPoint, Standby,
                          Immersive, LeftEdge, RightEdge, RefreshEvery, CleanScreen, PageTurns, Waveform, ManualClear };
     struct SettingTarget { Setting item; int x,y,w,h,value; evener::Shortcut link{}; };
     std::vector<SettingTarget> settingTargets;

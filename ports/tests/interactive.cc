@@ -131,7 +131,20 @@ bool Desk::checkLive() {
     press({Key::Tap,376,410}); // Reading controls
     if (view!=View::Reading) return false;
     bool saved=immersive;
-    press({Key::Tap,120,133});
+    press({Key::Tap,369,262});
+    if (samplePage!=1 || immersive!=saved) return false;
+    press({Key::Up});
+    if (samplePage!=0) return false;
+    Contact slider;
+    auto edge=right;
+    slider.update(1,{Key::Tap,480,210});
+    slider.update(1,{Key::Tap,480,374});
+    press(slider.update(0,{}));
+    if (right!=Edge::Warmth) return false;
+    press({Key::Tap,480,210+80*int(edge)});
+    if (right!=edge) return false;
+    std::cout<<"A4: turned the miniature, moved an edge assignment and restored it.\n";
+    press({Key::Tap,276,260});
     if (immersive==saved) return false;
     press({Key::Tap,120,133});
     if (immersive!=saved) return false;

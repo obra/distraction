@@ -334,8 +334,18 @@ int browse(SDL_Window* window, SDL_Renderer* renderer, SDL_Texture* texture, boo
             screen.settings.brightness<70 || screen.settings.warmth<70 ||
             !choose(Action::Scales) || !choose(Action::Scales)) return failed("place the sun");
         std::cout<<"Plus: set brightness and warmth together and exposed the fine controls.\n";
-        if (!choose(Action::ReadingControls) ||
-            !choose(Action::Immersive) || !state.immersive || !choose(Action::Immersive) || state.immersive ||
+        if (!choose(Action::ReadingControls)) return failed("reading model");
+        auto model=pixels;
+        if (screen.touch(444,340,unused)!=Action::Reveal) return failed("turn sample");
+        paint();
+        if (pixels==model || screen.scroll(1)!=Action::Reveal) return failed("return sample");
+        paint();
+        if (pixels!=model || screen.drag(60,680,265,0,unused)!=Action::RefreshEvery ||
+            screen.display.interval!=10 || !choose(Action::RefreshEvery,Operation::None,News::None,"0") ||
+            screen.drag(90,920,490,0,unused)!=Action::Timeout || screen.settings.sleepMinutes)
+            return failed("paper strip and moon");
+        std::cout<<"Plus: tried the sample page, refresh strip and sleep sky.\n";
+        if (!choose(Action::Immersive) || !state.immersive || !choose(Action::Immersive) || state.immersive ||
             !back(Action::Settings) || !choose(Action::MacConnection) || !back(Action::Settings) ||
             !back(Action::Sessions) || !screen.homeVisible()) return failed("Reading controls, Mac connection and Home");
         if (!state.reading->sessions.empty()) {

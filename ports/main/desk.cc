@@ -1147,6 +1147,25 @@ bool Desk::input(Input input) {
 #if FREEINK_DEVICE_EEGO_A4
     if (view==View::Settings && !preciseLight && input.releaseY>=0 &&
         input.y>=Sky::top && input.y<Sky::bottom) return settingInput(input);
+    if (view==View::Reading && !screen.covered) {
+        if (input.key==Key::Down || input.key==Key::Up) {
+            samplePage=settings_ui::turnSample(samplePage,input.key==Key::Down);
+            return true;
+        }
+        for (const auto& t:settingTargets) {
+            if (input.x<t.x || input.x>=t.x+t.w || input.y<t.y || input.y>=t.y+t.h) continue;
+            if ((t.item==Setting::LeftEdge || t.item==Setting::RightEdge) && input.releaseY>=0)
+                return settingInput({Key::Tap,input.x,std::clamp(input.releaseY,
+                    settings_ui::sampleTop+36,settings_ui::sampleBottom-5)});
+            if (t.item==Setting::RefreshEvery && input.releaseX>=0)
+                return settingInput({Key::Tap,std::clamp(input.releaseX,nav::inset,screen.width-nav::inset-1),input.y});
+            if (input.releaseX>=0 && input.y>=settings_ui::sampleTop && input.y<settings_ui::sampleBottom &&
+                std::abs(input.releaseX-input.x)>=80) {
+                samplePage=settings_ui::turnSample(samplePage,input.releaseX<input.x);
+                return true;
+            }
+        }
+    }
     if (input.key==Key::Place) return false;
     if (screen.covered) {
         if (thumb.open && (input.key==Key::Up || input.key==Key::Down))
