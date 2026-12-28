@@ -1001,6 +1001,17 @@ static void checkSessionLists() {
         Home::RecentBook recent;
         recent.remember(desk.book);
         Home home{&recent,&desk.issue,&desk.hub,"Online",{},false,true};
+        {
+            auto calls=desk.hub;
+            calls.address="100.64.9.10:9180";
+            Patchbay patch;
+            patch.load({calls.address,"100.64.9.11:9180","100.64.9.12:9180"});
+            enum class Port {Dial,Line,Socket,Hubs,PairHub,Reader,Listen,Evener,Network,SwitchHub,ForgetHub,RemoveHub};
+            pixels.assign(width*768/8,0);
+            patch.draw<Port>(panel,calls,true,false,{},[](auto...){});
+            assert(!patch.lines.empty());
+            snapshot("552dial-"+std::to_string(int(theme)));
+        }
         pixels.assign(width*768/8,0);
         std::vector<Hit> hits;
         std::map<Destination,Hit> areas;

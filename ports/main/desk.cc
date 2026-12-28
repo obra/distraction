@@ -1199,6 +1199,8 @@ bool Desk::input(Input input) {
     if (view==View::Hubs) {
         if (input.key==Key::Up || input.key==Key::Down)
             return hubPanel.choose(hubPanel.slot+(input.key==Key::Down ? 1 : -1));
+        if (input.releaseY>=0 && input.x<Patchbay::dialWidth && input.y>=Patchbay::base && input.y<Patchbay::actions)
+            return hubPanel.spin(input.releaseX<0 ? input.x : input.releaseX,input.releaseY,false);
         if (input.releaseX>=0) return hubPanel.patch(input.y,input.releaseX);
     }
     if (view==View::Themes) {

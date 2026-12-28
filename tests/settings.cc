@@ -327,6 +327,34 @@ void deviceSettings(const plus_font::Font& font) {
             if (b.action==Action::SwitchHub) assert(b.value==state.hubs[slot]);
     };
     preview("hubs");
+    // Dial a conversation, move its row, and then withdraw it. Opening
+    // must always use the displayed reference, never the old ordinal.
+    for (int i=0;i<10;++i) {
+        auto& s=reading->sessions.emplace_back();
+        s.ref="line"+std::to_string(i);
+        s.project=i==2 ? "Harbor" : "Atlas";
+        s.title=i==2 ? "Check the ferry schedule for Sunday" : "Reconcile the route map";
+        s.group=i==2 ? Operation::Attention : Operation::Working;
+    }
+    auto route=[&] {
+        for (const auto& b:screen.controls()) if (b.op==Operation::Open) return b.value;
+        return std::string();
+    };
+    draw();
+    assert(screen.touch(308,826,profile)==Action::Reveal);
+    preview("jack-live");
+    assert(route()=="line2" && screen.command().op==Operation::None);
+    std::swap(reading->sessions[0],reading->sessions[2]);
+    draw();
+    assert(route()=="line2");
+    reading->sessions.erase(reading->sessions.begin());
+    draw();
+    assert(route().empty());
+    assert(screen.touch(180,826,profile)==Action::Reveal);
+    draw();
+    assert(route()=="line9");
+    reading->sessions.clear();
+    draw();
     // A full reader can renew access without discarding another credential.
     assert(std::any_of(screen.controls().begin(),screen.controls().end(),[](const auto& b){
         return b.op==Operation::Pair;

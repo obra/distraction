@@ -1158,6 +1158,11 @@ void hubsPage(Panel& panel, const Snapshot& state, bool online, Patchbay& patch)
         [&](Action item,int x,int y,int w,int h,int port) {
             Button hit{x,y,w,h,item,{}};
             if (item==Action::Reader) hit.op=Operation::Pair;
+            if (item==Action::Line) {
+                hit.action=Action::Reader;
+                hit.op=Operation::Open;
+                hit.value=patch.tuned;
+            }
             if (item==Action::Socket) hit.word=port;
             if (item==Action::SwitchHub || item==Action::RemoveHub || item==Action::ForgetHub)
                 hit.value=patch.selected();
@@ -1923,6 +1928,8 @@ Action Screen::scroll(int steps) {
 }
 
 Action Screen::drag(int x,int y,int dx,int dy,Profile& request) {
+    if (page==Page::Hubs && x<Patchbay::dialWidth && y>=Patchbay::base && y<Patchbay::actions &&
+        hubPanel.spin(x+dx,y+dy,false)) return Action::Reveal;
     if (page==Page::Hubs && std::abs(dx)>=24 && hubPanel.patch(y,x+dx)) return Action::Reveal;
     if (page==Page::Networks && y>=Stations::top && y<Stations::base && dial.count) {
         dial.tune(x+dx);
@@ -2051,7 +2058,7 @@ Action Screen::touch(int x, int y, Profile& request) {
         if (b.action!=Action::SessionMenu) sessionMenu=false;
         switch (b.action) {
             case Action::Reader:
-                if (homeVisible()) page=Page::Status;
+                if (homeVisible() || (page==Page::Hubs && b.op==Operation::Open)) page=Page::Status;
                 if (b.op == Operation::Back && displayed && !displayed->starting()) {
                     if (bookmarks.size() >= 32) bookmarks.erase(bookmarks.begin());
                     bookmarks[displayed->instance.empty() ? displayed->session.ref : displayed->instance] = transcript.page;
@@ -2112,6 +2119,7 @@ Action Screen::touch(int x, int y, Profile& request) {
                 break;
             case Action::HubPreview:
             case Action::Hubs: selected={}; hubPanel={}; page=Page::Hubs; break;
+            case Action::Dial: return hubPanel.spin(x,y,true) ? Action::Reveal : Action::None;
             case Action::Socket:
                 hubPanel.choose(int(b.word));
                 selected={};

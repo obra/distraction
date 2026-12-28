@@ -120,7 +120,12 @@ void Desk::drawSettings(bool reading) {
         },thumb);
     } else if (view==View::Hubs) {
         auto state=reader.view();
-        hubPanel.draw<Setting>(screen,*state,pocketlink::online(),wire.readOnly(),note,target);
+        hubPanel.draw<Setting>(screen,*state,pocketlink::online(),wire.readOnly(),note,
+            [&](Setting item,int x,int y,int w,int h,int value) {
+                if (item==Setting::Line) settingTargets.push_back({Setting::Jump,x,y,w,h,0,
+                    {Destination::Evener,Operation::Open,hubPanel.tuned}});
+                else target(item,x,y,w,h,value);
+            });
     } else if (view==View::Themes) {
         auto issue=edition ? edition->view() : nullptr;
         auto state=reader.view();
@@ -281,6 +286,8 @@ bool Desk::settingInput(Input tap) {
             show(View::Hubs);
             break;
         }
+        case Setting::Line: return false;
+        case Setting::Dial: return hubPanel.spin(tap.x,tap.y,true);
         case Setting::Socket: return hubPanel.choose(t.value);
         case Setting::RemoveHub: hubPanel.removing=hubPanel.selected(); break;
         case Setting::SwitchHub:
