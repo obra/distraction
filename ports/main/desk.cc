@@ -1636,6 +1636,7 @@ void Desk::pollNetwork() {
 bool Desk::tick(int64_t time) {
     now=time;
 #ifdef A4_SIMULATOR
+    if (!hubRead.valid()) reader.prefetch(time,view==View::Evener && !screen.covered && !sessionHits.empty());
     if (livePanel.update(wire,reader,screen.covered && !hubRead.valid() &&
                          thumb.followsLive(screen.theme))) return true;
     if (hubRead.valid()) {

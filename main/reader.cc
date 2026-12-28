@@ -331,11 +331,39 @@ Reader::Reader(const Wire& w, std::string (*i)(), bool (*s)(const Hub&), Follow 
     : wire(w), invite(i), save(s), follow(live), select(selection) {}
 
 #if defined(A4_SIMULATOR) || defined(PLUS_SIMULATOR)
-Reader::~Reader() = default;
+Reader::~Reader() {
+    stopPrefetch = true;
+    recent.reset();
+}
+
+bool Reader::prefetch(int64_t now,bool visible) {
+    std::lock_guard lock(mutex);
+    if (!recent || beforeRead || !current || current->busy) return false;
+    auto& windows = *recent;
+    if (!visible) {
+        windows.due = 0;
+        stopPrefetch = true;
+    }
+    windows.collect(stopPrefetch);
+    if (!windows.due || now<windows.due || windows.fetching.valid()) return false;
+    windows.due = 0;
+    auto row = current->session(current->listAnchor);
+    if (!row || row->offline || current->conversation || windows.find(*row)) return false;
+    windows.focus = *row;
+    stopPrefetch = false;
+    windows.fetching = std::async(std::launch::async,
+        [this,server=hub,session=*row,channel=std::move(windows.channel)]() mutable {
+            Reading state;
+            auto page = latestPage(wire,server,session,state,&channel,remote(session) ? 2 : transcriptRows+1,&stopPrefetch);
+            return RecentWindows::Result{std::move(channel),std::move(page),state.problem,std::chrono::steady_clock::now()};
+        });
+    return true;
+}
 #endif
 
 void Reader::start(Hub saved) {
 #if defined(A4_SIMULATOR) || defined(PLUS_SIMULATOR)
+    stopPrefetch = true;
     if (wire.readOnly() && follow==Follow::Manual) recent = std::make_unique<RecentWindows>();
 #endif
     Reading next;
@@ -363,6 +391,11 @@ void Reader::submit(Request command) {
             // the exact prior state separately for cancellation and failures.
             auto op = command.op;
             auto row = op==Operation::Open ? current->session(command.ref) : nullptr;
+            if (recent) {
+                recent->due = 0;
+                recent->collect(stopPrefetch);
+                if (!row || *row!=recent->focus) stopPrefetch = true;
+            }
             auto chat = row && recent ? recent->find(*row) :
                 op==Operation::Older || op==Operation::Newer || op==Operation::Refresh ? current->conversation : nullptr;
             if (chat) {
@@ -382,6 +415,9 @@ bool Reader::cancelRead() {
     std::lock_guard lock(mutex);
     if (!beforeRead) return false;
     stopRead = true;
+#if defined(A4_SIMULATOR) || defined(PLUS_SIMULATOR)
+    stopPrefetch = true;
+#endif
     return true;
 }
 
@@ -528,6 +564,17 @@ void Reader::load(Reading& next, const Request& command, std::string before) {
         if (recent) channel = &recent->channel;
 #endif
         if (before.empty()) {
+#if defined(A4_SIMULATOR) || defined(PLUS_SIMULATOR)
+            // A tap on the focused row joins its one pending read on the
+            // worker. A different row never waits for abandoned speculation.
+            if (recent && recent->fetching.valid() && !stopPrefetch && selected==recent->focus) {
+                auto result = recent->fetching.get();
+                recent->channel = std::move(result.channel);
+                chat = std::move(result.page);
+                next.problem = result.problem;
+                next.active = selected.state=="active";
+            } else
+#endif
             chat = latestPage(wire, hub, selected, next, channel, limit, cancel);
             if (chat) next.updates = false;
         } else {
@@ -1002,6 +1049,11 @@ void Reader::work(bool online, int64_t now) {
         load(next, command);
         next.busy = next.loadingModels = next.restoringList = false;
     }
+#if defined(A4_SIMULATOR) || defined(PLUS_SIMULATOR)
+    if (recent && online && next.problem.empty() && !next.conversation && !next.picker &&
+        (command.op==Operation::Locate || command.op==Operation::Next || command.op==Operation::Previous) &&
+        next.session(next.listAnchor)) recent->due = now+300;
+#endif
     publish(next);
 }
 }

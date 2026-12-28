@@ -4,6 +4,7 @@
 #include <cassert>
 #include <cstdlib>
 #include <functional>
+#include <future>
 
 namespace evener {
 static std::function<void(const std::atomic<bool>*)> interrupt;
@@ -262,6 +263,57 @@ int main() {
     auto local = reader.view()->conversation;
     assert(local && local->messages.size() == 4 && local->older.empty());
     assert(local->instance.empty() && !reader.view()->canDictate());
+
+    {
+        Reader focus(wire,nullptr,nullptr);
+        focus.start(wire.liveHub);
+        focus.work(true,1);
+        assert(!focus.prefetch(500));
+        focus.submit({Operation::Locate,"desk"});
+        focus.work(true,501);
+        assert(!focus.prefetch(550));
+        focus.submit({Operation::Locate,"test"});
+        focus.work(true,551);
+        std::promise<void> fetching, resume;
+        int reads=0;
+        interrupt=[&](const std::atomic<bool>*) {
+            ++reads;
+            fetching.set_value();
+            resume.get_future().wait();
+        };
+        assert(focus.prefetch(900));
+        fetching.get_future().wait();
+        assert(!focus.prefetch(950) && !focus.view()->conversation);
+        focus.submit({Operation::Open,"test"});
+        resume.set_value();
+        focus.work(true,1000);
+        assert(reads==1 && focus.view()->conversation->session.ref=="test");
+        interrupt={};
+        focus.submit({Operation::Back});
+        focus.work(true,1001);
+        focus.submit({Operation::Locate,"test"});
+        focus.work(true,1002);
+        assert(!focus.prefetch(1500));
+        focus.submit({Operation::Locate,"desk"});
+        focus.work(true,1501);
+        std::promise<void> stopped;
+        interrupt=[&](const std::atomic<bool>* stop) {
+            while (!stop->load()) std::this_thread::yield();
+            stopped.set_value();
+        };
+        assert(focus.prefetch(1900));
+        focus.submit({Operation::Locate,"test"});
+        assert(stopped.get_future().wait_for(std::chrono::seconds(2))==std::future_status::ready);
+        focus.work(true,2000);
+        focus.start(wire.liveHub);
+        focus.submit({Operation::Live});
+        interrupt={};
+        focus.work(true,2050);
+        focus.submit({Operation::Open,"desk"});
+        assert(!focus.view()->conversation);
+        focus.work(true,2100);
+        assert(focus.view()->conversation->session.ref=="desk");
+    }
 
     Wire paired;
     Reader device(paired,nullptr,nullptr);

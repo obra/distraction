@@ -147,6 +147,8 @@ public:
     bool cancelRead();
 #if defined(A4_SIMULATOR) || defined(PLUS_SIMULATOR)
     ~Reader();
+    // Called from the idle simulator loop while browsing session rows.
+    bool prefetch(int64_t now,bool visible=true);
     bool updateLive(const Reading& batch);
 #endif
     std::shared_ptr<const Reading> view();
@@ -156,6 +158,7 @@ public:
     const std::string& peerHost() const { return pairing ? pairing->destination().host : hub.host; }
 private:
 #if defined(A4_SIMULATOR) || defined(PLUS_SIMULATOR)
+    std::atomic<bool> stopPrefetch{false};
     std::unique_ptr<class RecentWindows> recent;
 #endif
     const Wire& wire;

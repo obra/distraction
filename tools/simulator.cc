@@ -665,6 +665,7 @@ int browse(SDL_Window* window, SDL_Renderer* renderer, SDL_Texture* texture, boo
             continue;
         }
         if (!pointer.pressed && !tapped && updatePanel()) paint();
+        if (!pointer.pressed && !tapped) reader.prefetch(SDL_GetTicks64(),screen.sessionListVisible());
         Action action=Action::None;
         if (back) {
             pointer={};

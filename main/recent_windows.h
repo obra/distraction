@@ -1,6 +1,7 @@
 #pragma once
 #include "reader.h"
 #include <chrono>
+#include <future>
 
 namespace evener {
 
@@ -24,7 +25,24 @@ class RecentWindows {
         return bytes;
     }
 public:
+    struct Result {
+        std::shared_ptr<Subscription> channel;
+        std::shared_ptr<Conversation> page;
+        std::string problem;
+        Clock::time_point fetched;
+    };
     std::shared_ptr<Subscription> channel;
+    std::future<Result> fetching;
+    Session focus;
+    int64_t due = 0;
+
+    void collect(bool stopped) {
+        if (!fetching.valid() || fetching.wait_for(std::chrono::seconds(0))!=std::future_status::ready) return;
+        auto result = fetching.get();
+        if (stopped) return;
+        if (!channel) channel = std::move(result.channel);
+        if (result.page) save(result.page,result.fetched);
+    }
     static constexpr size_t budget = 512 * 1024;
     static constexpr auto lifetime = std::chrono::minutes(2);
 

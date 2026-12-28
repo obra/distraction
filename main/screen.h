@@ -191,6 +191,7 @@ public:
     bool booksVisible() const { return page == Page::Books; }
     void openEdition() { hasHome = true; page = Page::Edition; }
     void openHome() { editionMenu = false; page = Page::Home; }
+    bool sessionListVisible() const { return page==Page::Status && browsing && !switcher; }
     bool followsLive() const { return switcher && thumb.followsLive(appearance.theme()); }
     bool switcherVisible() const { return switcher; }
     bool homeVisible() const { return page == Page::Home; }
