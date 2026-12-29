@@ -119,7 +119,7 @@ void run(const plus_font::Font& font, uint8_t* portrait, uint8_t* native) {
     Snapshot last;
     uint32_t revision = 0, newsRevision = 0;
     int64_t openingUntil = 0, newsAt = 0;
-    bool queued = false;
+    bool queued = false, wasHome = false;
     bool dirty = true, started = false, loginVisible = false, passwordVisible = false, comparing = false;
     for (;;) {
         // The worker and the panel publish independently. Poll a reading
@@ -396,7 +396,9 @@ void run(const plus_font::Font& font, uint8_t* portrait, uint8_t* native) {
         const bool login = screen.showsLogin(state);
         const bool comparison = state.reading && !state.reading->comparison.empty();
         // A partial refresh can leave the password legible on e-paper.
-        const bool full = clean || comparing != comparison || !visible || login != loginVisible ||
+        // Solid black regions on Snow Crash Home need a clean base on entry.
+        const bool full = clean || screen.needsHomeClear(wasHome) || comparing != comparison ||
+                          !visible || login != loginVisible ||
                           (passwordVisible && !screen.showsPassword()) ||
                           (login && state.tailnet.detail != last.tailnet.detail);
         if (!rotation.changed && !edgesChanged && queued && !full) {
@@ -428,6 +430,7 @@ void run(const plus_font::Font& font, uint8_t* portrait, uint8_t* native) {
 #endif
             clean = false;
             ++revision;
+            wasHome = screen.homeVisible();
             loginVisible = login;
             passwordVisible = screen.showsPassword();
             comparing = comparison;

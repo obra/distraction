@@ -197,6 +197,9 @@ public:
     bool followsLive() const { return switcher && thumb.followsLive(appearance.theme()); }
     bool switcherVisible() const { return switcher; }
     bool homeVisible() const { return page == Page::Home; }
+    bool needsHomeClear(bool wasHome) const {
+        return !wasHome && homeVisible() && appearance.theme()==Theme::SnowCrash;
+    }
     bool controlsHidden() const { return fullPage && revealed.hidden(); }
     bool sessionMenuVisible() const { return sessionMenu; }
     bool editionMenuVisible() const { return editionMenu; }

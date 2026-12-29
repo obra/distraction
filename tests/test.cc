@@ -542,7 +542,13 @@ static void setupOnThePanel() {
     pageTap(270,1570,books::Op::Next);
     assert(screen.controlsHidden());
     assert(screen.touch(250,1600,request)==Action::None && screen.controlsHidden());
+    screen.display.interval=refreshOff;
+    assert(!screen.needsHomeClear(false));
     assert(screen.touch(100,1600,request)==Action::Home && screen.homeVisible());
+    assert(screen.needsHomeClear(false) && !screen.needsHomeClear(true));
+    screen.appearance.id=uint8_t(Theme::DiamondAge);
+    assert(!screen.needsHomeClear(false));
+    screen.appearance.id=uint8_t(Theme::SnowCrash);
     draw();
     assert(screen.touch(100,1600,request)==Action::None);
     assert(tap(Action::Books)==Action::Books);
