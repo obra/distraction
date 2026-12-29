@@ -1,4 +1,5 @@
 #pragma once
+#include "device_settings.h"
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -71,6 +72,7 @@ class PanelRefresh {
     int64_t settleAt = 0, releaseAt = 0;
 public:
     bool clean(unsigned amount, uint8_t interval = 0) const {
+        if (interval == refreshOff) return false;
         if (interval) return scans+1 >= interval;
         return amount >= substantial && (erased + amount >= cleanAfter || scans >= 7);
     }

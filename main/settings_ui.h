@@ -510,12 +510,13 @@ template<class Item>
 void cadence(auto& panel,auto target,const Reading& state) {
     int base=refreshTop-13;
     auto interval=state.interval;
-    auto label=!interval ? (compact ? "Never" : "Automatic") : interval==1 ? "Every change" :
+    auto label=interval==refreshOff ? "Off" : !interval ? (compact ? "Never" : "Automatic") :
+               interval==1 ? "Every change" :
                "Every "+std::to_string(interval)+" changes";
     panel.text(ui::title(panel.theme,text),inset,base,"Full refresh",column/2);
     panel.text(Sans(small),width/2,base,label,column/2,true);
     // A run of twenty sheets makes the spacing of scheduled clears visible.
-    // Auto has no fixed cadence. Leave its sheets unmarked.
+    // Auto and Off have no fixed cadence. Leave their sheets unmarked.
     int high=compact ? 43 : 54;
     for (int i=0;i<20;++i) {
         int x=inset+i*column/20, w=column/20-3, y=refreshTop+5;
@@ -526,7 +527,7 @@ void cadence(auto& panel,auto target,const Reading& state) {
         if (clear) ui::lozenge(panel,x+w/2,y+high-8,3,false);
         int closest=1;
         for (int n:refreshOptions)
-            if (n && std::abs(n-i-1)<std::abs(closest-i-1)) closest=n;
+            if (n && n!=refreshOff && std::abs(n-i-1)<std::abs(closest-i-1)) closest=n;
         target(Item::RefreshEvery,x,refreshTop,inset+(i+1)*column/20-x,high+16,closest);
     }
     int y=refreshTop+high+16;
@@ -539,7 +540,7 @@ void cadence(auto& panel,auto target,const Reading& state) {
             ui::plate(panel,x+2,y+4,w-4,refreshEnd-y-8,10);
             for (int k=0;k<10;++k) panel.fill(x+w/2-k,y-5+k,1+2*k,1);
         }
-        auto name=value ? std::to_string(value) : compact ? "Never" : "Auto";
+        auto name=value==refreshOff ? "Off" : value ? std::to_string(value) : compact ? "Never" : "Auto";
         panel.text(ui::title(panel.theme,small),x,(y+refreshEnd)/2+small/3,name,w,true,selected);
         target(Item::RefreshEvery,x,y,w,refreshEnd-y,value);
     }

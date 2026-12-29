@@ -214,7 +214,7 @@ int main() {
     assert(!paper.clean(1));
     // Count visible changes, including very small updates. A manual clear
     // starts a fresh cycle, and the adaptive policy remains available.
-    for (unsigned interval : {1u, 3u, 8u, 20u, 255u}) {
+    for (unsigned interval : {1u, 3u, 8u, 20u, 254u}) {
         paper.presented(0,0,true);
         for (int cycle=0; cycle<2; ++cycle) {
             for (unsigned step=1; step<interval; ++step) {
@@ -230,5 +230,14 @@ int main() {
     assert(paper.clean(10,0) && !paper.clean(10,10));
     paper.presented(0,0,true);
     assert(!paper.clean(10,0));
+    for (bool mono : {true,false}) {
+        for (int n=0; n<600; ++n) {
+            assert(!paper.clean(750,refreshOff));
+            paper.presented(n*1000000LL,750,false,mono);
+        }
+        assert(paper.clean(750,0) && paper.clean(750,20));
+        paper.presented(600000000,0,true);
+        assert(!paper.clean(10,0) && !paper.clean(10,20));
+    }
     puts("Plus ink checks passed");
 }

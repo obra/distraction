@@ -112,6 +112,10 @@ void deviceSettings(const plus_font::Font& font) {
     restored.toggle(day);
     assert(restored.interval==10 && restored.active(day)==(DeviceSettings{4,95,10,1}));
     assert(!saves.request({2}) && !saves.request({1,1,255,0}) && !saves.request({5,2,5,95}));
+    restored.interval = refreshOff;
+    assert(saves.request(restored));
+    saves.flush([&](DisplaySettings choice) { display = choice; return true; });
+    assert(display == restored);
     DisplaySettings unlit;
     unlit.toggle(DeviceSettings{0,100,5,0});
     assert(!unlit.brightness && unlit.warmth==100);
@@ -314,6 +318,8 @@ void deviceSettings(const plus_font::Font& font) {
         tap(Action::RefreshEvery, std::to_string(interval));
         assert(screen.display.valid() && screen.display.interval==interval);
     }
+    tap(Action::RefreshEvery, std::to_string(refreshOff));
+    assert(screen.display.interval==refreshOff);
     tap(Action::RefreshEvery, "5");
     tap(Action::Settings);
     preview("settings-night");

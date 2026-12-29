@@ -41,7 +41,12 @@ struct DeviceSettings {
 };
 static_assert(sizeof(DeviceSettings) == 4);
 
+constexpr uint8_t refreshOff = UINT8_MAX;
+#if FREEINK_DEVICE_EEGO_A4
 constexpr uint8_t refreshOptions[] = {0, 1, 3, 5, 10, 20};
+#else
+constexpr uint8_t refreshOptions[] = {0, 1, 3, 5, 10, 20, refreshOff};
+#endif
 
 // Keep day levels in the device record. Night has its own frontlight
 // blend so a late adjustment cannot change the next morning's light.

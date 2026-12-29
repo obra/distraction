@@ -103,6 +103,7 @@ void run(const plus_font::Font& font, uint8_t* portrait, uint8_t* native) {
     if (!loadEditionStyle(screen.editionStyle)) screen.settingsError = true;
     auto apply = [&] { return applySettings(screen.display.active(screen.settings),screen.display.interval); };
     if (!apply()) screen.settingsError = true;
+    else if (!screen.settingsError && screen.display.interval==refreshOff) ESP_LOGI("Evener","refresh=off");
     Snapshot initial;
 #ifdef EVENER_HOME
     auto opening = esp_timer_get_time();
