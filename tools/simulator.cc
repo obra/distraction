@@ -204,9 +204,21 @@ int simulateBooks(SDL_Renderer* renderer, SDL_Texture* texture, const std::strin
         } else if (step == 2 && state.books->mode == books::Mode::Illustration) {
             if (!click(screen,Action::Book,Operation::None,0,books::Op::Read)) return 1;
         } else if (step == 3 && state.books->mode == books::Mode::Reading && library.cached()) key(SDLK_DOWN);
-        else if (step == 4 && state.books->page == 1 && library.cached()) key(SDLK_UP);
-        else if (step == 5 && state.books->page == 0 && library.cached()) {
-            std::cout << "Books sample, full-screen illustration and cached turns passed" << std::endl;
+        else if (step == 4 && state.books->page == 1 && library.cached()) {
+            if (!click(screen,Action::Book,Operation::None,0,books::Op::Type)) return 1;
+        } else if (step == 5 && screen.grayEdges().empty()) {
+            if (!click(screen,Action::Book,Operation::None,0,books::Op::Smooth)) return 1;
+        } else if (step == 6 && !screen.grayEdges().empty()) {
+            if (!click(screen,Action::Book,Operation::None,0,books::Op::Read)) return 1;
+        } else if (step == 7 && state.books->page == 1 && state.books->format.smooth && library.cached()) {
+            // The text page needs an actual third tone in the SDL output.
+            auto [dark,light]=std::minmax_element(surface.begin(),surface.end());
+            if (std::none_of(surface.begin(),surface.end(),[&](auto pixel){
+                return pixel!=*dark && pixel!=*light;
+            })) return 1;
+            key(SDLK_PAGEUP);
+        } else if (step == 8 && state.books->page == 0 && library.cached()) {
+            std::cout << "Books sample, full-screen illustration, Direct gray and cached turns passed" << std::endl;
             return 0;
         } else return 1;
         ++step;

@@ -928,9 +928,10 @@ int main() {
     reopened.act({Op::Indent,0});
     reopened.act({Op::VerticalMargin,2});
     reopened.act({Op::Weight,1});
+    reopened.act({Op::Smooth,1});
     auto styled = reopened.act({Op::Hyphens,0});
     assert(styled.format.size == 4 && styled.format.paragraph == 2 && styled.format.indent == 0);
-    assert(styled.format.heavier && !styled.format.hyphens && styled.marked);
+    assert(styled.format.heavier && styled.format.smooth && !styled.format.hyphens && styled.marked);
     assert(styled.format.verticalMargin==2);
     assert(reopened.act({Op::Size,5}).format == styled.format);
     assert(reopened.act({Op::Margin,3}).format == styled.format);
@@ -959,6 +960,8 @@ int main() {
     resumedFont.catalog(root.string(),reopened.progress());
     auto persisted = resumedFont.act({Op::Select,0});
     assert(persisted.format == custom.format && persisted.sheet->ink == custom.sheet->ink);
+    assert(persisted.format.smooth && persisted.sheet->gray==custom.sheet->gray);
+    assert(std::any_of(persisted.sheet->gray.begin(),persisted.sheet->gray.end(),[](uint8_t b){return b!=0;}));
     auto books = reopened.act({Op::Shelf});
     assert(books.rows.front().recent);
     Library bad;

@@ -254,6 +254,18 @@ static void setupOnThePanel() {
         out.write(reinterpret_cast<const char*>(pixels.data()), pixels.size());
         assert(out.good());
     };
+    auto grayPreview = [&](const std::string& name) {
+        const auto& edges=screen.grayEdges();
+        assert(edges.size()==Screen::bytes);
+        std::ofstream out("build-host/" + name + ".pgm",std::ios::binary);
+        out << "P5\n684 1216\n255\n";
+        for (int y=0; y<Screen::height; ++y)
+            for (int x=0; x<Screen::width; ++x) {
+                int i=y*Screen::stride+x/8, bit=128>>(x%8);
+                out.put(char(edges[i]&bit ? 136 : pixels[i]&bit ? 0 : 255));
+            }
+        assert(out.good());
+    };
     auto preview = [&](const std::string& name) {
         draw();
         snapshot(name);
@@ -707,6 +719,23 @@ static void setupOnThePanel() {
     paper->article = article;
     preview("edition-article");
     auto day = pixels;
+    auto typography = [&](int x,int y) {
+        assert(screen.touch(x,y,request)==Action::Typography);
+        draw();
+    };
+    typography(540,36);
+    typography(500,990);
+    assert(screen.editionStyle.smooth && !shelf->format.smooth && !screen.grayEdges().empty());
+    grayPreview("plus-gray-type");
+    books::Format savedStyle;
+    assert(books::ReadingSettings(screen.editionStyle).restore(savedStyle) && savedStyle.smooth);
+    typography(580,54);
+    assert(pixels==day && !screen.grayEdges().empty());
+    grayPreview("plus-gray-page");
+    typography(540,36);
+    typography(500,990);
+    typography(580,54);
+    assert(pixels==day && !screen.editionStyle.smooth);
     std::vector<uint8_t> edges;
     assert(!screen.rotateEdges(edges));
     for (auto name:books::readingFaces) {
@@ -756,9 +785,17 @@ static void setupOnThePanel() {
         int top = books::Layout::contentTop(true,vertical);
         assert(dot(left,top) && dot(left+1,top+1) && !dot(left,top-1));
     }
+    screen.editionStyle.smooth=true;
+    draw();
     auto fullArticle = pixels;
+    assert(!screen.grayEdges().empty());
     assert(screen.touch(332,522,request)==Action::Reveal);
     preview("edition-immersive-controls");
+    const auto& gray = screen.grayEdges();
+    assert(!gray.empty());
+    assert(std::all_of(gray.begin(),gray.begin()+80*Screen::stride,[](uint8_t v){return !v;}));
+    assert(std::all_of(gray.begin()+1134*Screen::stride,gray.end(),[](uint8_t v){return !v;}));
+    screen.editionStyle.smooth=false;
     assert(!dot(left,books::Layout::contentTop(true)));
     checkRevealedText(fullArticle,pixels,80,1134);
     assert(screen.touch(332,522,request)==Action::Reveal);

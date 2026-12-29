@@ -46,6 +46,12 @@ const plus_font::Font& readingFace(const plus_font::Font& standard, Style style,
     return small ? SmallBook() : Book();
 }
 
+// A toolbar covers both the monochrome glyphs and their antialiased edges.
+void keepRows(uint8_t* plane, int first, int end) {
+    std::memset(plane,0,Screen::stride*first);
+    std::memset(plane+end*Screen::stride,0,(Screen::height-end)*Screen::stride);
+}
+
 struct Panel {
     const plus_font::Font& font;
     uint8_t* pixels;
@@ -940,10 +946,11 @@ void editionPage(Panel& p, const Issue& issue, bool online, SectionIndex& index,
             // Only the uncovered portion of a citation can be tapped.
             if (issue.busy) bars={true,true};
             nav::VisibleRows rows{bars.first(),bars.end(readingFooter-2)};
-            rows.trim(p.pixels,nullptr,!page && photo && articleTop(layout)+imageHeight>rows.first,false);
+            auto* edges = p.edges && !p.edges->empty() ? p.edges->data() : nullptr;
+            rows.trim(p.pixels,edges,!page && photo && articleTop(layout)+imageHeight>rows.first,false);
             auto [first,bottom] = rows;
-            std::memset(p.pixels,0,Screen::stride*first);
-            std::memset(p.pixels+bottom*Screen::stride,0,(Screen::height-bottom)*Screen::stride);
+            keepRows(p.pixels,first,bottom);
+            if (edges) keepRows(edges,first,bottom);
             for (auto& button : p.controls) {
                 if (button.news.action!=News::Citation) continue;
                 int end = std::min(bottom,button.y+button.height);
@@ -1329,14 +1336,10 @@ void Screen::waiting(const plus_font::Font& font, uint8_t* pixels, const char* m
     buttons.clear();
     browsing = paging = fullPage = false;
     int rows = keepPassage ? (chat ? 204 : readingTop) : height;
-    std::memset(pixels,0,rows*stride);
-    int end=chat ? 1040 : readingFooter;
-    if (keepPassage) std::memset(pixels+end*stride,0,(height-end)*stride);
+    int end=keepPassage ? (chat ? 1040 : readingFooter) : height;
+    keepRows(pixels,rows,end);
     if (!keepPassage) edges.clear();
-    else if (!edges.empty()) {
-        std::fill_n(edges.begin(),rows*stride,0);
-        std::fill(edges.begin()+end*stride,edges.end(),0);
-    }
+    else if (!edges.empty()) keepRows(edges.data(),rows,end);
     Panel panel{font,pixels,buttons,bool(display.night),appearance.theme()};
     nav::waiting(panel,message);
     if (opening) sessionPreview(panel,*opening);
