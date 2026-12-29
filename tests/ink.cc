@@ -1,4 +1,5 @@
 #include "paper.h"
+#include "panel_pixels.h"
 #include "../trial/turn_check.h"
 #include "volume_key.h"
 #include "touch_edges.h"
@@ -40,7 +41,35 @@ static void frontDots() {
     assert(!queue.Pop(&event,30));
 }
 
+static void directGray() {
+    for (int bits=0; bits<256; ++bits) {
+        uint8_t ink=bits, mono[4];
+        expandPanel(&ink,mono,1);
+        for (int mask=0; mask<256; ++mask) {
+            uint8_t edge=mask, day[4], night[4];
+            expandPanel(&ink,day,1,&edge,false);
+            expandPanel(&ink,night,1,&edge,true);
+            for (int x=0; x<8; ++x) {
+                int bit=128>>x, shift=(x%2)*4;
+                int solid=(bits&bit) ? 0 : 15;
+                assert(((mono[x/2]>>shift)&15)==solid);
+                assert(((day[x/2]>>shift)&15)==((mask&bit) ? 8 : solid));
+                assert(((night[x/2]>>shift)&15)==((mask&bit) ? 7 : solid));
+            }
+        }
+    }
+    // A partial gray edge must not schedule the monochrome white pass.
+    uint8_t gray=0x78, white=0xff;
+    assert(erasedPaper(&gray,&white,1)==0);
+    assert(erasedPaper(&white,&gray,1)==0);
+    PanelRefresh paper;
+    paper.presented(1000,100,false,false);
+    assert(!paper.settle(300000));
+    assert(paper.clean(100,2));
+}
+
 int main() {
+    directGray();
     frontDots();
     assert(panelMillivolts(0, 0) == 0 && panelMillivolts(49, 0) == 0);
     assert(panelMillivolts(50, 0) == 500 && panelMillivolts(120, 0x38) == 1200);

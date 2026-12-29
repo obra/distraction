@@ -98,7 +98,7 @@ def status(line):
     retry = re.search(r"PlusHal: frame=([0-9]{1,10}) result=(0x[0-9a-fA-F]{1,8}); one clear/GC16 retry\b", line)
     if retry:
         return f"display_retry={retry[1]} result={retry[2]}"
-    frame = re.search(r"PlusHal: frame=(\d+) mode=(GC16|DU) .*?result=(0x[\da-fA-F]+)", line)
+    frame = re.search(r"PlusHal: frame=(\d+) mode=(GC16|GL16|DU) .*?result=(0x[\da-fA-F]+)", line)
     if frame:
         return f"display {frame[1]} {frame[2]} result={frame[3]}"
     for needle, event in EVENTS.items():

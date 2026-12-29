@@ -80,14 +80,14 @@ public:
         releaseAt = now + 150000;
     }
 
-    void presented(int64_t now, unsigned amount, bool full) {
+    void presented(int64_t now, unsigned amount, bool full, bool mono=true) {
         if (full) {
             erased = scans = 0;
         } else {
             if (erased < cleanAfter) erased += amount;
             if (scans < UINT8_MAX) ++scans;
         }
-        settleAt = !full && amount >= substantial ? now + 250000 : 0;
+        settleAt = mono && !full && amount >= substantial ? now + 250000 : 0;
         releaseAt = now + 650000;
     }
 

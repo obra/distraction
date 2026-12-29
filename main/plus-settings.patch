@@ -227,7 +227,7 @@
      const bool changed = std::memcmp(hl->front_fb, hl->back_fb, kGrayBytes) != 0;
      bool gray_transition=false;
 -    if(changed) for(size_t i=0;i<kGrayBytes && !gray_transition;++i) {
-+    if(changed && mode != plus_hal::DisplayMode::MonoFast) for(size_t i=0;i<kGrayBytes && !gray_transition;++i) {
++    if(changed && mode==plus_hal::DisplayMode::Auto) for(size_t i=0;i<kGrayBytes && !gray_transition;++i) {
          const uint8_t a=hl->front_fb[i], b=hl->back_fb[i];
 @@ -531,4 +664,4 @@
      }
@@ -247,7 +247,7 @@
 +            const auto driving = esp_timer_get_time();
 +#endif
              if (!epd_board_metalio_eink4_plus_tps_ok()) err = EPD_DRAW_EMPTY_LINE_QUEUE;
-@@ -546,8 +685,26 @@
+@@ -546,8 +685,31 @@
                  if (!state_known || requested_full) {
 -                    err = epd_clear_checked();
 +                    if (!from_white) err = epd_clear_checked();
@@ -268,8 +268,13 @@
 +#ifdef EVENER_READING_CHECK
 +                    ESP_LOGI(kTag, "maintenance_fast=%d", int(fast != nullptr));
 +#endif
-+                } else if (use_gray) err = epd_hl_update_screen(hl, MODE_GL16, 25);
-+                else {
++                } else if (use_gray) {
++                    const auto* normal = hl->waveform;
++                    const auto* fast = mode==plus_hal::DisplayMode::GrayFast ? my_waveform_fast() : nullptr;
++                    if (fast) epd_hl_waveform(hl, fast);
++                    err = epd_hl_update_screen(hl, MODE_GL16, 25);
++                    if (fast) epd_hl_waveform(hl, normal);
++                } else {
 +                    // Drive the complete short DU table, including same-color
 +                    // reinforcement. Restore GC16 before any recovery attempt.
 +                    const auto* normal = hl->waveform;
@@ -278,7 +283,7 @@
 +                    epd_hl_waveform(hl, normal);
 +                }
                  if (err != EPD_DRAW_SUCCESS) {
-@@ -561,5 +718,16 @@
+@@ -561,5 +723,16 @@
              }
 -            epd_poweroff();
 +#ifdef EVENER_READING_CHECK
@@ -296,7 +301,7 @@
      }
 +    if (err != EPD_DRAW_SUCCESS || !changed) ReleasePanel();
      state_known = err == EPD_DRAW_SUCCESS;
-@@ -576,7 +744,37 @@
+@@ -576,7 +749,37 @@
 
 +// The full DU draw leaves an exact (new << 4 | previous) image and all
 +// rows and columns enabled. Reuse it without mutating either framebuffer.
@@ -335,7 +340,7 @@
 +    xSemaphoreGive(s_panel_gate);
 +#endif
      if (!s_panel_initialized) for (;;) vTaskSuspend(nullptr);
-@@ -585,4 +783,38 @@
+@@ -585,4 +788,38 @@
      unsigned partials = 0;
 +    bool binary = false;
 +    evener::PanelRefresh paper;
@@ -375,11 +380,11 @@
 +            continue;
 +        }
          for (;;) {
-@@ -594,2 +826,3 @@
+@@ -594,2 +831,3 @@
              const uint32_t control = s_control_requested.load(std::memory_order_acquire);
 +            const bool prime = s_prime.exchange(false);
              if (s_powered_down.load() || (!app_frame &&
-@@ -597,2 +830,22 @@
+@@ -597,2 +835,22 @@
                  xSemaphoreGive(s_frame_gate);
 +                // Keep the frame slot and the key sampler available during PMIC startup.
 +                // A rejected key can only leave a short power lease, never a frame.
@@ -402,7 +407,7 @@
 +                    }
 +                }
                  xSemaphoreGive(s_panel_gate);
-@@ -606,3 +859,6 @@
+@@ -606,3 +864,6 @@
              const bool full = app_frame ? s_pending_full : false;
 -            const auto mode=app_frame?s_pending_mode:plus_hal::DisplayMode::Auto;
 +            const bool mono = app_frame && !s_pending_is_gray;
@@ -410,7 +415,7 @@
 +                app_frame && !mono && s_pending_mode != plus_hal::DisplayMode::MonoFast ?
 +                    s_pending_mode : plus_hal::DisplayMode::Auto;
              if (!app_frame) s_control_busy.store(true, std::memory_order_release);
-@@ -610,4 +866,7 @@
+@@ -610,4 +871,7 @@
 
 +#ifdef EVENER_READING_CHECK
 +            s_expand_start = esp_timer_get_time();
@@ -419,15 +424,15 @@
 -                plus_assets::Decode(app_assets::Lock, app_lock_start, size_t(app_lock_end - app_lock_start), hl->front_fb, kGrayBytes);
 +                plus_assets::Decode(app_assets::Lock, lock_screen.get(), evener::assets::Lock.size, hl->front_fb, kGrayBytes);
              } else if (SupportedSize(s_pending_width, s_pending_height)) {
-@@ -616,2 +875,4 @@
+@@ -616,2 +880,4 @@
                  if (s_pending_is_gray) std::memcpy(hl->front_fb, s_pending, kGrayBytes);
 +                else if (s_pending_width == kWidth)
 +                    evener::expandPanel(s_pending, hl->front_fb, kMonoBytes);
                  else ExpandMono(s_pending, s_pending_width, s_pending_height, hl->front_fb);
-@@ -619,3 +880,24 @@
+@@ -619,3 +885,25 @@
              const char* kind = app_frame ? "frame" : locked ? "LOCKSCREEN" : "RESTORE_APP";
 -            const auto err = PresentNative(hl, full, state_known, partials, kind, revision,mode);
-+            const unsigned erased = mode == plus_hal::DisplayMode::MonoFast && state_known && !full ?
++            const unsigned erased = app_frame && state_known && !full ?
 +                evener::erasedPaper(hl->back_fb, hl->front_fb, kGrayBytes) : 0;
 +            const auto before = partials;
 +            const auto interval = s_refresh_interval.load();
@@ -445,12 +450,13 @@
 +            const auto err = PresentNative(hl, full, state_known, partials, kind, revision, drive, fast);
 +            binary = mono && err == EPD_DRAW_SUCCESS;
 +            if (!state_known || !partials || (app_frame && partials!=before))
-+                paper.presented(esp_timer_get_time(), erased, !state_known || !partials);
++                paper.presented(esp_timer_get_time(), erased, !state_known || !partials,
++                                mode==plus_hal::DisplayMode::MonoFast);
 +#ifdef EVENER_READING_CHECK
 +            if (erased) ESP_LOGI(kTag, "erased_permille=%u clean=%d", erased, int(!partials));
 +#endif
              if (app_frame) {
-@@ -697,6 +979,9 @@
+@@ -697,6 +985,9 @@
      s_init_attempted = true;
 -    if (!plus_assets::Validate(app_assets::Lock, size_t(app_lock_end - app_lock_start)) ||
 -        !plus_assets::Validate(app_assets::Deep, size_t(app_deep_end - app_deep_start)))
@@ -463,21 +469,50 @@
 +        !plus_assets::Validate(app_assets::Deep, evener::assets::Deep.size))
 +        return Fail(error, "invalid power screen");
      s_frame_gate = xSemaphoreCreateMutex();
-@@ -1015,2 +1300,3 @@
+@@ -743,4 +1034,4 @@
+
+-bool QueueMono(const uint8_t* frame, int width, int height, bool full,
+-               uint32_t revision, std::string* error) {
++static bool QueueInk(const uint8_t* frame, int width, int height, bool full,
++                     uint32_t revision, std::string* error, const uint8_t* edges, bool night) {
+     if (error) error->clear();
+@@ -761,5 +1052,7 @@
+     const size_t bytes = size_t(width) * height / 8;
+-    std::memcpy(s_pending, frame, bytes);
++    if (edges) evener::expandPanel(frame,s_pending,bytes,edges,night);
++    else std::memcpy(s_pending, frame, bytes);
+     s_pending_width = width; s_pending_height = height;
+-    s_pending_revision = revision; s_pending_full = full; s_pending_is_gray = false;
++    s_pending_revision = revision; s_pending_full = full; s_pending_is_gray = edges != nullptr;
++    s_pending_mode = edges ? DisplayMode::GrayFast : DisplayMode::MonoFast;
+     // Complete private snapshot is published before the worker notification.
+@@ -770,2 +1063,11 @@
+
++bool QueueMono(const uint8_t* frame, int width, int height, bool full,
++               uint32_t revision, std::string* error) {
++    return QueueInk(frame,width,height,full,revision,error,nullptr,false);
++}
++
++bool QueueDirectGray(const uint8_t* ink, const uint8_t* edges, bool night, bool full, uint32_t revision) {
++    return QueueInk(ink,kWidth,kHeight,full,revision,nullptr,edges,night);
++}
++
+ bool QueueGray4(const uint8_t* frame, bool full, uint32_t revision, std::string* error) {
+@@ -1015,2 +1317,3 @@
      if (ok) { panel = TakeUntil(s_panel_gate, deadline); ok = panel; }
 +    if (ok) ReleasePanel();
      if (ok) { aux = TakeUntil(s_aux_gate, deadline); ok = aux; }
-@@ -1070,3 +1356,3 @@
+@@ -1070,3 +1373,3 @@
          EpdiyHighlevelState* state = MetalioEpd_Hl();
 -        if (locked) plus_assets::Decode(app_assets::Lock, app_lock_start, size_t(app_lock_end - app_lock_start), state->front_fb, kGrayBytes);
 +        if (locked) plus_assets::Decode(app_assets::Lock, lock_screen.get(), evener::assets::Lock.size, state->front_fb, kGrayBytes);
          else if (SupportedSize(s_pending_width, s_pending_height)) {
-@@ -1092,3 +1378,3 @@
+@@ -1092,3 +1395,3 @@
      EpdiyHighlevelState* hl = MetalioEpd_Hl();
 -    plus_assets::Decode(app_assets::Deep, app_deep_start, size_t(app_deep_end - app_deep_start), hl->front_fb, kGrayBytes);
 +    plus_assets::Decode(app_assets::Deep, sleep_screen.get(), evener::assets::Deep.size, hl->front_fb, kGrayBytes);
      bool state_known = s_healthy.load();
-@@ -1142 +1428,32 @@
+@@ -1142 +1445,32 @@
  } // namespace plus_hal
 +
 +namespace evener {

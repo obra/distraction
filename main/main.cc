@@ -1,5 +1,6 @@
 #include "radio.h"
 #include "paper.h"
+#include "panel_pixels.h"
 #ifdef EVENER_TURN_CHECK
 #include "../trial/turn_check.h"
 #endif
@@ -85,6 +86,7 @@ bool checkJapanese(uint8_t* native) {
 #endif
 
 void run(const plus_font::Font& font, uint8_t* portrait, uint8_t* native) {
+    std::vector<uint8_t> nativeEdges;
     Screen screen;
 #ifdef EVENER_READING_CHECK
     ReadingCheck check;
@@ -384,6 +386,7 @@ void run(const plus_font::Font& font, uint8_t* portrait, uint8_t* native) {
 #endif
         const auto rotation = baseline ? Screen::Rotation{Screen::rotate(portrait, native),false} :
             screen.rotateFrame(portrait, native, state);
+        const bool edgesChanged = screen.rotateEdges(nativeEdges);
 #ifdef EVENER_READING_CHECK
         // QueueMono can switch to the higher priority display task before it
         // returns. Stop the paint timer before that handoff.
@@ -395,7 +398,7 @@ void run(const plus_font::Font& font, uint8_t* portrait, uint8_t* native) {
         const bool full = clean || comparing != comparison || !visible || login != loginVisible ||
                           (passwordVisible && !screen.showsPassword()) ||
                           (login && state.tailnet.detail != last.tailnet.detail);
-        if (!rotation.changed && queued && !full) {
+        if (!rotation.changed && !edgesChanged && queued && !full) {
             if (state.issue != last.issue) newsAt = 0;
             last = std::move(state);
             dirty = false;
@@ -409,8 +412,9 @@ void run(const plus_font::Font& font, uint8_t* portrait, uint8_t* native) {
             }
         }
         setPageKeys(directions);
-        queued = plus_hal::QueueMono(native, plus_hal::kNativeWidth, plus_hal::kNativeHeight,
-                                     full, revision + 1);
+        queued = nativeEdges.empty() ?
+            plus_hal::QueueMono(native, plus_hal::kNativeWidth, plus_hal::kNativeHeight, full, revision + 1) :
+            plus_hal::QueueDirectGray(native, nativeEdges.data(), screen.display.night, full, revision + 1);
         dirty = !queued;
         if (queued) {
 #ifdef EVENER_READING_CHECK
