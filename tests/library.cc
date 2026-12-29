@@ -841,8 +841,73 @@ static void illustratedTurns() {
     assert(!reader.prediction().sheet);
 }
 
+static void antialiasedTurns() {
+    using namespace evener;
+    plus_font::Font font;
+    assert(font.Open(plus_font_data,plus_font_data_size));
+    Screen screen;
+    Snapshot state;
+    std::vector<uint8_t> pixels(Screen::bytes), native(Screen::nativeBytes), packed(Screen::nativeBytes*4);
+    Library book;
+    book.catalog("",{});
+    book.act({Op::Sample});
+    auto original=book.act({Op::Next});
+    state.books=std::make_shared<View>(original);
+    screen.draw(font,pixels.data(),state);
+    enterBooks(screen);
+    for (auto name:readingFaces) {
+        book.act({Op::Type});
+        book.act({Op::Face,faceIndex(name)});
+        book.act({Op::Weight,0});
+        book.act({Op::Smooth,0});
+        auto mono=book.act({Op::Read});
+        assert(mono.sheet && mono.sheet->gray.empty());
+        book.act({Op::Type});
+        book.act({Op::Smooth,1});
+        auto smooth=book.act({Op::Read});
+        assert(smooth.sheet->ink==mono.sheet->ink && smooth.page==mono.page && smooth.pages==mono.pages);
+        assert(smooth.sheet->gray.size()==Screen::bytes);
+        for (bool night:{false,true}) {
+            screen.display.night=night;
+            state.books=std::make_shared<View>(smooth);
+            screen.draw(font,pixels.data(),state);
+            screen.rotateFrame(pixels.data(),native.data(),state);
+            assert(screen.grayPanel(native.data(),packed.data()));
+            size_t gray=0;
+            for (int y=0;y<Screen::height;++y) for (int x=0;x<Screen::width;++x) {
+                int i=(Screen::width-1-x)*Screen::height+y;
+                int shade=(packed[i/2]>>(4*(i%2)))&15;
+                int offset=y*Screen::stride+x/8, bit=128>>(x%8);
+                bool edge=screen.edges()[offset]&bit;
+                if (edge) ++gray;
+                assert(shade==(edge ? 8 : pixels[offset]&bit ? 0 : 15));
+            }
+            assert(gray>1000);
+            if (!*name && !night) {
+                std::ofstream out("build-host/plus-gray.pgm",std::ios::binary);
+                out << "P5\n684 1216\n255\n";
+                for(int y=0;y<Screen::height;++y) for(int x=0;x<Screen::width;++x) {
+                    int i=(Screen::width-1-x)*Screen::height+y;
+                    out.put(char(17*((packed[i/2]>>(4*(i%2)))&15)));
+                }
+            }
+        }
+        book.act({Op::Type});
+        book.act({Op::Weight,1});
+        auto dark=book.act({Op::Read});
+        assert(dark.sheet->ink==smooth.sheet->ink && dark.pages==smooth.pages);
+        assert(dark.sheet->gray!=smooth.sheet->gray);
+        for (size_t i=0;i<Screen::bytes;++i)
+            assert(!((smooth.sheet->gray[i]^dark.sheet->gray[i])&~smooth.sheet->ink[i]));
+        state.books=std::make_shared<View>(mono);
+        screen.draw(font,pixels.data(),state);
+        assert(!screen.grayPanel(native.data(),packed.data()));
+    }
+}
+
 int main() {
     illustratedTurns();
+    antialiasedTurns();
     collection();
     largeCollection();
     jacketCache();

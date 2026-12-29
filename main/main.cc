@@ -116,7 +116,8 @@ void run(const plus_font::Font& font, uint8_t* portrait, uint8_t* native) {
     Snapshot last;
     uint32_t revision = 0, newsRevision = 0;
     int64_t openingUntil = 0, newsAt = 0;
-    bool queued = false;
+    bool queued = false, previousGray = false;
+    uint8_t* gray = nullptr;
     bool dirty = true, started = false, loginVisible = false, passwordVisible = false, comparing = false;
     for (;;) {
         // The worker and the panel publish independently. Poll a reading
@@ -384,6 +385,9 @@ void run(const plus_font::Font& font, uint8_t* portrait, uint8_t* native) {
 #endif
         const auto rotation = baseline ? Screen::Rotation{Screen::rotate(portrait, native),false} :
             screen.rotateFrame(portrait, native, state);
+        if (!gray && !screen.edges().empty())
+            gray = static_cast<uint8_t*>(heap_caps_malloc(Screen::nativeBytes*4,MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT));
+        const bool grayscale = screen.grayPanel(native,gray);
 #ifdef EVENER_READING_CHECK
         // QueueMono can switch to the higher priority display task before it
         // returns. Stop the paint timer before that handoff.
@@ -395,7 +399,7 @@ void run(const plus_font::Font& font, uint8_t* portrait, uint8_t* native) {
         const bool full = clean || comparing != comparison || !visible || login != loginVisible ||
                           (passwordVisible && !screen.showsPassword()) ||
                           (login && state.tailnet.detail != last.tailnet.detail);
-        if (!rotation.changed && queued && !full) {
+        if (!rotation.changed && queued && !full && !previousGray && !grayscale) {
             if (state.issue != last.issue) newsAt = 0;
             last = std::move(state);
             dirty = false;
@@ -409,8 +413,9 @@ void run(const plus_font::Font& font, uint8_t* portrait, uint8_t* native) {
             }
         }
         setPageKeys(directions);
-        queued = plus_hal::QueueMono(native, plus_hal::kNativeWidth, plus_hal::kNativeHeight,
-                                     full, revision + 1);
+        queued = grayscale ? plus_hal::QueueGray4(gray,full,revision+1) :
+                 plus_hal::QueueMono(native,plus_hal::kNativeWidth,plus_hal::kNativeHeight,full,revision+1);
+        if (queued) previousGray = grayscale;
         dirty = !queued;
         if (queued) {
 #ifdef EVENER_READING_CHECK

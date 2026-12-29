@@ -206,6 +206,8 @@ public:
         buttons.clear();
         browsing = paging = showingConversation = false;
     }
+    const std::vector<uint8_t>& edges() const { return edgeMask; }
+    bool grayPanel(const uint8_t* native, uint8_t* packed) const;
     const std::vector<Button>& controls() const { return buttons; }
 
 private:
@@ -253,5 +255,6 @@ private:
     std::string ssid, password;
     bool secured = false;
     std::vector<Button> buttons;
+    std::vector<uint8_t> edgeMask;
 };
 }

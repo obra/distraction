@@ -208,10 +208,9 @@ struct Typography {
             choice(Op::Face,i,{x,faces,faceWidth,height},"",selected);
         }
         sizesRow();
-        if constexpr (compact) {
-            choice(Op::Weight,!f.heavier,{left,608,width/2,height},"Darker fonts",f.heavier);
-            choice(Op::Smooth,!f.smooth,{left+width/2,608,width/2,height},"Anti-aliasing",f.smooth);
-        } else row(Op::Weight,"Ink",953,f.heavier,{"Regular","Darker"});
+        constexpr int ink = compact ? 608 : 953;
+        choice(Op::Weight,!f.heavier,{left,ink,width/2,height},"Darker fonts",f.heavier);
+        choice(Op::Smooth,!f.smooth,{left+width/2,ink,width/2,height},"Anti-aliasing",f.smooth);
         spacing(compact ? 686 : 1079);
     }
 };

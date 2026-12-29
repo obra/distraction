@@ -1,5 +1,8 @@
 #include "screen.h"
+#include "panel_pixels.h"
+#include <algorithm>
 #include <array>
+#include <bit>
 #include <cstring>
 #include <new>
 
@@ -78,6 +81,27 @@ std::shared_ptr<const PanelPage> preparePanel(const std::shared_ptr<const Sheet>
 }
 
 namespace evener {
+bool Screen::grayPanel(const uint8_t* native, uint8_t* packed) const {
+    if (!packed || edgeMask.empty() || std::none_of(edgeMask.begin(),edgeMask.end(),[](uint8_t b){ return b; }))
+        return false;
+    expandPanel(native,packed,nativeBytes);
+    // The book cache holds the rotated binary body. Only the sparse edge
+    // pixels still need to move from portrait to native panel coordinates.
+    for (int y=0; y<height; ++y) {
+        for (int x=0; x<width; x+=8) {
+            uint8_t bits = edgeMask[y*stride+x/8];
+            while (bits) {
+                int bit = std::countl_zero(bits);
+                if (x+bit>=width) break;
+                auto& byte = packed[((width-1-x-bit)*height+y)/2];
+                byte = y%2 ? (byte&0x0f)|0x80 : (byte&0xf0)|0x08;
+                bits &= ~(128>>bit);
+            }
+        }
+    }
+    return true;
+}
+
 bool Screen::rotate(const uint8_t* pixels, uint8_t* native) {
     return rotateRows(pixels,native,height);
 }

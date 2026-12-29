@@ -27,6 +27,12 @@ struct Format {
     int verticalMargin = 0;
 #if FREEINK_DEVICE_EEGO_A4
     bool darkText = false;
+    bool darkEdges() const { return darkText; }
+    bool thicken() const { return heavier; }
+#else
+    // With anti-aliasing, darken the coverage curve without growing the strokes.
+    bool darkEdges() const { return heavier; }
+    bool thicken() const { return heavier && !smooth; }
 #endif
     int sideInset() const {
 #if FREEINK_DEVICE_EEGO_A4
@@ -53,18 +59,14 @@ struct Sheet {
 #endif
     static constexpr int stride = (width+7)/8;
     std::vector<unsigned char> ink = std::vector<unsigned char>(stride*height);
-#if FREEINK_DEVICE_EEGO_A4
     std::vector<uint8_t> gray;
-#endif
     std::vector<Hit> links;
     std::vector<Hit> pictures;
 };
 struct Glyph {
     int advance = 0, left = 0, top = 0, width = 0, height = 0;
     std::vector<uint8_t> mask;
-#if FREEINK_DEVICE_EEGO_A4
     std::vector<uint8_t> gray;
-#endif
     void paint(Sheet& page, int x, int baseline) const;
 };
 

@@ -696,6 +696,26 @@ static void setupOnThePanel() {
     paper->article = article;
     preview("edition-article");
     auto day = pixels;
+    auto originalStyle=screen.editionStyle;
+    for (auto face : books::readingFaces) {
+        screen.editionStyle.font=face;
+        screen.editionStyle.smooth=true;
+        screen.editionStyle.heavier=false;
+        draw();
+        auto regular=screen.edges();
+        auto body=pixels;
+        assert(regular.size()==Screen::bytes);
+        screen.editionStyle.heavier=true;
+        draw();
+        assert(pixels==body && screen.edges()!=regular);
+        for (size_t i=0; i<regular.size(); ++i) {
+            assert(!(screen.edges()[i]&~regular[i]));
+            assert(!((regular[i]^screen.edges()[i])&~body[i]));
+        }
+    }
+    screen.editionStyle=originalStyle;
+    draw();
+    assert(screen.edges().empty() && pixels==day);
     screen.display.night = 1;
     preview("edition-article-night");
     for (int y=0; y<Screen::height; ++y) {
