@@ -1,4 +1,5 @@
 #include "screen.h"
+#include "plus_touch.h"
 #include "input.h"
 #include "live_services.h"
 #include "contents_check.h"
@@ -85,6 +86,13 @@ struct Pointer {
             dragged |= std::abs(event.motion.x-x)>24 || std::abs(event.motion.y-y)>24;
         if (event.type==SDL_KEYDOWN || event.type==SDL_MOUSEWHEEL ||
             (event.type==SDL_WINDOWEVENT && event.window.event==SDL_WINDOWEVENT_FOCUS_LOST)) pressed=false;
+        if (event.type==SDL_KEYDOWN && !event.key.repeat) {
+            switch (event.key.keysym.sym) {
+                case SDLK_HOME: return screen.touch(int(FrontKey::Home),frontRow,profile);
+                case SDLK_PAGEUP: return screen.touch(int(FrontKey::Previous),frontRow,profile);
+                case SDLK_PAGEDOWN: return screen.touch(int(FrontKey::Next),frontRow,profile);
+            }
+        }
         if (!pressed || event.type!=SDL_MOUSEBUTTONUP || event.button.button!=SDL_BUTTON_LEFT) return Action::None;
         pressed=false;
         int dx=event.button.x-x, dy=event.button.y-y;
@@ -114,6 +122,7 @@ int simulateBooks(SDL_Renderer* renderer, SDL_Texture* texture, const std::strin
     if (bookCheck && !card.mount(true)) return 1;
     state.books = std::make_shared<books::View>(library.catalog(bookCheck ? card.root : folder,{}));
     screen.draw(font,pixels.data(),state);
+    Pointer pointer;
     if (bookCheck) {
         // Exercise the same header targets as a reader with the app switcher.
         state.reading=std::make_shared<Reading>();
@@ -127,14 +136,31 @@ int simulateBooks(SDL_Renderer* renderer, SDL_Texture* texture, const std::strin
             return true;
         };
         auto tap=[&](int x,int y) { return apply(screen.touch(x,y,request)); };
-        auto home=std::find_if(screen.controls().begin(),screen.controls().end(),
-                               [](const auto& b){ return b.action==Action::Books; });
-        if (home==screen.controls().end() || !tap(home->x+5,home->y+5) ||
-            !tap(613,164) || !tap(155,308) || !tap(155,308)) return 1;
+        auto booksTile=[&] {
+            for (const auto& b:screen.controls())
+                if (b.action==Action::Books) return tap(b.x+5,b.y+5);
+            return false;
+        };
+        auto dot=[&](SDL_Keycode code) {
+            SDL_Event event{};
+            event.type=SDL_KEYDOWN;
+            event.key.keysym.sym=code;
+            return pointer.read(screen,event,request);
+        };
+        if (!booksTile() || !tap(613,164) || !tap(155,308) || !tap(155,308)) return 1;
+        auto passage=pixels;
+        if (dot(SDLK_HOME)!=Action::Home || !screen.homeVisible()) {
+            std::cerr<<"Front Home did not reach the launcher\n";
+            return 1;
+        }
+        screen.draw(font,pixels.data(),state);
+        if (!booksTile() || pixels!=passage) {
+            std::cerr<<"Books did not resume the same passage after Home\n";
+            return 1;
+        }
         return checkContents([&]() -> const auto& { return *state.books; },tap,
-                             [&](bool next) { return apply(screen.scroll(next ? -1 : 1)); },pixels,card.root) ? 0 : 1;
+                             [&](bool next) { return apply(dot(next ? SDLK_PAGEDOWN : SDLK_PAGEUP)); },pixels,card.root) ? 0 : 1;
     }
-    Pointer pointer;
     if (!click(screen,Action::Books)) return 1;
     int step = 0;
     auto start = SDL_GetTicks64();
@@ -155,8 +181,8 @@ int simulateBooks(SDL_Renderer* renderer, SDL_Texture* texture, const std::strin
         if (event.type == SDL_KEYDOWN) {
             auto code = event.key.keysym.sym;
             if (code == SDLK_ESCAPE) return test ? 1 : 0;
-            if (code == SDLK_UP || code == SDLK_PAGEUP) action = screen.scroll(1);
-            if (code == SDLK_DOWN || code == SDLK_PAGEDOWN) action = screen.scroll(-1);
+            if (code == SDLK_UP) action = screen.scroll(1);
+            if (code == SDLK_DOWN) action = screen.scroll(-1);
         }
         if (action == Action::Home) return test ? 1 : 0;
         if (action == Action::Book) state.books = std::make_shared<books::View>(library.act(screen.book()));
@@ -730,8 +756,8 @@ int browse(SDL_Window* window, SDL_Renderer* renderer, SDL_Texture* texture, boo
             action=screen.scroll(event.wheel.y>0 ? 1 : -1);
         else if (event.type==SDL_KEYDOWN) {
             auto code=event.key.keysym.sym;
-            if (code==SDLK_UP || code==SDLK_LEFT || code==SDLK_PAGEUP) action=screen.scroll(1);
-            if (code==SDLK_DOWN || code==SDLK_RIGHT || code==SDLK_PAGEDOWN) action=screen.scroll(-1);
+            if (code==SDLK_UP || code==SDLK_LEFT) action=screen.scroll(1);
+            if (code==SDLK_DOWN || code==SDLK_RIGHT) action=screen.scroll(-1);
         }
         return action;
     };

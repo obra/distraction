@@ -1,4 +1,5 @@
 #include "screen.h"
+#include "plus_touch.h"
 #include "home.h"
 #include "navigation.h"
 #include "settings_ui.h"
@@ -2109,6 +2110,23 @@ Action Screen::pull(books::Pull direction) {
 }
 
 Action Screen::touch(int x, int y, Profile& request) {
+    if (y>=height) {
+        auto key=frontKey(x,y);
+        if (key==FrontKey::Previous) return scroll(1);
+        if (key==FrontKey::Next) return scroll(-1);
+        if (key!=FrontKey::Home || !hasHome || (homeVisible() && !switcher)) return Action::None;
+        // Respect modal screens that require an explicit decision or dismissal.
+        bool homeButton=std::any_of(buttons.begin(),buttons.end(),[](const Button& b) {
+            return b.action==Action::Home;
+        });
+        if (!canSwitch && !homeButton && !readingPage && !viewingIllustration &&
+            !(booksVisible() && !adjustingType) && page!=Page::Settings &&
+            page!=Page::ReadingControls && page!=Page::Themes) return Action::None;
+        switcher=sessionMenu=false;
+        revealed={};
+        openHome();
+        return Action::Home;
+    }
     if (editing) return write(editing->touch(x,y));
     if (switcherTab && settings_ui::tabAt(x,y,booksVisible() && std::any_of(buttons.begin(),buttons.end(),
         [](const Button& b){ return b.book.op==books::Op::Swap; }))) {

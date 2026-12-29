@@ -11,6 +11,7 @@ In either theme, tap **List** for authors and reading status or **Covers** for t
 | Gesture | Action |
 | --- | --- |
 | Upper or lower side key | Previous or next page, also in the shelf, contents and bookmarks |
+| Three capacitive dots under the Metalio Plus display | **Home**, **Previous**, **Next**. The two page dots follow the side keys, including in immersive reading. Lift between presses. |
 | Tap the left or right edge | Turn one page, continuing across chapters |
 | Tap an illustration | Fill the page. Tap anywhere to return to the same passage, or use a side key to turn the page. |
 | Tap the center of a text page | Open the book menu |
@@ -138,7 +139,7 @@ make books-simulator CARD="/path/to/a/folder/of/books"
 make a4-simulator CARD="/path/to/a/folder/of/books"
 ```
 
-Use a working copy of your books as the simulated card. The reader can write caches inside it. **make books-simulator** opens the Plus. **make a4-simulator** starts at A4 Home. Choose **Books → All books** to search the folder and its subfolders. Click to tap and use the arrow or Page Up and Page Down keys to turn pages. **Home** or Escape closes the standalone Plus preview. Desktop reading progress lasts for the process. Both commands work offline.
+Use a working copy of your books as the simulated card. The reader can write caches inside it. **make books-simulator** opens the Plus. **make a4-simulator** starts at A4 Home. Choose **Books → All books** to search the folder and its subfolders. Click to tap and use the arrow keys to turn pages. In the Plus simulator, **Home**, **Page Up** and **Page Down** simulate the three front dots. **Home** or Escape closes the standalone Plus preview. Desktop reading progress lasts for the process. Both commands work offline.
 
 ## Rendering and limits
 

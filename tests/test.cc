@@ -497,6 +497,10 @@ static void setupOnThePanel() {
     draw();
     assert(screen.scroll(-1) == Action::Book && screen.book().op == books::Op::Next);
     assert(screen.scroll(1) == Action::None);
+    // The Plus bezel reports raw positions outside the logical display.
+    assert(screen.touch(300,1600,request)==Action::Book && screen.book().op==books::Op::Next);
+    assert(screen.touch(200,1600,request)==Action::None);
+    assert(screen.touch(250,1600,request)==Action::None);
     assert(screen.touch(526,550,request) == Action::Book && screen.book().op == books::Op::Follow);
     assert(screen.touch(341,698,request) == Action::Book && screen.book().op == books::Op::Menu);
     auto pageTap = [&](int x, int y, books::Op op) {
@@ -516,6 +520,15 @@ static void setupOnThePanel() {
     image->links.push_back({190,1145,200,1163,"footer"});
     draw();
     assert(pixels==image->ink);
+    pageTap(270,1570,books::Op::Next);
+    assert(screen.controlsHidden());
+    assert(screen.touch(250,1600,request)==Action::None && screen.controlsHidden());
+    assert(screen.touch(100,1600,request)==Action::Home && screen.homeVisible());
+    draw();
+    assert(screen.touch(100,1600,request)==Action::None);
+    assert(tap(Action::Books)==Action::Books);
+    draw();
+    assert(screen.controlsHidden());
     pageTap(644,36,books::Op::Next);
     pageTap(456,1215,books::Op::Next);
     assert(screen.touch(227,560,request)==Action::None);
@@ -560,10 +573,12 @@ static void setupOnThePanel() {
     pageTap(55,32,books::Op::Return);
     pageTap(539,32,books::Op::Type);
     pageTap(85,1182,books::Op::Previous);
+    pageTap(230,1630,books::Op::Previous);
     assert(screen.touch(590,1182,request) == Action::None);
     assert(screen.pull(books::Pull::Up)==Action::Book && screen.book().op==books::Op::Type);
     shelf->mode=books::Mode::Type;
     preview("book-quick");
+    assert(screen.touch(100,1600,request)==Action::None && screen.booksVisible());
     assert(screen.pull(books::Pull::Left)==Action::Reveal);
     draw();
     assert(screen.pull(books::Pull::Right)==Action::Reveal);
@@ -637,6 +652,7 @@ static void setupOnThePanel() {
     paper->next = "NQ";
     preview("edition");
     assert(screen.scroll(-1) == Action::News && screen.news().action == News::Next);
+    assert(screen.touch(300,1600,request)==Action::News && screen.news().action==News::Next);
     draw();
     for (const auto& control : screen.controls()) {
         if (control.news.action != News::Open || control.news.row != 2) continue;

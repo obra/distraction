@@ -1,13 +1,47 @@
 #include "paper.h"
 #include "../trial/turn_check.h"
 #include "volume_key.h"
+#include "touch_edges.h"
+#include "plus_touch.h"
 #include "waveforms/my_waveform_du.h"
 #include <cassert>
 #include <cstdio>
 
 using namespace evener;
 
+static void frontDots() {
+    plus_hal_detail::TouchEdges<> queue;
+    auto press=[&](int x,int y,bool blocked=false) {
+        auto p=plusContact(x,y,313,1215);
+        return queue.Sample(true,p.valid,p.x,p.y,false,blocked,10).accepted;
+    };
+    auto release=[&] { queue.Sample(false,false,0,0,true,false,20); };
+    plus_hal_detail::TouchEdge event;
+    release();
+    for (int x:{100,200,300}) {
+        assert(press(x,1600));
+        assert(!press(x,1600) && !press(300,1600));
+        assert(queue.Pop(&event,30) && event.x==x && event.y==1600);
+        assert(!queue.Pop(&event,30));
+        release();
+    }
+    assert(!press(150,1600) && !press(200,1600));
+    release();
+    assert(!press(300,1569));
+    release();
+    assert(!press(100,1600,true) && !press(100,1600));
+    release();
+    assert(press(300,1600));
+    queue.Invalidate();
+    assert(!queue.Pop(&event,30) && !press(300,1600));
+    release();
+    assert(press(313,1215) && !press(300,1600));
+    assert(queue.Pop(&event,30) && event.x==313 && event.y==1215);
+    assert(!queue.Pop(&event,30));
+}
+
 int main() {
+    frontDots();
     assert(panelMillivolts(0, 0) == 0 && panelMillivolts(49, 0) == 0);
     assert(panelMillivolts(50, 0) == 500 && panelMillivolts(120, 0x38) == 1200);
     assert(panelMillivolts(94, 0x39) == 3500 && panelMillivolts(95, 0x39) == 0);
