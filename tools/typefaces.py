@@ -49,7 +49,7 @@ def prepare(folder, edges=False, cutoff=176):
     ]
     bitmaps.mkdir(exist_ok=True)
     for face, family, pixels, weight in faces():
-        if edges and family != "source-serif-4" and face not in ("Mono", "Label"):
+        if a4 and edges and family != "source-serif-4" and face not in ("Mono", "Label"):
             continue
         style = "italic" if face.endswith("Italic") else "normal"
         src = folder / family
@@ -71,7 +71,7 @@ def prepare(folder, edges=False, cutoff=176):
                 continue
             ch = chr(cp)
             mask, (x, y) = font.getmask2(ch, mode="L", anchor="ls")
-            # The A4 uses a single middle gray for text. Keep the ordinary
+            # The readers use a single middle gray for text. Keep the ordinary
             # monochrome strike and its advance as the fallback and layout.
             levels = Image.frombytes("L", mask.size, bytes(mask))
             ink = levels.point(lambda v: int(48 <= v < cutoff) if edges else int(v >= threshold))
@@ -212,10 +212,11 @@ def generate(packed=False):
             ("Literata(int pixels)", "{0}LiterataBook()"),
             ("Atkinson(int pixels)", "{0}AtkinsonBook()"),
         ]
+        for signature, select in selectors[:1] if a4 else selectors.copy():
+            selectors.append(("Edge" + signature, select.replace("{0}", "Edge{0}")))
         if a4:
-            for plane in ("Edge", "Dark"):
-                selectors.append((plane + "Serif(int pixels, bool bold, bool italic)",
-                                  f"bold ? {plane}{{0}}Bold() : italic ? {plane}{{0}}Italic() : {plane}{{0}}Book()"))
+            selectors.append(("DarkSerif(int pixels, bool bold, bool italic)",
+                              "bold ? Dark{0}Bold() : italic ? Dark{0}Italic() : Dark{0}Book()"))
         for signature, select in selectors:
             out.write(f"const plus_font::Font& {signature} {{\nswitch (pixels) {{\n")
             for pixels, prefix in sizes.items():
@@ -229,7 +230,7 @@ if __name__ == "__main__":
     args = [arg for arg in sys.argv[1:] if arg != "--a4"]
     if args and args != ["--packed"]:
         prepare(Path(args[0]))
+        prepare(Path(args[0]), edges=True)
         if a4:
-            prepare(Path(args[0]), edges=True)
             prepare(Path(args[0]), edges=True, cutoff=144)
     generate(a4 or args == ["--packed"])

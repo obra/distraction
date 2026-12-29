@@ -144,9 +144,7 @@ struct VisibleRows {
                                [y](const auto& rect){ return rect.top<=y && rect.bottom>y; });
         };
         const uint8_t* gray = nullptr;
-#if FREEINK_DEVICE_EEGO_A4
         if (!sheet.gray.empty()) gray=sheet.gray.data();
-#endif
         trim(sheet.ink.data(),gray,picture(first),picture(end-1));
     }
 };

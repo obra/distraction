@@ -299,6 +299,28 @@ int main(int argc, char** argv) {
     words = "Nightfall";
     layout.compose(paragraph,{});
     assert(joined->ink == layout.render(book,paragraph,0)->ink);
+    for (auto name : readingFaces) {
+        Format f{.font=name};
+        layout.compose(paragraph,f);
+        auto mono = layout.render(book,paragraph,0);
+        assert(mono->gray.empty());
+        f.smooth = true;
+        layout.compose(paragraph,f);
+        auto smooth = layout.render(book,paragraph,0);
+        assert(smooth->ink == mono->ink);
+        assert(smooth->gray.size() == mono->ink.size());
+        bool inside = false, outside = false;
+        for (size_t i=0; i<smooth->gray.size(); ++i) {
+            inside |= bool(smooth->ink[i] & smooth->gray[i]);
+            outside |= bool(~smooth->ink[i] & smooth->gray[i]);
+        }
+        assert(inside && outside);
+        f.heavier = true;
+        layout.compose(paragraph,f);
+        auto heavy = layout.render(book,paragraph,0);
+        for (size_t i=0; i<smooth->gray.size(); ++i)
+            assert(!(smooth->ink[i] & ~smooth->gray[i] & heavy->gray[i]));
+    }
     words = "aaaaaaaaaaaaaaaaaaaaaa\u00adbbbbbbbbbbbbbbbbbbbb";
     layout.compose(paragraph,{});
     assert(layout.pages.front().lines.front().hyphen);

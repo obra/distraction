@@ -31,12 +31,11 @@ const Font& face(const Block& b, size_t offset, int em, bool edge = false, bool 
     auto mono = edge ? (dark ? DarkMono : EdgeMono) : Mono;
     auto label = edge ? (dark ? DarkLabel : EdgeLabel) : Label;
 #else
-    (void)edge;
     (void)dark;
-    auto serif = Serif;
-    auto title = Title;
-    auto mono = Mono;
-    auto label = Label;
+    auto serif = edge ? EdgeSerif : Serif;
+    auto title = edge ? EdgeTitle : Title;
+    auto mono = edge ? EdgeMono : Mono;
+    auto label = edge ? EdgeLabel : Label;
 #endif
     if (!b.baseline.empty() && b.baseline[offset]) return label();
     const int mark = b.marks.empty() ? 0 : b.marks[offset];
@@ -544,10 +543,8 @@ std::shared_ptr<Sheet> Layout::render(Publication& book, const Chapter& chapter,
     if (page >= pages.size()) return sheet;
     const int em = style.pixels();
     Surface1bpp surface{sheet->ink.data(), sheet->ink.size(), Sheet::width, Sheet::height, Sheet::stride, true};
-#if FREEINK_DEVICE_EEGO_A4
     if (style.smooth) sheet->gray.resize(sheet->ink.size());
     Surface1bpp edges{sheet->gray.data(), sheet->gray.size(), Sheet::width, Sheet::height, Sheet::stride, true};
-#endif
     for (auto& line : pages[page].lines) {
         auto& b = chapter.blocks[line.block];
         if (!b.media.empty()) continue;
@@ -577,9 +574,7 @@ std::shared_ptr<Sheet> Layout::render(Publication& book, const Chapter& chapter,
                 // selected FreeType face or Japanese supplement already drew.
                 auto* run = &font;
                 if (end > start+1 && MeasureText(font, text, end-start).missing_glyphs) run = &fallback(font);
-#if FREEINK_DEVICE_EEGO_A4
                 if (style.smooth && run==&font) drawGlyph(face(b,start,em,true,style.darkText),edges,text,end-start,x,baseline);
-#endif
                 x = drawGlyph(*run, surface, text, end-start, x, baseline);
             }
             if (*text == ' ' && line.extra) {
@@ -601,9 +596,7 @@ std::shared_ptr<Sheet> Layout::render(Publication& book, const Chapter& chapter,
         }
         if (line.hyphen) {
             DrawText(face(b,line.end-1,em),surface,"-",1,x,line.y);
-#if FREEINK_DEVICE_EEGO_A4
             if (style.smooth) DrawText(face(b,line.end-1,em,true,style.darkText),edges,"-",1,x,line.y);
-#endif
         }
     }
     // Extend strokes one pixel to the right before painting illustrations.
@@ -612,12 +605,9 @@ std::shared_ptr<Sheet> Layout::render(Publication& book, const Chapter& chapter,
         for (int y=0; y<Sheet::height; ++y) {
             auto* row = sheet->ink.data()+y*Sheet::stride;
             int carry = 0;
-#if FREEINK_DEVICE_EEGO_A4
             int grayCarry = 0;
-#endif
             for (int i=0; i<Sheet::stride; ++i) {
                 int bits = row[i];
-#if FREEINK_DEVICE_EEGO_A4
                 if (style.smooth) {
                     // Expand the coverage one pixel. Solid ink wins wherever
                     // a neighboring gray edge overlaps a stroke.
@@ -627,7 +617,6 @@ std::shared_ptr<Sheet> Layout::render(Publication& book, const Chapter& chapter,
                     gray = (gray | (gray>>1) | grayCarry) & ~(solid | (solid>>1) | (carry & ~grayCarry));
                     grayCarry = (prior&1)<<7;
                 }
-#endif
                 row[i] |= (bits>>1) | carry;
                 carry = (bits&1)<<7;
             }

@@ -120,17 +120,13 @@ const Glyph* Fonts::lookup(const Block& b, size_t offset, size_t length, int pix
     glyph.width = bitmap.width;
     glyph.height = bitmap.rows;
     glyph.mask.resize((bitmap.width*bitmap.rows+7)/8);
-#if FREEINK_DEVICE_EEGO_A4
     if (smooth) glyph.gray.resize(glyph.mask.size());
-#endif
     for (unsigned y=0; y<bitmap.rows; ++y)
         for (unsigned x=0; x<bitmap.width; ++x) {
             unsigned bit = y*bitmap.width+x;
             auto coverage = bitmap.buffer[y*bitmap.pitch+x];
             if (coverage>=110) glyph.mask[bit/8] |= 128>>(bit%8);
-#if FREEINK_DEVICE_EEGO_A4
             if (smooth && coverage>=48 && coverage<(darkText ? 144 : 176)) glyph.gray[bit/8] |= 128>>(bit%8);
-#endif
         }
     return &cache.emplace(key,std::move(glyph)).first->second;
 }
@@ -181,8 +177,6 @@ void paintMask(uint8_t* plane, const uint8_t* mask, int left, int top, int width
 
 void Glyph::paint(Sheet& page, int x, int baseline) const {
     paintMask(page.ink.data(),mask.data(),x+left,baseline-top,width,height);
-#if FREEINK_DEVICE_EEGO_A4
     if (!gray.empty()) paintMask(page.gray.data(),gray.data(),x+left,baseline-top,width,height);
-#endif
 }
 }
