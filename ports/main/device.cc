@@ -190,6 +190,12 @@ void folio::Desk::reportState() {
 void measureDisplay();
 #endif
 
+#ifdef DISTRACTION_NATIVE
+#include "../optics/comparison/native.h"
+#elif defined(DISTRACTION_COMPARISON)
+#include "../optics/comparison/turns.h"
+#endif
+
 extern "C" void app_main() {
     using namespace pocketboard;
 #ifdef EEGO_A4_TRIAL
@@ -206,6 +212,15 @@ extern "C" void app_main() {
     ESP_LOGI("Distraction","card=%d internal=%u psram=%u",int(card()),
              unsigned(heap_caps_get_free_size(MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT)),
              unsigned(heap_caps_get_free_size(MALLOC_CAP_SPIRAM)));
+#ifdef DISTRACTION_NATIVE
+    timeBook();
+    esp_restart();
+#elif defined(DISTRACTION_COMPARISON)
+    light(58,50);
+    comparison::run();
+    powerOffDisplay();
+    esp_restart();
+#endif
 #ifdef EEGO_A4_OPTICS
     // Keep the diagnostic isolated from the user's library and network.
     measureDisplay();
