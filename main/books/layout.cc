@@ -25,18 +25,10 @@ constexpr int headingLeading = 62, spacing = 6;
 constexpr int headingGap = 14;
 
 const Font& face(const Block& b, size_t offset, int em, bool edge = false, bool dark = false) {
-#if FREEINK_DEVICE_EEGO_A4
     auto serif = edge ? (dark ? DarkSerif : EdgeSerif) : Serif;
     auto title = edge ? (dark ? DarkTitle : EdgeTitle) : Title;
     auto mono = edge ? (dark ? DarkMono : EdgeMono) : Mono;
     auto label = edge ? (dark ? DarkLabel : EdgeLabel) : Label;
-#else
-    (void)dark;
-    auto serif = edge ? EdgeSerif : Serif;
-    auto title = edge ? EdgeTitle : Title;
-    auto mono = edge ? EdgeMono : Mono;
-    auto label = edge ? EdgeLabel : Label;
-#endif
     if (!b.baseline.empty() && b.baseline[offset]) return label();
     const int mark = b.marks.empty() ? 0 : b.marks[offset];
     if (b.style == Style::Heading) return em > Title().spec().pixels ? serif(em,true,false) : title();
@@ -136,7 +128,6 @@ bool halftone(const uint8_t* image,int sourceWidth,int sourceHeight,int w,int h,
 
 bool illustrate(Sheet& page, Publication& book, const std::string& path, int y, int width, int height,
                 bool enlarge = false, bool (*stop)() = nullptr) {
-#if FREEINK_DEVICE_EEGO_A4
     Picture picture;
     try {
         picture.key=book.pictureKey(path,width,height,enlarge);
@@ -152,7 +143,6 @@ bool illustrate(Sheet& page, Publication& book, const std::string& path, int y, 
     } catch (const std::bad_alloc&) {
         picture={};
     }
-#endif
     int w = width, h = height;
     std::unique_ptr<uint8_t,decltype(&free)> image(nullptr,free);
     if (stop) {
@@ -167,7 +157,6 @@ bool illustrate(Sheet& page, Publication& book, const std::string& path, int y, 
     }
     const int left = (Sheet::width-w)/2, top = y+(height-h)/2;
     page.pictures.push_back({left,top,left+w,top+h,path});
-#if FREEINK_DEVICE_EEGO_A4
     // Only collect the image dots, never text or controls on the same rows.
     if (picture.key!=Picture::Key{} && w>0 && h>0 && left>=0 && w<=Sheet::width && h<=Sheet::height) {
         try {
@@ -178,18 +167,13 @@ bool illustrate(Sheet& page, Publication& book, const std::string& path, int y, 
             picture={};
         }
     }
-#endif
 
     if (!halftone(image.get(),sourceWidth,sourceHeight,w,h,stop,[&](int i,int j) {
         int x=left+i;
         dot(page,x,top+j);
-#if FREEINK_DEVICE_EEGO_A4
         if (!picture.ink.empty()) picture.ink[j*Sheet::stride+x/8] |= 128>>(x%8);
-#endif
     })) return false;
-#if FREEINK_DEVICE_EEGO_A4
     if (!picture.ink.empty()) book.pictures.queue(std::move(picture));
-#endif
     return true;
 }
 }
@@ -356,17 +340,13 @@ void Layout::compose(const Chapter& chapter, Format format, size_t section,
     // Built-in faces and their glyphs belong to the chosen type settings.
     // Publisher and card fonts can change between chapters.
     const bool reuse = fonts && fonts->reusable() && style.font==format.font &&
-#if FREEINK_DEVICE_EEGO_A4
-                       style.darkText==format.darkText &&
-#endif
+                       style.darkEdges()==format.darkEdges() &&
                        style.smooth==format.smooth && (format.font.empty() || faceIndex(format.font));
     if (!reuse) {
         fonts.reset();
         fonts = std::make_shared<Fonts>(chapter,format.font,book,root);
         fonts->smooth = format.smooth;
-#if FREEINK_DEVICE_EEGO_A4
-        fonts->darkText = format.darkText;
-#endif
+        fonts->darkText = format.darkEdges();
     }
     pages.clear();
     style = format;
@@ -546,6 +526,7 @@ std::shared_ptr<Sheet> Layout::render(Publication& book, const Chapter& chapter,
     if (style.smooth) sheet->gray.resize(sheet->ink.size());
     Surface1bpp edges{sheet->gray.data(), sheet->gray.size(), Sheet::width, Sheet::height, Sheet::stride, true};
     for (auto& line : pages[page].lines) {
+        if (stop && stop()) return {};
         auto& b = chapter.blocks[line.block];
         if (!b.media.empty()) continue;
         int x = line.x, spaces = 0;
@@ -574,7 +555,7 @@ std::shared_ptr<Sheet> Layout::render(Publication& book, const Chapter& chapter,
                 // selected FreeType face or Japanese supplement already drew.
                 auto* run = &font;
                 if (end > start+1 && MeasureText(font, text, end-start).missing_glyphs) run = &fallback(font);
-                if (style.smooth && run==&font) drawGlyph(face(b,start,em,true,style.darkText),edges,text,end-start,x,baseline);
+                if (style.smooth && run==&font) drawGlyph(face(b,start,em,true,style.darkEdges()),edges,text,end-start,x,baseline);
                 x = drawGlyph(*run, surface, text, end-start, x, baseline);
             }
             if (*text == ' ' && line.extra) {
@@ -596,12 +577,12 @@ std::shared_ptr<Sheet> Layout::render(Publication& book, const Chapter& chapter,
         }
         if (line.hyphen) {
             DrawText(face(b,line.end-1,em),surface,"-",1,x,line.y);
-            if (style.smooth) DrawText(face(b,line.end-1,em,true,style.darkText),edges,"-",1,x,line.y);
+            if (style.smooth) DrawText(face(b,line.end-1,em,true,style.darkEdges()),edges,"-",1,x,line.y);
         }
     }
     // Extend strokes one pixel to the right before painting illustrations.
     // This keeps the original advances and emphasis in every typeface.
-    if (style.heavier) {
+    if (style.thicken()) {
         for (int y=0; y<Sheet::height; ++y) {
             auto* row = sheet->ink.data()+y*Sheet::stride;
             int carry = 0;

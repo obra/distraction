@@ -746,6 +746,17 @@ static void setupOnThePanel() {
         assert(screen.rotateEdges(edges));
         assert(std::any_of(edges.begin(),edges.end(),[](uint8_t v) { return v!=0; }));
         assert(!screen.rotateEdges(edges));
+        auto regular=screen.grayEdges();
+        auto body=pixels;
+        screen.editionStyle.heavier=true;
+        draw();
+        assert(pixels==body && screen.grayEdges()!=regular);
+        assert(screen.rotateEdges(edges) && !screen.rotateEdges(edges));
+        for (size_t i=0; i<regular.size(); ++i) {
+            assert(!(screen.grayEdges()[i]&~regular[i]));
+            assert(!((regular[i]^screen.grayEdges()[i])&~body[i]));
+        }
+        screen.editionStyle.heavier=false;
         screen.editionStyle.smooth=false;
         draw();
         assert(screen.grayEdges().empty() && screen.rotateEdges(edges) && edges.empty());

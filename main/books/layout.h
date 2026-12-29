@@ -27,8 +27,12 @@ struct Format {
     int verticalMargin = 0;
 #if FREEINK_DEVICE_EEGO_A4
     bool darkText = false;
+    bool darkEdges() const { return darkText; }
+    bool thicken() const { return heavier; }
 #else
-    static constexpr bool darkText = false;
+    // With anti-aliasing, darken the coverage curve without growing the strokes.
+    bool darkEdges() const { return heavier; }
+    bool thicken() const { return heavier && !smooth; }
 #endif
     int sideInset() const {
 #if FREEINK_DEVICE_EEGO_A4

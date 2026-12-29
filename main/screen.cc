@@ -29,17 +29,19 @@ const plus_font::Font& readingFace(const plus_font::Font& standard, Style style,
                                    bool small = false, const books::Format* f = nullptr,
                                    bool edge = false) {
     if (mask & fallback) return standard;
-    if (style == Style::Code || (mask & InlineCode)) return edge ? EdgeMono() : Mono();
+    if (style == Style::Code || (mask & InlineCode))
+        return edge ? (f && f->darkEdges() ? DarkMono() : EdgeMono()) : Mono();
     if (f) {
         bool bold = style == Style::Heading || (mask & Strong);
         int pixels = f->pixels();
         if (style == Style::Heading) pixels = pixels<35 ? 35 : pixels==35 ? 42 : 49;
         bool italic = style == Style::Quote || (mask & Emphasis);
         if (!edge) return bodyFace(f->font,pixels,bold,italic);
-        if (f->font=="Literata") return EdgeLiterata(pixels);
-        if (f->font=="Atkinson") return EdgeAtkinson(pixels);
-        if (f->font=="Grotesk") return EdgeSans(pixels,bold);
-        return EdgeSerif(pixels,bold,italic);
+        bool dark = f->darkEdges();
+        if (f->font=="Literata") return (dark ? DarkLiterata : EdgeLiterata)(pixels);
+        if (f->font=="Atkinson") return (dark ? DarkAtkinson : EdgeAtkinson)(pixels);
+        if (f->font=="Grotesk") return (dark ? DarkSans : EdgeSans)(pixels,bold);
+        return (dark ? DarkSerif : EdgeSerif)(pixels,bold,italic);
     }
     if (style == Style::Heading || (mask & Strong)) return small ? SmallBold() : Bold();
     if (mask & Emphasis) return small ? SmallItalic() : Italic();
@@ -58,11 +60,21 @@ struct Panel {
     std::vector<Button>& controls;
     bool night;
     Theme theme=Theme::SnowCrash;
-    std::vector<uint8_t>* edges = nullptr;
+    std::vector<uint8_t>& edges;
+    bool monoOnly = false;
 
-    uint8_t* edgePixels() {
-        if (edges->empty()) edges->resize(Screen::bytes);
-        return edges->data();
+    bool prepareEdges() {
+        if (monoOnly) return false;
+        if (edges.empty()) {
+            try {
+                edges.resize(Screen::bytes);
+            } catch (const std::bad_alloc&) {
+                // The monochrome plane is complete. Avoid retrying for every word.
+                monoOnly = true;
+                return false;
+            }
+        }
+        return true;
     }
 
     // Invert pictures and scan codes once here to cancel the final page
@@ -83,8 +95,10 @@ struct Panel {
     void sheet(const books::Sheet& page, int from=0, int to=0, int height=Screen::height) {
         static_assert(Screen::bytes == books::Sheet::stride*books::Sheet::height);
         std::memcpy(pixels+to*Screen::stride,page.ink.data()+from*Screen::stride,height*Screen::stride);
-        if (edges && !page.gray.empty())
-            std::memcpy(edgePixels()+to*Screen::stride,page.gray.data()+from*Screen::stride,height*Screen::stride);
+        if (!page.gray.empty() && prepareEdges())
+            std::memcpy(edges.data()+to*Screen::stride,page.gray.data()+from*Screen::stride,height*Screen::stride);
+        else if (!edges.empty())
+            std::memset(edges.data()+to*Screen::stride,0,height*Screen::stride);
         if (night) for (auto& rect : page.pictures) {
             int top = std::max(rect.top,from), bottom = std::min(rect.bottom,from+height);
             if (bottom>top) keepContrast(rect.left,to+top-from,rect.right-rect.left,bottom-top);
@@ -97,7 +111,7 @@ struct Panel {
             for (int col = std::max(0,x); col < right; ++col) {
                 auto& byte = pixels[row * Screen::stride + col / 8];
                 uint8_t bit = 0x80 >> (col % 8);
-                if (edges && !edges->empty()) (*edges)[row*Screen::stride+col/8] &= ~bit;
+                if (!edges.empty()) edges[row*Screen::stride+col/8] &= ~bit;
                 if (ink) byte |= bit;
                 else byte &= ~bit;
             }
@@ -174,21 +188,21 @@ struct Panel {
             bool code = mask & InlineCode;
             if (code) fill(x, y-29, width, 36);
             const plus_font::Font* edge = nullptr;
-            if (edges && f && f->smooth && !code && !(mask & fallback) &&
+            if (f && f->smooth && !code && !(mask & fallback) && prepareEdges() &&
                 !plus_font::MeasureText(face,run.data(),run.size()).missing_glyphs)
                 edge = &readingFace(font,line.style,mask,small,f,true);
             auto strike = [&](int column,int baseline) {
                 type(face,column,baseline,run,width,false,!code);
                 if (!edge) return;
-                plus_font::Surface1bpp plane{edgePixels(),Screen::bytes,Screen::width,Screen::height,Screen::stride,true};
+                plus_font::Surface1bpp plane{edges.data(),Screen::bytes,Screen::width,Screen::height,Screen::stride,true};
                 plus_font::DrawText(*edge,plane,run.data(),run.size(),column,baseline,true);
             };
             strike(x,y);
             if (f && !code) {
                 // The single-weight faces use a second strike for emphasis.
                 bool strong = line.style == Style::Heading || (mask & Strong);
-                if (f->heavier || (strong && face.spec().weight < 600)) strike(x+1,y);
-                if (f->heavier && strong && face.spec().weight < 600) strike(x,y+1);
+                if (f->thicken() || (strong && face.spec().weight < 600)) strike(x+1,y);
+                if (f->thicken() && strong && face.spec().weight < 600) strike(x,y+1);
             }
             if (gaps && line.text[end-1]==' ') {
                 int add = extra/gaps--;
@@ -946,7 +960,7 @@ void editionPage(Panel& p, const Issue& issue, bool online, SectionIndex& index,
             // Only the uncovered portion of a citation can be tapped.
             if (issue.busy) bars={true,true};
             nav::VisibleRows rows{bars.first(),bars.end(readingFooter-2)};
-            auto* edges = p.edges && !p.edges->empty() ? p.edges->data() : nullptr;
+            auto* edges = p.edges.empty() ? nullptr : p.edges.data();
             rows.trim(p.pixels,edges,!page && photo && articleTop(layout)+imageHeight>rows.first,false);
             auto [first,bottom] = rows;
             keepRows(p.pixels,first,bottom);
@@ -1340,7 +1354,7 @@ void Screen::waiting(const plus_font::Font& font, uint8_t* pixels, const char* m
     keepRows(pixels,rows,end);
     if (!keepPassage) edges.clear();
     else if (!edges.empty()) keepRows(edges.data(),rows,end);
-    Panel panel{font,pixels,buttons,bool(display.night),appearance.theme()};
+    Panel panel{font,pixels,buttons,bool(display.night),appearance.theme(),edges};
     nav::waiting(panel,message);
     if (opening) sessionPreview(panel,*opening);
     if (display.night) {
@@ -1368,12 +1382,12 @@ void Screen::draw(const plus_font::Font& font, uint8_t* pixels, const Snapshot& 
     switcherTab=canSwitch && !switcher && (homeVisible() || booksVisible() || readingPage) &&
                 (!fullPage || revealed.header);
     if (switcherTab) {
-        Panel panel{font,pixels,buttons,bool(display.night),appearance.theme()};
+        Panel panel{font,pixels,buttons,bool(display.night),appearance.theme(),edges};
         settings_ui::switcherTab(panel,homeVisible());
     }
     if (switcher) {
         edges.clear();
-        Panel panel{font,pixels,buttons,bool(display.night),appearance.theme()};
+        Panel panel{font,pixels,buttons,bool(display.night),appearance.theme(),edges};
         auto active=display.active(settings);
         auto current=homeVisible() ? Action::Home : booksVisible() ? Action::Books :
                      editionVisible() ? Action::Edition : Action::Evener;
@@ -1401,7 +1415,7 @@ void Screen::compose(const plus_font::Font& font, uint8_t* pixels, const Snapsho
     browsing = paging = localPaging = false;
     readingPage = viewingIllustration = adjustingType = false;
     std::memset(pixels, 0, bytes);
-    Panel panel{font, pixels, buttons, bool(display.night),appearance.theme(),&edges};
+    Panel panel{font, pixels, buttons, bool(display.night),appearance.theme(),edges};
     const auto& wifi = state.wifi;
     if (!state.review) {
         selectedWord=std::string::npos;

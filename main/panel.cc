@@ -88,7 +88,13 @@ bool Screen::rotateEdges(std::vector<uint8_t>& native) const {
         native.clear();
         return changed;
     }
-    native.resize(nativeBytes);
+    try {
+        native.resize(nativeBytes);
+    } catch (const std::bad_alloc&) {
+        // An existing plane already has the capacity. A failed first
+        // allocation can keep displaying the rotated monochrome text.
+        return false;
+    }
     return rotate(edges.data(),native.data());
 }
 

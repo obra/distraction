@@ -11,7 +11,7 @@
 namespace books {
 namespace {
 // One sector of metadata per bucket. The fixed bucket and entry counts
-// bound growth to 104 MiB even with full-screen images in every slot.
+// bound storage even with full-screen images in every slot.
 struct Entry {
     Picture::Key key;
     uint32_t offset, checksum;
@@ -27,7 +27,8 @@ constexpr unsigned buckets=128;
 constexpr size_t limit=sizeof(Index)+16*Sheet::height*Sheet::stride;
 
 std::string bucket(const std::string& folder,const Picture::Key& key) {
-    return folder+"/"+std::to_string(key[0]%buckets)+".a4i";
+    // A full row has a different stride on each panel, even for the same image.
+    return folder+"/"+std::to_string(key[0]%buckets)+(Sheet::width==552 ? ".a4i" : ".plus");
 }
 
 bool directory(const std::string& path) {
