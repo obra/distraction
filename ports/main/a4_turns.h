@@ -1,7 +1,18 @@
 #pragma once
 
 namespace a4 {
-enum class Waveform { Standard, ShortInk, GrayEdges, WideStart, Steady, SoftStart, DirectGray };
+enum class Waveform {
+    Standard, ShortInk, GrayEdges, WideStart, Steady, SoftStart, DirectGray, DirectBlack,
+    DarkText, DeepInk, DarkDeep
+};
+
+constexpr bool darkText(Waveform mode) {
+    return mode==Waveform::DarkText || mode==Waveform::DarkDeep;
+}
+
+constexpr bool deepInk(Waveform mode) {
+    return mode==Waveform::DeepInk || mode==Waveform::DarkDeep;
+}
 
 struct Turns {
     Waveform waveform=Waveform::DirectGray;

@@ -24,14 +24,15 @@ constexpr int headingLeading = 62, spacing = 6;
 #endif
 constexpr int headingGap = 14;
 
-const Font& face(const Block& b, size_t offset, int em, bool edge = false) {
+const Font& face(const Block& b, size_t offset, int em, bool edge = false, bool dark = false) {
 #if FREEINK_DEVICE_EEGO_A4
-    auto serif = edge ? EdgeSerif : Serif;
-    auto title = edge ? EdgeTitle : Title;
-    auto mono = edge ? EdgeMono : Mono;
-    auto label = edge ? EdgeLabel : Label;
+    auto serif = edge ? (dark ? DarkSerif : EdgeSerif) : Serif;
+    auto title = edge ? (dark ? DarkTitle : EdgeTitle) : Title;
+    auto mono = edge ? (dark ? DarkMono : EdgeMono) : Mono;
+    auto label = edge ? (dark ? DarkLabel : EdgeLabel) : Label;
 #else
     (void)edge;
+    (void)dark;
     auto serif = Serif;
     auto title = Title;
     auto mono = Mono;
@@ -356,11 +357,17 @@ void Layout::compose(const Chapter& chapter, Format format, size_t section,
     // Built-in faces and their glyphs belong to the chosen type settings.
     // Publisher and card fonts can change between chapters.
     const bool reuse = fonts && fonts->reusable() && style.font==format.font &&
+#if FREEINK_DEVICE_EEGO_A4
+                       style.darkText==format.darkText &&
+#endif
                        style.smooth==format.smooth && (format.font.empty() || faceIndex(format.font));
     if (!reuse) {
         fonts.reset();
         fonts = std::make_shared<Fonts>(chapter,format.font,book,root);
         fonts->smooth = format.smooth;
+#if FREEINK_DEVICE_EEGO_A4
+        fonts->darkText = format.darkText;
+#endif
     }
     pages.clear();
     style = format;
@@ -571,7 +578,7 @@ std::shared_ptr<Sheet> Layout::render(Publication& book, const Chapter& chapter,
                 auto* run = &font;
                 if (end > start+1 && MeasureText(font, text, end-start).missing_glyphs) run = &fallback(font);
 #if FREEINK_DEVICE_EEGO_A4
-                if (style.smooth && run==&font) drawGlyph(face(b,start,em,true),edges,text,end-start,x,baseline);
+                if (style.smooth && run==&font) drawGlyph(face(b,start,em,true,style.darkText),edges,text,end-start,x,baseline);
 #endif
                 x = drawGlyph(*run, surface, text, end-start, x, baseline);
             }
@@ -595,7 +602,7 @@ std::shared_ptr<Sheet> Layout::render(Publication& book, const Chapter& chapter,
         if (line.hyphen) {
             DrawText(face(b,line.end-1,em),surface,"-",1,x,line.y);
 #if FREEINK_DEVICE_EEGO_A4
-            if (style.smooth) DrawText(face(b,line.end-1,em,true),edges,"-",1,x,line.y);
+            if (style.smooth) DrawText(face(b,line.end-1,em,true,style.darkText),edges,"-",1,x,line.y);
 #endif
         }
     }

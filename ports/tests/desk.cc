@@ -65,6 +65,9 @@ void pocketboard::clear() {
 }
 static int brightness, warmth;
 #if FREEINK_DEVICE_EEGO_A4
+void pocketboard::invertReadingPage() {
+    for (auto& b:pixels) b=~b;
+}
 static a4::Turns chosenTurns;
 static bool allowTurns=true;
 bool pocketboard::setPageTurns(a4::Turns next) {
@@ -1467,6 +1470,13 @@ static void checkInk() {
         assert(darker.format.heavier && darker.format.smooth);
         Library reopened;
         assert(reopened.catalog("",book.progress()).format==darker.format);
+        auto display=darker.format;
+        display.darkText=true;
+        assert(reopened.catalog("",book.progress(),Format{.darkText=true}).format==display);
+        for (bool edition:{false,true}) for (size_t n=0;n<3;++n) {
+            auto preset=adjusted(display,{Op::Preset,n},edition);
+            assert(adjusted(preset,{Op::Smooth,1},edition).darkText);
+        }
     }
 }
 
@@ -1543,8 +1553,13 @@ static void exercisePrediction() {
     width=552;
     pixels.assign(width*768/8,0);
     mounted=false;
-    for (bool immersive:{false,true}) {
+    std::vector<uint8_t> day,dayEdges;
+    using a4::Waveform;
+    for (bool immersive:{false,true}) for (auto mode:{Waveform::DirectGray,Waveform::DarkText,
+            Waveform::DeepInk,Waveform::DarkDeep,Waveform::DirectBlack}) {
+        bool night=mode==Waveform::DirectBlack;
         records.clear();
+        records["waveform"]=std::to_string(int(mode));
         records["immersive"]=immersive ? "1" : "0";
         auto type=books::Format{};
         type.smooth=true;
@@ -1562,6 +1577,25 @@ static void exercisePrediction() {
         assert(reader.drawPrediction());
         auto expected=pixels, edges=overlay;
         assert(expected!=current && records==progress);
+        if (night) {
+            if (!immersive) {
+                snapshot("night-book");
+                std::ofstream out(renderFolder/"night-book.pgm",std::ios::binary);
+                out << "P5\n552 768\n255\n";
+                for (size_t i=0;i<pixels.size();++i)
+                    for (int bit=128;bit;bit>>=1)
+                        out.put(char(overlay[i]&bit ? 144 : pixels[i]&bit ? 0 : 255));
+                assert(out);
+            }
+            assert(edges==dayEdges);
+            for (size_t i=0;i<day.size();++i) assert((expected[i]^day[i])==255);
+        } else if (mode==Waveform::DirectGray) {
+            day=expected;
+            dayEdges=edges;
+        } else {
+            assert(expected==day);
+            assert((edges!=dayEdges)==(mode==Waveform::DarkText || mode==Waveform::DarkDeep));
+        }
         // The staged second page has a Previous target. The visible first page does not.
         assert(!reader.input({Key::Tap,18,400}));
         reader.draw();
@@ -2179,7 +2213,7 @@ int main(int argc,char** argv) {
         assert(desk.takeClear() && !desk.takeClear());
         render("never");
         tap({Key::Tap,100,708});
-        assert(!desk.input({Key::Tap,120,615}) && !chosenTurns.manual);
+        assert(!desk.input({Key::Tap,120,684}) && !chosenTurns.manual);
         tap({Key::Back});
         {
             Desk resumed({w,height},root);
@@ -2199,37 +2233,55 @@ int main(int argc,char** argv) {
         assert(pixels!=controls);
         auto direct=pixels;
         render("default-turns");
-        tap({Key::Tap,94,215});
+        tap({Key::Tap,120,188});
+        assert(chosenTurns.waveform==a4::Waveform::DarkText);
+        tap({Key::Tap,120,236});
+        assert(chosenTurns.waveform==a4::Waveform::DeepInk);
+        tap({Key::Tap,120,284});
+        assert(chosenTurns.waveform==a4::Waveform::DarkDeep);
+        render("dark-deep");
+        {
+            Desk resumed({w,height},root);
+            assert(chosenTurns.waveform==a4::Waveform::DarkDeep);
+        }
+        tap({Key::Tap,120,615});
+        assert(chosenTurns.waveform==a4::Waveform::DirectBlack);
+        {
+            Desk resumed({w,height},root);
+            assert(chosenTurns.waveform==a4::Waveform::DirectBlack);
+        }
+        render("black-turns");
+        tap({Key::Tap,94,332});
         assert(chosenTurns.waveform==a4::Waveform::ShortInk && pixels!=direct);
-        tap({Key::Tap,200,281});
+        tap({Key::Tap,200,380});
         assert(chosenTurns.waveform==a4::Waveform::GrayEdges);
-        tap({Key::Tap,410,347});
+        tap({Key::Tap,410,428});
         assert(chosenTurns.waveform==a4::Waveform::WideStart);
-        tap({Key::Tap,120,413});
+        tap({Key::Tap,120,476});
         assert(chosenTurns.waveform==a4::Waveform::Steady);
-        tap({Key::Tap,290,479});
+        tap({Key::Tap,290,524});
         assert(chosenTurns.waveform==a4::Waveform::SoftStart);
         tap({Key::Tap,130,155});
         assert(chosenTurns.waveform==a4::Waveform::DirectGray && pixels==direct);
-        tap({Key::Tap,170,545});
+        tap({Key::Tap,170,572});
         assert(chosenTurns.waveform==a4::Waveform::Standard && pixels!=direct);
         allowTurns=false;
-        tap({Key::Tap,94,215});
+        tap({Key::Tap,94,332});
         assert(chosenTurns.waveform==a4::Waveform::Standard);
         allowTurns=true;
         tap({Key::Tap,70,720});
-        tap({Key::Tap,94,215});
-        tap({Key::Tap,120,615});
+        tap({Key::Tap,94,332});
+        tap({Key::Tap,120,684});
         assert(chosenTurns.manual);
         render("page-turns");
         writable=false;
-        tap({Key::Tap,200,281});
+        tap({Key::Tap,200,380});
         assert(chosenTurns.waveform==a4::Waveform::ShortInk && chosenTurns.manual);
         writable=true;
         tap({Key::Tap,70,720});
-        tap({Key::Tap,120,615});
+        tap({Key::Tap,120,684});
         assert(!chosenTurns.manual);
-        tap({Key::Tap,120,615});
+        tap({Key::Tap,120,684});
         tap({Key::Back});
         assert(desk.refreshEvery()==5);
         tap({Key::Tap,100,708});

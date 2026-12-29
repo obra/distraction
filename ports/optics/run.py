@@ -68,6 +68,7 @@ class Link:
         self.reader, self.writer = streams
         self.log = log
         self.buffer = b''
+        self.version = version
         ready = self.request(0, 'status')
         if ready.get('version') != version:
             raise RuntimeError("Wrong diagnostic version")
@@ -76,11 +77,25 @@ class Link:
 
     def request(self, seq, message):
         packet = f'lab {seq} {message}\n'.encode()
+        # With double-digit drive counts the idle reply can fill a 64-byte
+        # USB packet. Queue a read-only status line to end the transfer
+        # with a short packet and verify that the trial is still in sync.
+        if message=='idle':
+            packet += b'lab 0 status\n'
         self.sent = time.monotonic()*1000
         if self.writer.write(packet) != len(packet):
             raise RuntimeError("Incomplete USB command")
         self.writer.flush()
         deadline = time.monotonic()+25
+        reply = self.read_reply(seq, message, deadline)
+        if message=='idle':
+            status = self.read_reply(0, 'status', deadline)
+            if status.get('version')!=self.version or status.get('next')!=str(seq+1):
+                raise RuntimeError("Diagnostic changed during idle")
+        self.log(type='ack', seq=seq, command=message, **reply)
+        return reply
+
+    def read_reply(self, seq, message, deadline):
         while time.monotonic() < deadline:
             if b'\n' not in self.buffer:
                 if not select.select([self.reader], [], [], 1)[0]:
@@ -102,9 +117,7 @@ class Link:
             expected = f'LAB {seq} ' + ('ok ' if seq else 'ready ')
             if not line.startswith(expected):
                 raise RuntimeError("Unexpected response sequence")
-            reply = dict(x.split('=', 1) for x in line[len(expected):].split())
-            self.log(type='ack', seq=seq, command=message, **reply)
-            return reply
+            return dict(x.split('=', 1) for x in line[len(expected):].split())
         raise TimeoutError(message)
 
     def send(self, message, page=None):
@@ -528,7 +541,7 @@ def review(link, inspect):
         inspect('cleared')
 
 
-def on_boot(port, version, directory, name, crop, profiles, observer=None, levels=()):
+def on_boot(port, version, directory, name, crop, profiles, observer=None, levels=(), study=None):
     """Continue on the installer's open USB stream. Reopening can reset an A4."""
     port.timeout = .25
     deadline = time.monotonic()+13
@@ -546,6 +559,8 @@ def on_boot(port, version, directory, name, crop, profiles, observer=None, level
     options = argparse.Namespace(port='active', camera=name, version=version)
     session = Session((port, port), options, directory)
     try:
+        if study is not None:
+            return study(session, crop)
         if observer is not None:
             review(session.link, observer)
             return

@@ -28,6 +28,10 @@ const plus_font::Font& EdgeSerif(int pixels, bool bold, bool italic = false);
 const plus_font::Font& EdgeLabel();
 const plus_font::Font& EdgeMono();
 const plus_font::Font& EdgeTitle();
+const plus_font::Font& DarkSerif(int pixels, bool bold, bool italic = false);
+const plus_font::Font& DarkLabel();
+const plus_font::Font& DarkMono();
+const plus_font::Font& DarkTitle();
 #endif
 const plus_font::Font& Title();
 const plus_font::Font& Label();

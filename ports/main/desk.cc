@@ -964,12 +964,25 @@ void Desk::draw() {
     drawPage();
 #if FREEINK_DEVICE_EEGO_A4
     if (screen.covered) drawSettings(false);
-    else if (switcherTab()) settings_ui::switcherTab(screen,view==View::Home);
+    else finishPage(switcherTab());
 #endif
 }
 
+#if FREEINK_DEVICE_EEGO_A4
+void Desk::finishPage(bool tab) {
+    if (tab) settings_ui::switcherTab(screen,view==View::Home);
+#ifdef EEGO_A4_TURN_SETTINGS
+    // The switcher and the page must have the same polarity on both staged and visible turns.
+    if (screen.night) invertReadingPage();
+#endif
+}
+#endif
+
 void Desk::drawPage() {
     clear();
+#ifdef EEGO_A4_TURN_SETTINGS
+    screen.night=turnSettings.waveform==a4::Waveform::DirectBlack && paging();
+#endif
 #if FREEINK_DEVICE_EEGO_A4
     if (hubRead.valid()) {
         if (holding) {

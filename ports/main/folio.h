@@ -29,6 +29,9 @@ struct Canvas {
     evener::Theme theme=evener::Theme::SnowCrash;
     int covered=0;
 #endif
+#ifdef EEGO_A4_TURN_SETTINGS
+    bool night=false;
+#endif
     void fill(int x, int y, int w, int h, bool ink=true);
     void text(const Face& face, int x, int baseline, std::string_view label, int w,
               bool center = false, bool inverse = false, bool heavier = false);

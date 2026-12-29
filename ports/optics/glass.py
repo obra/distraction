@@ -19,8 +19,9 @@ class Unusable(ValueError):
     pass
 
 
-def target(directory, gray, page):
-    path = directory / f"{'gray' if gray else 'mono'}{page}.pgm"
+def target(directory, gray, page, *, dark=False):
+    name = 'dark' if dark else 'gray' if gray else 'mono'
+    path = directory / f"{name}{page}.pgm"
     image = cv.imread(str(path), cv.IMREAD_GRAYSCALE)
     if image is None or image.shape != (H, W):
         raise Unusable(f"Missing A4 target {path}")

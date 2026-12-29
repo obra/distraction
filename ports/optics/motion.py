@@ -12,11 +12,14 @@ from glass import BOTTOM, CORNERS, H, W, follow_marks, marker_rows, Unusable
 
 
 @contextmanager
-def camera(executable, name, crop):
+def camera(executable, name, crop, lock=False):
     """Keep two seconds of cropped video in memory. No audio or video files."""
     _, _, width, height = crop
     frames = deque(maxlen=64)
-    with subprocess.Popen([executable, name, *map(str, crop)], stdout=subprocess.PIPE) as proc:
+    command = [executable, name, *map(str, crop)]
+    if lock:
+        command.append('--lock')
+    with subprocess.Popen(command, stdout=subprocess.PIPE) as proc:
         def read():
             size = width*height+8
             while len(data := proc.stdout.read(size)) == size:
@@ -35,6 +38,8 @@ def camera(executable, name, crop):
             limit = time.monotonic()+10
             while len(frames) < 45 and time.monotonic() < limit and proc.poll() is None:
                 time.sleep(.05)
+            if proc.poll() in (5, 6):
+                raise Unusable("Camera cannot lock exposure. Use paired relative measurements only")
             yield recent
         finally:
             proc.terminate()

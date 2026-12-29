@@ -25,6 +25,9 @@ struct Format {
     int paragraph = 1, indent = 1;
     bool heavier = false, hyphens = true, smooth = false;
     int verticalMargin = 0;
+#if FREEINK_DEVICE_EEGO_A4
+    bool darkText = false;
+#endif
     int sideInset() const {
 #if FREEINK_DEVICE_EEGO_A4
         constexpr int margins[] = {14, 28, 42};

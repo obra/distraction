@@ -199,9 +199,19 @@ use separate lifts based on the previous shade, with an extra white
 frame on a fraction of recent gray edges. A dark stroke repeated over
 many pages does not by itself change a flat gray fill.
 
-Short ink is the control for comparing predictive turns. All six alternatives
-to Black preview track six bits per pixel and use about 311 KiB of RAM
-while selected. These waveforms are experimental and may leave faint traces.
+For darker lettering on white, **Dark text** makes more of each antialiased
+edge solid black without changing spacing. **Deep ink** splits the same 18
+black frames around a neutral frame. **Dark text + Deep ink** combines the
+two. Typography presets preserve the selected curve.
+
+Short ink is the control for comparing predictive turns. The daytime
+alternatives to Black preview track six bits per pixel and use about
+311 KiB of RAM while selected. These waveforms are experimental.
+
+**Direct black** is an experimental night mode for Books and Edition.
+It preserves illustrations and uses about 414 KiB for drive history.
+It can leave visible ghosting. Choose **Direct gray** to return to the
+default daytime setting.
 
 Choose **Settings → Reading controls → Full refresh → Never** to disable
 scheduled clears across the A4. With a numbered interval, **Gray refresh →

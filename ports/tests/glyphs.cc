@@ -77,6 +77,28 @@ int main() {
         }
     }
 
+    // Changing antialiasing on a reused face must invalidate its gray
+    // masks without changing line breaks, base glyphs or monochrome pages.
+    for (auto name : readingFaces) for (bool smooth : {false,true}) {
+        style.font=name;
+        style.smooth=smooth;
+        block.text="The last train left the station. A gray shadow crossed the track.";
+        auto render=[&](bool dark) {
+            style.darkText=dark;
+            layout.compose(chapter,style);
+            return layout.render(book,chapter,0);
+        };
+        auto normal=render(false);
+        auto dark=render(true);
+        assert(normal->ink==dark->ink);
+        assert((normal->gray!=dark->gray)==smooth);
+        for (size_t i=0;i<normal->gray.size();++i) {
+            assert(!(dark->gray[i] & ~normal->gray[i]));
+            assert(!((normal->gray[i]^dark->gray[i]) & ~normal->ink[i]));
+        }
+        assert(render(false)->gray==normal->gray);
+    }
+
     // A mask can end at the last byte of either plane. Check every row
     // alignment against single-pixel placement, including overlapping ink.
     constexpr int rows = 9;

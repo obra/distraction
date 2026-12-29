@@ -26,6 +26,9 @@ inline Format adjusted(Format f, Request request, bool edition) {
         f.font=style.font;
         f.heavier=style.heavier;
         f.smooth=style.smooth;
+#if FREEINK_DEVICE_EEGO_A4
+        f.darkText=style.darkText;
+#endif
         if (n == 0) {
             f.size = edition ? 3 : 0;
             f.margin = f.leading = f.paragraph = 0;

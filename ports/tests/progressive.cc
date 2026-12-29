@@ -163,14 +163,14 @@ void checkGrayPulses() {
     }
 }
 
-std::vector<Page> pages(bool gray) {
+std::vector<Page> pages(bool gray,bool dark=false) {
     books::Publication book;
     assert(book.open(":railway"));
     std::vector<Page> samples;
     books::Layout layout;
     for (unsigned i=0;i<book.spine.size() && samples.size()<10;++i) {
         auto chapter=book.chapter(i);
-        layout.compose(chapter,books::Format{.smooth=gray},i,&book);
+        layout.compose(chapter,books::Format{.smooth=gray,.darkText=dark},i,&book);
         for (unsigned j=0;j<layout.pages.size();++j) {
             auto sheet=layout.render(book,chapter,j);
             assert(sheet && sheet->ink.size()==a4::bytes);
@@ -625,7 +625,10 @@ static void checkReaderSettings() {
 
 static void checkTextPulses() {
     using a4::Waveform;
-    for (auto mode:{Waveform::Steady,Waveform::SoftStart,Waveform::DirectGray}) {
+    for (auto mode:{Waveform::Steady,Waveform::SoftStart,Waveform::DirectGray,
+                   Waveform::DarkText,Waveform::DeepInk,Waveform::DarkDeep}) {
+        bool deep=mode==Waveform::DeepInk || mode==Waveform::DarkDeep;
+        bool direct=mode>=Waveform::DirectGray;
         Simulation sim(true);
         auto& r=sim.reader;
         auto memory=std::make_unique<a4::Pigment>();
@@ -656,10 +659,13 @@ static void checkTextPulses() {
         drive();
         assert(r.ready() && sim.white[0]==0xb3);
         drive();
-        assert(r.due(r.since) && sim.middle[0]==(mode==Waveform::DirectGray ? 0x16 : 0x1e) && pulse(32)==Pulse{});
-        bool direct=mode==Waveform::DirectGray;
+        assert(r.due(r.since) && sim.middle[0]==(direct ? 0x16 : 0x1e) && pulse(32)==Pulse{});
         auto erase=pulse(64);
-        assert((pulse(128)==Pulse{18,0} && erase==Pulse{0,18}));
+        assert((pulse(128)==Pulse{18,0} && erase==Pulse{0,deep ? 19u : 18u}));
+        if (deep) {
+            auto ink=sim.bus.lut[2];
+            assert(ink[1]==0x49 && ink[2]==1 && ink[3]==0x49);
+        }
         if (direct) {
             assert((pulse(16)==Pulse{3,0} && pulse(8)==Pulse{}));
             assert((pulse(4)==Pulse{} && pulse(2)==Pulse{3,0}));
@@ -673,6 +679,7 @@ static void checkTextPulses() {
         // paper twice or discard the remainder of the erase.
         drive();
         assert(pulse(64)==Pulse{} && (sim.owed[0]&64));
+        if (deep) assert(pulse(128)==Pulse{});
         r.refining=true;
         drive();
         assert(!r.pending && !sim.owed[0]);
@@ -680,6 +687,17 @@ static void checkTextPulses() {
         assert(pulse(32)==Pulse{} && pulse(16)==Pulse{});
         assert(pulse(8).white==(direct ? 4u : 0u));
         assert(sim.middle[0]==0x1e);
+        // Gray becoming black must receive ink even when the new page
+        // has no gray at this spot. A neighboring held black stays idle.
+        if (deep) {
+            r.refining=false;
+            page.edge[0]=0;
+            page.base[0]=0x61;
+            drive();
+            assert((pulse(16)==Pulse{18,0} && pulse(128)==Pulse{}));
+            r.refining=true;
+            drive();
+        }
         page.edge[3]=page.edge[99]=1;
         page.edge[4]=page.edge[100]=128;
         page.edge[95]=page.edge[191]=1;
@@ -703,6 +721,57 @@ static void checkTextPulses() {
         assert(!(r.plan(target,history,row).erasing & 0x80));
         assert(r.plan(target,history,row).high & 0x80);
     }
+}
+
+static void checkDayReading() {
+    using a4::Waveform;
+    for (auto mode:{Waveform::DirectGray,Waveform::DarkText,Waveform::DeepInk,Waveform::DarkDeep}) {
+        auto source=pages(true,a4::darkText(mode));
+        auto memory=std::make_unique<a4::Pigment>();
+        auto sim=std::make_unique<Simulation>(true);
+        auto& reader=sim->reader;
+        reader.configure(mode,memory.get());
+        a4::History history{sim->white.data(),sim->middle.data(),sim->owed.data()};
+        for (unsigned n=0;n<100;++n) {
+            auto& page=source[n%source.size()];
+            a4::Target target{page.base.data(),page.edge.data()};
+            if (!reader.pending && n%2==0) {
+                reader.transfer=a4::Reading::Transfer::Loading;
+                auto& predicted=source[(n+(n%4==0))%source.size()];
+                reader.drive(sim->bus,{predicted.base.data(),predicted.edge.data()},history,[]{ assert(false); });
+                assert(reader.select(target,true)==(n%4!=0));
+            }
+            auto white=std::make_unique<Plane>(sim->white);
+            auto middle=std::make_unique<Plane>(sim->middle);
+            auto drive=[&](bool finish) {
+                reader.refining=finish;
+                reader.drive(sim->bus,target,history,[]{});
+                for (auto& lut:sim->bus.lut) {
+                    unsigned span=0;
+                    for (unsigned i=1;i<=4;++i) span+=lut[i]&63;
+                    assert(span==(finish ? 24-reader.previewFrames : reader.previewFrames));
+                }
+                reader.refining=false;
+            };
+            drive(false);
+            reader.presented(target,false);
+            for (unsigned i=0;i<a4::bytes;++i) {
+                uint8_t black=~(page.base[i] | page.edge[i]);
+                uint8_t paper=page.base[i] & ~page.edge[i];
+                uint8_t fresh=a4::deepInk(mode) ? black & ((*white)[i] | (*middle)[i]) : black;
+                assert((sim->bus.high[i]&black)==fresh && !(sim->bus.low[i]&black));
+                assert((sim->bus.high[i]&sim->bus.low[i]&paper)==(paper & ~(*white)[i]));
+            }
+            if (n%3==1) continue;
+            drive(true);
+            assert(!reader.pending && sim->middle==page.edge && std::all_of(sim->owed.begin(),sim->owed.end(),[](auto byte){return !byte;}));
+            for (unsigned i=0;i<a4::bytes;++i) {
+                assert(sim->white[i]==(page.base[i] & ~page.edge[i]));
+                assert(!((sim->bus.high[i] | sim->bus.low[i]) & ~(page.base[i] | page.edge[i])));
+            }
+        }
+    }
+    std::puts("Day reading: 100 turns per mode with prediction hits, misses and interrupted lifts");
 }
 
 static void checkOnset() {
@@ -860,11 +929,120 @@ static void checkPredictedDepth() {
     }
 }
 
+void checkContrastChart() {
+    using Probe=a4::Reading::Probe;
+    Plane white{},middle{},scratch{};
+    Panel panel;
+    Page chart;
+    chart.base.fill(0x33);
+    for (unsigned n=1;n<=unsigned(Probe::Brief);++n) {
+        a4::Reading reader;
+        reader.probe=Probe(n);
+        white.fill(0x55);
+        reader.drive(panel,{chart.base.data(),chart.edge.data()},
+                     {white.data(),middle.data(),scratch.data()},[]{});
+        assert(!reader.pending && white==chart.base);
+        assert(panel.high[0]==0x66 && panel.low[0]==0xaa);
+        for (const auto& record:panel.lut) {
+            unsigned frames=0;
+            for (int k=1;k<=4;++k) frames+=record[k]&63;
+            assert(frames==37);
+        }
+        assert(panel.lut[3][1]==(n==1 ? 0x48 : 37));
+        constexpr unsigned ink[]={0,36,36,36,36,18,18,14};
+        unsigned black=0,lift=0;
+        for (int i=1;i<=4;++i) {
+            auto step=panel.lut[2][i];
+            if ((step>>6)==1) black+=step&63;
+            if ((step>>6)==2) lift+=step&63;
+        }
+        assert(black==ink[n] && lift==(n<=2 || n==4));
+        assert((panel.lut[2][1]==0x81)==(reader.probe==Probe::Lead));
+        assert(panel.lut[4][1]==(0x80|ink[n]));
+    }
+}
+
+void checkDirectBlack() {
+    auto source=pages(true);
+    for (auto& page:source)
+        for (auto& bits:page.base) bits=~bits;
+    auto meter=std::make_unique<a4::BlackHistory>();
+    a4::Reading reader;
+    reader.configure(a4::Waveform::DirectBlack,nullptr,meter.get());
+    Panel panel;
+    Plane white{},gray{},scratch{};
+    a4::History history{white.data(),gray.data(),scratch.data()};
+    auto target=[](const Page& page) { return a4::Target{page.base.data(),page.edge.data()}; };
+    std::vector<int> actual(8*a4::bytes,18);
+    unsigned passes=0,interrupts=0;
+    auto send=[&](const Page& page,bool finish) {
+        if (finish) assert(reader.pending);
+        else if (reader.pending) ++interrupts;
+        reader.refining=finish;
+        reader.drive(panel,target(page),history,[&] { assert(panel.offset==600*96); });
+        reader.refining=false;
+        assert(reader.confirmed);
+        ++passes;
+        int impulses[4]{};
+        for (unsigned selector=0;selector<4;++selector) {
+            auto& record=panel.lut[selector==1 ? 3 : selector==2 ? 2 : selector+1];
+            unsigned span=0;
+            for (int i=1;i<=4;++i) {
+                int frames=record[i]&63,dir=record[i]>>6;
+                assert(dir<=2);
+                impulses[selector]+=dir==1 ? frames : dir==2 ? -frames : 0;
+                span+=frames;
+            }
+            assert(span==(finish ? 4 : 18) && panel.lut[0][1]==span);
+        }
+        bool unfinished=false;
+        for (unsigned i=0;i<actual.size();++i) {
+            unsigned b=i/8,bit=128>>(i%8);
+            unsigned code=(panel.high[b]&bit ? 2 : 0)+(panel.low[b]&bit ? 1 : 0);
+            int wanted=page.edge[b]&bit ? 14 : page.base[b]&bit ? 0 : 18;
+            if (actual[i]==wanted) assert(code==0);
+            actual[i]+=impulses[code];
+            assert(actual[i]==(white[b]&bit ? 0 : gray[b]&bit ? 14 : 18));
+            assert(meter->frames[i]==actual[i]-18);
+            if (actual[i]!=wanted) {
+                assert(!finish && std::abs(actual[i]-wanted)==4);
+                unfinished=true;
+            }
+        }
+        assert(reader.pending==unfinished);
+    };
+    Page field;
+    field.base.fill(0);
+    for (int i=0;i<100;++i) send(field,false);
+    for (unsigned i=0;i<72;++i) {
+        auto& page=source[i%source.size()];
+        if (i%6==0 && !reader.pending) {
+            reader.transfer=a4::Reading::Transfer::Loading;
+            reader.drive(panel,target(page),history,[]{ assert(false); });
+            bool hit=i%12==0;
+            assert(reader.select(target(hit ? page : field),true)==hit);
+        }
+        send(page,false);
+        if (i%3 && reader.pending) send(page,true);
+    }
+    assert(interrupts);
+    send(field,false);
+    if (reader.pending) send(field,true);
+    assert(std::all_of(meter->frames.begin(),meter->frames.end(),[](int n){ return n==0; }));
+    reader.drive(panel,target(source[0]),history,[&]{ reader.confirmed=false; });
+    assert(!reader.pending && !reader.confirmed && white==Plane{} && gray==Plane{});
+    assert(std::all_of(meter->frames.begin(),meter->frames.end(),[](int n){ return n==0; }));
+    printf("Direct black: %u verified passes, %u interrupted edges, 100 held black pages, zero net on return\n",passes,interrupts);
+}
+
 int main() {
+    checkContrastChart();
+    checkDirectBlack();
     checkPigment();
     checkEdgeMemory();
     checkReaderSettings();
     checkTextPulses();
+    checkDayReading();
     checkOnset();
     checkLeadingStroke();
     checkLocalHistory();

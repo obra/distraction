@@ -130,6 +130,10 @@ bool Library::restore(const std::string& bytes) {
         if (count > maxMarks || bytes.size()-i < 8*count) return false;
         while (count--) r.marks.push_back(position());
     }
+#if FREEINK_DEVICE_EEGO_A4
+    // The page-turn setting belongs to the display, outside book history.
+    format.darkText = view.format.darkText;
+#endif
     view.format = format;
     recent = std::move(records);
     return true;

@@ -91,6 +91,40 @@ struct Pigment {
 };
 #endif
 
+#ifdef EEGO_A4_STAGE
+// Signed drive since the last known reference, in nominal frame times.
+// Positive drives ink. Equal frame times do not prove equal physical charge.
+struct BlackHistory {
+    std::array<int8_t,8*bytes> frames{};
+    bool record(unsigned at,uint32_t high,uint32_t low,bool finish) {
+        uint32_t moving=high|low;
+        while (moving) {
+            unsigned i=__builtin_ctz(moving);
+            unsigned slot=((high>>i)&1)*2+((low>>i)&1);
+            auto& net=frames[at*8+(i^7)];
+            int next=net+drive[finish][slot];
+            if (next < -18 || next > 18) return false;
+            net=next;
+            moving&=moving-1;
+        }
+        return true;
+    }
+
+    // DTM selectors 00 hold, 01 gray to white, 10 ink, 11 lift.
+    // White, gray and black occupy positions 0, 14 and 18. Every
+    // transition is a difference between positions, even mid-turn.
+    static constexpr int drive[2][4]={{0,-14,18,-18},{0,0,4,-4}};
+    static std::array<uint8_t,49> waveform(bool finish,unsigned reg) {
+        constexpr unsigned selectors[]={0,0,2,1,3};
+        int pulse=drive[finish][selectors[reg]];
+        uint8_t span=finish ? 4 : 18;
+        if (!pulse) return {1,span,0,0,0,1,1};
+        uint8_t duration=pulse>0 ? pulse : -pulse;
+        return {1,uint8_t((pulse>0 ? 0x40 : 0x80)|duration),uint8_t(span-duration),0,0,1,1};
+    }
+};
+#endif
+
 struct Reading {
     bool pending=false;
     bool refining=false;
@@ -106,6 +140,33 @@ struct Reading {
     uint8_t redrawGray=0;
 #ifdef EEGO_A4_STAGE
     Waveform mode=Waveform::Standard;
+    BlackHistory* blackHistory=nullptr;
+#ifdef EEGO_A4_OPTICS
+    // Only used on the binary contrast chart. Match the duration of
+    // each comparison so the order of the pulses is the only timing change.
+    enum class Probe { Off, Reference, Tail, Solid, Lead, Short, Split, Brief };
+    Probe probe=Probe::Off;
+    unsigned powerOffAfterMs=0;
+    std::array<uint8_t,49> probeWaveform(unsigned reg) const {
+        constexpr uint8_t span=37;
+        if (reg==4) {
+            uint8_t erase=probe==Probe::Brief ? 14 : probe==Probe::Short || probe==Probe::Split ? 18 : 36;
+            return {1,uint8_t(0x80|erase),uint8_t(span-erase),0,0,1,1};
+        }
+        if (reg==3 && probe==Probe::Reference) return {1,0x48,29,0,0,1,1};
+        if (reg==2) switch (probe) {
+            case Probe::Reference:
+            case Probe::Tail: return {1,0x64,0x81,0,0,1,1};
+            case Probe::Solid: return {1,0x64,1,0,0,1,1};
+            case Probe::Lead: return {1,0x81,0x64,0,0,1,1};
+            case Probe::Short: return {1,0x52,19,0,0,1,1};
+            case Probe::Split: return {1,0x49,2,0x49,17,1,1};
+            case Probe::Brief: return {1,0x4e,23,0,0,1,1};
+            case Probe::Off: break;
+        }
+        return {1,span,0,0,0,1,1};
+    }
+#endif
     uint8_t edgeInk=0,edgeLift=0;
     bool fixedEdges() const { return mode>=Waveform::Steady; }
     uint8_t solidFrames=0;
@@ -192,14 +253,23 @@ struct Reading {
     Target staged{};
     // Settings are changed off the reading page. A staged upload must
     // never survive a change of waveform, even if its pixels still match.
-    void configure(Waveform mode,Pigment* memory) {
+    void configure(Waveform mode,Pigment* memory,BlackHistory* history=nullptr) {
         *this=Reading{.confirmed=confirmed,.previewFrames=18,.paperLift=3,.redrawGray=2,.trim=2,.border=1};
+        if (mode==Waveform::DirectBlack) {
+            if (!history) return;
+            this->mode=mode;
+            blackHistory=history;
+            history->frames.fill(0);
+            delayMs=trim=border=0;
+            return;
+        }
         if (mode==Waveform::Standard || !memory) return;
         pigment=memory;
         this->mode=mode;
         trim=0;
         if (fixedEdges()) {
             delayMs=0;
+            if (deepInk(mode)) previewFrames=19;
             extraLift=4;
             // Cover broad gray with the two calibrated lifts. A thin
             // antialiasing edge has its own waveform in the first pass.
@@ -225,6 +295,7 @@ struct Reading {
     // Only the foreground presentation publishes the actual rendered
     // page. A clear, a new reading session or lost BUSY starts fresh.
     void presented(Target page,bool reset) {
+        if (blackHistory && (reset || !confirmed)) blackHistory->frames.fill(0);
         if (!pigment) return;
         if (reset || !confirmed) {
             for (auto& plane:pigment->level) plane.fill(0);
@@ -286,6 +357,7 @@ struct Reading {
     // DTM2 alone (gray). In a preview the gray slot can finish an erase.
     std::array<uint8_t,49> waveform(bool gray,unsigned reg) const {
 #ifdef EEGO_A4_OPTICS
+        if (probe!=Probe::Off) return probeWaveform(reg);
         if (!enabled) return transition(true,reg);
 #endif
         uint8_t preview=previewFrames ? previewFrames : gray ? 12 : 8;
@@ -300,6 +372,10 @@ struct Reading {
         }
 #endif
 #ifdef EEGO_A4_STAGE
+        if (gray && blackHistory) return BlackHistory::waveform(refining,reg);
+        // Split the 18 black frames around one neutral frame. The erase
+        // still runs for 24 frames, with five left for the finishing pass.
+        if (gray && deepInk(mode) && !refining && reg==2) return {1,0x49,1,0x49,0,1,1};
         if (gray && fixedEdges() && !refining && reg==3) return textWaveform();
         // Give stubborn dots under incoming gray a short white impulse
         // before priming them. Never borrow the unfinished erase slot.
@@ -336,7 +412,7 @@ struct Reading {
         uint8_t first=span,second=0,last=0;
         // A complete black preview frees both ink selectors for the lift.
         // Ink over paper needs less white than a stroke over earlier ink.
-        if (gray && preview==18 && refining && (reg==2 || reg==3)) {
+        if (gray && (preview==18 || preview==19) && refining && (reg==2 || reg==3)) {
             uint8_t lift=paperLift+(reg==3);
             return {1,uint8_t(0x80|lift),uint8_t(rest-lift),0,0,1,1};
         }
@@ -388,6 +464,27 @@ struct Reading {
         uint32_t owed=white & wasWhite & scratch;
         uint32_t black=~(white | edge);
 #ifdef EEGO_A4_STAGE
+#ifdef EEGO_A4_OPTICS
+        if (probe!=Probe::Off) {
+            uint32_t erase=white & ~wasWhite;
+            return {(black & wasWhite) | erase,(black & ~wasWhite) | erase,white,0,0};
+        }
+#endif
+        if (page.edge && blackHistory) {
+            // Publish only positions reached by this pass. An interruption
+            // can immediately plan from those positions without replaying
+            // an old pulse. Both solid backgrounds are truly differential.
+            uint32_t oldGray=word(history.middle+at);
+            if (refining) {
+                uint32_t lift=edge & ~oldGray;
+                return {(oldGray & black) | lift,lift,white,edge,0};
+            }
+            uint32_t erase=white & ~(wasWhite | oldGray);
+            uint32_t brighten=white & oldGray;
+            uint32_t darken=wasWhite & ~white;
+            uint32_t heldGray=oldGray & ~white;
+            return {darken | erase,brighten | erase,white,heldGray,heldGray ^ edge};
+        }
         if (page.edge && fixedEdges()) {
             if (refining) {
                 // Only unfinished gray needs a lift. On paper the same
@@ -399,7 +496,10 @@ struct Reading {
             uint32_t field=edge ? grayField(page.edge,at) : 0;
             uint32_t stroke=edge & ~field;
             uint32_t settled=stroke;
-            if (mode==Waveform::DirectGray) {
+            // A retained black dot already received both pulses. This also
+            // covers an interrupted field primer that has yet to lift.
+            if (deepInk(mode)) black&=wasWhite | word(history.middle+at);
+            if (mode==Waveform::DirectGray || darkText(mode) || deepInk(mode)) {
                 // Hold an unchanged edge. Old black under an incoming
                 // edge needs white only, available in the finishing pass.
                 settled&=wasWhite | middle;
@@ -567,6 +667,15 @@ struct Reading {
 #ifdef EEGO_A4_STAGE
             if (correct) bits.erasing&=~word(history.erasing+at);
 #endif
+#ifdef EEGO_A4_STAGE
+            if (blackHistory && page.edge) {
+                if (!blackHistory->record(at,bits.high,bits.low,refining)) {
+                    confirmed=pending=false;
+                    return;
+                }
+                remaining|=bits.erasing;
+            } else
+#endif
             remaining|=bits.erasing | (~bits.white & ~bits.middle);
 #ifdef EEGO_A4_STAGE
 #ifdef EEGO_A4_OPTICS
@@ -589,6 +698,9 @@ struct Reading {
         if (!refining) shortened=balance.shortInk && solidFrames && !pending;
 #endif
         pending=enabled && !refining && remaining;
+#ifdef EEGO_A4_OPTICS
+        if (probe!=Probe::Off) pending=false;
+#endif
     }
 };
 

@@ -158,6 +158,10 @@ void folio::Desk::refresh(bool full) {
 }
 
 void folio::Desk::reportState() {
+#ifdef EEGO_A4_DIRECT_BLACK_TRIAL
+    if (view==View::Home)
+        ESP_LOGI("Distraction","state=home direct_black=%d",int(turnSettings.waveform==a4::Waveform::DirectBlack));
+#endif
 #ifdef EEGO_A4_USB_TOUCH
     ESP_LOGI("Distraction","state=memory internal=%u largest=%u",
              unsigned(heap_caps_get_free_size(MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT)),
