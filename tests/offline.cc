@@ -385,6 +385,7 @@ int main(int argc, char** argv) {
     }
     style(books::Op::Size,4);
     style(books::Op::Weight,1);
+    style(books::Op::Smooth,1);
     style(books::Op::Face,1);
     style(books::Op::Page,1);
     for (const auto& b : book.controls()) if (b.book.op == books::Op::Page && b.book.index == 1)
@@ -423,7 +424,7 @@ int main(int argc, char** argv) {
     auto savedStyle = books::ReadingSettings(screen.editionStyle);
     books::Format restored;
     assert(savedStyle.restore(restored) && restored == screen.editionStyle);
-    assert(restored.size==4 && restored.heavier && restored.margin==2 && restored.justified);
+    assert(restored.size==4 && restored.heavier && restored.smooth && restored.margin==2 && restored.justified);
     assert(restored.font=="Grotesk" && restored.paragraph==2 && restored.verticalMargin==1);
     savedStyle.size = 255;
     assert(!savedStyle.restore(restored));
@@ -435,6 +436,9 @@ int main(int argc, char** argv) {
     assert(app.view()==beforeStyle);
     style(books::Op::Type);
     style(books::Op::Preset,1);
+    assert(screen.editionStyle.smooth && screen.editionStyle.heavier);
+    style(books::Op::Weight,0);
+    style(books::Op::Smooth,0);
     style(books::Op::Face,0);
     style(books::Op::Read);
     assert(screen.editionStyle == books::editionDefaults());
