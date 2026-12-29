@@ -520,6 +520,13 @@ static void setupOnThePanel() {
     image->links.push_back({190,1145,200,1163,"footer"});
     draw();
     assert(pixels==image->ink);
+    image->gray.resize(Screen::bytes);
+    image->gray[500*Screen::stride+4]=0x60;
+    draw();
+    assert(screen.grayEdges()==image->gray);
+    image->gray.clear();
+    draw();
+    assert(screen.grayEdges().empty());
     pageTap(270,1570,books::Op::Next);
     assert(screen.controlsHidden());
     assert(screen.touch(250,1600,request)==Action::None && screen.controlsHidden());
@@ -609,6 +616,10 @@ static void setupOnThePanel() {
         pageTap(200,230,books::Op::Read);
     }
     preview("book-type");
+    pageTap(500,990,books::Op::Smooth);
+    assert(screen.book().index==1);
+    pageTap(150,990,books::Op::Weight);
+    assert(screen.book().index==1);
     shelf->mode = books::Mode::Shelf;
     assert(tap(Action::Home) == Action::Home);
     assert(tap(Action::Edition) == Action::Edition);
@@ -696,6 +707,21 @@ static void setupOnThePanel() {
     paper->article = article;
     preview("edition-article");
     auto day = pixels;
+    std::vector<uint8_t> edges;
+    assert(!screen.rotateEdges(edges));
+    for (auto name:books::readingFaces) {
+        screen.editionStyle.font=name;
+        screen.editionStyle.smooth=true;
+        draw();
+        assert(!screen.grayEdges().empty());
+        assert(screen.rotateEdges(edges));
+        assert(std::any_of(edges.begin(),edges.end(),[](uint8_t v) { return v!=0; }));
+        assert(!screen.rotateEdges(edges));
+        screen.editionStyle.smooth=false;
+        draw();
+        assert(screen.grayEdges().empty() && screen.rotateEdges(edges) && edges.empty());
+    }
+    screen.editionStyle=books::editionDefaults();
     screen.display.night = 1;
     preview("edition-article-night");
     for (int y=0; y<Screen::height; ++y) {

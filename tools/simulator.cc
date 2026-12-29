@@ -56,12 +56,16 @@ void key(SDL_Keycode code, bool release = false) {
     SDL_PushEvent(&event);
 }
 
-void present(SDL_Renderer* renderer, SDL_Texture* texture, const std::vector<uint8_t>& pixels,
-             std::vector<uint32_t>& surface) {
+void present(SDL_Renderer* renderer, SDL_Texture* texture, const Screen& screen,
+             const std::vector<uint8_t>& pixels, std::vector<uint32_t>& surface) {
+    const auto& edges = screen.grayEdges();
+    const auto gray = screen.display.night ? 0xff7d7d7d : 0xff8d8d8c;
     for (int y = 0; y < Screen::height; ++y)
-        for (int x = 0; x < Screen::width; ++x)
-            surface[y*Screen::width+x] = pixels[y*Screen::stride+x/8] & (128 >> (x%8)) ?
-                                         0xff101010 : 0xfffafaf8;
+        for (int x = 0; x < Screen::width; ++x) {
+            int byte = y*Screen::stride+x/8, bit = 128>>(x%8);
+            surface[y*Screen::width+x] = !edges.empty() && (edges[byte]&bit) ? gray :
+                                         pixels[byte]&bit ? 0xff101010 : 0xfffafaf8;
+        }
     SDL_UpdateTexture(texture, nullptr, surface.data(), Screen::width*4);
     SDL_RenderClear(renderer);
     SDL_RenderCopy(renderer, texture, nullptr, nullptr);
@@ -132,7 +136,7 @@ int simulateBooks(SDL_Renderer* renderer, SDL_Texture* texture, const std::strin
             if (action==Action::Book) state.books=std::make_shared<books::View>(library.act(screen.book()));
             else if (action!=Action::Books) return false;
             screen.draw(font,pixels.data(),state);
-            present(renderer,texture,pixels,surface);
+            present(renderer,texture,screen,pixels,surface);
             return true;
         };
         auto tap=[&](int x,int y) { return apply(screen.touch(x,y,request)); };
@@ -171,7 +175,7 @@ int simulateBooks(SDL_Renderer* renderer, SDL_Texture* texture, const std::strin
                 library.warmCover(readerInputPending);
             if (state.books->index.scanning && scanBooks(library,state)) {
                 screen.draw(font,pixels.data(),state);
-                present(renderer,texture,pixels,surface);
+                present(renderer,texture,screen,pixels,surface);
             }
             continue;
         }
@@ -189,7 +193,7 @@ int simulateBooks(SDL_Renderer* renderer, SDL_Texture* texture, const std::strin
         if (action == Action::None && event.type != SDL_WINDOWEVENT) continue;
         if (!screen.booksVisible()) continue;
         screen.draw(font,pixels.data(),state);
-        present(renderer,texture,pixels,surface);
+        present(renderer,texture,screen,pixels,surface);
         library.prepare();
         if (!test || action == Action::None) continue;
         if (step == 0) {
@@ -280,7 +284,7 @@ int browse(SDL_Window* window, SDL_Renderer* renderer, SDL_Texture* texture, boo
         screen.draw(font,pixels.data(),state);
         passage=screen.editionVisible() && !screen.editionMenuVisible() &&
                 state.issue->front && !state.issue->storage && state.issue->paper;
-        present(renderer,texture,pixels,surface);
+        present(renderer,texture,screen,pixels,surface);
     };
     paint();
     std::future<void> pending;
@@ -792,8 +796,8 @@ int browse(SDL_Window* window, SDL_Renderer* renderer, SDL_Texture* texture, boo
                                 state.reading->session(screen.command().ref) : nullptr;
                 screen.waiting(font,pixels.data(),message,loading==Action::News && passage,selected);
                 waiting=true;
-                present(renderer,texture,pixels,surface);
-            } else if (event.type==SDL_WINDOWEVENT) present(renderer,texture,pixels,surface);
+                present(renderer,texture,screen,pixels,surface);
+            } else if (event.type==SDL_WINDOWEVENT) present(renderer,texture,screen,pixels,surface);
             continue;
         }
         if (!event.type && screen.booksVisible() && !pointer.pressed && !indexing)
@@ -1015,7 +1019,7 @@ int main(int argc, char** argv) {
         if (dirty || view != state.reading) {
             state.reading = view;
             screen.draw(font, pixels.data(), state);
-            present(renderer,texture,pixels,surface);
+            present(renderer,texture,screen,pixels,surface);
             dirty = false;
             if (!live && view->pending && !sent) {
                 std::cout << view->comparison << std::endl;

@@ -82,6 +82,16 @@ bool Screen::rotate(const uint8_t* pixels, uint8_t* native) {
     return rotateRows(pixels,native,height);
 }
 
+bool Screen::rotateEdges(std::vector<uint8_t>& native) const {
+    if (edges.empty()) {
+        bool changed = !native.empty();
+        native.clear();
+        return changed;
+    }
+    native.resize(nativeBytes);
+    return rotate(edges.data(),native.data());
+}
+
 Screen::Rotation Screen::rotateFrame(const uint8_t* pixels, uint8_t* native, const Snapshot& state) const {
     const auto& view = state.books;
     if (!booksVisible() || !view || view->mode != books::Mode::Reading ||

@@ -165,6 +165,8 @@ public:
     books::Format editionStyle = books::editionDefaults();
     bool settingsError = false;
     static bool rotate(const uint8_t* pixels, uint8_t* native);
+    const std::vector<uint8_t>& grayEdges() const { return edges; }
+    bool rotateEdges(std::vector<uint8_t>& native) const;
     struct Rotation { bool changed, reused; };
     Rotation rotateFrame(const uint8_t* pixels, uint8_t* native, const Snapshot& state) const;
     void draw(const plus_font::Font& font, uint8_t* pixels, const Snapshot& state);
@@ -209,6 +211,7 @@ public:
     const std::vector<Button>& controls() const { return buttons; }
 
 private:
+    std::vector<uint8_t> edges;
     void compose(const plus_font::Font& font, uint8_t* pixels, const Snapshot& state);
     std::shared_ptr<const Conversation> writingTo;
     std::optional<Manuscript> editing;
