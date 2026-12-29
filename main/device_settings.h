@@ -41,7 +41,8 @@ struct DeviceSettings {
 };
 static_assert(sizeof(DeviceSettings) == 4);
 
-constexpr uint8_t refreshOff = UINT8_MAX;
+// 255 denotes an empty SettingsUpdates slot, including untouched night levels.
+constexpr uint8_t refreshOff = 254;
 #if FREEINK_DEVICE_EEGO_A4
 constexpr uint8_t refreshOptions[] = {0, 1, 3, 5, 10, 20};
 #else

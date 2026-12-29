@@ -214,7 +214,7 @@ int main() {
     assert(!paper.clean(1));
     // Count visible changes, including very small updates. A manual clear
     // starts a fresh cycle, and the adaptive policy remains available.
-    for (unsigned interval : {1u, 3u, 8u, 20u, 254u}) {
+    for (unsigned interval : {1u, 3u, 8u, 20u, 255u}) {
         paper.presented(0,0,true);
         for (int cycle=0; cycle<2; ++cycle) {
             for (unsigned step=1; step<interval; ++step) {

@@ -116,6 +116,9 @@ void deviceSettings(const plus_font::Font& font) {
     assert(saves.request(restored));
     saves.flush([&](DisplaySettings choice) { display = choice; return true; });
     assert(display == restored);
+    assert(saves.request(DisplaySettings{refreshOff}));
+    saves.flush([&](DisplaySettings choice) { display = choice; return true; });
+    assert(display==DisplaySettings{refreshOff});
     DisplaySettings unlit;
     unlit.toggle(DeviceSettings{0,100,5,0});
     assert(!unlit.brightness && unlit.warmth==100);
