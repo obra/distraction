@@ -414,10 +414,11 @@ void Library::jacket(Row& row,const std::string& path,uint32_t edition,bool solo
             opened=&preview;
         }
         if (stop && stop()) return;
-        row.cover=Cover::read(*opened,solo,stop);
+        auto source=opened->jacket();
+        row.cover=Cover::read(*opened,source,solo,stop);
         // A failed decode must stay retryable. Only a genuine absence of
         // artwork is a bookplate that can be saved and reused.
-        if (!row.cover && (!opened->cover.empty() || opened->spine.front().raster)) return;
+        if (!row.cover && !source.empty()) return;
         Miniatures::jacket(root,edition,solo,row.cover,true);
     }
     if (edition && !solo) {

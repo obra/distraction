@@ -42,6 +42,8 @@ public:
         auto name="/jackets"+std::to_string(Sheet::width)+(solo ? "-large" : "");
         // Store the dimensions after the packed dots. Zeroes identify
         // publications without artwork, so their bookplates are cheap too.
+        // Only negative entries depend on the opening-page discovery rules.
+        constexpr uint8_t discovery=1;
         std::vector<uint8_t> data;
         if (save) {
             data.resize(length);
@@ -52,13 +54,13 @@ public:
                 data[length-3]=image->width>>8;
                 data[length-2]=image->rows;
                 data[length-1]=image->rows>>8;
-            }
+            } else data.front()=discovery;
         }
         if (!transfer(root+"/.distraction",name,solo ? 32 : 1024,key,length,
                       save ? nullptr : &data,save ? data.data() : nullptr)) return false;
         if (save) return true;
         int w=data[length-4]+256*data[length-3], h=data[length-2]+256*data[length-1];
-        if (!w && !h) { image.reset(); return true; }
+        if (!w && !h) { image.reset(); return data.front()==discovery; }
         if (!w || !h || w>width || h>height) return false;
         data.resize(((w+7)/8)*h);
         image=std::make_shared<Cover>(Cover{w,h,std::move(data)});

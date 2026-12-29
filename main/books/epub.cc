@@ -141,6 +141,66 @@ uint32_t Publication::edition() {
 Publication::Publication() = default;
 Publication::~Publication() = default;
 
+// Inspect only the opening leaf, and only on a jacket cache miss. A figure
+// in the middle of a chapter is not evidence of a cover.
+Jacket Publication::jacket() {
+    if (!cover.empty()) return {{cover},{},{}};
+    if (spine.empty()) return {};
+    const auto& first=spine.front();
+    if (first.raster) return {{first.path},{},{}};
+    auto text=member(first.path,128*1024);
+    pugi::xml_document doc;
+    if (!parse(doc,text)) return {};
+    auto body=find(doc,"body");
+    if (!body) return {};
+
+    // Accept an image-only page or a scan followed by its OCR transcript.
+    // Ignore unrelated illustrations and small publisher marks.
+    bool prose=false;
+    Node leading;
+    auto titlePage=body.find_node([](Node n) {
+        return has(attr(n,"type"),"titlepage") || attr(n,"role")=="doc-titlepage";
+    });
+    body.find_node([&](Node n) {
+        if (n.type()==pugi::node_pcdata || n.type()==pugi::node_cdata) {
+            if (std::string_view(n.value()).find_first_not_of(" \r\n\t")==std::string_view::npos) return false;
+            for (auto parent=n.parent();parent && parent!=body;parent=parent.parent())
+                if (has(attr(parent,"class"),"ocr-text")) return false;
+            prose=true;
+        } else if (local(n.name())=="img" || local(n.name())=="image") {
+            if (leading) prose=true;
+            leading=n;
+        }
+        return false;
+    });
+    if (leading && !prose) {
+        auto path=resolve(first.path,attr(leading,local(leading.name())=="img" ? "src" : "href"));
+        if (!path.empty()) return {{path},{},{}};
+    }
+    if (titlePage && !leading) {
+        auto byline=titlePage.find_node([](Node n) { return has(attr(n,"class"),"author"); });
+        return {{},words(find(titlePage,"h1")),words(byline)};
+    }
+
+    // A directory of works can link the individual jackets twice (icon
+    // and filename). Use four distinct local plates as a collection cover.
+    Jacket collection;
+    find(body,"table").find_node([&](Node n) {
+        if (local(n.name())!="a") return false;
+        auto path=resolve(first.path,attr(n,"href"));
+        auto ext=path.substr(path.rfind('.')+1);
+        for (auto& c:ext) c=std::tolower(static_cast<unsigned char>(c));
+        if (ext!="jpg" && ext!="jpeg" && ext!="png") return false;
+        auto& images=collection.images;
+        if (std::find(images.begin(),images.end(),path)==images.end() &&
+            mz_zip_reader_locate_file(&archive->zip,path.c_str(),nullptr,MZ_ZIP_FLAG_CASE_SENSITIVE)>=0)
+            images.push_back(path);
+        return images.size()==4;
+    });
+    if (collection.images.size()==4) return collection;
+    return {};
+}
+
 uint8_t* Publication::thumbnail(const std::string& path, int& width, int& height, bool (*stop)()) {
     if (!archive || path.empty()) return nullptr;
     auto& zip=archive->zip;

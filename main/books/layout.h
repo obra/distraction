@@ -71,7 +71,8 @@ struct Cover {
     int width, rows;
     std::vector<uint8_t> ink;
     static constexpr int soloHeight=Sheet::width==552 ? 312 : 600;
-    static std::shared_ptr<const Cover> read(Publication& book,bool solo=false,bool (*stop)()=nullptr);
+    static std::shared_ptr<const Cover> read(Publication& book,const Jacket& source,
+                                             bool solo=false,bool (*stop)()=nullptr);
 };
 
 struct Line {

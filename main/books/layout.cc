@@ -220,25 +220,114 @@ std::shared_ptr<const Lettering> shelfTitle(const std::string& title, std::share
     }
 }
 
-// Reduce straight from the publication into a tightly packed thumbnail.
-// A single match is dithered at display size to preserve fine cover detail.
-std::shared_ptr<const Cover> Cover::read(Publication& book,bool solo,bool (*stop)()) {
-    auto path=book.cover;
-    if (path.empty() && !book.spine.empty() && book.spine.front().raster) path=book.spine.front().path;
-    if (path.empty()) return {};
+// Typeset an explicitly marked title leaf with the book renderer. Crop
+// around the centered text before reducing it to the size of the jacket.
+static bool titleLeaf(Publication& book,const Jacket& source,Cover& cover,bool (*stop)()) {
+    Chapter leaf;
+    auto line=[&](const std::string& text,Style style) {
+        auto& block=leaf.blocks.emplace_back();
+        block.text=text;
+        block.style=style;
+        block.align=Align::Center;
+    };
+    auto split=source.title.find(' ',source.title.size()/3);
+    if (split!=std::string::npos && split && split+1<source.title.size()) {
+        line(source.title.substr(0,split),Style::Subheading);
+        line(source.title.substr(split+1),Style::Subheading);
+    } else line(source.title,Style::Subheading);
+    if (!source.author.empty()) line(source.author,Style::Caption);
+    Layout layout;
+    layout.compose(leaf,{.size=4,.margin=2,.justified=false,.indent=0});
+    if (layout.pages.empty() || layout.pages.front().lines.empty()) return false;
+    auto& lines=layout.pages.front().lines;
+    int margin=Sheet::width/2;
+    for (auto& row:lines) {
+        margin=std::min(margin,row.x-6);
+        if (leaf.blocks[row.block].style==Style::Caption) row.y+=headingLeading;
+    }
+    auto sheet=layout.render(book,leaf,0,stop);
+    if (!sheet) return false;
+    int h=cover.rows,w=cover.width;
+    int stride=(w+7)/8;
+    auto dot=[&](int x,int y) { cover.ink[y*stride+x/8]|=128>>(x%8); };
+    int top=std::max(0,lines.front().y-headingLeading);
+    int bottom=std::min(Sheet::height,lines.back().y+headingGap);
+    margin=std::max(0,margin);
+    int span=Sheet::width-2*margin;
+    int scale=std::max((span+w-13)/(w-12),(bottom-top+h/2-1)/(h/2));
+    int left=(w-span/scale)/2;
+    int start=(h-(bottom-top)/scale)/2;
+    for (int y=0;y<(bottom-top)/scale;++y) {
+        if (stop && stop()) return false;
+        for (int x=0;x<span/scale;++x) {
+            int count=0;
+            for (int j=top+y*scale;j<top+(y+1)*scale;++j)
+                for (int i=margin+x*scale;i<margin+(x+1)*scale;++i)
+                    if (sheet->ink[j*Sheet::stride+i/8]&(128>>(i%8))) ++count;
+            if (4*count>=scale*scale) dot(left+x,start+y);
+        }
+    }
+    for (int x=w/10;x<w-w/10;++x) {
+        for (int y:{h/8,h/8+1,h/8+4}) {
+            dot(x,y);
+            dot(x,h-1-y);
+        }
+    }
+    return true;
+}
+
+// A dark scan can lose its lettering at shelf size. Stretch only a
+// narrow tonal range, ignoring isolated specks at either extreme.
+static void scanContrast(uint8_t* gray,int count) {
+    std::array<int,256> levels{};
+    for (int i=0;i<count;++i) ++levels[gray[i]];
+    int low=0, high=255;
+    for (int n=count/100;levels[low]<=n;++low) n-=levels[low];
+    for (int n=count/100;levels[high]<=n;--high) n-=levels[high];
+    int range=high-low;
+    if (range<32 || range>=128) return;
+    for (int i=0;i<count;++i)
+        gray[i]=std::clamp((gray[i]-low)*255/range,0,255);
+}
+
+std::shared_ptr<const Cover> Cover::read(Publication& book,const Jacket& source,bool solo,bool (*stop)()) {
+    if (source.empty() || (stop && stop())) return {};
     try {
-        int w=solo ? soloHeight*4/5 : maxWidth,h=solo ? soloHeight : height;
-        std::unique_ptr<uint8_t,decltype(&free)> image(
-            book.thumbnail(path,w,h,stop),free);
-        if (!image) return {};
         auto cover=std::make_shared<Cover>();
-        cover->width=w;
-        cover->rows=h;
-        int stride=(w+7)/8;
-        cover->ink.assign(h*stride,0);
-        if (!halftone(image.get(),w,h,w,h,stop,[&](int x,int y) {
-            cover->ink[y*stride+x/8]|=128>>(x%8);
-        })) return {};
+        auto prepare=[&](int w,int h) {
+            cover->width=w;
+            cover->rows=h;
+            cover->ink.assign(h*((w+7)/8),0);
+        };
+        int w=solo ? soloHeight*4/5 : maxWidth,h=solo ? soloHeight : height;
+        if (!source.title.empty()) {
+            prepare(h*2/3,h);
+            if (!titleLeaf(book,source,*cover,stop)) return {};
+            return cover;
+        }
+        bool grid=source.images.size()==4;
+        if (grid) {
+            prepare(h*2/3,h);
+            w=(cover->width-2)/2;
+            h=(h-2)/2;
+        }
+        for (size_t i=0;i<source.images.size();++i) {
+            int iw=w,ih=h;
+            std::unique_ptr<uint8_t,decltype(&free)> image(
+                book.thumbnail(source.images[i],iw,ih,stop),free);
+            if (!image) return {};
+            if (book.cover.empty() && !book.spine.front().raster) {
+                if (iw>ih || ih<72) return {};
+                scanContrast(image.get(),iw*ih);
+            }
+            if (!grid) prepare(iw,ih);
+            int left=grid ? int(i%2)*(w+2)+(w-iw)/2 : 0;
+            int top=grid ? int(i/2)*(h+2)+(h-ih)/2 : 0;
+            int stride=(cover->width+7)/8;
+            if (!halftone(image.get(),iw,ih,iw,ih,stop,[&](int x,int y) {
+                cover->ink[(top+y)*stride+(left+x)/8]|=128>>((left+x)%8);
+            })) return {};
+        }
         return cover;
     } catch (const std::bad_alloc&) {
         return {};

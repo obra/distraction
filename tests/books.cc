@@ -121,7 +121,7 @@ static void checkLargePictures() {
     static int calls=0;
     assert(!book.thumbnail("art.jpg",w,h,[] { return ++calls==5; }));
     assert(calls==5);
-    auto jacket=Cover::read(book,false,[] { return false; });
+    auto jacket=Cover::read(book,book.jacket(),false,[] { return false; });
     assert(jacket && jacket->ink.front()==255 && jacket->ink.back()==0);
 
     w=2; h=1;
@@ -132,7 +132,43 @@ static void checkLargePictures() {
     free(gray);
 }
 
+static void checkOpeningPages() {
+    Publication book;
+    for (auto name:{"scan","svg"}) {
+        assert(book.open(std::string("build-host/")+name+".epub"));
+        assert(book.cover.empty());
+        auto page=Cover::read(book,book.jacket());
+        assert(page && page->width==96 && page->rows==144);
+        assert(page->ink.front()==255 && page->ink.back()==0);
+    }
+    for (auto name:{"chapter","outside"}) {
+        assert(book.open(std::string("build-host/")+name+".epub"));
+        assert(!Cover::read(book,book.jacket()));
+    }
+    assert(book.open("build-host/dim.epub"));
+    auto dim=Cover::read(book,book.jacket());
+    assert(dim && std::count(dim->ink.begin(),dim->ink.end(),0)>int(dim->ink.size()/3));
+    int w=96,h=144;
+    auto* page=book.thumbnail("dark.png",w,h);
+    assert(page && page[0]==12 && page[95]==62);
+    free(page);
+    assert(book.open("build-host/title.epub"));
+    auto title=Cover::read(book,book.jacket());
+    assert(title && std::count_if(title->ink.begin(),title->ink.end(),[](auto b){return b!=0;})>50);
+    assert(book.open("build-host/collection.epub"));
+    auto grid=Cover::read(book,book.jacket());
+    assert(grid && grid->rows==Cover::height);
+    for (int y:{grid->rows/4,3*grid->rows/4}) {
+        for (int i=0;i<8;++i) {
+            int x=grid->width*(2*i+1)/16;
+            bool ink=grid->ink[y*((grid->width+7)/8)+x/8] & (128>>(x%8));
+            assert(ink==(i%4<2));
+        }
+    }
+}
+
 int main(int argc, char** argv) {
+    checkOpeningPages();
     checkLargePictures();
     assert(argc >= 2);
     assert(resolve("OPS/Text/ch1.xhtml", "../Parts/two%20words.xhtml#ref") == "OPS/Parts/two words.xhtml#ref");
@@ -182,7 +218,7 @@ int main(int argc, char** argv) {
     assert(!book.open("build-host/broken.epub"));
     assert(book.open("build-host/poems.epub"));
     assert(!book.cover.empty() && book.member(book.cover).empty());
-    auto jacket=Cover::read(book);
+    auto jacket=Cover::read(book,book.jacket());
     assert(jacket && jacket->width==16 && jacket->rows==8);
     for (int row=0; row<8; ++row)
         assert(jacket->ink[row*2]==255 && jacket->ink[row*2+1]==0);

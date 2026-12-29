@@ -46,6 +46,12 @@ struct Section {
 };
 
 std::string resolve(const std::string& from, const std::string& reference);
+struct Jacket {
+    std::vector<std::string> images;
+    std::string title, author;
+    bool empty() const { return images.empty() && title.empty(); }
+};
+
 class Publication {
 public:
     std::string title, author, error, cover;
@@ -58,6 +64,7 @@ public:
     ~Publication();
     bool open(const std::string& file, bool metadataOnly=false);
     void measureSpine();
+    Jacket jacket();
     uint32_t edition();
     std::string member(const std::string& path, size_t limit = 2*1024*1024);
     uint8_t* thumbnail(const std::string& path, int& width, int& height, bool (*stop)()=nullptr);

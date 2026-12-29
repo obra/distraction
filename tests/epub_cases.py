@@ -48,6 +48,33 @@ with ZipFile(root / "pictures.epub", "w", ZIP_DEFLATED) as z:
     z.writestr("scan.png", scan)
     z.writestr("cut.png", scan[:-8])
 
+# Undeclared front matter. Only the opening leaf can stand in for a jacket.
+def opening_page(name, body):
+    with ZipFile(root / (name+".epub"), "w", ZIP_DEFLATED) as z:
+        z.writestr("META-INF/container.xml", '<container><rootfile full-path="book.opf"/></container>')
+        z.writestr("book.opf", """<package><metadata><title>Light</title></metadata>
+            <manifest><item id="leaf" href="text/first.xhtml" media-type="application/xhtml+xml"/></manifest>
+            <spine><itemref idref="leaf"/></spine></package>""")
+        z.writestr("text/first.xhtml", "<html><body>" + body + "</body></html>")
+        for i in range(4):
+            z.writestr(f"scan {i}.png", portrait)
+        z.writestr("dark.png", dark)
+
+
+# Distinct black and white halves, tall enough to be a book page.
+portrait = (picture[:8] + chunk(b"IHDR", struct.pack(">IIBBBBB", 96,144,8,0,0,0,0))
+            + chunk(b"IDAT", zlib.compress((bytes(49)+b"\xff"*48)*144)) + chunk(b"IEND", b""))
+dark = (portrait[:33] + chunk(b"IDAT", zlib.compress((b"\0"+bytes([12])*48+bytes([62])*48)*144))
+        + chunk(b"IEND", b""))
+opening_page("dim", '<img src="../dark.png"/>')
+opening_page("scan", '<figure><img src="../scan%200.png"/></figure><p class="ocr-text"><span>Light</span></p>')
+opening_page("svg", '<svg><image xlink:href="../scan%200.png"/></svg>')
+opening_page("chapter", '<h1>Chapter one</h1><p>Read on.</p><img src="../scan%200.png"/>')
+opening_page("title", '<section epub:type="titlepage"><h1>Light</h1><p class="author">A. Poet</p></section>')
+opening_page("outside", '<img src="https://example.invalid/scan%200.png"/>')
+links = "".join(f'<a href="../scan%20{i}.png">Plate {i}</a>'*2 for i in range(4))
+opening_page("collection", '<h1>Index</h1><table><tr><td>'+links+'</td></tr></table>')
+
 # Distinct publications with a known black-and-white jacket across three shelves.
 jackets = root / "jackets"
 jackets.mkdir(exist_ok=True)
