@@ -100,7 +100,7 @@ $(TYPELIB): main/books/fonts/CMakeLists.txt $(wildcard main/books/fonts/*.h)
 	cmake --build $(HOST)/type -j4
 
 BOOKFLAGS := -I vendor/freetype/include -I main/books -I vendor/pugixml/src -DPUGIXML_NO_XPATH
-BOOKS := main/books/type.cc main/books/library.cc main/books/catalog.cc main/books/epub.cc main/books/layout.cc main/generated/railway.cc
+BOOKS := main/books/type.cc main/books/library.cc main/books/catalog.cc main/books/pictures.cc main/books/epub.cc main/books/layout.cc main/generated/railway.cc
 BOOK_HEADERS := $(wildcard main/books/*.h)
 TRANSPORT := tools/draft.cc main/wire.cc main/pairing.cc main/reader.cc main/setup_sound.cc
 $(HOST)/live: tests/live.cc $(TRANSPORT) $(wildcard main/*.h) $(HOST)/chirp.c $(CHIRP)/chirp.h $(HUBLIB) $(HOST)/codec.o
@@ -243,13 +243,14 @@ packed-check: assets $(HOST)/codec.o
 	$(HOST)/packed-typefaces
 
 .PHONY: books-check
-books-check: assets $(TYPELIB) $(HOST)/images.o $(HOST)/codec.o $(HOST)/xml.o main/generated/railway.cc
-	$(CXX) $(CXXFLAGS) $(BOOKFLAGS) $(SANITIZE) -DEVENER_PACKED_ASSETS tests/books.cc $(BOOKS) main/panel.cc $(PACKED) $(HOST)/images.o $(HOST)/xml.o $(TYPELIB) -o $(HOST)/books-test
+books-check: assets $(HUBLIB) $(TYPELIB) $(HOST)/images.o $(HOST)/codec.o $(HOST)/xml.o main/generated/railway.cc
+	$(CXX) $(CXXFLAGS) $(BOOKFLAGS) $(SANITIZE) -DEVENER_PACKED_ASSETS tests/books.cc $(BOOKS) main/panel.cc $(PACKED) $(HOST)/images.o $(HOST)/xml.o $(TYPELIB) -I $(SODIUM)/include $(HUBLIB) -o $(HOST)/books-test
 	python3 -B tests/epub_cases.py
 	$(HOST)/books-test main/generated/railway.epub $(wildcard $(HOST)/public-books/*.epub)
 	$(CC) -std=c99 $(SANITIZE) -c $(QR)/qrcodegen.c -o $(HOST)/library-qr.o
 	$(CC) -std=c99 $(SANITIZE) -c $(MD)/md4c.c -o $(HOST)/library-md.o
-	$(CXX) $(CXXFLAGS) $(BOOKFLAGS) $(SANITIZE) -DEVENER_TRANSFER_CHECK tests/library.cc main/screen.cc main/markdown.cc $(HOST)/library-qr.o $(HOST)/library-md.o $(BOOKS) $(PANEL) $(HOST)/images.o $(HOST)/codec.o $(HOST)/xml.o $(TYPELIB) -o $(HOST)/library-test
+	$(CXX) $(CXXFLAGS) $(BOOKFLAGS) $(SANITIZE) -DEVENER_TRANSFER_CHECK tests/library.cc main/screen.cc main/markdown.cc $(HOST)/library-qr.o $(HOST)/library-md.o $(BOOKS) $(PANEL) $(HOST)/images.o $(HOST)/codec.o $(HOST)/xml.o $(TYPELIB) -I $(SODIUM)/include $(HUBLIB) -o $(HOST)/library-test
+	python3 -B ports/tests/illustrations.py
 	$(HOST)/library-test
 
 .PHONY: taildrop-check

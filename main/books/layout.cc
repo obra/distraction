@@ -137,7 +137,6 @@ bool halftone(const uint8_t* image,int sourceWidth,int sourceHeight,int w,int h,
 
 bool illustrate(Sheet& page, Publication& book, const std::string& path, int y, int width, int height,
                 bool enlarge = false, bool (*stop)() = nullptr) {
-#if FREEINK_DEVICE_EEGO_A4
     Picture picture;
     try {
         picture.key=book.pictureKey(path,width,height,enlarge);
@@ -153,7 +152,6 @@ bool illustrate(Sheet& page, Publication& book, const std::string& path, int y, 
     } catch (const std::bad_alloc&) {
         picture={};
     }
-#endif
     int w = width, h = height;
     std::unique_ptr<uint8_t,decltype(&free)> image(nullptr,free);
     if (stop) {
@@ -168,7 +166,6 @@ bool illustrate(Sheet& page, Publication& book, const std::string& path, int y, 
     }
     const int left = (Sheet::width-w)/2, top = y+(height-h)/2;
     page.pictures.push_back({left,top,left+w,top+h,path});
-#if FREEINK_DEVICE_EEGO_A4
     // Only collect the image dots, never text or controls on the same rows.
     if (picture.key!=Picture::Key{} && w>0 && h>0 && left>=0 && w<=Sheet::width && h<=Sheet::height) {
         try {
@@ -179,18 +176,13 @@ bool illustrate(Sheet& page, Publication& book, const std::string& path, int y, 
             picture={};
         }
     }
-#endif
 
     if (!halftone(image.get(),sourceWidth,sourceHeight,w,h,stop,[&](int i,int j) {
         int x=left+i;
         dot(page,x,top+j);
-#if FREEINK_DEVICE_EEGO_A4
         if (!picture.ink.empty()) picture.ink[j*Sheet::stride+x/8] |= 128>>(x%8);
-#endif
     })) return false;
-#if FREEINK_DEVICE_EEGO_A4
     if (!picture.ink.empty()) book.pictures.queue(std::move(picture));
-#endif
     return true;
 }
 }
@@ -549,6 +541,7 @@ std::shared_ptr<Sheet> Layout::render(Publication& book, const Chapter& chapter,
     Surface1bpp edges{sheet->gray.data(), sheet->gray.size(), Sheet::width, Sheet::height, Sheet::stride, true};
 #endif
     for (auto& line : pages[page].lines) {
+        if (stop && stop()) return {};
         auto& b = chapter.blocks[line.block];
         if (!b.media.empty()) continue;
         int x = line.x, spaces = 0;

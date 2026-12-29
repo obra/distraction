@@ -657,13 +657,22 @@ void libraryWorker([[maybe_unused]] void* input) {
     books::Library library;
     bool initialized = false;
     TickType_t wait=portMAX_DELAY;
+    size_t ahead=0;
     for (;;) {
         if (!ulTaskNotifyTake(pdTRUE,wait)) {
             auto stop=[] {
                 std::lock_guard lock(guard);
                 return loadingBook || sleepRequested || plus_hal::IsStandby() || (dropState && dropState->active);
             };
-            if (library.warmCover(stop)) wait=1;
+            if (stop()) {
+                wait=pdMS_TO_TICKS(160);
+                continue;
+            }
+            if (ahead) {
+                if (!library.prepareAhead(ahead,stop) || ++ahead>books::Library::lookahead) ahead=0;
+                wait=1;
+            } else if (library.flushPicture()) wait=1;
+            else if (library.warmCover(stop)) wait=1;
             else if (!library.warmOpening(stop)) wait=portMAX_DELAY;
             continue;
         }
@@ -725,8 +734,11 @@ void libraryWorker([[maybe_unused]] void* input) {
             }
             vTaskDelay(1);
         }
-        library.prepare();
-        wait=pdMS_TO_TICKS(result->mode==books::Mode::Shelf ? 160 : 750);
+        // Publish the foreground result before preparing interruptible image work.
+        const bool reading=result->mode==books::Mode::Reading;
+        library.prepare(reading);
+        ahead=reading ? 1 : 0;
+        wait=reading ? 1 : pdMS_TO_TICKS(result->mode==books::Mode::Shelf ? 160 : 750);
     }
 }
 

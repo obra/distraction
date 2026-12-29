@@ -153,12 +153,10 @@ public:
     void prepare(bool textOnly = false);
     bool warmOpening(bool (*stop)() = nullptr);
     bool warmCover(bool (*stop)() = nullptr);
-#if FREEINK_DEVICE_EEGO_A4
     View prediction() const;
     bool prepareAhead(size_t distance,bool (*stop)() = nullptr);
     static constexpr size_t lookahead=3;
     bool flushPicture() { return book && book->pictures.flushOne(); }
-#endif
     void received(const std::string& file) { arrivals.add(file); }
     void release();
     void immersive(bool enabled);
@@ -186,7 +184,6 @@ private:
         std::shared_ptr<const PanelPage> panel;
     };
     std::map<size_t, CachedPage> cache;
-#if FREEINK_DEVICE_EEGO_A4
     struct SectionPages {
         Layout layout;
         Chapter chapter;
@@ -199,7 +196,6 @@ private:
         size_t section=0, page=0;
         std::shared_ptr<const Sheet> sheet;
     } illustrated;
-#endif
     std::unique_ptr<Publication> book;
     View view;
     Layout layout;

@@ -7,9 +7,7 @@
 #include <cctype>
 #include <string_view>
 #include <set>
-#if FREEINK_DEVICE_EEGO_A4
 #include <sodium.h>
-#endif
 
 namespace books {
 namespace {
@@ -93,9 +91,7 @@ std::string resolve(const std::string& from, const std::string& reference) {
 struct Publication::Archive {
     mz_zip_archive zip{};
     uint32_t identity=0;
-#if FREEINK_DEVICE_EEGO_A4
     std::string source;
-#endif
     ~Archive() { if (zip.m_pState) mz_zip_reader_end(&zip); }
 };
 
@@ -245,7 +241,6 @@ std::string Publication::member(const std::string& path, size_t limit) {
     return data;
 }
 
-#if FREEINK_DEVICE_EEGO_A4
 Picture::Key Publication::pictureKey(const std::string& path,int width,int height,bool enlarge) const {
     if (pictures.root.empty() || !archive || path.empty()) return {};
     auto& zip=archive->zip;
@@ -262,14 +257,11 @@ Picture::Key Publication::pictureKey(const std::string& path,int width,int heigh
     crypto_generichash(key.data(),key.size(),reinterpret_cast<const uint8_t*>(label.data()),label.size(),nullptr,0);
     return key;
 }
-#endif
 
 bool Publication::open(const std::string& file, bool metadataOnly) {
     archive = std::make_unique<Archive>();
-#if FREEINK_DEVICE_EEGO_A4
     archive->source=file;
     pictures={};
-#endif
     title.clear();
     author.clear();
     cover.clear();

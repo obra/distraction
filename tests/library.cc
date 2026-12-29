@@ -809,7 +809,40 @@ static void largeCollection() {
     fs::remove_all(root);
 }
 
+static void illustratedTurns() {
+    const fs::path root="build-host/illustrations/plus";
+    fs::remove_all(root);
+    fs::create_directories(root);
+    fs::copy_file(root.parent_path()/"plates0.epub",root/"art.epub");
+    Library reader;
+    reader.catalog(root,{},Format{},true);
+    auto first=reader.act({Op::Select,0});
+    assert(first.sheet && first.pages==1 && first.section==0);
+    auto saved=reader.progress();
+    static int checks;
+    assert(!reader.prepareAhead(1,[]{return ++checks==60;}));
+    assert(!reader.prediction().sheet && reader.progress()==saved);
+    for (size_t distance=1;distance<=Library::lookahead;++distance)
+        assert(reader.prepareAhead(distance,[]{return false;}));
+    auto next=reader.prediction();
+    assert(next.sheet && next.section==2 && reader.progress()==saved);
+    assert(reader.flushPicture());
+    while (reader.flushPicture()) {}
+    assert(fs::exists(root/".distraction/pictures"));
+    for (size_t section:{2,3,4}) {
+        auto page=reader.act({Op::Next});
+        assert(page.section==section && reader.cached() && page.sheet && page.panel);
+        if (section==2) assert(page.sheet==next.sheet);
+    }
+    assert(reader.act({Op::Previous}).section==3 && reader.cached());
+    reader.act({Op::Type});
+    reader.act({Op::Size,2});
+    reader.act({Op::Read});
+    assert(!reader.prediction().sheet);
+}
+
 int main() {
+    illustratedTurns();
     collection();
     largeCollection();
     jacketCache();
