@@ -34,6 +34,20 @@ split = b64decode(
     "AAAAAAAAAAAACv/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AP+f4/9k=")
 large = split[:2] + (b"\xff\xee\x80\x02" + bytes(32768))*64 + split[2:]
 
+# A 1001 x 805 split at x=501, encoded with cjpeg -quality 90 -progressive
+# -restart 4. The split runs through a block and the final MCU is padded.
+progressive = Path(__file__).with_name("split-progressive.jpg").read_bytes()
+with ZipFile(root / "pictures.epub", "w", ZIP_DEFLATED) as z:
+    z.writestr("META-INF/container.xml", '<container><rootfile full-path="cover.opf"/></container>')
+    z.writestr("cover.opf", """<package><metadata><title>Light</title></metadata>
+        <manifest><item id="art" href="art.jpg" media-type="image/jpeg" properties="cover-image"/></manifest>
+        <spine><itemref idref="art"/></spine></package>""")
+    z.writestr("art.jpg", progressive)
+    z.writestr("cut.jpg", progressive[:-2])
+    scan = picture[:33] + chunk(b"tEXt", b"Notes\0" + b"x" * 2097152) + picture[33:]
+    z.writestr("scan.png", scan)
+    z.writestr("cut.png", scan[:-8])
+
 # Distinct publications with a known black-and-white jacket across three shelves.
 jackets = root / "jackets"
 jackets.mkdir(exist_ok=True)

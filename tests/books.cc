@@ -105,7 +105,35 @@ void checkImage(const char* path, std::vector<uint8_t> expected) {
     assert(!book_image(pixels.data(),pixels.size(),&w,&h,nullptr));
 }
 
+static void checkLargePictures() {
+    Publication book;
+    assert(book.open("build-host/pictures.epub"));
+    int w=1001, h=805;
+    auto* gray=book.thumbnail("art.jpg",w,h,[] { return false; });
+    assert(gray && w==1001 && h==805);
+    for (int y=0;y<h;++y) {
+        assert(gray[y*w]<5 && gray[y*w+500]<5);
+        assert(gray[y*w+501]>250 && gray[y*w+1000]>250);
+    }
+    free(gray);
+    w=125; h=125;
+    assert(!book.thumbnail("cut.jpg",w,h));
+    static int calls=0;
+    assert(!book.thumbnail("art.jpg",w,h,[] { return ++calls==5; }));
+    assert(calls==5);
+    auto jacket=Cover::read(book,false,[] { return false; });
+    assert(jacket && jacket->ink.front()==255 && jacket->ink.back()==0);
+
+    w=2; h=1;
+    assert(!book.thumbnail("cut.png",w,h));
+    assert(!book.thumbnail("scan.png",w,h,[] { return true; }));
+    gray=book.thumbnail("scan.png",w,h,[] { return false; });
+    assert(gray && gray[0]==128 && gray[1]==166);
+    free(gray);
+}
+
 int main(int argc, char** argv) {
+    checkLargePictures();
     assert(argc >= 2);
     assert(resolve("OPS/Text/ch1.xhtml", "../Parts/two%20words.xhtml#ref") == "OPS/Parts/two words.xhtml#ref");
     assert(resolve("OPS/ch1.xhtml", "#n") == "OPS/ch1.xhtml#n");

@@ -32,6 +32,7 @@ typedef struct {
     uint32_t* bins;
     size_t samples;
     int done;
+    bool unsupported;
     bool (*stop)(void);
 } Picture;
 
@@ -44,6 +45,8 @@ static void sample(Picture* p, unsigned x, unsigned y, unsigned gray) {
     p->bins[pos] += (1u<<20) + gray;
     ++p->samples;
 }
+
+#include "progressive.h"
 
 // An opaque grayscale byte contains one to eight samples, most significant first.
 // The allowed depths divide eight, so each level maps exactly to a paper value.
@@ -98,7 +101,9 @@ static void* jpeg_prepare(JDEC* jpeg, Picture* p) {
     const size_t bytes = 4096 + 6144; // Base pool and both pairs of lookup tables.
     void* pool = malloc(bytes);
     if (!pool) return NULL;
-    if (jd_prepare(jpeg,jpeg_read,pool,bytes,p) == JDR_OK) return pool;
+    JRESULT result = jd_prepare(jpeg,jpeg_read,pool,bytes,p);
+    if (result == JDR_OK) return pool;
+    p->unsupported = result == JDR_FMT3;
     free(pool);
     return NULL;
 }
@@ -124,13 +129,28 @@ static void jpeg_pixels(JDEC* jpeg, Picture* p) {
 }
 
 static void decode(Picture* p) {
-    if (p->cursor[0] == 137) {
+    if (p->stream || p->cursor[0] == 137) {
         pngle_t* png = pngle_new();
         if (!png) return;
         pngle_set_user_data(png, p);
         pngle_set_draw_callback(png, png_sample);
         pngle_set_done_callback(png, png_end);
-        if (pngle_feed(png,p->cursor,p->remaining) < 0) p->done = 0;
+        int used = pngle_feed(png,p->cursor,p->remaining);
+        if (used < 0) p->done = 0;
+        if (p->stream && used == (int)p->remaining) {
+            // A PNG chunk header or CRC can straddle ZIP reads.
+            uint8_t* buffer = malloc(4096);
+            size_t kept = 0;
+            while (buffer && !p->done && !(p->stop && p->stop())) {
+                size_t n = mz_zip_reader_extract_iter_read(p->stream,buffer+kept,4096-kept);
+                if (!n) break;
+                used = pngle_feed(png,buffer,n+kept);
+                if (used < 0) { p->done = 0; break; }
+                kept = kept+n-used;
+                if (kept) memmove(buffer,buffer+used,kept);
+            }
+            free(buffer);
+        }
         pngle_destroy(png);
         return;
     }
@@ -145,8 +165,12 @@ static void decode(Picture* p) {
             return;
         }
         free(pool);
+        if (input.unsupported && p->w > 800000/p->h) {
+            progressive_pixels(p);
+            return;
+        }
     }
-    // Progressive JPEG and the first GIF frame need a full raster.
+    // Keep a separate limit for decoders that allocate a full raster.
     if (p->w > 800000/p->h) return;
     int w, h, channels;
     uint8_t* gray = stbi_load_from_memory(p->cursor,p->remaining,&w,&h,&channels,2);
@@ -205,10 +229,23 @@ uint8_t* book_image(const uint8_t* bytes, size_t length, int* width, int* height
     return reduce_image(&p,NULL,width,height);
 }
 
-uint8_t* book_jpeg(mz_zip_reader_extract_iter_state* stream, int* width, int* height, bool (*stop)(void)) {
+uint8_t* book_png(mz_zip_reader_extract_iter_state* stream, int* width, int* height, bool (*stop)(void)) {
+    uint8_t header[33];
+    if (mz_zip_reader_extract_iter_read(stream,header,sizeof header) != sizeof header ||
+        memcmp(header,"\x89PNG\r\n\x1a\n\0\0\0\rIHDR",16)) return NULL;
+    stbi__context source;
+    stbi__start_mem(&source,header+16,8);
+    Picture p = {.stream=stream,.cursor=header,.remaining=sizeof header,.stop=stop};
+    p.w = stbi__get32be(&source);
+    p.h = stbi__get32be(&source);
+    return reduce_image(&p,NULL,width,height);
+}
+
+uint8_t* book_jpeg(mz_zip_reader_extract_iter_state* stream, int* width, int* height, bool (*stop)(void), bool* unsupported) {
     JDEC jpeg = {0};
     Picture p = {.stream=stream,.stop=stop};
     void* pool = jpeg_prepare(&jpeg,&p);
+    *unsupported = p.unsupported;
     if (!pool) return NULL;
     p.w = jpeg.width;
     p.h = jpeg.height;

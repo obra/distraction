@@ -149,22 +149,23 @@ uint8_t* Publication::thumbnail(const std::string& path, int& width, int& height
     if (id<0 || !mz_zip_reader_file_stat(&zip,id,&item) || item.m_is_encrypted ||
         !item.m_is_supported || item.m_uncomp_size>8*1024*1024) return nullptr;
 
-    // Large JPEGs need only the ZIP window and the thumbnail bins.
+    // Baseline JPEG and PNG need only a ZIP window and the thumbnail bins.
     // Drain the trailing bytes so miniz checks the entire member and its CRC.
     auto ext=path.substr(path.rfind('.')+1);
     for (auto& c:ext) c=std::tolower(static_cast<unsigned char>(c));
-    if (ext=="jpg" || ext=="jpeg") {
+    if (ext=="jpg" || ext=="jpeg" || ext=="png") {
         auto* stream=mz_zip_reader_extract_iter_new(&zip,id,0);
         if (!stream) return nullptr;
-        auto* image=book_jpeg(stream,&width,&height,stop);
+        bool unsupported=false;
+        auto* image=ext=="png" ? book_png(stream,&width,&height,stop) :
+            book_jpeg(stream,&width,&height,stop,&unsupported);
         uint8_t tail[512];
         if (image) while (mz_zip_reader_extract_iter_read(stream,tail,sizeof tail)) {}
         bool valid=mz_zip_reader_extract_iter_free(stream);
         if (image && valid) return image;
         free(image);
-        // Leave the full-raster fallback to a foreground request. An interrupted
-        // speculative JPEG must never restart itself through the other decoder.
-        if (stop) return nullptr;
+        // A cancelled baseline decode must never restart through another decoder.
+        if (ext=="png" || (stop && !unsupported)) return nullptr;
     }
     // Progressive JPEGs and the other formats use the bounded page decoder.
     auto data=member(path);

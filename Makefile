@@ -116,7 +116,7 @@ $(HOST)/sim-codec.o: main/books/codec.c main/books/zip.h
 	mkdir -p $(HOST)
 	$(CC) -std=gnu11 -O2 $(BOOKFLAGS) -c $< -o $@
 
-$(HOST)/sim-images.o: main/books/images.c main/books/images.h main/books/zip.h main/generated/pngle.inc main/generated/tjpgd.h vendor/tjpgd/src/tjpgd.c
+$(HOST)/sim-images.o: main/books/images.c main/books/images.h main/books/progressive.h main/books/zip.h main/generated/pngle.inc main/generated/tjpgd.h vendor/tjpgd/src/tjpgd.c
 	mkdir -p $(HOST)
 	$(CC) -std=gnu11 -O2 $(BOOKFLAGS) -c $< -o $@
 
@@ -220,7 +220,7 @@ $(HOST)/codec.o: main/books/codec.c main/books/zip.h
 	mkdir -p $(HOST)
 	$(CC) -std=gnu11 $(SANITIZE) $(BOOKFLAGS) -c $< -o $@
 
-$(HOST)/images.o: main/books/images.c main/books/images.h main/books/zip.h main/generated/pngle.inc main/generated/tjpgd.h vendor/tjpgd/src/tjpgd.c
+$(HOST)/images.o: main/books/images.c main/books/images.h main/books/progressive.h main/books/zip.h main/generated/pngle.inc main/generated/tjpgd.h vendor/tjpgd/src/tjpgd.c
 	mkdir -p $(HOST)
 	$(CC) -std=gnu11 $(SANITIZE) $(BOOKFLAGS) -c $< -o $@
 
