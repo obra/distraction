@@ -252,6 +252,8 @@ books-check: assets $(HUBLIB) $(TYPELIB) $(HOST)/images.o $(HOST)/codec.o $(HOST
 	$(CXX) $(CXXFLAGS) $(BOOKFLAGS) $(SANITIZE) -DEVENER_TRANSFER_CHECK tests/library.cc main/screen.cc main/markdown.cc $(HOST)/library-qr.o $(HOST)/library-md.o $(BOOKS) $(PANEL) $(HOST)/images.o $(HOST)/codec.o $(HOST)/xml.o $(TYPELIB) -I $(SODIUM)/include $(HUBLIB) -o $(HOST)/library-test
 	python3 -B ports/tests/illustrations.py
 	$(HOST)/library-test
+	$(CXX) $(CXXFLAGS) $(BOOKFLAGS) $(SANITIZE) -DEVENER_PACKED_ASSETS ports/tests/pictures.cc $(BOOKS) main/panel.cc $(PACKED) $(HOST)/images.o $(HOST)/xml.o $(TYPELIB) -I $(SODIUM)/include $(HUBLIB) -o $(HOST)/plus-pictures-test
+	$(HOST)/plus-pictures-test
 
 .PHONY: taildrop-check
 taildrop-check: $(HUBLIB)

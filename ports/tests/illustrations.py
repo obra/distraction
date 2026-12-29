@@ -14,7 +14,7 @@ def chunk(kind, data):
 
 
 def picture(n):
-    width, height = 531, 749
+    width, height = 639, 749
     rows = b"".join(b"\0" + bytes((x // 23 * 35 + y // 17 * 19 + n * 51) % 256
                                   for x in range(width)) for y in range(height))
     return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", pack(">IIBBBBB", width, height, 8, 0, 0, 0, 0))
