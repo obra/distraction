@@ -83,7 +83,9 @@ number measures time to first readable text. Both temporary folders were
 removed, including the initial CrossPoint attempt that ended before any
 timed turn because the harness mistook the partial chapter for a short book.
 
-See [all native turn records](epub.csv).
+See [all native turn records](epub.csv). The [CrossPoint timing follow-up](crosspoint-timing.md)
+separates panel power-on, page rendering and progress saves, and measures
+continuous turns on the same A4.
 
 ## Experimental CrossPoint port
 
