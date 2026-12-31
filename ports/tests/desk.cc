@@ -1170,7 +1170,9 @@ static void checkSessionLists() {
             books::Publication plates;
             assert(plates.open("build-host/illustrations/plates0.epub"));
             auto cover=books::Cover::read(plates,plates.jacket());
-            assert(cover && cover->rows==books::Cover::height && cover->width<cover->rows);
+            // The 639 by 749 plate reaches the column limit before the height limit.
+            assert(cover && cover->width==books::Cover::maxWidth);
+            assert(cover->rows==749*cover->width/639 && cover->rows<=books::Cover::height);
             shelf.rows[2].title=plates.title;
             shelf.rows[2].cover=cover;
             plates.cover="missing.jpg";
