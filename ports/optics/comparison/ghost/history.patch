@@ -1,0 +1,39 @@
+--- a/libs/display/FreeInkDisplay/src/driver/Uc8279cA4Driver.cpp
++++ b/libs/display/FreeInkDisplay/src/driver/Uc8279cA4Driver.cpp
+@@ -11,5 +11,9 @@
+ #include "UcVcom.h"
+
+-bool selective=false;
++bool selective=true;
++bool recoverPaper=false;
++unsigned benchRecoveries=0;
++static bool updatePaper=false;
++#include "recovery.h"
+ unsigned benchHits=0, benchFinishes=0, benchCleanups=0;
+ namespace freeink {
+@@ -239,4 +243,17 @@
+     }
+     if (running) {
++      if (updatePaper) {
++        for (unsigned i = 0; i < A4DirectGray::bytes / 4; ++i) {
++          const unsigned at = i * 4;
++          const unsigned wire = (551 - at / 96) * 96 + at % 96;
++          auto& levels = _direct->level;
++          const auto bits = recovery::plan(A4DirectGray::word(_gray3White + at),
++              levels[0][i], levels[1][i], levels[2][i], levels[3][i],
++              A4DirectGray::word(_direct->planes + wire), A4DirectGray::word(_gray3Lighten + wire));
++          memcpy(_direct->planes + wire, &bits.high, 4);
++          memcpy(_gray3Lighten + wire, &bits.low, 4);
++        }
++        ++benchRecoveries;
++      }
+       hook(ctx);
+       refreshDone = !bus.isBusy();
+@@ -709,5 +726,7 @@
+   loadGray3Lut(bus, use.black, use.whiteClear);
+   // The idle hook runs during this refresh; the short one below is a plain wait.
++  updatePaper = recoverPaper && use.lighten && finishWhite && twoGrays && !inverted;
+   refresh(bus, nullptr, /*runIdleHook=*/true);
++  updatePaper = false;
+   if (_confirmed && (use.lighten || finishWhite)) {
+     if (finishWhite)
