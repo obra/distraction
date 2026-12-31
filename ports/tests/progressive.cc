@@ -1076,12 +1076,13 @@ void checkUploadPlanes() {
     for (bool pending:{false,true}) for (bool finish:{false,true}) {
         reader.pending=pending;
         reader.refining=finish;
-        Panel ordinary,cached;
-        reader.upload(ordinary,target,state);
+        auto ordinary=std::make_unique<Panel>();
+        auto cached=std::make_unique<Panel>();
+        reader.upload(*ordinary,target,state);
         auto buffered=state;
         buffered.lowPlane=scratch.data();
-        reader.upload(cached,target,buffered);
-        assert(cached.high==ordinary.high && cached.low==ordinary.low && cached.lut==ordinary.lut);
+        reader.upload(*cached,target,buffered);
+        assert(cached->high==ordinary->high && cached->low==ordinary->low && cached->lut==ordinary->lut);
     }
 }
 

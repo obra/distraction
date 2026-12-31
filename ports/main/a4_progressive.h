@@ -664,6 +664,15 @@ struct Reading {
             return;
         }
 #ifdef EEGO_A4_STAGE
+        // A confirmed Direct Gray lift leaves exactly the target edges.
+        // Its preview already published the target white mask. Avoid
+        // planning all 423,936 pixels again after the panel is ready.
+        if (refining && mode==Waveform::DirectGray && page.edge) {
+            std::memcpy(history.middle,page.edge,bytes);
+            std::memset(history.erasing,0,bytes);
+            pending=false;
+            return;
+        }
         // Only a settled preview has a free scratch plane. Read both
         // neighboring masks before publishing any changes to history.
         bool correct=border && page.edge && !refining && !pending;

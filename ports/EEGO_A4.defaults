@@ -1,5 +1,6 @@
 CONFIG_SPIRAM=y
 CONFIG_SPIRAM_MODE_OCT=y
+CONFIG_SPIRAM_SPEED_80M=y
 CONFIG_SPIRAM_USE_MALLOC=y
 # Keep chapters, glyphs and the newspaper out of the internal heap needed
 # by the Wi-Fi driver and the 24 KiB Taildrop task stack.
