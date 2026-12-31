@@ -47,3 +47,17 @@ class PaperTest(unittest.TestCase):
         frame[recent] -= 8
         frame[final] = 0
         np.testing.assert_allclose(measure(frame,final,older,recent),[2,4,6],atol=0.001)
+
+
+class TopTest(unittest.TestCase):
+    def test_ignore_lower_glare_but_require_upper_reference(self):
+        from top import upper
+        reference = np.full((768,552),255,np.uint8)
+        for x in (64,424):
+            reference[:64,x:x+32] = 55
+        frame,_,recent = panels(reference)
+        frame[(recent == 0) & (frame == 128)] -= 12
+        np.testing.assert_allclose(upper(frame),[[0,0],[0,0],[0,6]])
+        frame[:64] = 255
+        with self.assertRaises(ValueError):
+            upper(frame)

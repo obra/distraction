@@ -51,3 +51,34 @@ check the upper 197 rows below the bezel. It separates prior ink by page,
 including overlapping text, and excludes the final title and artwork with a
 four-pixel margin. The result is sensitive to registration and illumination.
 Use it for exploration only.
+
+## Physical A4 results
+
+Three builds each completed 24 trials, alternating their own control with the
+candidate. All 72 trials reported the expected prediction and finish count,
+with no periodic cleanup between pages. The ordinary startup display update
+is outside the sequence. Three observations per condition are sufficient to
+spot large differences, not to establish a small performance win.
+
+| Candidate | Settled image ms, control → trial | Interrupted image ms, control → trial |
+| --- | ---: | ---: |
+| Extra white and light | 869.88 → 884.86 | 883.97 → 886.97 |
+| Split gray | 869.99 → 866.97 | 879.12 → 875.12 |
+| Split gray plus fresh paper | 871.92 → 869.89 | 880.99 → 877.99 |
+
+Split gray reduced the median absolute patch difference for recent black
+changing to dark gray from 13.73 to 1.16 points settled and 15.71 to 0.61
+interrupted across four bands. Light gray went from 2.87 to 0.67 and
+3.12 to 1.17. The middle band had the largest dark-gray error in the
+settled control. These observations do not establish a top-only fault.
+
+Five charts in the third run failed the lower contrast check. Use top.py
+with the photo directory and log stem to analyze only the strip between the
+upper marks. Here the fresh-paper trial reduced the recent black-to-white
+difference from 1.26 to 0.63 settled and 0.90 to 0.47 interrupted. The
+light-gray difference went from +0.36 to -2.06 settled, indicating overshoot.
+In the illustration, repeated ink on both earlier pages still left 1.81
+points of darkness versus 2.07 in the settled control, and 1.43 versus
+1.49 interrupted. Traces are visible above the tracks. The full-resolution
+camera gate rejected all frames for size and exposure was automatic, so
+the book figures are exploratory. Keep these variants experimental.
