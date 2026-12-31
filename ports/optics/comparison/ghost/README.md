@@ -122,3 +122,40 @@ in ms, and upper-paper residuals for low and high ink exposure. The last
 two are percentage points of marker contrast. Adjacent trials swap the
 control and candidate order. The paired summary uses differences in
 absolute values to penalize pale as well as dark remnants.
+
+## Distraction Direct Gray on one EEGO A4
+
+The independent Distraction test uses the existing comparison firmware
+and prepared antialiased pages. Exclude one warm-up I. Repeat J, K, I
+(two text pages then the illustrated page) twelve times. Precede each
+turn with the corresponding R, S or Q preload when the zero-based cycle
+plus the fixture number is even. Wait for PAIR done at every step and
+capture the illustrated page before starting the next cycle. All 36
+measured turns per build used gray=1 and full=0. Each build had 18
+verified hits and 18 misses. This includes both warm and idle starts.
+
+Medians in milliseconds from direct-gray.csv follow. Preview runs from
+command handling through present(), including copying the prepared page.
+Complete includes the preview and confirmed refinement. Preloading is
+timed separately. These are firmware times, excluding EPUB layout, image
+decoding, input handling and any estimate of human readability.
+
+| Code | PSRAM | Preload | Hit preview | Hit complete | Miss preview | Miss complete |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Baseline 3760771 | 40 MHz | 154.30 | 433.33 | 765.25 | 561.26 | 893.25 |
+| Paired planes 82a09f1 | 40 MHz | 126.01 | 432.70 | 737.92 | 532.79 | 837.90 |
+| Paired planes and confirmed edge copy 445f085 | 80 MHz | 110.02 | 413.05 | 678.77 | 504.14 | 769.77 |
+
+The board default applies to a fresh sdkconfig. Verify the boot log
+when reusing an existing configuration. The shipping path keeps the
+same panel pulses. An experimental extra white pulse failed to reduce
+residuals here and is excluded.
+
+The last three columns measure excess darkness on paper above the
+illustration using paper.py, in percentage points of marker contrast.
+Group by ink on only the older page, only the recent page, or both.
+Baseline medians were 0.52, 0.51, 0.73. Optimized medians were slightly
+higher at 0.64, 0.58, 0.78. All four markers were detected but their
+spacing fell below the optical acceptance threshold. The runs were
+sequential with automatic exposure. These are exploratory observations.
+They cannot establish optical equivalence or freedom from ghosting.
