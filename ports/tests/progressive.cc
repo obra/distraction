@@ -1035,7 +1035,59 @@ void checkDirectBlack() {
     printf("Direct black: %u verified passes, %u interrupted edges, 100 held black pages, zero net on return\n",passes,interrupts);
 }
 
+// Check 2x2 membership independently of packing. Each column includes
+// byte and word boundaries, with no neighbors across a scanline break.
+void checkGraySquares() {
+    Plane mask{};
+    unsigned seed=73;
+    for (auto& value:mask) {
+        seed=seed*1664525u+1013904223u;
+        value=seed>>24;
+    }
+    Plane expected{};
+    auto bit=[](int x){ return 128u>>(x%8); };
+    auto set=[&](int y,int x){ return mask[96*y+x/8] & bit(x); };
+    for (int y=0;y<551;++y) {
+        for (int x=0;x<767;++x) {
+            if (set(y,x) && set(y,x+1) && set(y+1,x) && set(y+1,x+1))
+                for (int row:{y,y+1})
+                    for (int col:{x,x+1}) expected[96*row+col/8]|=bit(col);
+        }
+    }
+    for (unsigned at=0;at<a4::bytes;at+=4)
+        assert(a4::Reading::grayField(mask.data(),at)==a4::word(expected.data()+at));
+}
+
+void checkUploadPlanes() {
+    auto pigment=std::make_unique<a4::Pigment>();
+    a4::Reading reader;
+    reader.configure(a4::Waveform::DirectGray,pigment.get());
+    Plane white{},middle{},erasing{},scratch{};
+    Page page;
+    for (unsigned i=0;i<a4::bytes;++i) {
+        page.base[i]=i*13;
+        page.edge[i]=i*37;
+        white[i]=i*29;
+        middle[i]=i*47 & ~white[i];
+        erasing[i]=i*61;
+    }
+    a4::Target target{page.base.data(),page.edge.data()};
+    a4::History state{white.data(),middle.data(),erasing.data()};
+    for (bool pending:{false,true}) for (bool finish:{false,true}) {
+        reader.pending=pending;
+        reader.refining=finish;
+        Panel ordinary,cached;
+        reader.upload(ordinary,target,state);
+        auto buffered=state;
+        buffered.lowPlane=scratch.data();
+        reader.upload(cached,target,buffered);
+        assert(cached.high==ordinary.high && cached.low==ordinary.low && cached.lut==ordinary.lut);
+    }
+}
+
 int main() {
+    checkGraySquares();
+    checkUploadPlanes();
     checkContrastChart();
     checkDirectBlack();
     checkPigment();

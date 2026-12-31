@@ -162,7 +162,7 @@
 +      }
 +#endif
 +      if (!a4::reading.loading()) ensurePowerOn(bus);
-+      a4::reading.drive(bus, {_grayBase, _grayMsb}, {_gray3White, _gray3Middle, _gray3Code},
++      a4::reading.drive(bus, {_grayBase, _grayMsb}, {_gray3White, _gray3Middle, _gray3Code, _grayLsb},
 +                        [&] { refresh(bus, nullptr, true); });
 +      _basePending = false;
 +      if (!a4::reading.confirmed) {

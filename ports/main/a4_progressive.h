@@ -15,6 +15,9 @@ constexpr unsigned bytes=552*96;
 // The first erase and its remainder share the normal white pulse budget.
 struct History {
     uint8_t *white,*middle,*erasing;
+    // The single-gray overlay has consumed its LSB input before planning.
+    // Reuse that storage until the controller receives the second plane.
+    uint8_t* lowPlane=nullptr;
 };
 
 struct Target {
@@ -326,21 +329,21 @@ struct Reading {
     // A solid gray field contains 2x2 squares. Keep the field and
     // its boundary together even when the square crosses a byte seam.
     static uint32_t grayField(const uint8_t* edges,unsigned at) {
-        auto pairs=[&](unsigned pos,unsigned other) {
-            uint8_t b=edges[pos] & edges[other];
-            if (!b) return uint8_t(0);
-            uint8_t beside=(b<<1) | (b>>1);
-            if (pos%96) beside|=(edges[pos-1] & edges[other-1])<<7;
-            if (pos%96!=95) beside|=(edges[pos+1] & edges[other+1])>>7;
-            return uint8_t(b & beside);
+        uint32_t current=word(edges+at);
+        auto pairs=[&](unsigned other) {
+            uint32_t shared=current & word(edges+other);
+            if (!shared) return uint32_t(0);
+            // Bytes are little-endian, pixels within a byte are MSB first.
+            // Adjacent bits across a byte boundary are 15 positions apart.
+            uint32_t beside=((shared<<1)&0xfefefefeu) | ((shared>>1)&0x7f7f7f7fu);
+            beside|=((shared<<15)&0x80808080u) | ((shared>>15)&0x01010101u);
+            if (at%96) beside|=uint32_t(edges[at-1] & edges[other-1] & 1)<<7;
+            if (at%96!=92) beside|=uint32_t(edges[at+4] & edges[other+4] & 128)<<17;
+            return shared & beside;
         };
-        uint8_t field[4];
-        for (unsigned i=0;i<4;++i) {
-            unsigned pos=at+i;
-            field[i]=pos>=96 ? pairs(pos,pos-96) : 0;
-            if (pos+96<bytes) field[i]|=pairs(pos,pos+96);
-        }
-        return word(field);
+        uint32_t field=at>=96 ? pairs(at-96) : 0;
+        if (at+96<bytes) field|=pairs(at+96);
+        return field;
     }
 
     // Stop the initial drive of an isolated edge early. Solid ink and
@@ -606,8 +609,13 @@ struct Reading {
             Rows rows;
             uint8_t line[96];
             for (int y=551;y>=0;--y) {
+                if (low && history.lowPlane) {
+                    rows.write(txn,history.lowPlane+96*y,96);
+                    continue;
+                }
                 for (unsigned x=0;x<96;x+=4) {
                     auto bits=plan(page,history,96*y+x);
+                    if (history.lowPlane) std::memcpy(history.lowPlane+96*y+x,&bits.low,4);
                     std::memcpy(line+x,low ? &bits.low : &bits.high,4);
                 }
                 rows.write(txn,line,96);
