@@ -8,10 +8,12 @@ using freeink::A4DirectGray;
 using comparison::sheets;
 using comparison::bytes;
 
-int main() {
+int main(int argc, char** argv) {
+  assert(argc == 1 || argc == 3);
   A4DirectGray driver;
   uint8_t base[bytes];
   for (bool mixed : {false,true}) {
+    uint8_t levels[552 * 768] = {};
     unsigned exposure[16] = {};
     driver.start();
     for (unsigned i = 0; i < 4; ++i) {
@@ -30,9 +32,19 @@ int main() {
         unsigned value = 0;
         for (unsigned k = 0; k < 4; ++k) value |= ((l[k][i] >> j) & 1u) << k;
         ++exposure[value];
+        const unsigned at = 4*i + j/8;
+        const unsigned x = 551 - at/96;
+        const unsigned y = 8*(at%96) + 7 - j%8;
+        levels[y*552+x] = value;
         assert(((bits.high >> j) & 1u) == (value > 0 && value < 4));
         assert(((bits.low >> j) & 1u) == (value >= 4));
       }
+    }
+    if (argc == 3) {
+      auto* output = std::fopen(argv[1+mixed],"wb");
+      if (!output) return 1;
+      auto written = std::fwrite(levels,1,sizeof levels,output);
+      if (std::fclose(output) || written != sizeof levels) return 1;
     }
     assert(exposure[0] && exposure[1] && exposure[4]);
     for (auto count : exposure) std::printf("%u ",count);

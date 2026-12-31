@@ -6,6 +6,10 @@ import numpy as np
 
 
 def measure(frame, final, older, recent):
+    return measure_groups(frame,final,(older & ~recent, recent & ~older, recent & older))
+
+
+def measure_groups(frame, final, groups):
     def dilate(mask, size):
         return cv.dilate(mask.astype(np.uint8), np.ones((size,size),np.uint8)) != 0
 
@@ -17,7 +21,7 @@ def measure(frame, final, older, recent):
     valid[209:] = False
     valid[:,:24] = False
     valid[:,-24:] = False
-    paper = valid & ~dilate(older | recent,5)
+    paper = valid & ~dilate(np.logical_or.reduce(groups),5)
     weight = blur(paper)
     reference = blur(paper * frame) / np.maximum(weight,0.01)
     marks = np.hstack([frame[10:54,x+10:x+54] for x in (64,424)])
@@ -25,7 +29,6 @@ def measure(frame, final, older, recent):
     if high-low < 32:
         raise ValueError('Weak top reference')
     darkness = 100*(reference-frame)/(high-low)
-    groups = (older & ~recent, recent & ~older, recent & older)
     return [float(darkness[valid & (weight > 0.04) & mask].mean()) for mask in groups]
 
 

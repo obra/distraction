@@ -82,3 +82,43 @@ points of darkness versus 2.07 in the settled control, and 1.43 versus
 1.49 interrupted. Traces are visible above the tracks. The full-resolution
 camera gate rejected all frames for size and exposure was automatic, so
 the book figures are exploratory. Keep these variants experimental.
+
+## Four-page exposure trials
+
+Apply history.patch on top of split-gray.patch and provide recovery.h
+beside the driver. Use history_ink.h as the benchmark entry header and
+history_pages.py to generate bench_sheets.h and the masks from the
+optics targets and the bundled Railway EPUB. The additional layouts use
+the book text in a host-rendered typeface. The second train drawing uses
+the original embedded picture with two gray levels. These are prepared
+inputs, so the times exclude EPUB loading and layout.
+
+Send SsAaIibBaAsSiIBbBbIiAasS. Each key starts four text draws with three
+prediction hits followed by an illustration. Uppercase always uses the
+unchanged split-gray control. S and I end in the original illustration,
+A and B in the mixed-gray version. I and B interrupt the final text
+finishing pass. There is no periodic reset. The first unpredicted text
+draw is outside the timing window. The predicted turns run immediately
+after preloading with the controller powered, unlike the earlier 900 ms
+pause. Compare times only within matched runs.
+
+The SDK accumulates ink exposure during the text run. Solid ink near
+paper adds two units, gray adds one, and paper subtracts one, saturating
+at 0 and 15. The counters reset on the next text run after an illustration.
+The candidate uses the first refresh's busy interval to modify the two
+existing finishing planes. It leaves zero-exposure paper alone, gives
+levels 1–3 one frame of white and 4–15 two frames, and preserves the
+three frames reserved for outstanding erases. Only the second candidate
+also applies short-hold.patch, reducing the idle tail by one frame.
+
+Compile test_recovery.cpp and run it on the host. Compile replay_history.cpp
+with the SDK driver include directory and the generated header named
+sheets.h. Pass train.raw and mixed.raw paths to write the mapped exposure
+bins. Run history_report.py with the frame directory containing these
+files and the path of the serial log. The report checks all 24 outcomes,
+including prediction hits, interruptions, corrections and cleanup counts.
+Its columns are mean predicted text time per sequence in ms, image time
+in ms, and upper-paper residuals for low and high ink exposure. The last
+two are percentage points of marker contrast. Adjacent trials swap the
+control and candidate order. The paired summary uses differences in
+absolute values to penalize pale as well as dark remnants.
