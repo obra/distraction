@@ -1,0 +1,24 @@
+--- a/libs/display/FreeInkDisplay/src/driver/Uc8279cA4Driver.cpp
++++ b/libs/display/FreeInkDisplay/src/driver/Uc8279cA4Driver.cpp
+@@ -12,2 +12,3 @@
+
++bool selective=false;
+ unsigned benchHits=0, benchFinishes=0, benchCleanups=0;
+@@ -585,3 +586,3 @@
+       static_cast<uint8_t>(finishWhite ? 0x86 : 0), static_cast<uint8_t>(0x80 | A4_UC8279C_GRAY3_LIGHT_EXTRA_WHITE_FRAMES),
+-      0x00};
++      static_cast<uint8_t>(selective && finishWhite ? 0x83 : 0)};
+   for (uint8_t r = 0; r < 5; ++r) {
+@@ -659,3 +660,3 @@
+ const uint8_t* Uc8279cA4Driver::remainingWhiteDrive() {
+-  if (!_direct || !_direct->pending || !_gray3HistoryValid || !_basePending || _cleanupPage) return nullptr;
++  if (!_direct || (!_direct->pending && !(selective && _direct->active && _fullTone)) || !_gray3HistoryValid || !_basePending || _cleanupPage) return nullptr;
+
+@@ -667,3 +668,6 @@
+       const unsigned i = row + x;
+-      wire[x] = _gray3Code[i] & _gray3White[i] & _grayBase[i] & ~_grayMsb[i];
++      const uint8_t owed = _direct->pending ? _gray3Code[i] & _gray3White[i] : 0;
++      const uint8_t ink = selective && _fullTone ? ~(_gray3White[i] | _gray3Middle[i]) : 0;
++      const uint8_t light = _grayLsb ? _grayMsb[i] & ~_grayLsb[i] : 0;
++      wire[x] = ((owed | ink) & _grayBase[i] & ~_grayMsb[i]) | (ink & light);
+       any |= wire[x];

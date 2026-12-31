@@ -1,0 +1,42 @@
+# EEGO A4 residual ink experiment
+
+These are diagnostic inputs for the instrumented CrossPoint A4 build used
+for #4992. Neither patch is a shipping FreeInk change. They apply separately
+to the benchmark copy of Uc8279cA4Driver.cpp with the pending-erase fix and
+diagnostic counters (SHA-256 e6180a5ce3d3ad41edadcc8898c5c2fcab9a1f4dfd06626ac5c1430827fb0076).
+Use patches.py with the optics targets directory and an output path named
+bench_sheets.h. The bench_ink.h entry point expects a one-boot diagnostic
+that has verified its fallback before enabling the display.
+
+Each trial draws two text-mode pages and one full-tone target. The first
+two pages mark different thirds of each test group in black. The final
+chart draws each group uniformly. Each cell has a nearby comparison cell
+with the same target and paper on both preceding pages. The book trials use
+the original three Railway fixtures. Their final page maps the antialiasing
+mask to light gray and does not exercise the chart's dark gray.
+
+Send AaBbbBaAaAbBSsiIiIsSsSIi one key at a time. Wait for the result
+and the camera before advancing. Uppercase selects the control in the
+same binary. A and B show the chart, S and I the illustration. A and S
+allow the finishing pass. B and I turn immediately. Abort on a missed
+prediction, unexpected completion, or any periodic cleanup. Driver time
+runs from draw entry through return and excludes the pause between pages.
+It does not measure the moment a human can read the next page.
+
+Run series.py with the serial log and a directory of rectified grayscale
+images named with the log stem, a dash, two-digit zero-based trial index,
+key and .png extension. Use test_measure.py with unittest from this directory.
+The chart metric is a difference between interiors of adjacent patches,
+normalized by marker contrast interpolated across height. Positive values
+are darker. Negative values indicate overshoot. These are relative camera
+measurements. A crop too small for the optics registration gate cannot
+certify that text is free of ghosting.
+
+The first experiment gives recent black six additional white frames on
+paper and one more on light gray. The second uses the existing light-gray
+pass for a one-frame lift on dark gray over ink, two on ordinary light
+gray, and three on light gray over ink or interrupted white recovery.
+It removes one hold frame. Both patches contain diagnostic-only dispatch.
+Specifically, do not enable the second pass unconditionally on a page
+without light gray. That would add a refresh where the normal path has
+none. The three-frame recovery also needs longer interruption testing.

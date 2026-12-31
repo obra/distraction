@@ -1,0 +1,47 @@
+--- a/libs/display/FreeInkDisplay/src/driver/Uc8279cA4Driver.cpp
++++ b/libs/display/FreeInkDisplay/src/driver/Uc8279cA4Driver.cpp
+@@ -12,2 +12,3 @@
+
++bool selective=false;
+ unsigned benchHits=0, benchFinishes=0, benchCleanups=0;
+@@ -503,2 +504,4 @@
+   uint8_t anyBlack = 0, anyWhiteClear = 0, anyLighten = 0;
++  const bool compensate = selective && twoGrays && _direct && !_cleanupPage && _gray3HistoryValid;
++  uint8_t extra[MAX_ROW];
+   bus.cmd(CMD_DTM1);
+@@ -523,2 +526,6 @@
+       lighten[xb] = static_cast<uint8_t>(light & ~wasLight[xb]);
++      if (compensate) {
++        const uint8_t ink = ~(wasWhite[xb] | wasGray[xb]);
++        extra[xb] = ink & newGray;
++      }
+       anyLighten |= lighten[xb];
+@@ -532,2 +539,10 @@
+       wasWhite[xb] = white;
++    }
++    if (compensate) {
++      for (unsigned j = 0; j < w; ++j) {
++        const auto owed = _direct->planes[out+j];
++        lighten[j] |= owed;
++        extra[j] |= owed;
++      }
++      memcpy(_direct->planes + out, extra, w);
+     }
+@@ -582,6 +597,7 @@
+   static_assert(A4_UC8279C_GRAY3_LIGHT_EXTRA_WHITE_FRAMES + A4_UC8279C_GRAY3_LIGHT_SETTLE_FRAMES == 6);
++  const bool adjust = selective && finishWhite;
+   const uint8_t phase[5] = {
+-      static_cast<uint8_t>(A4_UC8279C_GRAY3_LIGHT_EXTRA_WHITE_FRAMES + A4_UC8279C_GRAY3_LIGHT_SETTLE_FRAMES), 0x00,
+-      static_cast<uint8_t>(finishWhite ? 0x86 : 0), static_cast<uint8_t>(0x80 | A4_UC8279C_GRAY3_LIGHT_EXTRA_WHITE_FRAMES),
+-      0x00};
++      static_cast<uint8_t>(adjust ? 5 : A4_UC8279C_GRAY3_LIGHT_EXTRA_WHITE_FRAMES + A4_UC8279C_GRAY3_LIGHT_SETTLE_FRAMES), 0x00,
++      static_cast<uint8_t>(adjust ? 0x81 : finishWhite ? 0x86 : 0), static_cast<uint8_t>(0x80 | A4_UC8279C_GRAY3_LIGHT_EXTRA_WHITE_FRAMES),
++      static_cast<uint8_t>(adjust ? 0x83 : 0)};
+   for (uint8_t r = 0; r < 5; ++r) {
+@@ -823,2 +839,6 @@
+     const uint8_t* finishWhite = text ? nullptr : remainingWhiteDrive();
++    if (selective && twoGrays && _direct && !_cleanupPage && _gray3HistoryValid) {
++      if (!finishWhite) memset(_direct->planes, 0, n);
++      finishWhite = _direct->planes;
++    }
+     if (!text || _cleanupPage) discardPrediction();
