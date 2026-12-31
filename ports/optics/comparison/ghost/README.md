@@ -40,3 +40,14 @@ It removes one hold frame. Both patches contain diagnostic-only dispatch.
 Specifically, do not enable the second pass unconditionally on a page
 without light gray. That would add a refresh where the normal path has
 none. The three-frame recovery also needs longer interruption testing.
+
+Apply fresh-paper.patch **after** split-gray.patch to reproduce the third
+variant. This adds one white frame to pixels newly transitioning to paper.
+The 01 and 11 codes retain their two- and three-frame assignments. A pixel
+which was already paper gets no extra drive unless its erase was interrupted.
+
+Run paper.py with the fixture directory, camera directory and log stem to
+check the upper 197 rows below the bezel. It separates prior ink by page,
+including overlapping text, and excludes the final title and artwork with a
+four-pixel margin. The result is sensitive to registration and illumination.
+Use it for exploration only.

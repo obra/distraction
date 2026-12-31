@@ -1,0 +1,10 @@
+--- a/libs/display/FreeInkDisplay/src/driver/Uc8279cA4Driver.cpp
++++ b/libs/display/FreeInkDisplay/src/driver/Uc8279cA4Driver.cpp
+@@ -527,5 +527,6 @@
+       if (compensate) {
+         const uint8_t ink = ~(wasWhite[xb] | wasGray[xb]);
+-        extra[xb] = ink & newGray;
++        // Existing dark-gray correction also supplies one frame to fresh paper.
++        extra[xb] = (ink & newGray) | (white & ~wasWhite[xb]);
+       }
+       anyLighten |= lighten[xb];

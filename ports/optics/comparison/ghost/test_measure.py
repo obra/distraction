@@ -29,3 +29,21 @@ class PatchTest(unittest.TestCase):
             if (tone,history) == (1,2):
                 expected = -3
             self.assertAlmostEqual(value,expected)
+
+
+class PaperTest(unittest.TestCase):
+    def test_separate_two_generations_and_exclude_visible_art(self):
+        from paper import measure
+        frame = np.full((712,552),220,np.uint8)
+        final = np.zeros_like(frame,bool)
+        recent = final.copy()
+        older = final.copy()
+        for x in (64,424):
+            frame[8:56,x:x+32] = 20
+        older[110:114,120:150] = True
+        recent[110:114,130:160] = True
+        final[110:114,140:150] = True
+        frame[older] -= 4
+        frame[recent] -= 8
+        frame[final] = 0
+        np.testing.assert_allclose(measure(frame,final,older,recent),[2,4,6],atol=0.001)
